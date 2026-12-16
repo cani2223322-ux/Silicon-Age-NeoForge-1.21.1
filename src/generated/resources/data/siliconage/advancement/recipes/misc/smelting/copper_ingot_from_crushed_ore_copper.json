@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_crushed_ore_copper": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:crushed_ore_copper"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "siliconage:smelting/copper_ingot_from_crushed_ore_copper"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_crushed_ore_copper"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "siliconage:smelting/copper_ingot_from_crushed_ore_copper"
+    ]
+  }
+}

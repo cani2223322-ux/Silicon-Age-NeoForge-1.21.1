@@ -1,0 +1,7 @@
+// 1.21.1	2026-12-17T00:29:31.4958484	Tags for minecraft:block mod id siliconage
+03444f3b6426307c229ea9c1e1badbe5d3f710c6 data/create/tags/block/non_movable.json
+7f90e904eb557bab4fecf0db147ce32e58f81f2d data/c/tags/block/ores.json
+7f90e904eb557bab4fecf0db147ce32e58f81f2d data/c/tags/block/ores/copper.json
+03444f3b6426307c229ea9c1e1badbe5d3f710c6 data/c/tags/block/relocation_not_supported.json
+b75b3207421619a24abedb8c45747ab7139a95bd data/minecraft/tags/block/mineable/pickaxe.json
+07f6dffb5492daf9b25f02ce1eeb8bf59390fd00 data/minecraft/tags/block/needs_stone_tool.json

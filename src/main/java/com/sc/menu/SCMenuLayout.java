@@ -1,0 +1,64 @@
+package com.sc.menu;
+
+import java.util.function.Function;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
+
+/**
+ * Shared server-safe layout coordinates for Silicon Age 248x232 holographic menus.
+ * Must NEVER import any client-only class.
+ */
+public final class SCMenuLayout {
+
+    public static final int W = 248;
+    public static final int H = 232;
+
+    public static final int SCREEN_X = 7;
+    public static final int SCREEN_Y = 21;
+    public static final int SCREEN_W = 202;
+    public static final int SCREEN_H = 94;
+
+    public static final int GAUGE_X = 214;
+    public static final int GAUGE_Y = 21;
+    public static final int GAUGE_W = 26;
+    public static final int GAUGE_H = 94;
+
+    public static final int POWER_W = 15;
+    public static final int POWER_BTN_H = 11;
+    public static final int POWER_GAUGE_Y = GAUGE_Y + 12;
+    public static final int POWER_GAUGE_H = GAUGE_H - 12;
+
+    public static final int UPG_X = 49;
+    public static final int UPG_Y = 121;
+    public static final int UPG_LABEL_X = 8;
+
+    public static final int INV_X = 44;
+    public static final int INV_Y = 155;
+    public static final int HOTBAR_Y = 213;
+
+    public static final int BTN_POWER = 1;
+    public static final int BTN_REDSTONE = 2;
+
+    private SCMenuLayout() {
+    }
+
+    /**
+     * Adds player main inventory (indices 9..35) and hotbar (strictly indices 0..8).
+     */
+    public static void addPlayerInventory(
+            Inventory playerInv,
+            int invX,
+            int invY,
+            int hotbarY,
+            Function<Slot, Slot> slotAdder
+    ) {
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 9; col++) {
+                slotAdder.apply(new Slot(playerInv, 9 + row * 9 + col, invX + col * 18, invY + row * 18));
+            }
+        }
+        for (int col = 0; col < 9; col++) {
+            slotAdder.apply(new Slot(playerInv, col, invX + col * 18, hotbarY));
+        }
+    }
+}

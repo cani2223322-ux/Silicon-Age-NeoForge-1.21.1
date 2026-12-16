@@ -1,0 +1,477 @@
+package com.sc.client.gui;
+
+import com.sc.energy.Tier;
+import com.sc.menu.SCMenuLayout;
+import com.sc.network.SCNetwork;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+public final class GuiPowerSC {
+
+    public interface PowerView {
+
+        boolean isPowerOn();
+
+        int getRedstoneMode();
+
+        Tier inputTier();
+
+        @Nullable
+        Tier lineTier();
+
+        boolean acceptsAnyVoltage();
+
+        default boolean isLineTooStrong() {
+            Tier l = lineTier();
+            return !acceptsAnyVoltage()
+                    && l != null
+                    && inputTier().excessTiersOf(l) > 0;
+        }
+    }
+
+    private static final long ARM_DURATION_MS = 1500L;
+
+    private static final int POWER_X = SCMenuLayout.GAUGE_X;
+    private static final int POWER_Y = SCMenuLayout.GAUGE_Y;
+    private static final int POWER_W = SCMenuLayout.POWER_W;
+    private static final int BUTTON_H = SCMenuLayout.POWER_BTN_H;
+
+    private static final int REDSTONE_X = POWER_X + 16;
+    private static final int REDSTONE_W = 10;
+
+    private static final int GREEN = 0xFF65FF91;
+    private static final int RED = 0xFFFF4949;
+    private static final int GREY = 0xFFB0BDC7;
+    private static final int AMBER = 0xFFFFC34D;
+
+    private final PowerView view;
+
+    private long armedUntil;
+    private @Nullable Tier armedLine;
+    private @Nullable Tier armedInput;
+    private @Nullable BlockPos armedPos;
+    private int armedContainerId = -1;
+
+    public GuiPowerSC(PowerView view) {
+        this.view = Objects.requireNonNull(view, "view");
+    }
+
+    public void drawButtons(
+            GuiGraphics g,
+            int leftPos,
+            int topPos,
+            double mouseX,
+            double mouseY
+    ) {
+        int px = leftPos + POWER_X;
+        int py = topPos + POWER_Y;
+        int rx = leftPos + REDSTONE_X;
+
+        boolean powerHover = GuiBigSC.isOver(
+                px, py, POWER_W, BUTTON_H, mouseX, mouseY
+        );
+
+        boolean redstoneHover = GuiBigSC.isOver(
+                rx, py, REDSTONE_W, BUTTON_H, mouseX, mouseY
+        );
+
+        boolean on = view.isPowerOn();
+        boolean danger = !on && view.isLineTooStrong();
+        boolean armed = isArmed();
+
+        drawButton(g, px, py, POWER_W, powerHover, armed);
+        drawButton(g, rx, py, REDSTONE_W, redstoneHover, false);
+
+        drawPowerIcon(g, px, py, on ? GREEN : danger ? RED : GREY);
+        drawRedstoneIcon(g, rx, py, view.getRedstoneMode());
+
+        if (armed) {
+            long remaining = Math.max(0L, armedUntil - Util.getMillis());
+            int width = (int) (remaining * (POWER_W - 2) / ARM_DURATION_MS);
+
+            if (width > 0) {
+                g.fill(
+                        px + 1, py + BUTTON_H - 1,
+                        px + 1 + width, py + BUTTON_H,
+                        AMBER
+                );
+            }
+        }
+    }
+
+    public void drawGaugeOffOverlay(
+            GuiGraphics g,
+            Font font,
+            int leftPos,
+            int topPos
+    ) {
+        if (view.isPowerOn()) {
+            return;
+        }
+
+        int x = leftPos + SCMenuLayout.GAUGE_X;
+        int y = topPos + SCMenuLayout.POWER_GAUGE_Y;
+        int w = SCMenuLayout.GAUGE_W;
+        int h = SCMenuLayout.POWER_GAUGE_H;
+
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0x990B121A);
+
+        Component text = Component.literal("OFF");
+        float scale = Math.min(
+                0.85F,
+                (w - 4.0F) / Math.max(1, font.width(text))
+        );
+
+        g.pose().pushPose();
+
+        try {
+            g.pose().translate(
+                    x + w / 2.0F,
+                    y + h / 2.0F,
+                    0.0F
+            );
+            g.pose().scale(scale, scale, 1.0F);
+
+            g.drawString(
+                    font,
+                    text,
+                    -font.width(text) / 2,
+                    -font.lineHeight / 2,
+                    view.isLineTooStrong() ? RED : GREY,
+                    false
+            );
+        } finally {
+            g.pose().popPose();
+        }
+    }
+
+    public void drawOvervoltageWarning(
+            GuiGraphics g,
+            Font font,
+            int x,
+            int y,
+            int w
+    ) {
+        if (w < 8 || !view.isLineTooStrong()) {
+            return;
+        }
+
+        Tier line = view.lineTier();
+
+        if (line == null) {
+            return;
+        }
+
+        boolean armed = isArmed();
+
+        Component warning = armed
+                ? Component.translatableWithFallback(
+                        "gui.siliconage.power.confirm",
+                        "Нажмите ещё раз для включения!"
+                )
+                : Component.translatableWithFallback(
+                        "gui.siliconage.power.overvoltage",
+                        "Перенапряжение! %s > %s",
+                        line.name(),
+                        view.inputTier().name()
+                );
+
+        int color = armed ? AMBER : RED;
+        int h = font.lineHeight + 4;
+
+        g.fill(x, y, x + w, y + h, 0xDD32151A);
+        g.fill(x, y, x + 2, y + h, color);
+
+        g.drawString(
+                font,
+                net.minecraft.locale.Language.getInstance().getVisualOrder(
+                        font.substrByWidth(warning, Math.max(0, w - 7))
+                ),
+                x + 4, y + 2,
+                color, false
+        );
+    }
+
+    public boolean mouseClicked(
+            double mouseX,
+            double mouseY,
+            int button,
+            int leftPos,
+            int topPos,
+            int containerId,
+            BlockPos pos
+    ) {
+        if (button != 0) {
+            return false;
+        }
+
+        double mx = mouseX - leftPos;
+        double my = mouseY - topPos;
+
+        if (GuiBigSC.isOver(
+                POWER_X, POWER_Y, POWER_W, BUTTON_H, mx, my
+        )) {
+            if (!view.isPowerOn() && view.isLineTooStrong()) {
+                if (!isArmed()
+                        || armedContainerId != containerId
+                        || !pos.equals(armedPos)) {
+                    armedUntil = Util.getMillis() + ARM_DURATION_MS;
+                    armedLine = view.lineTier();
+                    armedInput = view.inputTier();
+                    armedPos = pos.immutable();
+                    armedContainerId = containerId;
+                    return true;
+                }
+            }
+
+            disarm();
+
+            SCNetwork.sendButtonClick(
+                    containerId,
+                    pos,
+                    SCMenuLayout.BTN_POWER,
+                    0
+            );
+
+            return true;
+        }
+
+        if (GuiBigSC.isOver(
+                REDSTONE_X, POWER_Y, REDSTONE_W, BUTTON_H, mx, my
+        )) {
+            disarm();
+
+            SCNetwork.sendButtonClick(
+                    containerId,
+                    pos,
+                    SCMenuLayout.BTN_REDSTONE,
+                    0
+            );
+
+            return true;
+        }
+
+        disarm();
+        return false;
+    }
+
+    public List<Component> tooltip(double relMouseX, double relMouseY) {
+        if (GuiBigSC.isOver(
+                POWER_X, POWER_Y, POWER_W, BUTTON_H,
+                relMouseX, relMouseY
+        )) {
+            List<Component> lines = new ArrayList<>();
+            boolean on = view.isPowerOn();
+
+            lines.add(
+                    on
+                            ? Component.translatableWithFallback(
+                                    "gui.siliconage.power.on",
+                                    "Питание включено"
+                            ).withStyle(ChatFormatting.GREEN)
+                            : Component.translatableWithFallback(
+                                    "gui.siliconage.power.off",
+                                    "Питание выключено"
+                            ).withStyle(ChatFormatting.GRAY)
+            );
+
+            if (view.acceptsAnyVoltage()) {
+                lines.add(Component.translatableWithFallback(
+                        "gui.siliconage.power.any_voltage",
+                        "Принимает любое напряжение"
+                ).withStyle(ChatFormatting.AQUA));
+            } else {
+                Tier input = view.inputTier();
+
+                lines.add(Component.translatableWithFallback(
+                        "gui.siliconage.power.input",
+                        "Допустимое напряжение: %s (%s EU)",
+                        input.name(),
+                        input.getVoltage()
+                ).withStyle(ChatFormatting.GRAY));
+            }
+
+            Tier line = view.lineTier();
+
+            if (line != null) {
+                lines.add(Component.translatableWithFallback(
+                        "gui.siliconage.power.line",
+                        "Напряжение сети: %s (%s EU)",
+                        line.name(),
+                        line.getVoltage()
+                ).withStyle(
+                        view.isLineTooStrong()
+                                ? ChatFormatting.RED
+                                : ChatFormatting.GRAY
+                ));
+            }
+
+            if (view.isLineTooStrong()) {
+                lines.add(Component.translatableWithFallback(
+                        "gui.siliconage.power.danger",
+                        "Опасность перенапряжения!"
+                ).withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+
+                if (!on) {
+                    lines.add(
+                            isArmed()
+                                    ? Component.translatableWithFallback(
+                                            "gui.siliconage.power.confirm",
+                                            "Нажмите ещё раз для включения!"
+                                    ).withStyle(ChatFormatting.GOLD)
+                                    : Component.translatableWithFallback(
+                                            "gui.siliconage.power.double_click",
+                                            "Для включения нажмите дважды за 1,5 с"
+                                    ).withStyle(ChatFormatting.YELLOW)
+                    );
+                }
+            }
+
+            return List.copyOf(lines);
+        }
+
+        if (GuiBigSC.isOver(
+                REDSTONE_X, POWER_Y, REDSTONE_W, BUTTON_H,
+                relMouseX, relMouseY
+        )) {
+            Component mode = switch (view.getRedstoneMode()) {
+                case 1 -> Component.translatableWithFallback(
+                        "gui.siliconage.redstone.high",
+                        "Работает при наличии сигнала"
+                ).withStyle(ChatFormatting.RED);
+
+                case 2 -> Component.translatableWithFallback(
+                        "gui.siliconage.redstone.low",
+                        "Работает при отсутствии сигнала"
+                ).withStyle(ChatFormatting.GRAY);
+
+                default -> Component.translatableWithFallback(
+                        "gui.siliconage.redstone.ignore",
+                        "Игнорирует сигнал"
+                ).withStyle(ChatFormatting.WHITE);
+            };
+
+            return List.of(
+                    Component.translatableWithFallback(
+                            "gui.siliconage.redstone.title",
+                            "Управление красным камнем"
+                    ).withStyle(ChatFormatting.GOLD),
+                    mode
+            );
+        }
+
+        return List.of();
+    }
+
+    private boolean isArmed() {
+        if (armedUntil == 0L) {
+            return false;
+        }
+
+        if (Util.getMillis() >= armedUntil
+                || view.isPowerOn()
+                || !view.isLineTooStrong()
+                || view.lineTier() != armedLine
+                || view.inputTier() != armedInput) {
+            disarm();
+            return false;
+        }
+
+        return true;
+    }
+
+    private void disarm() {
+        armedUntil = 0L;
+        armedLine = null;
+        armedInput = null;
+        armedPos = null;
+        armedContainerId = -1;
+    }
+
+    private static void drawButton(
+            GuiGraphics g,
+            int x,
+            int y,
+            int w,
+            boolean hovered,
+            boolean armed
+    ) {
+        int border = armed
+                ? AMBER
+                : hovered ? 0xFF91DFFF : 0xFF202B34;
+
+        g.fill(x, y, x + w, y + BUTTON_H, border);
+
+        g.fillGradient(
+                x + 1, y + 1,
+                x + w - 1, y + BUTTON_H - 1,
+                hovered ? 0xFF526C80 : 0xFF3B4D5C,
+                hovered ? 0xFF304756 : 0xFF202D38
+        );
+    }
+
+    private static void drawPowerIcon(
+            GuiGraphics g,
+            int x,
+            int y,
+            int color
+    ) {
+        // Central vertical stroke.
+        g.fill(x + 7, y + 2, x + 8, y + 6, color);
+
+        // Broken circular outline.
+        g.fill(x + 5, y + 3, x + 6, y + 4, color);
+        g.fill(x + 9, y + 3, x + 10, y + 4, color);
+
+        g.fill(x + 4, y + 4, x + 5, y + 7, color);
+        g.fill(x + 10, y + 4, x + 11, y + 7, color);
+
+        g.fill(x + 5, y + 7, x + 6, y + 8, color);
+        g.fill(x + 9, y + 7, x + 10, y + 8, color);
+
+        g.fill(x + 6, y + 8, x + 9, y + 9, color);
+    }
+
+    private static void drawRedstoneIcon(
+            GuiGraphics g,
+            int x,
+            int y,
+            int mode
+    ) {
+        if (mode != 1 && mode != 2) {
+            g.fill(x + 2, y + 5, x + 8, y + 6, GREY);
+            return;
+        }
+
+        boolean lit = mode == 1;
+
+        // Torch handle.
+        g.fill(x + 4, y + 5, x + 6, y + 9, 0xFF926039);
+        g.fill(x + 4, y + 5, x + 5, y + 8, 0xFFD4A56C);
+
+        // Torch head.
+        g.fill(
+                x + 3, y + 3, x + 7, y + 6,
+                lit ? 0xFFFF3434 : 0xFF702E30
+        );
+
+        g.fill(
+                x + 4, y + 2, x + 6, y + 4,
+                lit ? 0xFFFFA05C : 0xFF994548
+        );
+
+        if (lit) {
+            g.fill(x + 4, y + 3, x + 6, y + 4, 0xFFFFE09A);
+            g.fill(x + 2, y + 2, x + 3, y + 3, RED);
+            g.fill(x + 7, y + 2, x + 8, y + 3, RED);
+        }
+    }
+}

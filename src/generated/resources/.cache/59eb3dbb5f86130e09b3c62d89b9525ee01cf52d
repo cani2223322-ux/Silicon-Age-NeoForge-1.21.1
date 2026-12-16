@@ -1,0 +1,8 @@
+// 1.21.1	2026-12-17T00:29:31.4934672	Loot Tables
+335abb208cbc3464c77d20194fed9e1713d364cc data/siliconage/loot_table/blocks/cable_copper_insulated.json
+4c2fc3f2452057fd61281ea8966141077f019e48 data/siliconage/loot_table/blocks/cable_tungsten.json
+9aadf15fcbff876ee27cf077153c2ec68bebf71f data/siliconage/loot_table/blocks/chalcopyrite_ore.json
+44b8c59464ba9067fd307d576c3090e387f97e93 data/siliconage/loot_table/blocks/crusher.json
+deb200d064bcd7765ded33ca84b431cb05213cef data/siliconage/loot_table/blocks/deepslate_chalcopyrite_ore.json
+fe9aecc56a0a38f5d655b72d685ec7e7985743a0 data/siliconage/loot_table/blocks/solid_fuel.json
+ca8a322660f84ef276b2b0ccb81057008e82bd2a data/siliconage/loot_table/blocks/tank_steel.json
