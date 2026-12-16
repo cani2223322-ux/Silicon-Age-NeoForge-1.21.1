@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#siliconage:has_ore_bauxite",
+  "features": "siliconage:ore_bauxite",
+  "step": "underground_ores"
+}

@@ -1,0 +1,37 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:dust_tiny_indium"
+    },
+    {
+      "item": "siliconage:dust_tiny_indium"
+    },
+    {
+      "item": "siliconage:dust_tiny_indium"
+    },
+    {
+      "item": "siliconage:dust_tiny_indium"
+    },
+    {
+      "item": "siliconage:dust_tiny_indium"
+    },
+    {
+      "item": "siliconage:dust_tiny_indium"
+    },
+    {
+      "item": "siliconage:dust_tiny_indium"
+    },
+    {
+      "item": "siliconage:dust_tiny_indium"
+    },
+    {
+      "item": "siliconage:dust_tiny_indium"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:dust_indium"
+  }
+}

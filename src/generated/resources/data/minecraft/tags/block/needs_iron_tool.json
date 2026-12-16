@@ -1,0 +1,25 @@
+{
+  "values": [
+    "siliconage:quartzite_ore",
+    "siliconage:deepslate_quartzite_ore",
+    "siliconage:galena_ore",
+    "siliconage:deepslate_galena_ore",
+    "siliconage:sphalerite_ore",
+    "siliconage:deepslate_sphalerite_ore",
+    "siliconage:ilmenite_ore",
+    "siliconage:deepslate_ilmenite_ore",
+    "siliconage:wolframite_ore",
+    "siliconage:deepslate_wolframite_ore",
+    "siliconage:monazite_ore",
+    "siliconage:deepslate_monazite_ore",
+    "siliconage:halite_ore",
+    "siliconage:deepslate_halite_ore",
+    "siliconage:magnesite_ore",
+    "siliconage:deepslate_magnesite_ore",
+    "siliconage:metal_block_titanium",
+    "siliconage:metal_block_tungsten",
+    "siliconage:metal_block_tantalum",
+    "siliconage:metal_block_niobium",
+    "siliconage:metal_block_hafnium"
+  ]
+}

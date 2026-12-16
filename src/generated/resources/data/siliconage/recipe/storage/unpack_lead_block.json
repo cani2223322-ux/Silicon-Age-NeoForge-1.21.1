@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:lead_block"
+    }
+  ],
+  "result": {
+    "count": 9,
+    "id": "siliconage:ingot_lead"
+  }
+}

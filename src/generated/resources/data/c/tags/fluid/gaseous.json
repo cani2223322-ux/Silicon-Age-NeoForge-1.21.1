@@ -1,0 +1,28 @@
+{
+  "values": [
+    "siliconage:hydrogen",
+    "siliconage:flowing_hydrogen",
+    "siliconage:oxygen",
+    "siliconage:flowing_oxygen",
+    "siliconage:nitrogen",
+    "siliconage:flowing_nitrogen",
+    "siliconage:argon",
+    "siliconage:flowing_argon",
+    "siliconage:krypton",
+    "siliconage:flowing_krypton",
+    "siliconage:fluorine",
+    "siliconage:flowing_fluorine",
+    "siliconage:ph3",
+    "siliconage:flowing_ph3",
+    "siliconage:bcl3",
+    "siliconage:flowing_bcl3",
+    "siliconage:ash3",
+    "siliconage:flowing_ash3",
+    "siliconage:chlorine",
+    "siliconage:flowing_chlorine",
+    "siliconage:steam",
+    "siliconage:flowing_steam",
+    "siliconage:deuterium",
+    "siliconage:flowing_deuterium"
+  ]
+}

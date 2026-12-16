@@ -1,0 +1,37 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:dust_tiny_niobium"
+    },
+    {
+      "item": "siliconage:dust_tiny_niobium"
+    },
+    {
+      "item": "siliconage:dust_tiny_niobium"
+    },
+    {
+      "item": "siliconage:dust_tiny_niobium"
+    },
+    {
+      "item": "siliconage:dust_tiny_niobium"
+    },
+    {
+      "item": "siliconage:dust_tiny_niobium"
+    },
+    {
+      "item": "siliconage:dust_tiny_niobium"
+    },
+    {
+      "item": "siliconage:dust_tiny_niobium"
+    },
+    {
+      "item": "siliconage:dust_tiny_niobium"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:dust_niobium"
+  }
+}

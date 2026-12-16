@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=east,fresh=false": {
+      "model": "siliconage:block/hevea_cut_dry",
+      "y": 90
+    },
+    "facing=east,fresh=true": {
+      "model": "siliconage:block/hevea_cut_fresh",
+      "y": 90
+    },
+    "facing=north,fresh=false": {
+      "model": "siliconage:block/hevea_cut_dry"
+    },
+    "facing=north,fresh=true": {
+      "model": "siliconage:block/hevea_cut_fresh"
+    },
+    "facing=south,fresh=false": {
+      "model": "siliconage:block/hevea_cut_dry",
+      "y": 180
+    },
+    "facing=south,fresh=true": {
+      "model": "siliconage:block/hevea_cut_fresh",
+      "y": 180
+    },
+    "facing=west,fresh=false": {
+      "model": "siliconage:block/hevea_cut_dry",
+      "y": 270
+    },
+    "facing=west,fresh=true": {
+      "model": "siliconage:block/hevea_cut_fresh",
+      "y": 270
+    }
+  }
+}

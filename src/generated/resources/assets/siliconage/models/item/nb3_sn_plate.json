@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "siliconage:item/nb3_sn_plate"
+  }
+}

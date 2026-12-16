@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#minecraft:is_overworld",
+  "features": "siliconage:ore_chalcopyrite",
+  "step": "underground_ores"
+}

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "siliconage:item/purified_crushed_ore_gold"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "item": "minecraft:coal"
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:dust_carbon"
+  },
+  "secondary_chance": 0.1,
+  "secondary_result": {
+    "count": 1,
+    "id": "siliconage:dust_tiny_ash"
+  },
+  "ticks": 100
+}

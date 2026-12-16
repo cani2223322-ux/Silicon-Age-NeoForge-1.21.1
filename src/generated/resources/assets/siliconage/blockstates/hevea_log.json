@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "siliconage:block/hevea_log_horizontal",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y": {
+      "model": "siliconage:block/hevea_log"
+    },
+    "axis=z": {
+      "model": "siliconage:block/hevea_log_horizontal",
+      "x": 90
+    }
+  }
+}

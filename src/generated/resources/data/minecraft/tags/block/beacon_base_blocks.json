@@ -1,0 +1,27 @@
+{
+  "values": [
+    "siliconage:lead_block",
+    "siliconage:metal_block_copper",
+    "siliconage:metal_block_tin",
+    "siliconage:metal_block_zinc",
+    "siliconage:metal_block_germanium",
+    "siliconage:metal_block_titanium",
+    "siliconage:metal_block_tungsten",
+    "siliconage:metal_block_tantalum",
+    "siliconage:metal_block_zirconium",
+    "siliconage:metal_block_platinum",
+    "siliconage:metal_block_neodymium",
+    "siliconage:metal_block_lithium",
+    "siliconage:metal_block_aluminium",
+    "siliconage:metal_block_silver",
+    "siliconage:metal_block_gallium",
+    "siliconage:metal_block_indium",
+    "siliconage:metal_block_niobium",
+    "siliconage:metal_block_hafnium",
+    "siliconage:metal_block_palladium",
+    "siliconage:metal_block_cerium",
+    "siliconage:metal_block_lanthanum",
+    "siliconage:metal_block_steel",
+    "siliconage:metal_block_magnesium"
+  ]
+}

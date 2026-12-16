@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "siliconage:block/hevea_log_top",
+    "side": "siliconage:block/hevea_log_side"
+  }
+}

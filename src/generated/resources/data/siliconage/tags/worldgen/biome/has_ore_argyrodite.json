@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "#c:is_badlands",
+      "required": false
+    },
+    {
+      "id": "#c:is_hill",
+      "required": false
+    }
+  ]
+}

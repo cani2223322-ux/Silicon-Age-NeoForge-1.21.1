@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:metal_block_indium"
+    }
+  ],
+  "result": {
+    "count": 9,
+    "id": "siliconage:ingot_indium"
+  }
+}

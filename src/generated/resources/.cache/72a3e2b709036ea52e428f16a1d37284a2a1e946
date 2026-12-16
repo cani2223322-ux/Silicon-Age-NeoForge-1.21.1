@@ -1,0 +1,27 @@
+// 1.21.1	2026-12-17T01:06:21.1783026	Tags for minecraft:fluid mod id siliconage
+79c67920e994e3d1ca23fdbd431712d198f83a14 data/c/tags/fluid/argon.json
+dd22f292fa90df82e25ed4bcbfd1f31b7cd0cd6b data/c/tags/fluid/arsine.json
+4865f14fe69c29a59bae8d5ad1266581ba59aa03 data/c/tags/fluid/boron_trichloride.json
+222f152419b1f5386a11ab1139b366c6909e1cba data/c/tags/fluid/chlorine.json
+3d9dc75a43ce43adffe833047065085c6825b28b data/c/tags/fluid/crude_oil.json
+5a20b427821ca6878dd409480dd40444cec5143c data/c/tags/fluid/deuterium.json
+becb9bbb81293997f0e6ffb98d09aac99e37a3f1 data/c/tags/fluid/developer.json
+2140ec7751987a4111bce9e2e09fc34ffb58f680 data/c/tags/fluid/diesel.json
+c0ea9e3bca4bf24ab2c0e1b92c0d5506948a44c0 data/c/tags/fluid/fluorine.json
+8ce0d60bdb24a6db779de23aa3e2c4794dad1f67 data/c/tags/fluid/gaseous.json
+fe8e0b68d645a9fae40867129b549fee6f34dcc3 data/c/tags/fluid/heavy_water.json
+df64bc2f68b9d34c3e47478a0708148324f83a80 data/c/tags/fluid/helium.json
+e12611c3179eaa43766c07eefa0e6844238bba53 data/c/tags/fluid/hydrofluoric_acid.json
+4ad6e0daa64fde4f80295f4e6e989e230a50dcac data/c/tags/fluid/hydrogen.json
+eba8f1f2ae6301911032ad236fc7343274a04e75 data/c/tags/fluid/hydrogen_chloride.json
+aa2b1fc6f3bb8b60c8228d264b361d4c0c1beca4 data/c/tags/fluid/krypton.json
+a99e423f5c215f35e55c97a6fab4ef78b75adf14 data/c/tags/fluid/nitrogen.json
+8d05b2ac3ddfaf803dfb5f042dae68819d1321ab data/c/tags/fluid/oxygen.json
+65011330f92db8058b528826fe6c59ba237f12ab data/c/tags/fluid/phosphine.json
+b99e35f3fc0c03d275a004760895dbafdfd7fa59 data/c/tags/fluid/photoresist.json
+733ee95d650fdb53af8673a039e04b55e2e7e88b data/c/tags/fluid/singular_matter.json
+fe0ba33b2104dc1ca858be07c04bcd502c3a4741 data/c/tags/fluid/sodium_hydroxide.json
+eb33f843b39675f1510c3f38407e449d5d415c2a data/c/tags/fluid/steam.json
+6ac8d7fd0faefd1c059cf87b0cdf0cb31541317f data/c/tags/fluid/titanium_tetrachloride.json
+dd5460524679db89a84eca7cfb353f4d836533d3 data/c/tags/fluid/trichlorosilane.json
+5e4bc72d88b060e603a7b659dcea3c95369d6587 data/c/tags/fluid/zirconium_tetrachloride.json

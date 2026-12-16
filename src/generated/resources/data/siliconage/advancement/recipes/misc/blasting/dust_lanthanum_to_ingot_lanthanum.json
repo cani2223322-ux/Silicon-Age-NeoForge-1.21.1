@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_src": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:dust_lanthanum"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "siliconage:blasting/dust_lanthanum_to_ingot_lanthanum"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_src"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "siliconage:blasting/dust_lanthanum_to_ingot_lanthanum"
+    ]
+  }
+}

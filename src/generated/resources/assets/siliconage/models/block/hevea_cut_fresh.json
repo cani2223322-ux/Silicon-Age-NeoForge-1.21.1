@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "siliconage:block/hevea_tap_fresh",
+    "side": "siliconage:block/hevea_log_side",
+    "top": "siliconage:block/hevea_log_top"
+  }
+}

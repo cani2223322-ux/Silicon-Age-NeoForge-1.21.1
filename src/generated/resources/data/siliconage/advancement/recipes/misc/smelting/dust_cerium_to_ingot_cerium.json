@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_src": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:dust_cerium"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "siliconage:smelting/dust_cerium_to_ingot_cerium"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_src"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "siliconage:smelting/dust_cerium_to_ingot_cerium"
+    ]
+  }
+}

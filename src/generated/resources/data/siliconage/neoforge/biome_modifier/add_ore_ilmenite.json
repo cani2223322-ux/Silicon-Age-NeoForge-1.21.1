@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#siliconage:has_ore_ilmenite",
+  "features": "siliconage:ore_ilmenite",
+  "step": "underground_ores"
+}

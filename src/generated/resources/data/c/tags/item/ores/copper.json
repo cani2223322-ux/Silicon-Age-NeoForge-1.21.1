@@ -1,6 +1,8 @@
 {
   "values": [
     "siliconage:chalcopyrite_ore",
+    "siliconage:deepslate_chalcopyrite_ore",
+    "siliconage:chalcopyrite_ore",
     "siliconage:deepslate_chalcopyrite_ore"
   ]
 }

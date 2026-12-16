@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#siliconage:has_ore_sperrylite",
+  "features": "siliconage:ore_sperrylite",
+  "step": "underground_ores"
+}

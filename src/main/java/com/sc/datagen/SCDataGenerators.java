@@ -62,6 +62,26 @@ public final class SCDataGenerators {
         CompletableFuture<HolderLookup.Provider> lookup =
                 event.getLookupProvider();
 
+        generator.addProvider(
+                event.includeServer(),
+                new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(
+                        output,
+                        lookup,
+                        com.sc.worldgen.SCWorldGenBootstrap.createBuilder(),
+                        Set.of(SiliconAgeMod.MODID)
+                )
+        );
+
+        generator.addProvider(
+                event.includeServer(),
+                new SCPhase1TagsProvider.SCBiomeTags(output, lookup, existingFileHelper)
+        );
+
+        generator.addProvider(
+                event.includeServer(),
+                new SCPhase1TagsProvider.SCFluidTags(output, lookup, existingFileHelper)
+        );
+
         SCBlockTagsProvider blockTags = generator.addProvider(
                 event.includeServer(),
                 new SCBlockTagsProvider(output, lookup, existingFileHelper)
@@ -151,6 +171,7 @@ public final class SCDataGenerators {
                     SCContent0.SOLID_FUEL_GENERATOR.get(),
                     SCContent0.CRUSHER.get()
             );
+            SCPhase1TagsProvider.addBlockTags(this::tag);
         }
     }
 
@@ -187,6 +208,7 @@ public final class SCDataGenerators {
             tag(SCTags.CRUSHED_ORES_COPPER).add(
                     SCContent0.CRUSHED_ORE_COPPER.get()
             );
+            SCPhase1TagsProvider.addItemTags(this::tag);
         }
     }
 
@@ -231,6 +253,19 @@ public final class SCDataGenerators {
                 dropWithSavedMachine(SCContent0.SOLID_FUEL_GENERATOR.get());
                 dropWithSavedMachine(SCContent0.CRUSHER.get());
                 dropWithSavedMachine(SCContent0.TANK_STEEL.get());
+
+                SCPhase1RecipesAndLoot.addLootTables(
+                        this::dropSelf,
+                        this::dropOther,
+                        () -> add(
+                                com.sc.init.SCContent1.HEVEA_LEAVES.get(),
+                                createLeavesDrops(
+                                        com.sc.init.SCContent1.HEVEA_LEAVES.get(),
+                                        com.sc.init.SCContent1.HEVEA_SAPLING.get(),
+                                        NORMAL_LEAVES_SAPLING_CHANCES
+                                )
+                        )
+                );
             }
 
             private void dropWithSavedMachine(Block block) {
@@ -269,15 +304,9 @@ public final class SCDataGenerators {
 
             @Override
             protected Iterable<Block> getKnownBlocks() {
-                return List.of(
-                        SCContent0.CHALCOPYRITE_ORE.get(),
-                        SCContent0.DEEPSLATE_CHALCOPYRITE_ORE.get(),
-                        SCContent0.CABLE_COPPER_INSULATED.get(),
-                        SCContent0.CABLE_TUNGSTEN.get(),
-                        SCContent0.SOLID_FUEL_GENERATOR.get(),
-                        SCContent0.CRUSHER.get(),
-                        SCContent0.TANK_STEEL.get()
-                );
+                return com.sc.registry.SCRegistries.BLOCKS.getEntries().stream()
+                        .map(h -> (Block) h.get())
+                        .toList();
             }
         }
     }
@@ -296,6 +325,7 @@ public final class SCDataGenerators {
             buildCraftingRecipes(recipeOutput);
             buildCookingRecipes(recipeOutput);
             buildCrushingRecipes(recipeOutput);
+            SCPhase1RecipesAndLoot.addRecipes(recipeOutput);
         }
 
         private void buildCraftingRecipes(RecipeOutput recipeOutput) {
@@ -531,6 +561,7 @@ public final class SCDataGenerators {
                     SCContent0.CABLE_TUNGSTEN.get(),
                     "cable_tungsten"
             );
+            SCPhase1Models.registerBlockStates(this);
         }
 
         private void registerMachine(
@@ -651,6 +682,7 @@ public final class SCDataGenerators {
             for (UpgradeType type : UpgradeType.values()) {
                 basicItem(SCContent0.upgrade(type).get());
             }
+            SCPhase1Models.registerItemModels(this);
         }
 
         public net.neoforged.neoforge.client.model.generators.ItemModelBuilder

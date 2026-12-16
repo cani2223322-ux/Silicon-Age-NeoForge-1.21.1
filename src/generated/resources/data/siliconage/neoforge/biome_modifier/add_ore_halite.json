@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#siliconage:has_ore_halite",
+  "features": "siliconage:ore_halite",
+  "step": "underground_ores"
+}

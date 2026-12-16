@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#siliconage:has_hevea",
+  "features": "siliconage:hevea_tree",
+  "step": "vegetal_decoration"
+}

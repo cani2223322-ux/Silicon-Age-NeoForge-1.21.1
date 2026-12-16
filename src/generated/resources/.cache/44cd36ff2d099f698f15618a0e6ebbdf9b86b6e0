@@ -1,0 +1,13 @@
+// 1.21.1	2026-12-17T01:06:21.1864491	Tags for minecraft:worldgen/biome mod id siliconage
+8836136fc54b0388bb7dfbdddc1ed372739dc4ab data/siliconage/tags/worldgen/biome/has_hevea.json
+31c11b596cceec1161cd6d719c1e20b810a91e09 data/siliconage/tags/worldgen/biome/has_ore_argyrodite.json
+6d81c6ed128c9d6d03ae76f83676941a6548d3b5 data/siliconage/tags/worldgen/biome/has_ore_baddeleyite.json
+d1ec6aa9b4ad8fe62770d5073e2aa5dcb58fc8f3 data/siliconage/tags/worldgen/biome/has_ore_bauxite.json
+cd9d4b218699522dc5b078e157ff99a586b08fff data/siliconage/tags/worldgen/biome/has_ore_halite.json
+6d81c6ed128c9d6d03ae76f83676941a6548d3b5 data/siliconage/tags/worldgen/biome/has_ore_ilmenite.json
+6d81c6ed128c9d6d03ae76f83676941a6548d3b5 data/siliconage/tags/worldgen/biome/has_ore_magnesite.json
+d1b261c5ad357eb47183300909446a20dafdcc2e data/siliconage/tags/worldgen/biome/has_ore_monazite.json
+31c11b596cceec1161cd6d719c1e20b810a91e09 data/siliconage/tags/worldgen/biome/has_ore_sperrylite.json
+6d81c6ed128c9d6d03ae76f83676941a6548d3b5 data/siliconage/tags/worldgen/biome/has_ore_spodumene.json
+6d81c6ed128c9d6d03ae76f83676941a6548d3b5 data/siliconage/tags/worldgen/biome/has_ore_tantalite.json
+6d81c6ed128c9d6d03ae76f83676941a6548d3b5 data/siliconage/tags/worldgen/biome/has_ore_wolframite.json

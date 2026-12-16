@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "siliconage:item/dust_tiny_indium"
+  }
+}

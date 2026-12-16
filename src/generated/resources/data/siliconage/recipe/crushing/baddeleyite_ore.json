@@ -1,0 +1,11 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "tag": "c:ores/zirconium"
+  },
+  "result": {
+    "count": 2,
+    "id": "siliconage:crushed_ore_zirconium"
+  },
+  "ticks": 120
+}

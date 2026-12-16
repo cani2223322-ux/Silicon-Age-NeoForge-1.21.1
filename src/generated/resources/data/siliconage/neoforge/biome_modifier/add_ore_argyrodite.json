@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#siliconage:has_ore_argyrodite",
+  "features": "siliconage:ore_argyrodite",
+  "step": "underground_ores"
+}

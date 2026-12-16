@@ -40,13 +40,24 @@ public final class SCRegistries {
     public static final DeferredRegister<RecipeSerializer<?>> RECIPE_SERIALIZERS =
             DeferredRegister.create(Registries.RECIPE_SERIALIZER, SiliconAgeMod.MODID);
 
+    public static final DeferredRegister<net.neoforged.neoforge.fluids.FluidType> FLUID_TYPES =
+            DeferredRegister.create(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.FLUID_TYPES, SiliconAgeMod.MODID);
+
+    public static final DeferredRegister<net.minecraft.world.level.material.Fluid> FLUIDS =
+            DeferredRegister.create(Registries.FLUID, SiliconAgeMod.MODID);
+
+    public static final DeferredRegister<net.minecraft.world.level.levelgen.feature.Feature<?>> FEATURES =
+            DeferredRegister.create(Registries.FEATURE, SiliconAgeMod.MODID);
+
     private SCRegistries() {
     }
 
     public static void register(IEventBus modBus) {
         SCSounds.init();
         com.sc.component.SCDataComponents.init();
+        com.sc.fluid.SCFluids.init();
         com.sc.init.SCContent0.init();
+        com.sc.init.SCContent1.init();
 
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
@@ -57,5 +68,8 @@ public final class SCRegistries {
         CREATIVE_TABS.register(modBus);
         RECIPE_TYPES.register(modBus);
         RECIPE_SERIALIZERS.register(modBus);
+        FLUID_TYPES.register(modBus);
+        FLUIDS.register(modBus);
+        FEATURES.register(modBus);
     }
 }

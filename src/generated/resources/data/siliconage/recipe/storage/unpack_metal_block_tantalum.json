@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:metal_block_tantalum"
+    }
+  ],
+  "result": {
+    "count": 9,
+    "id": "siliconage:ingot_tantalum"
+  }
+}

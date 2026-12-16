@@ -1,0 +1,64 @@
+{
+  "variants": {
+    "facing=east,level=0": {
+      "model": "siliconage:block/latex_cup_empty",
+      "y": 90
+    },
+    "facing=east,level=1": {
+      "model": "siliconage:block/latex_cup_full",
+      "y": 90
+    },
+    "facing=east,level=2": {
+      "model": "siliconage:block/latex_cup_full",
+      "y": 90
+    },
+    "facing=east,level=3": {
+      "model": "siliconage:block/latex_cup_full",
+      "y": 90
+    },
+    "facing=north,level=0": {
+      "model": "siliconage:block/latex_cup_empty"
+    },
+    "facing=north,level=1": {
+      "model": "siliconage:block/latex_cup_full"
+    },
+    "facing=north,level=2": {
+      "model": "siliconage:block/latex_cup_full"
+    },
+    "facing=north,level=3": {
+      "model": "siliconage:block/latex_cup_full"
+    },
+    "facing=south,level=0": {
+      "model": "siliconage:block/latex_cup_empty",
+      "y": 180
+    },
+    "facing=south,level=1": {
+      "model": "siliconage:block/latex_cup_full",
+      "y": 180
+    },
+    "facing=south,level=2": {
+      "model": "siliconage:block/latex_cup_full",
+      "y": 180
+    },
+    "facing=south,level=3": {
+      "model": "siliconage:block/latex_cup_full",
+      "y": 180
+    },
+    "facing=west,level=0": {
+      "model": "siliconage:block/latex_cup_empty",
+      "y": 270
+    },
+    "facing=west,level=1": {
+      "model": "siliconage:block/latex_cup_full",
+      "y": 270
+    },
+    "facing=west,level=2": {
+      "model": "siliconage:block/latex_cup_full",
+      "y": 270
+    },
+    "facing=west,level=3": {
+      "model": "siliconage:block/latex_cup_full",
+      "y": 270
+    }
+  }
+}
