@@ -1,0 +1,3556 @@
+{
+  "counts": {
+    "legacy_registerBlock_calls": 73,
+    "legacy_registerItem_calls": 61,
+    "legacy_registerTileEntity_calls": 51,
+    "legacy_registerModEntity_calls": 28,
+    "target_1_21_1_blocks": 220,
+    "target_1_21_1_items": 280,
+    "target_1_21_1_fluids": 25
+  },
+  "fluids": [
+    {
+      "id": "hcl",
+      "legacy": "hcl"
+    },
+    {
+      "id": "sihcl3",
+      "legacy": "sihcl3"
+    },
+    {
+      "id": "hydrogen",
+      "legacy": "hydrogen"
+    },
+    {
+      "id": "oxygen",
+      "legacy": "oxygen"
+    },
+    {
+      "id": "nitrogen",
+      "legacy": "nitrogen"
+    },
+    {
+      "id": "argon",
+      "legacy": "argon"
+    },
+    {
+      "id": "krypton",
+      "legacy": "krypton"
+    },
+    {
+      "id": "fluorine",
+      "legacy": "fluorine"
+    },
+    {
+      "id": "photoresist",
+      "legacy": "photoresist"
+    },
+    {
+      "id": "developer",
+      "legacy": "developer"
+    },
+    {
+      "id": "hf",
+      "legacy": "hf"
+    },
+    {
+      "id": "ph3",
+      "legacy": "ph3"
+    },
+    {
+      "id": "bcl3",
+      "legacy": "bcl3"
+    },
+    {
+      "id": "ash3",
+      "legacy": "ash3"
+    },
+    {
+      "id": "naoh",
+      "legacy": "naoh"
+    },
+    {
+      "id": "chlorine",
+      "legacy": "chlorine"
+    },
+    {
+      "id": "steam",
+      "legacy": "steam"
+    },
+    {
+      "id": "crudeoil",
+      "legacy": "crudeoil"
+    },
+    {
+      "id": "diesel",
+      "legacy": "diesel"
+    },
+    {
+      "id": "liquidhelium",
+      "legacy": "liquidhelium"
+    },
+    {
+      "id": "deuterium",
+      "legacy": "deuterium"
+    },
+    {
+      "id": "ticl4",
+      "legacy": "ticl4"
+    },
+    {
+      "id": "heavywater",
+      "legacy": "heavywater"
+    },
+    {
+      "id": "singularmatter",
+      "legacy": "singularmatter"
+    },
+    {
+      "id": "zrcl4",
+      "legacy": "zrcl4"
+    }
+  ],
+  "flattened_blocks": [
+    {
+      "id": "quartzite_ore",
+      "category": "ore",
+      "legacy": "oreSC:QUARTZITE"
+    },
+    {
+      "id": "deepslate_quartzite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:QUARTZITE"
+    },
+    {
+      "id": "chalcopyrite_ore",
+      "category": "ore",
+      "legacy": "oreSC:CHALCOPYRITE"
+    },
+    {
+      "id": "deepslate_chalcopyrite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:CHALCOPYRITE"
+    },
+    {
+      "id": "cassiterite_ore",
+      "category": "ore",
+      "legacy": "oreSC:CASSITERITE"
+    },
+    {
+      "id": "deepslate_cassiterite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:CASSITERITE"
+    },
+    {
+      "id": "galena_ore",
+      "category": "ore",
+      "legacy": "oreSC:GALENA"
+    },
+    {
+      "id": "deepslate_galena_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:GALENA"
+    },
+    {
+      "id": "sphalerite_ore",
+      "category": "ore",
+      "legacy": "oreSC:SPHALERITE"
+    },
+    {
+      "id": "deepslate_sphalerite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:SPHALERITE"
+    },
+    {
+      "id": "bauxite_ore",
+      "category": "ore",
+      "legacy": "oreSC:BAUXITE"
+    },
+    {
+      "id": "deepslate_bauxite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:BAUXITE"
+    },
+    {
+      "id": "ilmenite_ore",
+      "category": "ore",
+      "legacy": "oreSC:ILMENITE"
+    },
+    {
+      "id": "deepslate_ilmenite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:ILMENITE"
+    },
+    {
+      "id": "wolframite_ore",
+      "category": "ore",
+      "legacy": "oreSC:WOLFRAMITE"
+    },
+    {
+      "id": "deepslate_wolframite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:WOLFRAMITE"
+    },
+    {
+      "id": "argyrodite_ore",
+      "category": "ore",
+      "legacy": "oreSC:ARGYRODITE"
+    },
+    {
+      "id": "deepslate_argyrodite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:ARGYRODITE"
+    },
+    {
+      "id": "tantalite_ore",
+      "category": "ore",
+      "legacy": "oreSC:TANTALITE"
+    },
+    {
+      "id": "deepslate_tantalite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:TANTALITE"
+    },
+    {
+      "id": "baddeleyite_ore",
+      "category": "ore",
+      "legacy": "oreSC:BADDELEYITE"
+    },
+    {
+      "id": "deepslate_baddeleyite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:BADDELEYITE"
+    },
+    {
+      "id": "sperrylite_ore",
+      "category": "ore",
+      "legacy": "oreSC:SPERRYLITE"
+    },
+    {
+      "id": "deepslate_sperrylite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:SPERRYLITE"
+    },
+    {
+      "id": "monazite_ore",
+      "category": "ore",
+      "legacy": "oreSC:MONAZITE"
+    },
+    {
+      "id": "deepslate_monazite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:MONAZITE"
+    },
+    {
+      "id": "halite_ore",
+      "category": "ore",
+      "legacy": "oreSC:HALITE"
+    },
+    {
+      "id": "deepslate_halite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:HALITE"
+    },
+    {
+      "id": "magnesite_ore",
+      "category": "ore",
+      "legacy": "oreSC:MAGNESITE"
+    },
+    {
+      "id": "deepslate_magnesite_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:MAGNESITE"
+    },
+    {
+      "id": "spodumene_ore",
+      "category": "ore",
+      "legacy": "oreSC:SPODUMENE"
+    },
+    {
+      "id": "deepslate_spodumene_ore",
+      "category": "ore_deepslate",
+      "legacy": "oreSC:SPODUMENE"
+    },
+    {
+      "id": "cable_copper_bare",
+      "category": "cable",
+      "legacy": "cableSC:COPPER_BARE"
+    },
+    {
+      "id": "cable_copper_insulated",
+      "category": "cable",
+      "legacy": "cableSC:COPPER_INSULATED"
+    },
+    {
+      "id": "cable_silver",
+      "category": "cable",
+      "legacy": "cableSC:SILVER"
+    },
+    {
+      "id": "cable_tungsten",
+      "category": "cable",
+      "legacy": "cableSC:TUNGSTEN"
+    },
+    {
+      "id": "cable_superconductor",
+      "category": "cable",
+      "legacy": "cableSC:SUPERCONDUCTOR"
+    },
+    {
+      "id": "cable_niobium_titanium",
+      "category": "cable",
+      "legacy": "cableSC:NIOBIUM_TITANIUM"
+    },
+    {
+      "id": "cable_quantum",
+      "category": "cable",
+      "legacy": "cableSC:QUANTUM"
+    },
+    {
+      "id": "cable_exo",
+      "category": "cable",
+      "legacy": "cableSC:EXO"
+    },
+    {
+      "id": "cable_singular",
+      "category": "cable",
+      "legacy": "cableSC:SINGULAR"
+    },
+    {
+      "id": "pipe_copper",
+      "category": "pipe",
+      "legacy": "pipeSC:COPPER"
+    },
+    {
+      "id": "pipe_steel",
+      "category": "pipe",
+      "legacy": "pipeSC:STEEL"
+    },
+    {
+      "id": "pipe_ptfe",
+      "category": "pipe",
+      "legacy": "pipeSC:PTFE"
+    },
+    {
+      "id": "pipe_titanium",
+      "category": "pipe",
+      "legacy": "pipeSC:TITANIUM"
+    },
+    {
+      "id": "crusher",
+      "category": "machine",
+      "legacy": "MachineType.CRUSHER"
+    },
+    {
+      "id": "ore_washer",
+      "category": "machine",
+      "legacy": "MachineType.ORE_WASHER"
+    },
+    {
+      "id": "blast_furnace",
+      "category": "machine",
+      "legacy": "MachineType.BLAST_FURNACE"
+    },
+    {
+      "id": "chem_reactor",
+      "category": "machine",
+      "legacy": "MachineType.CHEM_REACTOR"
+    },
+    {
+      "id": "cvd_chamber",
+      "category": "machine",
+      "legacy": "MachineType.CVD_CHAMBER"
+    },
+    {
+      "id": "czochralski_puller",
+      "category": "machine",
+      "legacy": "MachineType.CZOCHRALSKI_PULLER"
+    },
+    {
+      "id": "czochralski_puller_ev",
+      "category": "machine",
+      "legacy": "MachineType.CZOCHRALSKI_PULLER_EV"
+    },
+    {
+      "id": "wire_saw",
+      "category": "machine",
+      "legacy": "MachineType.WIRE_SAW"
+    },
+    {
+      "id": "oxidation_furnace",
+      "category": "machine",
+      "legacy": "MachineType.OXIDATION_FURNACE"
+    },
+    {
+      "id": "photoresist_coater",
+      "category": "machine",
+      "legacy": "MachineType.PHOTORESIST_COATER"
+    },
+    {
+      "id": "stepper",
+      "category": "machine",
+      "legacy": "MachineType.STEPPER"
+    },
+    {
+      "id": "stepper_ev",
+      "category": "machine",
+      "legacy": "MachineType.STEPPER_EV"
+    },
+    {
+      "id": "etching_bath",
+      "category": "machine",
+      "legacy": "MachineType.ETCHING_BATH"
+    },
+    {
+      "id": "ion_implanter",
+      "category": "machine",
+      "legacy": "MachineType.ION_IMPLANTER"
+    },
+    {
+      "id": "sputterer",
+      "category": "machine",
+      "legacy": "MachineType.SPUTTERER"
+    },
+    {
+      "id": "dicing_saw",
+      "category": "machine",
+      "legacy": "MachineType.DICING_SAW"
+    },
+    {
+      "id": "packager",
+      "category": "machine",
+      "legacy": "MachineType.PACKAGER"
+    },
+    {
+      "id": "centrifuge",
+      "category": "machine",
+      "legacy": "MachineType.CENTRIFUGE"
+    },
+    {
+      "id": "chlor_alkali_electrolyzer",
+      "category": "machine",
+      "legacy": "MachineType.CHLOR_ALKALI_ELECTROLYZER"
+    },
+    {
+      "id": "air_separator",
+      "category": "machine",
+      "legacy": "MachineType.AIR_SEPARATOR"
+    },
+    {
+      "id": "refinery",
+      "category": "machine",
+      "legacy": "MachineType.REFINERY"
+    },
+    {
+      "id": "rolling_machine",
+      "category": "machine",
+      "legacy": "MachineType.ROLLING_MACHINE"
+    },
+    {
+      "id": "upgrade_station_mv",
+      "category": "machine",
+      "legacy": "MachineType.UPGRADE_STATION_MV"
+    },
+    {
+      "id": "upgrade_station_hv",
+      "category": "machine",
+      "legacy": "MachineType.UPGRADE_STATION_HV"
+    },
+    {
+      "id": "upgrade_station_ev",
+      "category": "machine",
+      "legacy": "MachineType.UPGRADE_STATION_EV"
+    },
+    {
+      "id": "kiln",
+      "category": "machine",
+      "legacy": "MachineType.KILN"
+    },
+    {
+      "id": "fluid_cell_filler",
+      "category": "machine",
+      "legacy": "MachineType.FLUID_CELL_FILLER"
+    },
+    {
+      "id": "boiler_lv",
+      "category": "machine",
+      "legacy": "MachineType.BOILER_LV"
+    },
+    {
+      "id": "boiler_mv",
+      "category": "machine",
+      "legacy": "MachineType.BOILER_MV"
+    },
+    {
+      "id": "electric_furnace",
+      "category": "machine",
+      "legacy": "MachineType.ELECTRIC_FURNACE"
+    },
+    {
+      "id": "induction_furnace",
+      "category": "machine",
+      "legacy": "MachineType.INDUCTION_FURNACE"
+    },
+    {
+      "id": "matter_compressor",
+      "category": "machine",
+      "legacy": "MachineType.MATTER_COMPRESSOR"
+    },
+    {
+      "id": "euv_lithograph",
+      "category": "machine",
+      "legacy": "MachineType.EUV_LITHOGRAPH"
+    },
+    {
+      "id": "water_pump",
+      "category": "machine",
+      "legacy": "MachineType.WATER_PUMP"
+    },
+    {
+      "id": "plantation",
+      "category": "machine",
+      "legacy": "MachineType.PLANTATION"
+    },
+    {
+      "id": "combustion",
+      "category": "generator",
+      "legacy": "GeneratorType.COMBUSTION"
+    },
+    {
+      "id": "solar_si",
+      "category": "generator",
+      "legacy": "GeneratorType.SOLAR_SI"
+    },
+    {
+      "id": "steam_turbine",
+      "category": "generator",
+      "legacy": "GeneratorType.STEAM_TURBINE"
+    },
+    {
+      "id": "gas_turbine",
+      "category": "generator",
+      "legacy": "GeneratorType.GAS_TURBINE"
+    },
+    {
+      "id": "solar_gaas",
+      "category": "generator",
+      "legacy": "GeneratorType.SOLAR_GAAS"
+    },
+    {
+      "id": "plasma_generator",
+      "category": "generator",
+      "legacy": "GeneratorType.PLASMA_GENERATOR"
+    },
+    {
+      "id": "fusion_reactor",
+      "category": "generator",
+      "legacy": "GeneratorType.FUSION_REACTOR"
+    },
+    {
+      "id": "solid_fuel",
+      "category": "generator",
+      "legacy": "GeneratorType.SOLID_FUEL"
+    },
+    {
+      "id": "wind_turbine",
+      "category": "generator",
+      "legacy": "GeneratorType.WIND_TURBINE"
+    },
+    {
+      "id": "water_wheel",
+      "category": "generator",
+      "legacy": "GeneratorType.WATER_WHEEL"
+    },
+    {
+      "id": "thermoelectric",
+      "category": "generator",
+      "legacy": "GeneratorType.THERMOELECTRIC"
+    },
+    {
+      "id": "geothermal",
+      "category": "generator",
+      "legacy": "GeneratorType.GEOTHERMAL"
+    },
+    {
+      "id": "fuel_cell",
+      "category": "generator",
+      "legacy": "GeneratorType.FUEL_CELL"
+    },
+    {
+      "id": "rtg",
+      "category": "generator",
+      "legacy": "GeneratorType.RTG"
+    },
+    {
+      "id": "solar_nano",
+      "category": "generator",
+      "legacy": "GeneratorType.SOLAR_NANO"
+    },
+    {
+      "id": "solar_quantum",
+      "category": "generator",
+      "legacy": "GeneratorType.SOLAR_QUANTUM"
+    },
+    {
+      "id": "solar_exo",
+      "category": "generator",
+      "legacy": "GeneratorType.SOLAR_EXO"
+    },
+    {
+      "id": "plasma_reactor",
+      "category": "generator",
+      "legacy": "GeneratorType.PLASMA_REACTOR"
+    },
+    {
+      "id": "gen_tokamak",
+      "category": "generator",
+      "legacy": "GeneratorType.TOKAMAK"
+    },
+    {
+      "id": "exo_reactor",
+      "category": "generator",
+      "legacy": "GeneratorType.EXO_REACTOR"
+    },
+    {
+      "id": "creative",
+      "category": "generator",
+      "legacy": "GeneratorType.CREATIVE"
+    },
+    {
+      "id": "tokamak_xv",
+      "category": "generator",
+      "legacy": "GeneratorType.TOKAMAK_XV"
+    },
+    {
+      "id": "singular_reactor",
+      "category": "generator",
+      "legacy": "GeneratorType.SINGULAR_REACTOR"
+    },
+    {
+      "id": "energy_storage_lv",
+      "category": "energy_storage",
+      "legacy": "energyStorageSC:LV"
+    },
+    {
+      "id": "charge_pad_lv",
+      "category": "charge_pad",
+      "legacy": "chargePadSC:LV"
+    },
+    {
+      "id": "wireless_tx_lv",
+      "category": "wireless",
+      "legacy": "wirelessTx:LV"
+    },
+    {
+      "id": "wireless_rx_lv",
+      "category": "wireless",
+      "legacy": "wirelessRx:LV"
+    },
+    {
+      "id": "energy_storage_mv",
+      "category": "energy_storage",
+      "legacy": "energyStorageSC:MV"
+    },
+    {
+      "id": "charge_pad_mv",
+      "category": "charge_pad",
+      "legacy": "chargePadSC:MV"
+    },
+    {
+      "id": "wireless_tx_mv",
+      "category": "wireless",
+      "legacy": "wirelessTx:MV"
+    },
+    {
+      "id": "wireless_rx_mv",
+      "category": "wireless",
+      "legacy": "wirelessRx:MV"
+    },
+    {
+      "id": "energy_storage_hv",
+      "category": "energy_storage",
+      "legacy": "energyStorageSC:HV"
+    },
+    {
+      "id": "charge_pad_hv",
+      "category": "charge_pad",
+      "legacy": "chargePadSC:HV"
+    },
+    {
+      "id": "wireless_tx_hv",
+      "category": "wireless",
+      "legacy": "wirelessTx:HV"
+    },
+    {
+      "id": "wireless_rx_hv",
+      "category": "wireless",
+      "legacy": "wirelessRx:HV"
+    },
+    {
+      "id": "energy_storage_ev",
+      "category": "energy_storage",
+      "legacy": "energyStorageSC:EV"
+    },
+    {
+      "id": "charge_pad_ev",
+      "category": "charge_pad",
+      "legacy": "chargePadSC:EV"
+    },
+    {
+      "id": "wireless_tx_ev",
+      "category": "wireless",
+      "legacy": "wirelessTx:EV"
+    },
+    {
+      "id": "wireless_rx_ev",
+      "category": "wireless",
+      "legacy": "wirelessRx:EV"
+    },
+    {
+      "id": "energy_storage_iv",
+      "category": "energy_storage",
+      "legacy": "energyStorageSC:IV"
+    },
+    {
+      "id": "charge_pad_iv",
+      "category": "charge_pad",
+      "legacy": "chargePadSC:IV"
+    },
+    {
+      "id": "wireless_tx_iv",
+      "category": "wireless",
+      "legacy": "wirelessTx:IV"
+    },
+    {
+      "id": "wireless_rx_iv",
+      "category": "wireless",
+      "legacy": "wirelessRx:IV"
+    },
+    {
+      "id": "energy_storage_qv",
+      "category": "energy_storage",
+      "legacy": "energyStorageSC:QV"
+    },
+    {
+      "id": "charge_pad_qv",
+      "category": "charge_pad",
+      "legacy": "chargePadSC:QV"
+    },
+    {
+      "id": "wireless_tx_qv",
+      "category": "wireless",
+      "legacy": "wirelessTx:QV"
+    },
+    {
+      "id": "wireless_rx_qv",
+      "category": "wireless",
+      "legacy": "wirelessRx:QV"
+    },
+    {
+      "id": "energy_storage_xv",
+      "category": "energy_storage",
+      "legacy": "energyStorageSC:XV"
+    },
+    {
+      "id": "charge_pad_xv",
+      "category": "charge_pad",
+      "legacy": "chargePadSC:XV"
+    },
+    {
+      "id": "wireless_tx_xv",
+      "category": "wireless",
+      "legacy": "wirelessTx:XV"
+    },
+    {
+      "id": "wireless_rx_xv",
+      "category": "wireless",
+      "legacy": "wirelessRx:XV"
+    },
+    {
+      "id": "energy_storage_sv",
+      "category": "energy_storage",
+      "legacy": "energyStorageSC:SV"
+    },
+    {
+      "id": "charge_pad_sv",
+      "category": "charge_pad",
+      "legacy": "chargePadSC:SV"
+    },
+    {
+      "id": "wireless_tx_sv",
+      "category": "wireless",
+      "legacy": "wirelessTx:SV"
+    },
+    {
+      "id": "wireless_rx_sv",
+      "category": "wireless",
+      "legacy": "wirelessRx:SV"
+    },
+    {
+      "id": "tank_basic",
+      "category": "tank",
+      "legacy": "tankSC:0"
+    },
+    {
+      "id": "tank_steel",
+      "category": "tank",
+      "legacy": "tankSC:1"
+    },
+    {
+      "id": "tank_titanium",
+      "category": "tank",
+      "legacy": "tankSC:2"
+    },
+    {
+      "id": "tank_superconducting",
+      "category": "tank",
+      "legacy": "tankSC:3"
+    },
+    {
+      "id": "tank_singular",
+      "category": "tank",
+      "legacy": "tankSC:4"
+    },
+    {
+      "id": "copper_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:COPPER"
+    },
+    {
+      "id": "tin_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:TIN"
+    },
+    {
+      "id": "zinc_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:ZINC"
+    },
+    {
+      "id": "germanium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:GERMANIUM"
+    },
+    {
+      "id": "titanium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:TITANIUM"
+    },
+    {
+      "id": "tungsten_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:TUNGSTEN"
+    },
+    {
+      "id": "tantalum_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:TANTALUM"
+    },
+    {
+      "id": "zirconium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:ZIRCONIUM"
+    },
+    {
+      "id": "platinum_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:PLATINUM"
+    },
+    {
+      "id": "neodymium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:NEODYMIUM"
+    },
+    {
+      "id": "lithium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:LITHIUM"
+    },
+    {
+      "id": "aluminium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:ALUMINIUM"
+    },
+    {
+      "id": "silver_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:SILVER"
+    },
+    {
+      "id": "gallium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:GALLIUM"
+    },
+    {
+      "id": "indium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:INDIUM"
+    },
+    {
+      "id": "niobium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:NIOBIUM"
+    },
+    {
+      "id": "hafnium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:HAFNIUM"
+    },
+    {
+      "id": "palladium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:PALLADIUM"
+    },
+    {
+      "id": "cerium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:CERIUM"
+    },
+    {
+      "id": "lanthanum_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:LANTHANUM"
+    },
+    {
+      "id": "steel_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:STEEL"
+    },
+    {
+      "id": "magnesium_block",
+      "category": "metal_block",
+      "legacy": "metalBlock:MAGNESIUM"
+    },
+    {
+      "id": "arena",
+      "category": "singleton_or_multiblock",
+      "legacy": "arena/ArenaBlocksSC.java:arenaSC"
+    },
+    {
+      "id": "substrate_rock",
+      "category": "singleton_or_multiblock",
+      "legacy": "dim/SubstrateBlocksSC.java:substrateRock"
+    },
+    {
+      "id": "substrate_ore",
+      "category": "singleton_or_multiblock",
+      "legacy": "dim/SubstrateBlocksSC.java:substrateOre"
+    },
+    {
+      "id": "crystal_druse",
+      "category": "singleton_or_multiblock",
+      "legacy": "dim/SubstrateBlocksSC.java:crystalDruse"
+    },
+    {
+      "id": "singular_glass",
+      "category": "singleton_or_multiblock",
+      "legacy": "dim/SubstrateWildBlocksSC.java:singularGlass"
+    },
+    {
+      "id": "substrate_flora",
+      "category": "singleton_or_multiblock",
+      "legacy": "dim/SubstrateWildBlocksSC.java:substrateFlora"
+    },
+    {
+      "id": "substrate_vent",
+      "category": "singleton_or_multiblock",
+      "legacy": "dim/SubstrateWildBlocksSC.java:substrateVent"
+    },
+    {
+      "id": "embassy_ring",
+      "category": "singleton_or_multiblock",
+      "legacy": "embassy/EmbassyBlocksSC.java:embassyRingSC"
+    },
+    {
+      "id": "embassy_airfield",
+      "category": "singleton_or_multiblock",
+      "legacy": "embassy/EmbassyBlocksSC.java:embassyAirfieldSC"
+    },
+    {
+      "id": "relay",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/IdeaBlocksSC.java:relay"
+    },
+    {
+      "id": "data_port",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/IdeaBlocksSC.java:dataPort"
+    },
+    {
+      "id": "energy_bank",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/IdeaBlocksSC.java:energyBank"
+    },
+    {
+      "id": "limestone",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:limestoneSC"
+    },
+    {
+      "id": "tube_item_pneumatic",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:tubeItemPneumatic"
+    },
+    {
+      "id": "conduit_bundle",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:conduitBundle"
+    },
+    {
+      "id": "quarry",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:quarrySC"
+    },
+    {
+      "id": "tokamak_coil",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:tokamakCoil"
+    },
+    {
+      "id": "capsule_port",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:capsulePort"
+    },
+    {
+      "id": "gravity_coil",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:gravityCoil"
+    },
+    {
+      "id": "lead_block",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:leadBlock"
+    },
+    {
+      "id": "lead_glass",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:leadGlass"
+    },
+    {
+      "id": "shower",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:shower"
+    },
+    {
+      "id": "water_intake",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:waterIntake"
+    },
+    {
+      "id": "disposal_tank",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:disposalTank"
+    },
+    {
+      "id": "hevea_log",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:heveaLog"
+    },
+    {
+      "id": "hevea_cut",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:heveaCut"
+    },
+    {
+      "id": "hevea_leaves",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:heveaLeaves"
+    },
+    {
+      "id": "hevea_sapling",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:heveaSapling"
+    },
+    {
+      "id": "latex_cup",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:latexCup"
+    },
+    {
+      "id": "factory",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:factory"
+    },
+    {
+      "id": "factory_adv",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:factoryAdv"
+    },
+    {
+      "id": "factory_elec",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:factoryElec"
+    },
+    {
+      "id": "factory_elec_adv",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:factoryElecAdv"
+    },
+    {
+      "id": "factory_chem",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:factoryChem"
+    },
+    {
+      "id": "factory_chem_adv",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:factoryChemAdv"
+    },
+    {
+      "id": "field_generator",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:fieldGeneratorSC"
+    },
+    {
+      "id": "transformer",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:transformerSC"
+    },
+    {
+      "id": "armor_station",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:armorStation"
+    },
+    {
+      "id": "livestock",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:livestock"
+    },
+    {
+      "id": "autofarm",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:autofarm"
+    },
+    {
+      "id": "treefarm",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:treefarm"
+    },
+    {
+      "id": "light",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:lightSC"
+    },
+    {
+      "id": "singular_station",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:singularStation"
+    },
+    {
+      "id": "grav_stabiliser",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:gravStabiliser"
+    },
+    {
+      "id": "bridge",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:bridge"
+    },
+    {
+      "id": "bridge_vortex",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:bridgeVortex"
+    },
+    {
+      "id": "quantum_translator",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:quantumTranslator"
+    },
+    {
+      "id": "energy_converter",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:energyConverter"
+    },
+    {
+      "id": "replicator",
+      "category": "singleton_or_multiblock",
+      "legacy": "init/ModBlocks.java:replicator"
+    },
+    {
+      "id": "stolen_field",
+      "category": "singleton_or_multiblock",
+      "legacy": "ruin/CampBlocksSC.java:stolenField"
+    },
+    {
+      "id": "camp",
+      "category": "singleton_or_multiblock",
+      "legacy": "ruin/CampBlocksSC.java:campSC"
+    },
+    {
+      "id": "ruin",
+      "category": "singleton_or_multiblock",
+      "legacy": "ruin/RuinBlocksSC.java:ruinSC"
+    },
+    {
+      "id": "settlement_core",
+      "category": "singleton_or_multiblock",
+      "legacy": "settle/SettlementBlocksSC.java:settlementCore"
+    },
+    {
+      "id": "showcase",
+      "category": "singleton_or_multiblock",
+      "legacy": "settle/SettlementBlocksSC.java:showcaseSC"
+    },
+    {
+      "id": "dock",
+      "category": "singleton_or_multiblock",
+      "legacy": "settle/SettlementBlocksSC.java:dockSC"
+    },
+    {
+      "id": "settlement_decor",
+      "category": "singleton_or_multiblock",
+      "legacy": "settle/SettlementBlocksSC.java:settlementDecor"
+    },
+    {
+      "id": "settlement_glass",
+      "category": "singleton_or_multiblock",
+      "legacy": "settle/SettlementBlocksSC.java:settlementGlass"
+    },
+    {
+      "id": "showcase2",
+      "category": "singleton_or_multiblock",
+      "legacy": "settle/SettlementBlocksSC.java:showcase2SC"
+    }
+  ],
+  "flattened_items": [
+    {
+      "id": "battery_lv",
+      "category": "battery",
+      "legacy": "batterySC:LV"
+    },
+    {
+      "id": "battery_mv",
+      "category": "battery",
+      "legacy": "batterySC:MV"
+    },
+    {
+      "id": "battery_hv",
+      "category": "battery",
+      "legacy": "batterySC:HV"
+    },
+    {
+      "id": "battery_ev",
+      "category": "battery",
+      "legacy": "batterySC:EV"
+    },
+    {
+      "id": "battery_iv",
+      "category": "battery",
+      "legacy": "batterySC:IV"
+    },
+    {
+      "id": "battery_qv",
+      "category": "battery",
+      "legacy": "batterySC:QV"
+    },
+    {
+      "id": "battery_xv",
+      "category": "battery",
+      "legacy": "batterySC:XV"
+    },
+    {
+      "id": "battery_sv",
+      "category": "battery",
+      "legacy": "batterySC:SV"
+    },
+    {
+      "id": "crushed_copper_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:COPPER"
+    },
+    {
+      "id": "purified_copper_ore",
+      "category": "material_purified",
+      "legacy": "purifiedCrushedOreSC:COPPER"
+    },
+    {
+      "id": "copper_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:COPPER"
+    },
+    {
+      "id": "copper_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:COPPER"
+    },
+    {
+      "id": "crushed_tin_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:TIN"
+    },
+    {
+      "id": "purified_tin_ore",
+      "category": "material_purified",
+      "legacy": "purifiedCrushedOreSC:TIN"
+    },
+    {
+      "id": "tin_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:TIN"
+    },
+    {
+      "id": "tin_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:TIN"
+    },
+    {
+      "id": "crushed_lead_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:LEAD"
+    },
+    {
+      "id": "purified_lead_ore",
+      "category": "material_purified",
+      "legacy": "purifiedCrushedOreSC:LEAD"
+    },
+    {
+      "id": "lead_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:LEAD"
+    },
+    {
+      "id": "lead_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:LEAD"
+    },
+    {
+      "id": "crushed_zinc_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:ZINC"
+    },
+    {
+      "id": "purified_zinc_ore",
+      "category": "material_purified",
+      "legacy": "purifiedCrushedOreSC:ZINC"
+    },
+    {
+      "id": "zinc_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:ZINC"
+    },
+    {
+      "id": "zinc_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:ZINC"
+    },
+    {
+      "id": "crushed_germanium_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:GERMANIUM"
+    },
+    {
+      "id": "purified_germanium_ore",
+      "category": "material_purified",
+      "legacy": "purifiedCrushedOreSC:GERMANIUM"
+    },
+    {
+      "id": "germanium_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:GERMANIUM"
+    },
+    {
+      "id": "germanium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:GERMANIUM"
+    },
+    {
+      "id": "crushed_titanium_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:TITANIUM"
+    },
+    {
+      "id": "titanium_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:TITANIUM"
+    },
+    {
+      "id": "titanium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:TITANIUM"
+    },
+    {
+      "id": "crushed_tungsten_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:TUNGSTEN"
+    },
+    {
+      "id": "tungsten_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:TUNGSTEN"
+    },
+    {
+      "id": "tungsten_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:TUNGSTEN"
+    },
+    {
+      "id": "crushed_tantalum_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:TANTALUM"
+    },
+    {
+      "id": "tantalum_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:TANTALUM"
+    },
+    {
+      "id": "tantalum_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:TANTALUM"
+    },
+    {
+      "id": "crushed_zirconium_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:ZIRCONIUM"
+    },
+    {
+      "id": "zirconium_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:ZIRCONIUM"
+    },
+    {
+      "id": "zirconium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:ZIRCONIUM"
+    },
+    {
+      "id": "crushed_platinum_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:PLATINUM"
+    },
+    {
+      "id": "purified_platinum_ore",
+      "category": "material_purified",
+      "legacy": "purifiedCrushedOreSC:PLATINUM"
+    },
+    {
+      "id": "platinum_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:PLATINUM"
+    },
+    {
+      "id": "platinum_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:PLATINUM"
+    },
+    {
+      "id": "crushed_neodymium_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:NEODYMIUM"
+    },
+    {
+      "id": "neodymium_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:NEODYMIUM"
+    },
+    {
+      "id": "neodymium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:NEODYMIUM"
+    },
+    {
+      "id": "crushed_lithium_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:LITHIUM"
+    },
+    {
+      "id": "purified_lithium_ore",
+      "category": "material_purified",
+      "legacy": "purifiedCrushedOreSC:LITHIUM"
+    },
+    {
+      "id": "lithium_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:LITHIUM"
+    },
+    {
+      "id": "lithium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:LITHIUM"
+    },
+    {
+      "id": "crushed_aluminium_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:ALUMINIUM"
+    },
+    {
+      "id": "aluminium_oxide_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:ALUMINIUM"
+    },
+    {
+      "id": "aluminium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:ALUMINIUM"
+    },
+    {
+      "id": "silver_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:SILVER"
+    },
+    {
+      "id": "tiny_silver_dust",
+      "category": "material_tiny_dust",
+      "legacy": "dustTinySC:SILVER"
+    },
+    {
+      "id": "silver_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:SILVER"
+    },
+    {
+      "id": "gallium_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:GALLIUM"
+    },
+    {
+      "id": "tiny_gallium_dust",
+      "category": "material_tiny_dust",
+      "legacy": "dustTinySC:GALLIUM"
+    },
+    {
+      "id": "gallium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:GALLIUM"
+    },
+    {
+      "id": "indium_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:INDIUM"
+    },
+    {
+      "id": "tiny_indium_dust",
+      "category": "material_tiny_dust",
+      "legacy": "dustTinySC:INDIUM"
+    },
+    {
+      "id": "indium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:INDIUM"
+    },
+    {
+      "id": "niobium_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:NIOBIUM"
+    },
+    {
+      "id": "tiny_niobium_dust",
+      "category": "material_tiny_dust",
+      "legacy": "dustTinySC:NIOBIUM"
+    },
+    {
+      "id": "niobium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:NIOBIUM"
+    },
+    {
+      "id": "hafnium_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:HAFNIUM"
+    },
+    {
+      "id": "tiny_hafnium_dust",
+      "category": "material_tiny_dust",
+      "legacy": "dustTinySC:HAFNIUM"
+    },
+    {
+      "id": "hafnium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:HAFNIUM"
+    },
+    {
+      "id": "palladium_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:PALLADIUM"
+    },
+    {
+      "id": "palladium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:PALLADIUM"
+    },
+    {
+      "id": "cerium_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:CERIUM"
+    },
+    {
+      "id": "cerium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:CERIUM"
+    },
+    {
+      "id": "lanthanum_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:LANTHANUM"
+    },
+    {
+      "id": "lanthanum_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:LANTHANUM"
+    },
+    {
+      "id": "carbon_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:CARBON"
+    },
+    {
+      "id": "tiny_ash_dust",
+      "category": "material_tiny_dust",
+      "legacy": "dustTinySC:ASH"
+    },
+    {
+      "id": "steel_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:STEEL"
+    },
+    {
+      "id": "arsenic_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:ARSENIC"
+    },
+    {
+      "id": "scrap_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:SCRAP"
+    },
+    {
+      "id": "crushed_magnesium_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:MAGNESIUM"
+    },
+    {
+      "id": "magnesia_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:MAGNESIUM"
+    },
+    {
+      "id": "magnesium_ingot",
+      "category": "material_ingot",
+      "legacy": "ingotSC:MAGNESIUM"
+    },
+    {
+      "id": "crushed_iron_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:IRON"
+    },
+    {
+      "id": "purified_iron_ore",
+      "category": "material_purified",
+      "legacy": "purifiedCrushedOreSC:IRON"
+    },
+    {
+      "id": "iron_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:IRON"
+    },
+    {
+      "id": "crushed_gold_ore",
+      "category": "material_crushed",
+      "legacy": "crushedOreSC:GOLD"
+    },
+    {
+      "id": "purified_gold_ore",
+      "category": "material_purified",
+      "legacy": "purifiedCrushedOreSC:GOLD"
+    },
+    {
+      "id": "gold_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:GOLD"
+    },
+    {
+      "id": "diamond_dust",
+      "category": "material_dust",
+      "legacy": "dustSC:DIAMOND"
+    },
+    {
+      "id": "si_silica_sand",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.SILICA_SAND"
+    },
+    {
+      "id": "si_metallurgical_si",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.METALLURGICAL_SI"
+    },
+    {
+      "id": "si_electronic_grade_si",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.ELECTRONIC_GRADE_SI"
+    },
+    {
+      "id": "si_si_ingot",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.SI_INGOT"
+    },
+    {
+      "id": "si_si_wafer",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.SI_WAFER"
+    },
+    {
+      "id": "si_oxidized_wafer",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.OXIDIZED_WAFER"
+    },
+    {
+      "id": "si_coated_wafer",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.COATED_WAFER"
+    },
+    {
+      "id": "si_exposed_wafer",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.EXPOSED_WAFER"
+    },
+    {
+      "id": "si_etched_wafer",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.ETCHED_WAFER"
+    },
+    {
+      "id": "si_doped_wafer",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.DOPED_WAFER"
+    },
+    {
+      "id": "si_annealed_wafer",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.ANNEALED_WAFER"
+    },
+    {
+      "id": "si_metallized_wafer",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.METALLIZED_WAFER"
+    },
+    {
+      "id": "si_die",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.DIE"
+    },
+    {
+      "id": "si_transistor",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.TRANSISTOR"
+    },
+    {
+      "id": "si_memory_chip",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.MEMORY_CHIP"
+    },
+    {
+      "id": "si_controller",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.CONTROLLER"
+    },
+    {
+      "id": "si_gaas_ingot",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.GAAS_INGOT"
+    },
+    {
+      "id": "si_gaas_wafer",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.GAAS_WAFER"
+    },
+    {
+      "id": "si_processor_wafer",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.PROCESSOR_WAFER"
+    },
+    {
+      "id": "si_processor",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.PROCESSOR"
+    },
+    {
+      "id": "si_exo_processor",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.EXO_PROCESSOR"
+    },
+    {
+      "id": "si_singular_matrix",
+      "category": "silicon_chain",
+      "legacy": "SiliconMaterial.SINGULAR_MATRIX"
+    },
+    {
+      "id": "upgrade_overclocker",
+      "category": "upgrade",
+      "legacy": "UpgradeType.OVERCLOCKER"
+    },
+    {
+      "id": "upgrade_transformer",
+      "category": "upgrade",
+      "legacy": "UpgradeType.TRANSFORMER"
+    },
+    {
+      "id": "upgrade_energy_storage",
+      "category": "upgrade",
+      "legacy": "UpgradeType.ENERGY_STORAGE"
+    },
+    {
+      "id": "upgrade_ejector",
+      "category": "upgrade",
+      "legacy": "UpgradeType.EJECTOR"
+    },
+    {
+      "id": "upgrade_puller",
+      "category": "upgrade",
+      "legacy": "UpgradeType.PULLER"
+    },
+    {
+      "id": "upgrade_heat_sink",
+      "category": "upgrade",
+      "legacy": "UpgradeType.HEAT_SINK"
+    },
+    {
+      "id": "upgrade_quality",
+      "category": "upgrade",
+      "legacy": "UpgradeType.QUALITY"
+    },
+    {
+      "id": "upgrade_universal_transformer",
+      "category": "upgrade",
+      "legacy": "UpgradeType.UNIVERSAL_TRANSFORMER"
+    },
+    {
+      "id": "upgrade_overdrive",
+      "category": "upgrade",
+      "legacy": "UpgradeType.OVERDRIVE"
+    },
+    {
+      "id": "upgrade_economizer",
+      "category": "upgrade",
+      "legacy": "UpgradeType.ECONOMIZER"
+    },
+    {
+      "id": "upgrade_charge_booster",
+      "category": "upgrade",
+      "legacy": "UpgradeType.CHARGE_BOOSTER"
+    },
+    {
+      "id": "upgrade_tank_extension",
+      "category": "upgrade",
+      "legacy": "UpgradeType.TANK_EXTENSION"
+    },
+    {
+      "id": "upgrade_rad_shielding",
+      "category": "upgrade",
+      "legacy": "UpgradeType.RAD_SHIELDING"
+    },
+    {
+      "id": "upgrade_output_splitter",
+      "category": "upgrade",
+      "legacy": "UpgradeType.OUTPUT_SPLITTER"
+    },
+    {
+      "id": "upgrade_adaptive_transformer",
+      "category": "upgrade",
+      "legacy": "UpgradeType.ADAPTIVE_TRANSFORMER"
+    },
+    {
+      "id": "upgrade_farm_range",
+      "category": "upgrade",
+      "legacy": "UpgradeType.FARM_RANGE"
+    },
+    {
+      "id": "upgrade_farm_felling",
+      "category": "upgrade",
+      "legacy": "UpgradeType.FARM_FELLING"
+    },
+    {
+      "id": "upgrade_tree_shears",
+      "category": "upgrade",
+      "legacy": "UpgradeType.TREE_SHEARS"
+    },
+    {
+      "id": "upgrade_tree_tap",
+      "category": "upgrade",
+      "legacy": "UpgradeType.TREE_TAP"
+    },
+    {
+      "id": "tool_diamond_wire",
+      "category": "tool_part",
+      "legacy": "SCToolType.DIAMOND_WIRE"
+    },
+    {
+      "id": "tool_diamond_blade",
+      "category": "tool_part",
+      "legacy": "SCToolType.DIAMOND_BLADE"
+    },
+    {
+      "id": "tool_seed_crystal",
+      "category": "tool_part",
+      "legacy": "SCToolType.SEED_CRYSTAL"
+    },
+    {
+      "id": "tool_photomask",
+      "category": "tool_part",
+      "legacy": "SCToolType.PHOTOMASK"
+    },
+    {
+      "id": "tool_sputter_target_copper",
+      "category": "tool_part",
+      "legacy": "SCToolType.SPUTTER_TARGET_COPPER"
+    },
+    {
+      "id": "tool_sputter_target_aluminium",
+      "category": "tool_part",
+      "legacy": "SCToolType.SPUTTER_TARGET_ALUMINIUM"
+    },
+    {
+      "id": "tool_sputter_target_tungsten",
+      "category": "tool_part",
+      "legacy": "SCToolType.SPUTTER_TARGET_TUNGSTEN"
+    },
+    {
+      "id": "tool_mold_plate",
+      "category": "tool_part",
+      "legacy": "SCToolType.MOLD_PLATE"
+    },
+    {
+      "id": "tool_mold_blade",
+      "category": "tool_part",
+      "legacy": "SCToolType.MOLD_BLADE"
+    },
+    {
+      "id": "tool_mold_coil",
+      "category": "tool_part",
+      "legacy": "SCToolType.MOLD_COIL"
+    },
+    {
+      "id": "tool_mold_target",
+      "category": "tool_part",
+      "legacy": "SCToolType.MOLD_TARGET"
+    },
+    {
+      "id": "tool_mold_lead_frame_3",
+      "category": "tool_part",
+      "legacy": "SCToolType.MOLD_LEAD_FRAME_3"
+    },
+    {
+      "id": "tool_mold_lead_frame_16",
+      "category": "tool_part",
+      "legacy": "SCToolType.MOLD_LEAD_FRAME_16"
+    },
+    {
+      "id": "tool_mold_lead_frame_40",
+      "category": "tool_part",
+      "legacy": "SCToolType.MOLD_LEAD_FRAME_40"
+    },
+    {
+      "id": "tool_euv_mask",
+      "category": "tool_part",
+      "legacy": "SCToolType.EUV_MASK"
+    },
+    {
+      "id": "armor_nano_helmet",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.NANO.helmet"
+    },
+    {
+      "id": "armor_nano_chestplate",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.NANO.chestplate"
+    },
+    {
+      "id": "armor_nano_leggings",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.NANO.leggings"
+    },
+    {
+      "id": "armor_nano_boots",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.NANO.boots"
+    },
+    {
+      "id": "armor_quantum_helmet",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.QUANTUM.helmet"
+    },
+    {
+      "id": "armor_quantum_chestplate",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.QUANTUM.chestplate"
+    },
+    {
+      "id": "armor_quantum_leggings",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.QUANTUM.leggings"
+    },
+    {
+      "id": "armor_quantum_boots",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.QUANTUM.boots"
+    },
+    {
+      "id": "armor_exo_helmet",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.EXO.helmet"
+    },
+    {
+      "id": "armor_exo_chestplate",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.EXO.chestplate"
+    },
+    {
+      "id": "armor_exo_leggings",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.EXO.leggings"
+    },
+    {
+      "id": "armor_exo_boots",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.EXO.boots"
+    },
+    {
+      "id": "armor_singular_helmet",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.SINGULAR.helmet"
+    },
+    {
+      "id": "armor_singular_chestplate",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.SINGULAR.chestplate"
+    },
+    {
+      "id": "armor_singular_leggings",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.SINGULAR.leggings"
+    },
+    {
+      "id": "armor_singular_boots",
+      "category": "armor_suit",
+      "legacy": "ArmorSuit.SINGULAR.boots"
+    },
+    {
+      "id": "weapon_ion_cutter",
+      "category": "weapon",
+      "legacy": "WeaponType.ION_CUTTER"
+    },
+    {
+      "id": "weapon_pulse_emitter",
+      "category": "weapon",
+      "legacy": "WeaponType.PULSE_EMITTER"
+    },
+    {
+      "id": "weapon_plasma_rifle",
+      "category": "weapon",
+      "legacy": "WeaponType.PLASMA_RIFLE"
+    },
+    {
+      "id": "blade_nano",
+      "category": "blade",
+      "legacy": "BladeType.NANO"
+    },
+    {
+      "id": "blade_quantum",
+      "category": "blade",
+      "legacy": "BladeType.QUANTUM"
+    },
+    {
+      "id": "blade_exo",
+      "category": "blade",
+      "legacy": "BladeType.EXO"
+    },
+    {
+      "id": "blade_singular",
+      "category": "blade",
+      "legacy": "BladeType.SINGULAR"
+    },
+    {
+      "id": "drill_nano",
+      "category": "drill",
+      "legacy": "DrillType.NANO"
+    },
+    {
+      "id": "drill_quantum",
+      "category": "drill",
+      "legacy": "DrillType.QUANTUM"
+    },
+    {
+      "id": "drill_exo",
+      "category": "drill",
+      "legacy": "DrillType.EXO"
+    },
+    {
+      "id": "drill_singular",
+      "category": "drill",
+      "legacy": "DrillType.SINGULAR"
+    },
+    {
+      "id": "saw_nano",
+      "category": "saw",
+      "legacy": "SawType.NANO"
+    },
+    {
+      "id": "saw_quantum",
+      "category": "saw",
+      "legacy": "SawType.QUANTUM"
+    },
+    {
+      "id": "saw_exo",
+      "category": "saw",
+      "legacy": "SawType.EXO"
+    },
+    {
+      "id": "saw_singular",
+      "category": "saw",
+      "legacy": "SawType.SINGULAR"
+    },
+    {
+      "id": "wrench_basic",
+      "category": "wrench",
+      "legacy": "ItemWrenchSC.Tier.BASIC"
+    },
+    {
+      "id": "wrench_electric",
+      "category": "wrench",
+      "legacy": "ItemWrenchSC.Tier.ELECTRIC"
+    },
+    {
+      "id": "wrench_quantum",
+      "category": "wrench",
+      "legacy": "ItemWrenchSC.Tier.QUANTUM"
+    },
+    {
+      "id": "drill_head_steel",
+      "category": "drill_head",
+      "legacy": "ItemDrillHeadSC.Kind.STEEL"
+    },
+    {
+      "id": "drill_head_tungsten",
+      "category": "drill_head",
+      "legacy": "ItemDrillHeadSC.Kind.TUNGSTEN"
+    },
+    {
+      "id": "drill_head_diamond",
+      "category": "drill_head",
+      "legacy": "ItemDrillHeadSC.Kind.DIAMOND"
+    },
+    {
+      "id": "drill_head_exo",
+      "category": "drill_head",
+      "legacy": "ItemDrillHeadSC.Kind.EXO"
+    },
+    {
+      "id": "drill_head_iron",
+      "category": "drill_head",
+      "legacy": "ItemDrillHeadSC.Kind.IRON"
+    },
+    {
+      "id": "ptfe_sheet",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:ptfeSheet"
+    },
+    {
+      "id": "ceramic_rod",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:ceramicRod"
+    },
+    {
+      "id": "dielectric",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:dielectric"
+    },
+    {
+      "id": "resistor",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:resistor"
+    },
+    {
+      "id": "capacitor",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:capacitor"
+    },
+    {
+      "id": "tantalum_capacitor",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:tantalumCapacitor"
+    },
+    {
+      "id": "ceramic_package",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:ceramicPackage"
+    },
+    {
+      "id": "combustion_chamber",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:combustionChamber"
+    },
+    {
+      "id": "al_frame",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:alFrame"
+    },
+    {
+      "id": "ti_frame",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:tiFrame"
+    },
+    {
+      "id": "turbine_blade_tungsten",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:turbineBladeTungsten"
+    },
+    {
+      "id": "turbine_blade_titanium",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:turbineBladeTitanium"
+    },
+    {
+      "id": "ti_casing",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:tiCasing"
+    },
+    {
+      "id": "quartz_chamber",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:quartzChamber"
+    },
+    {
+      "id": "nb3_sn_coil",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:nb3SnCoil"
+    },
+    {
+      "id": "li_blanket_module",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:liBlanketModule"
+    },
+    {
+      "id": "polymer_plate",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:polymerPlate"
+    },
+    {
+      "id": "ti_plate",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:tiPlate"
+    },
+    {
+      "id": "power_core_frame",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:powerCoreFrame"
+    },
+    {
+      "id": "w_ti_plate",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:wTiPlate"
+    },
+    {
+      "id": "nb3_sn_plate",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:nb3SnPlate"
+    },
+    {
+      "id": "he_loop_module",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:heLoopModule"
+    },
+    {
+      "id": "hfo2_die",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:hfo2Die"
+    },
+    {
+      "id": "lens",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:lens"
+    },
+    {
+      "id": "sensor",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:sensor"
+    },
+    {
+      "id": "polymer_handle",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:polymerHandle"
+    },
+    {
+      "id": "focus_lens",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:focusLens"
+    },
+    {
+      "id": "energy_cell_lv",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:energyCellLV"
+    },
+    {
+      "id": "energy_cell_mv",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:energyCellMV"
+    },
+    {
+      "id": "energy_cell_hv",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:energyCellHV"
+    },
+    {
+      "id": "steel_casing",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:steelCasing"
+    },
+    {
+      "id": "copper_coil",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:copperCoil"
+    },
+    {
+      "id": "w_barrel",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:wBarrel"
+    },
+    {
+      "id": "quartz_emitter",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:quartzEmitter"
+    },
+    {
+      "id": "sputter_backing",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:sputterBacking"
+    },
+    {
+      "id": "nb3_sn_ingot",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:nb3SnIngot"
+    },
+    {
+      "id": "fusion_core",
+      "category": "component",
+      "legacy": "ModItems.COMPONENTS:fusionCore"
+    },
+    {
+      "id": "embassy_finder",
+      "category": "item",
+      "legacy": "embassy/EmbassyItemsSC.java:embassyFinder"
+    },
+    {
+      "id": "arena_coordinator",
+      "category": "item",
+      "legacy": "finale/FinaleItemsSC.java:arenaCoordinator"
+    },
+    {
+      "id": "journal",
+      "category": "item",
+      "legacy": "finale/FinaleItemsSC.java:journalSC"
+    },
+    {
+      "id": "paint_scheme",
+      "category": "item",
+      "legacy": "finale/FinaleItemsSC.java:paintScheme"
+    },
+    {
+      "id": "litho_module",
+      "category": "item",
+      "legacy": "finale/FinaleItemsSC.java:lithoModule"
+    },
+    {
+      "id": "nav_record",
+      "category": "item",
+      "legacy": "finale/FinaleItemsSC.java:navRecord"
+    },
+    {
+      "id": "wanted_token",
+      "category": "item",
+      "legacy": "init/IdeaItemsSC.java:wantedToken"
+    },
+    {
+      "id": "breach_protocol",
+      "category": "item",
+      "legacy": "init/IdeaItemsSC.java:breachProtocol"
+    },
+    {
+      "id": "coke",
+      "category": "item",
+      "legacy": "init/ModItems.java:coke"
+    },
+    {
+      "id": "lead_frame3",
+      "category": "item",
+      "legacy": "init/ModItems.java:leadFrame3"
+    },
+    {
+      "id": "lead_frame16",
+      "category": "item",
+      "legacy": "init/ModItems.java:leadFrame16"
+    },
+    {
+      "id": "lead_frame40",
+      "category": "item",
+      "legacy": "init/ModItems.java:leadFrame40"
+    },
+    {
+      "id": "compound",
+      "category": "item",
+      "legacy": "init/ModItems.java:compound"
+    },
+    {
+      "id": "rubber",
+      "category": "item",
+      "legacy": "init/ModItems.java:rubber"
+    },
+    {
+      "id": "rubber_blue",
+      "category": "item",
+      "legacy": "init/ModItems.java:rubberBlue"
+    },
+    {
+      "id": "rubber_heat_resist",
+      "category": "item",
+      "legacy": "init/ModItems.java:rubberHeatResist"
+    },
+    {
+      "id": "latex",
+      "category": "item",
+      "legacy": "init/ModItems.java:latex"
+    },
+    {
+      "id": "hevea_tap",
+      "category": "item",
+      "legacy": "init/ModItems.java:heveaTap"
+    },
+    {
+      "id": "al_foil",
+      "category": "item",
+      "legacy": "init/ModItems.java:alFoil"
+    },
+    {
+      "id": "liquid_he_cell",
+      "category": "item",
+      "legacy": "init/ModItems.java:liquidHeCell"
+    },
+    {
+      "id": "deuterium_cell",
+      "category": "item",
+      "legacy": "init/ModItems.java:deuteriumCell"
+    },
+    {
+      "id": "armor_chip",
+      "category": "item",
+      "legacy": "init/ModItems.java:armorChipSC"
+    },
+    {
+      "id": "emp_gun",
+      "category": "item",
+      "legacy": "init/ModItems.java:empGun"
+    },
+    {
+      "id": "emp_module",
+      "category": "item",
+      "legacy": "init/ModItems.java:empModule"
+    },
+    {
+      "id": "field_link_module",
+      "category": "item",
+      "legacy": "init/ModItems.java:fieldLinkModule"
+    },
+    {
+      "id": "wind_rotor",
+      "category": "item",
+      "legacy": "init/ModItems.java:windRotor"
+    },
+    {
+      "id": "isotope_capsule",
+      "category": "item",
+      "legacy": "init/ModItems.java:isotopeCapsule"
+    },
+    {
+      "id": "quarry_module",
+      "category": "item",
+      "legacy": "init/ModItems.java:quarryModule"
+    },
+    {
+      "id": "ore_scanner",
+      "category": "item",
+      "legacy": "init/ModItems.java:oreScanner"
+    },
+    {
+      "id": "area_card",
+      "category": "item",
+      "legacy": "init/ModItems.java:areaCard"
+    },
+    {
+      "id": "ore_lens",
+      "category": "item",
+      "legacy": "init/ModItems.java:oreLens"
+    },
+    {
+      "id": "item_filter",
+      "category": "item",
+      "legacy": "init/ModItems.java:itemFilter"
+    },
+    {
+      "id": "fluid_filter",
+      "category": "item",
+      "legacy": "init/ModItems.java:fluidFilter"
+    },
+    {
+      "id": "tube_speed_upgrade",
+      "category": "item",
+      "legacy": "init/ModItems.java:tubeSpeedUpgrade"
+    },
+    {
+      "id": "link_card",
+      "category": "item",
+      "legacy": "init/ModItems.java:linkCard"
+    },
+    {
+      "id": "entangled_crystal",
+      "category": "item",
+      "legacy": "init/ModItems.java:entangledCrystal"
+    },
+    {
+      "id": "dosimeter",
+      "category": "item",
+      "legacy": "init/ModItems.java:dosimeter"
+    },
+    {
+      "id": "radioprotector",
+      "category": "item",
+      "legacy": "init/ModItems.java:radioprotector"
+    },
+    {
+      "id": "sc_manual",
+      "category": "item",
+      "legacy": "init/ModItems.java:scManual"
+    },
+    {
+      "id": "fluid_drop",
+      "category": "item",
+      "legacy": "init/ModItems.java:fluidDrop"
+    },
+    {
+      "id": "fluid_bucket",
+      "category": "item",
+      "legacy": "init/ModItems.java:fluidBucket"
+    },
+    {
+      "id": "matter_capsule",
+      "category": "item",
+      "legacy": "init/ModItems.java:matterCapsule"
+    },
+    {
+      "id": "singular_matter_cell",
+      "category": "item",
+      "legacy": "init/ModItems.java:singularMatterCell"
+    },
+    {
+      "id": "bridge_remote",
+      "category": "item",
+      "legacy": "init/ModItems.java:bridgeRemote"
+    },
+    {
+      "id": "coordinator",
+      "category": "item",
+      "legacy": "init/ModItems.java:coordinator"
+    },
+    {
+      "id": "bridge_link_module",
+      "category": "item",
+      "legacy": "init/ModItems.java:bridgeLinkModule"
+    },
+    {
+      "id": "converter_module",
+      "category": "item",
+      "legacy": "init/ModItems.java:converterModule"
+    },
+    {
+      "id": "singular_crumb",
+      "category": "item",
+      "legacy": "init/ModItems.java:singularCrumb"
+    },
+    {
+      "id": "singular_clot",
+      "category": "item",
+      "legacy": "init/ModItems.java:singularClot"
+    },
+    {
+      "id": "replicator_chip",
+      "category": "item",
+      "legacy": "init/ModItems.java:replicatorChip"
+    },
+    {
+      "id": "trophy",
+      "category": "item",
+      "legacy": "mob/MobItemsSC.java:trophySC"
+    },
+    {
+      "id": "combat_loot",
+      "category": "item",
+      "legacy": "mob/MobItemsSC.java:combatLoot"
+    },
+    {
+      "id": "spawn_egg",
+      "category": "item",
+      "legacy": "mob/MobItemsSC.java:spawnEggSC"
+    },
+    {
+      "id": "relic",
+      "category": "item",
+      "legacy": "ruin/RelicItemsSC.java:relicSC"
+    },
+    {
+      "id": "ruin_finder",
+      "category": "item",
+      "legacy": "ruin/RelicItemsSC.java:ruinFinder"
+    },
+    {
+      "id": "credit_chip",
+      "category": "item",
+      "legacy": "settle/SettlementItemsSC.java:creditChip"
+    },
+    {
+      "id": "return_capsule",
+      "category": "item",
+      "legacy": "settle/SettlementItemsSC.java:returnCapsule"
+    },
+    {
+      "id": "settlement_map",
+      "category": "item",
+      "legacy": "settle/SettlementItemsSC.java:settlementMap"
+    }
+  ],
+  "legacy_blocks": [
+    {
+      "file": "arena/ArenaBlocksSC.java",
+      "legacy_id": "arenaSC"
+    },
+    {
+      "file": "dim/SubstrateBlocksSC.java",
+      "legacy_id": "substrateRock"
+    },
+    {
+      "file": "dim/SubstrateBlocksSC.java",
+      "legacy_id": "substrateOre"
+    },
+    {
+      "file": "dim/SubstrateBlocksSC.java",
+      "legacy_id": "crystalDruse"
+    },
+    {
+      "file": "dim/SubstrateWildBlocksSC.java",
+      "legacy_id": "singularGlass"
+    },
+    {
+      "file": "dim/SubstrateWildBlocksSC.java",
+      "legacy_id": "substrateFlora"
+    },
+    {
+      "file": "dim/SubstrateWildBlocksSC.java",
+      "legacy_id": "substrateVent"
+    },
+    {
+      "file": "embassy/EmbassyBlocksSC.java",
+      "legacy_id": "embassyRingSC"
+    },
+    {
+      "file": "embassy/EmbassyBlocksSC.java",
+      "legacy_id": "embassyAirfieldSC"
+    },
+    {
+      "file": "init/IdeaBlocksSC.java",
+      "legacy_id": "relay"
+    },
+    {
+      "file": "init/IdeaBlocksSC.java",
+      "legacy_id": "dataPort"
+    },
+    {
+      "file": "init/IdeaBlocksSC.java",
+      "legacy_id": "energyBank"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "oreSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "limestoneSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "cableSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "pipeSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "tubeItemPneumatic"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "conduitBundle"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "machineSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "machineSC2"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "machineSC3"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "generatorSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "generatorSC2"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "quarrySC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "tokamakCoil"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "capsulePort"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "gravityCoil"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "leadBlock"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "leadGlass"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "metalBlock"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "metalBlock2"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "shower"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "waterIntake"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "disposalTank"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "heveaLog"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "heveaCut"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "heveaLeaves"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "heveaSapling"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "latexCup"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "factory"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "factoryAdv"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "factoryElec"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "factoryElecAdv"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "factoryChem"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "factoryChemAdv"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "fieldGeneratorSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "energyStorageSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "transformerSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "tankSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "chargePadSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "armorStation"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "livestock"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "autofarm"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "treefarm"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "lightSC"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "singularStation"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "gravStabiliser"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "bridge"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "bridgeVortex"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "wirelessTx"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "wirelessRx"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "quantumTranslator"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "energyConverter"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "legacy_id": "replicator"
+    },
+    {
+      "file": "ruin/CampBlocksSC.java",
+      "legacy_id": "stolenField"
+    },
+    {
+      "file": "ruin/CampBlocksSC.java",
+      "legacy_id": "campSC"
+    },
+    {
+      "file": "ruin/RuinBlocksSC.java",
+      "legacy_id": "ruinSC"
+    },
+    {
+      "file": "settle/SettlementBlocksSC.java",
+      "legacy_id": "settlementCore"
+    },
+    {
+      "file": "settle/SettlementBlocksSC.java",
+      "legacy_id": "showcaseSC"
+    },
+    {
+      "file": "settle/SettlementBlocksSC.java",
+      "legacy_id": "dockSC"
+    },
+    {
+      "file": "settle/SettlementBlocksSC.java",
+      "legacy_id": "settlementDecor"
+    },
+    {
+      "file": "settle/SettlementBlocksSC.java",
+      "legacy_id": "settlementGlass"
+    },
+    {
+      "file": "settle/SettlementBlocksSC.java",
+      "legacy_id": "showcase2SC"
+    }
+  ],
+  "legacy_items": [
+    {
+      "file": "embassy/EmbassyItemsSC.java",
+      "legacy_id": "embassyFinder"
+    },
+    {
+      "file": "finale/FinaleItemsSC.java",
+      "legacy_id": "arenaCoordinator"
+    },
+    {
+      "file": "finale/FinaleItemsSC.java",
+      "legacy_id": "journalSC"
+    },
+    {
+      "file": "finale/FinaleItemsSC.java",
+      "legacy_id": "paintScheme"
+    },
+    {
+      "file": "finale/FinaleItemsSC.java",
+      "legacy_id": "lithoModule"
+    },
+    {
+      "file": "finale/FinaleItemsSC.java",
+      "legacy_id": "navRecord"
+    },
+    {
+      "file": "init/IdeaItemsSC.java",
+      "legacy_id": "wantedToken"
+    },
+    {
+      "file": "init/IdeaItemsSC.java",
+      "legacy_id": "breachProtocol"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "siliconMaterialSC"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "coke"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "leadFrame3"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "leadFrame16"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "leadFrame40"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "compound"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "rubber"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "rubberBlue"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "rubberHeatResist"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "latex"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "heveaTap"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "alFoil"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "liquidHeCell"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "deuteriumCell"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "armorChipSC"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "empGun"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "empModule"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "fieldLinkModule"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "windRotor"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "isotopeCapsule"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "quarryModule"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "oreScanner"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "areaCard"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "oreLens"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "machineUpgrade"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "itemFilter"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "fluidFilter"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "tubeSpeedUpgrade"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "batterySC"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "linkCard"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "entangledCrystal"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "dosimeter"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "radioprotector"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "scManual"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "fluidDrop"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "fluidBucket"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "matterCapsule"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "singularMatterCell"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "bridgeRemote"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "coordinator"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "bridgeLinkModule"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "converterModule"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "singularCrumb"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "singularClot"
+    },
+    {
+      "file": "init/ModItems.java",
+      "legacy_id": "replicatorChip"
+    },
+    {
+      "file": "mob/MobItemsSC.java",
+      "legacy_id": "trophySC"
+    },
+    {
+      "file": "mob/MobItemsSC.java",
+      "legacy_id": "combatLoot"
+    },
+    {
+      "file": "mob/MobItemsSC.java",
+      "legacy_id": "spawnEggSC"
+    },
+    {
+      "file": "ruin/RelicItemsSC.java",
+      "legacy_id": "relicSC"
+    },
+    {
+      "file": "ruin/RelicItemsSC.java",
+      "legacy_id": "ruinFinder"
+    },
+    {
+      "file": "settle/SettlementItemsSC.java",
+      "legacy_id": "creditChip"
+    },
+    {
+      "file": "settle/SettlementItemsSC.java",
+      "legacy_id": "returnCapsule"
+    },
+    {
+      "file": "settle/SettlementItemsSC.java",
+      "legacy_id": "settlementMap"
+    }
+  ],
+  "legacy_tile_entities": [
+    {
+      "file": "arena/ArenaBlocksSC.java",
+      "tile_class": "TileEntityBreakdownConsoleSC",
+      "legacy_id": "SiliconAge.breakdownConsole"
+    },
+    {
+      "file": "dim/SubstrateWildBlocksSC.java",
+      "tile_class": "TileEntitySubstrateVentSC",
+      "legacy_id": "SiliconAge.substrateVent"
+    },
+    {
+      "file": "dim/SubstrateWildBlocksSC.java",
+      "tile_class": "TileEntityArcCrackSC",
+      "legacy_id": "SiliconAge.arcCrack"
+    },
+    {
+      "file": "embassy/EmbassyBlocksSC.java",
+      "tile_class": "TileEntityEmbassyRingSC",
+      "legacy_id": "SiliconAge.embassyRing"
+    },
+    {
+      "file": "init/IdeaBlocksSC.java",
+      "tile_class": "com.sc.tileentity.TileEntityRelaySC",
+      "legacy_id": "SiliconAge.relay"
+    },
+    {
+      "file": "init/IdeaBlocksSC.java",
+      "tile_class": "com.sc.tileentity.TileEntityDataPortSC",
+      "legacy_id": "SiliconAge.dataPort"
+    },
+    {
+      "file": "init/IdeaBlocksSC.java",
+      "tile_class": "com.sc.tileentity.TileEntityEnergyBankSC",
+      "legacy_id": "SiliconAge.energyBank"
+    },
+    {
+      "file": "init/IdeaBlocksSC.java",
+      "tile_class": "com.sc.tileentity.TileEntityEnergyBankPortSC",
+      "legacy_id": "SiliconAge.energyBankPort"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityCapsulePortSC",
+      "legacy_id": "SiliconAge.capsulePort"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityShowerSC",
+      "legacy_id": "SiliconAge.shower"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityWaterIntakeSC",
+      "legacy_id": "SiliconAge.waterIntake"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityDisposalSC",
+      "legacy_id": "SiliconAge.disposalTank"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityFactoryElecSC",
+      "legacy_id": "SiliconAge.factoryElec"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityFactoryElecAdvSC",
+      "legacy_id": "SiliconAge.factoryElecAdv"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityFactoryChemSC",
+      "legacy_id": "SiliconAge.factoryChem"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityFactoryChemAdvSC",
+      "legacy_id": "SiliconAge.factoryChemAdv"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityFactorySC",
+      "legacy_id": "SiliconAge.factory"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityFactoryAdvSC",
+      "legacy_id": "SiliconAge.factoryAdv"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityFactoryPartSC",
+      "legacy_id": "SiliconAge.factoryPart"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityFactoryHatchSC",
+      "legacy_id": "SiliconAge.factoryHatch"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityFactorySocketSC",
+      "legacy_id": "SiliconAge.factorySocket"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityArmorStationSC",
+      "legacy_id": "SiliconAge.armorStation"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityLivestockSC",
+      "legacy_id": "SiliconAge.livestock"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityAutofarmSC",
+      "legacy_id": "SiliconAge.autofarm"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityTreeFarmSC",
+      "legacy_id": "SiliconAge.treefarm"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntitySingularStationSC",
+      "legacy_id": "SiliconAge.singularStation"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityGravStabiliserSC",
+      "legacy_id": "SiliconAge.gravStabiliser"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityBridgeControllerSC",
+      "legacy_id": "SiliconAge.bridgeController"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityBridgeCapacitorSC",
+      "legacy_id": "SiliconAge.bridgeCapacitor"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityBridgeEnergyPortSC",
+      "legacy_id": "SiliconAge.bridgeEnergyPort"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityBridgeGasPortSC",
+      "legacy_id": "SiliconAge.bridgeGasPort"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityBridgeVortexSC",
+      "legacy_id": "SiliconAge.bridgeVortex"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "TileEntityCableSC",
+      "legacy_id": "SiliconAge.cable"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "TileEntityPipeSC",
+      "legacy_id": "SiliconAge.pipe"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "TileEntityItemTubeSC",
+      "legacy_id": "SiliconAge.itemTube"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityConduitBundleSC",
+      "legacy_id": "SiliconAge.conduitBundle"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "TileEntityMachineSC",
+      "legacy_id": "SiliconAge.machine"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "TileEntityGeneratorSC",
+      "legacy_id": "SiliconAge.generator"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "TileEntityFieldGeneratorSC",
+      "legacy_id": "SiliconAge.fieldGenerator"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityWirelessSC",
+      "legacy_id": "SiliconAge.wireless"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityEnergyStorageSC",
+      "legacy_id": "SiliconAge.energyStorage"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityTransformerSC",
+      "legacy_id": "SiliconAge.transformer"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityTankSC",
+      "legacy_id": "SiliconAge.tank"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityChargePadSC",
+      "legacy_id": "SiliconAge.chargePad"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityQuarrySC",
+      "legacy_id": "SiliconAge.quarry"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityEnergyConverterSC.tileClass()",
+      "legacy_id": "com.sc.tileentity.TileEntityEnergyConverterSC.tileClass()"
+    },
+    {
+      "file": "init/ModBlocks.java",
+      "tile_class": "com.sc.tileentity.TileEntityReplicatorSC",
+      "legacy_id": "SiliconAge.replicator"
+    },
+    {
+      "file": "ruin/CampBlocksSC.java",
+      "tile_class": "TileEntityStolenFieldSC",
+      "legacy_id": "SiliconAge.stolenField"
+    },
+    {
+      "file": "ruin/CampBlocksSC.java",
+      "tile_class": "TileEntityStolenSolarSC",
+      "legacy_id": "SiliconAge.stolenSolar"
+    },
+    {
+      "file": "settle/SettlementBlocksSC.java",
+      "tile_class": "TileEntitySettlementCoreSC",
+      "legacy_id": "SiliconAge.settlementCore"
+    },
+    {
+      "file": "settle/SettlementBlocksSC.java",
+      "tile_class": "TileEntityShowcaseSC",
+      "legacy_id": "SiliconAge.showcase"
+    }
+  ],
+  "legacy_entities": [
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityLinemanSC",
+      "legacy_name": "EntityLinemanSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityMarauderSC",
+      "legacy_name": "EntityMarauderSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "com.sc.settle.npc.EntityTunerSC",
+      "legacy_name": "com.sc.settle.npc.EntityTunerSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "com.sc.settle.npc.EntityWardenSC",
+      "legacy_name": "com.sc.settle.npc.EntityWardenSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityTrooperSC",
+      "legacy_name": "EntityTrooperSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityJammerSC",
+      "legacy_name": "EntityJammerSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityHollowShellSC",
+      "legacy_name": "EntityHollowShellSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityRepairDroneSC",
+      "legacy_name": "EntityRepairDroneSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityExecutionerSC",
+      "legacy_name": "EntityExecutionerSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityNaniteSC",
+      "legacy_name": "EntityNaniteSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntitySentryDroneSC",
+      "legacy_name": "EntitySentryDroneSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityMimicSC",
+      "legacy_name": "EntityMimicSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityOverheatedSC",
+      "legacy_name": "EntityOverheatedSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityWarlordSC",
+      "legacy_name": "EntityWarlordSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntitySentinelSC",
+      "legacy_name": "EntitySentinelSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityEclipseSC",
+      "legacy_name": "EntityEclipseSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityPhantomSC",
+      "legacy_name": "EntityPhantomSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityLeechSC",
+      "legacy_name": "EntityLeechSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityColossusSC",
+      "legacy_name": "EntityColossusSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityStriderSC",
+      "legacy_name": "EntityStriderSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityScrapperSC",
+      "legacy_name": "EntityScrapperSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityWaferCrabSC",
+      "legacy_name": "EntityWaferCrabSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityBreakdownWardenSC",
+      "legacy_name": "EntityBreakdownWardenSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityContainmentCoilSC",
+      "legacy_name": "EntityContainmentCoilSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "com.sc.settle.caravan.EntityCaravanMasterSC",
+      "legacy_name": "com.sc.settle.caravan.EntityCaravanMasterSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "com.sc.settle.caravan.EntityCaravanGuardSC",
+      "legacy_name": "com.sc.settle.caravan.EntityCaravanGuardSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "EntityWantedSC",
+      "legacy_name": "EntityWantedSC.NAME"
+    },
+    {
+      "file": "mob/MobEntitiesSC.java",
+      "entity_class": "com.sc.settle.npc.EntityGathererSC",
+      "legacy_name": "com.sc.settle.npc.EntityGathererSC.NAME"
+    }
+  ]
+}
