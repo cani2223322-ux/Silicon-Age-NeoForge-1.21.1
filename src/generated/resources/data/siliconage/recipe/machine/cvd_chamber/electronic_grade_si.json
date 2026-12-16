@@ -1,0 +1,20 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.03,
+  "fluid_input_a": {
+    "amount": 300,
+    "id": "siliconage:sihcl3"
+  },
+  "fluid_input_b": {
+    "amount": 200,
+    "id": "siliconage:hydrogen"
+  },
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_electronic_grade_si"
+    }
+  ],
+  "machine": "cvd_chamber",
+  "ticks": 400
+}

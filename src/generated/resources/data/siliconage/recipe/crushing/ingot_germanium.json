@@ -1,0 +1,11 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "item": "siliconage:ingot_germanium"
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:dust_germanium"
+  },
+  "ticks": 100
+}

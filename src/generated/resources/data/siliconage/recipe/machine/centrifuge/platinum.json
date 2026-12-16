@@ -1,0 +1,31 @@
+{
+  "type": "siliconage:machine_processing",
+  "byproducts": [
+    {
+      "chance": 0.5,
+      "stack": {
+        "count": 1,
+        "id": "siliconage:dust_palladium"
+      }
+    }
+  ],
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:purified_crushed_ore_platinum"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:dust_platinum"
+    },
+    {
+      "count": 1,
+      "id": "siliconage:dust_arsenic"
+    }
+  ],
+  "machine": "centrifuge",
+  "ticks": 300
+}

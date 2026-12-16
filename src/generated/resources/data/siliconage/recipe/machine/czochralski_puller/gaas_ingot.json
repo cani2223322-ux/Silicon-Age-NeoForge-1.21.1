@@ -1,0 +1,35 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.1,
+  "fluid_input_a": {
+    "amount": 100,
+    "id": "siliconage:argon"
+  },
+  "item_inputs": [
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "siliconage:dust_gallium"
+      }
+    },
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "siliconage:dust_arsenic"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:seed_crystal"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_gaas_ingot"
+    }
+  ],
+  "machine": "czochralski_puller",
+  "ticks": 1200
+}

@@ -1,0 +1,22 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.03,
+  "fluid_input_a": {
+    "amount": 50,
+    "id": "siliconage:photoresist"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_oxidized_wafer"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_coated_wafer"
+    }
+  ],
+  "machine": "photoresist_coater"
+}

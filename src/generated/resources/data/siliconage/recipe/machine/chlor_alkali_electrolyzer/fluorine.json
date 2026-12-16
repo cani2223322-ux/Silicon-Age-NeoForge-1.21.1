@@ -1,0 +1,20 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 500,
+    "id": "minecraft:water"
+  },
+  "fluid_output_a": {
+    "amount": 500,
+    "id": "siliconage:fluorine"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:dust_lithium"
+      }
+    }
+  ],
+  "machine": "chlor_alkali_electrolyzer",
+  "ticks": 300
+}

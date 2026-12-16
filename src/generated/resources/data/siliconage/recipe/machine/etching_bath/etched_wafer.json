@@ -1,0 +1,26 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.05,
+  "fluid_input_a": {
+    "amount": 20,
+    "id": "siliconage:developer"
+  },
+  "fluid_input_b": {
+    "amount": 25,
+    "id": "siliconage:hf"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_exposed_wafer"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_etched_wafer"
+    }
+  ],
+  "machine": "etching_bath"
+}

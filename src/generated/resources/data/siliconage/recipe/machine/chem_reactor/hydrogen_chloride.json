@@ -1,0 +1,16 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 500,
+    "id": "siliconage:chlorine"
+  },
+  "fluid_input_b": {
+    "amount": 500,
+    "id": "siliconage:hydrogen"
+  },
+  "fluid_output_a": {
+    "amount": 1000,
+    "id": "siliconage:hcl"
+  },
+  "machine": "chem_reactor"
+}

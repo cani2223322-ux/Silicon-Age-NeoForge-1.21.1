@@ -1,0 +1,23 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "minecraft:iron_ingot"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:coke"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:ingot_steel"
+    }
+  ],
+  "machine": "blast_furnace",
+  "ticks": 300
+}

@@ -1,0 +1,31 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "count": 40,
+      "ingredient": {
+        "item": "siliconage:ti_casing"
+      }
+    },
+    {
+      "count": 8,
+      "ingredient": {
+        "item": "siliconage:nb3_sn_coil"
+      }
+    },
+    {
+      "count": 8,
+      "ingredient": {
+        "item": "siliconage:cable_superconductor"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:fusion_core"
+    }
+  ],
+  "machine": "upgrade_station_ev",
+  "ticks": 1200
+}

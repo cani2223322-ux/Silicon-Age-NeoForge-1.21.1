@@ -1,0 +1,23 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 4000,
+    "id": "siliconage:zrcl4"
+  },
+  "fluid_output_a": {
+    "amount": 2000,
+    "id": "siliconage:chlorine"
+  },
+  "item_outputs": [
+    {
+      "count": 8,
+      "id": "siliconage:dust_zirconium"
+    },
+    {
+      "count": 1,
+      "id": "siliconage:dust_tiny_hafnium"
+    }
+  ],
+  "machine": "refinery",
+  "ticks": 600
+}

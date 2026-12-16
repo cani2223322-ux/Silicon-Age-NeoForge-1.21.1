@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:ti_frame"
+    },
+    "B": {
+      "item": "siliconage:energy_cell_hv"
+    },
+    "C": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "D": {
+      "item": "siliconage:upgrade_station_mv"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_station_hv"
+  }
+}

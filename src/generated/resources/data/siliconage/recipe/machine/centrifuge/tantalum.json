@@ -1,0 +1,27 @@
+{
+  "type": "siliconage:machine_processing",
+  "byproducts": [
+    {
+      "chance": 0.9,
+      "stack": {
+        "count": 1,
+        "id": "siliconage:dust_niobium"
+      }
+    }
+  ],
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:crushed_ore_tantalum"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:dust_tantalum"
+    }
+  ],
+  "machine": "centrifuge",
+  "ticks": 300
+}

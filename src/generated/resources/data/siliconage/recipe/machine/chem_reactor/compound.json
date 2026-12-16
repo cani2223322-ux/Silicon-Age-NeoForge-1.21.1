@@ -1,0 +1,24 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.02,
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:polymer_plate"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:dust_aluminium_oxide"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:compound"
+    }
+  ],
+  "machine": "chem_reactor",
+  "ticks": 150
+}

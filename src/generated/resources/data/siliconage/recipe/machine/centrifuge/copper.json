@@ -1,0 +1,18 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:purified_crushed_ore_copper"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:dust_copper"
+    }
+  ],
+  "machine": "centrifuge",
+  "ticks": 300
+}

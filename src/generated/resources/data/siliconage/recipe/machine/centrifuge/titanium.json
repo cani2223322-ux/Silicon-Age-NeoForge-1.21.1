@@ -1,0 +1,18 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:crushed_ore_titanium"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:dust_titanium"
+    }
+  ],
+  "machine": "centrifuge",
+  "ticks": 300
+}

@@ -1,0 +1,17 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 1000,
+    "id": "minecraft:water"
+  },
+  "fluid_output_a": {
+    "amount": 100,
+    "id": "siliconage:liquid_helium"
+  },
+  "fluid_output_b": {
+    "amount": 25,
+    "id": "siliconage:krypton"
+  },
+  "machine": "air_separator",
+  "ticks": 400
+}

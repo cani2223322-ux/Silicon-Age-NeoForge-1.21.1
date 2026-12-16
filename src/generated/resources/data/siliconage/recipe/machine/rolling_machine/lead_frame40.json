@@ -1,0 +1,24 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:mold_lead_frame_40"
+      }
+    },
+    {
+      "count": 3,
+      "ingredient": {
+        "item": "siliconage:ingot_copper"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:lead_frame40"
+    }
+  ],
+  "machine": "rolling_machine",
+  "ticks": 160
+}

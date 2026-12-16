@@ -4,6 +4,7 @@ import com.sc.SiliconAgeMod;
 import com.sc.init.SCContent0;
 import com.sc.init.SCContent2;
 import com.sc.init.SCContent3;
+import com.sc.init.SCContent4;
 import com.sc.item.ItemBatterySC;
 import com.sc.item.ItemWrenchSC;
 import net.minecraft.world.item.Item;
@@ -170,6 +171,42 @@ public final class SCCapabilityRegistrar {
                 Capabilities.FluidHandler.BLOCK,
                 SCContent3.DISPOSAL_TANK_BE.get(),
                 (be, side) -> be.getFluidHandler()
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                SCContent4.MACHINE_BE.get(),
+                (be, side) -> be
+        );
+
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                SCContent4.MACHINE_BE.get(),
+                (be, side) -> be.getAutomationItemHandler()
+        );
+
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                SCContent4.MACHINE_BE.get(),
+                (be, side) -> be.getAutomationFluidHandler()
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                SCContent4.GENERATOR_BE.get(),
+                (be, side) -> be
+        );
+
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                SCContent4.GENERATOR_BE.get(),
+                (be, side) -> be.getItemInventory()
+        );
+
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                SCContent4.GENERATOR_BE.get(),
+                (be, side) -> be.getAutomationFluidHandler()
         );
     }
 }

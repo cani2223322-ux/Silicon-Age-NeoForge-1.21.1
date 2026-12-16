@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "siliconage:block/machine_upgrade_station_ev_front",
+    "side": "siliconage:block/machine_casing_ev",
+    "top": "siliconage:block/machine_casing_ev"
+  }
+}

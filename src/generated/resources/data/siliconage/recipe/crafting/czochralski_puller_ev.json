@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:ti_casing"
+    },
+    "B": {
+      "item": "siliconage:nb3_sn_coil"
+    },
+    "C": {
+      "item": "siliconage:cable_superconductor"
+    },
+    "D": {
+      "item": "siliconage:czochralski_puller"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_processor"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:czochralski_puller_ev"
+  }
+}

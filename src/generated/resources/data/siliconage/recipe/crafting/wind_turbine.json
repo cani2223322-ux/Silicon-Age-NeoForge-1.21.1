@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:al_frame"
+    },
+    "B": {
+      "item": "siliconage:copper_coil"
+    },
+    "C": {
+      "item": "siliconage:cable_silver"
+    },
+    "D": {
+      "item": "siliconage:wind_rotor"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_memory_chip"
+    }
+  },
+  "pattern": [
+    "CBC",
+    "ADA",
+    "CEC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:wind_turbine"
+  }
+}

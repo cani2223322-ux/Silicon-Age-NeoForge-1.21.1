@@ -1,0 +1,22 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 1000,
+    "id": "siliconage:liquid_helium"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "minecraft:bucket"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:liquid_he_cell"
+    }
+  ],
+  "machine": "fluid_cell_filler",
+  "ticks": 50
+}

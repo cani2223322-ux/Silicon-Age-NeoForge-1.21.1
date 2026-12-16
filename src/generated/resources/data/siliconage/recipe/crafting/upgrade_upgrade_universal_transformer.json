@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_tin"
+    },
+    "B": {
+      "item": "siliconage:cable_copper_insulated"
+    },
+    "C": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "D": {
+      "item": "minecraft:observer"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_universal_transformer"
+  }
+}

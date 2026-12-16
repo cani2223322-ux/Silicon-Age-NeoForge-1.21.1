@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:steel_casing"
+    },
+    "B": {
+      "item": "minecraft:cauldron"
+    },
+    "C": {
+      "item": "siliconage:cable_copper_insulated"
+    },
+    "D": {
+      "item": "minecraft:water_bucket"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_transistor"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:ore_washer"
+  }
+}

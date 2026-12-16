@@ -1,0 +1,18 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:dust_carbon"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:coke"
+    }
+  ],
+  "machine": "kiln",
+  "ticks": 120
+}

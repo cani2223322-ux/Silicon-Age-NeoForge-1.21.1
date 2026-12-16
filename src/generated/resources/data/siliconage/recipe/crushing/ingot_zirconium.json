@@ -1,0 +1,11 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "item": "siliconage:ingot_zirconium"
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:dust_zirconium"
+  },
+  "ticks": 100
+}

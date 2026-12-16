@@ -1,0 +1,23 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.04,
+  "fluid_input_a": {
+    "amount": 100,
+    "id": "siliconage:ph3"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_etched_wafer"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_doped_wafer"
+    }
+  ],
+  "machine": "ion_implanter",
+  "ticks": 300
+}

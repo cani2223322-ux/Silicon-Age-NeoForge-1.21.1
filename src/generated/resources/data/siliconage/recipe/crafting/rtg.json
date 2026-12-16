@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:al_frame"
+    },
+    "B": {
+      "item": "siliconage:lead_block"
+    },
+    "C": {
+      "item": "siliconage:cable_silver"
+    },
+    "D": {
+      "item": "siliconage:isotope_capsule"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_memory_chip"
+    }
+  },
+  "pattern": [
+    "CBC",
+    "ADA",
+    "CEC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:rtg"
+  }
+}

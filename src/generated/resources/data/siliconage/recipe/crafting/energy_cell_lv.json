@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_tin"
+    },
+    "B": {
+      "item": "siliconage:ingot_copper"
+    },
+    "C": {
+      "item": "siliconage:dust_lithium"
+    },
+    "D": {
+      "item": "minecraft:redstone"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_cell_lv"
+  }
+}

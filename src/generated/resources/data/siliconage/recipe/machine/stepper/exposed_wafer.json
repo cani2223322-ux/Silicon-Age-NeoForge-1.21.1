@@ -1,0 +1,28 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.12,
+  "fluid_input_a": {
+    "amount": 50,
+    "id": "siliconage:argon"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_coated_wafer"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:photomask"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_exposed_wafer"
+    }
+  ],
+  "machine": "stepper",
+  "ticks": 400
+}

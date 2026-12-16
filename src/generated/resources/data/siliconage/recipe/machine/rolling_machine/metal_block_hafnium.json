@@ -1,0 +1,19 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "count": 9,
+      "ingredient": {
+        "item": "siliconage:ingot_hafnium"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:metal_block_hafnium"
+    }
+  ],
+  "machine": "rolling_machine",
+  "ticks": 160
+}

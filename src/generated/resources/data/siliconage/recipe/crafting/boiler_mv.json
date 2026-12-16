@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:al_frame"
+    },
+    "B": {
+      "item": "siliconage:combustion_chamber"
+    },
+    "C": {
+      "item": "siliconage:cable_silver"
+    },
+    "D": {
+      "item": "siliconage:boiler_lv"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_memory_chip"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:boiler_mv"
+  }
+}

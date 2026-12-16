@@ -1,0 +1,11 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "item": "siliconage:ingot_cerium"
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:dust_cerium"
+  },
+  "ticks": 100
+}

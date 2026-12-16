@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_aluminium"
+    },
+    "B": {
+      "item": "siliconage:ingot_silver"
+    },
+    "C": {
+      "item": "siliconage:energy_cell_lv"
+    },
+    "D": {
+      "item": "siliconage:capacitor"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_cell_mv"
+  }
+}

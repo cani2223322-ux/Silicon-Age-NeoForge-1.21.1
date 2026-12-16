@@ -1,0 +1,19 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "siliconage:dust_aluminium_oxide"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:ceramic_package"
+    }
+  ],
+  "machine": "kiln",
+  "ticks": 150
+}

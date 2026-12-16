@@ -1,0 +1,13 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_output_a": {
+    "amount": 400,
+    "id": "siliconage:oxygen"
+  },
+  "fluid_output_b": {
+    "amount": 800,
+    "id": "siliconage:argon"
+  },
+  "machine": "air_separator",
+  "ticks": 400
+}

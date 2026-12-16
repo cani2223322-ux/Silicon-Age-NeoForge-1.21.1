@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "siliconage:block/machine_fuel_cell_front",
+    "side": "siliconage:block/machine_casing_hv",
+    "top": "siliconage:block/machine_casing_hv"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "item": "siliconage:ingot_hafnium"
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:dust_hafnium"
+  },
+  "ticks": 100
+}

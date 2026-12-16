@@ -1,0 +1,11 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "item": "siliconage:ingot_tantalum"
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:dust_tantalum"
+  },
+  "ticks": 100
+}

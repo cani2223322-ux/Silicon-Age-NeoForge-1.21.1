@@ -1,0 +1,23 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:mold_plate"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:ingot_titanium"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:ti_plate"
+    }
+  ],
+  "machine": "rolling_machine",
+  "ticks": 160
+}

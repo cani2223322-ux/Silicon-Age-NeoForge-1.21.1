@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=east,lit=false": {
+      "model": "siliconage:block/wire_saw",
+      "y": 90
+    },
+    "facing=east,lit=true": {
+      "model": "siliconage:block/wire_saw",
+      "y": 90
+    },
+    "facing=north,lit=false": {
+      "model": "siliconage:block/wire_saw"
+    },
+    "facing=north,lit=true": {
+      "model": "siliconage:block/wire_saw"
+    },
+    "facing=south,lit=false": {
+      "model": "siliconage:block/wire_saw",
+      "y": 180
+    },
+    "facing=south,lit=true": {
+      "model": "siliconage:block/wire_saw",
+      "y": 180
+    },
+    "facing=west,lit=false": {
+      "model": "siliconage:block/wire_saw",
+      "y": 270
+    },
+    "facing=west,lit=true": {
+      "model": "siliconage:block/wire_saw",
+      "y": 270
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.03,
+  "fluid_input_a": {
+    "amount": 500,
+    "id": "siliconage:hcl"
+  },
+  "fluid_output_a": {
+    "amount": 500,
+    "id": "siliconage:sihcl3"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_metallurgical_si"
+      }
+    }
+  ],
+  "machine": "chem_reactor",
+  "ticks": 300
+}

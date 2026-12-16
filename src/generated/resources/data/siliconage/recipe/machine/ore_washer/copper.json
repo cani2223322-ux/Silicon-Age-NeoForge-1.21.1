@@ -1,0 +1,21 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 1000,
+    "id": "minecraft:water"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:crushed_ore_copper"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:purified_crushed_ore_copper"
+    }
+  ],
+  "machine": "ore_washer"
+}

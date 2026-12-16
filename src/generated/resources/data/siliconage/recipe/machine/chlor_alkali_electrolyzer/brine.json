@@ -1,0 +1,29 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 4000,
+    "id": "minecraft:water"
+  },
+  "fluid_output_a": {
+    "amount": 2000,
+    "id": "siliconage:naoh"
+  },
+  "fluid_output_b": {
+    "amount": 2000,
+    "id": "siliconage:chlorine"
+  },
+  "item_inputs": [
+    {
+      "ingredient": [
+        {
+          "item": "siliconage:halite_ore"
+        },
+        {
+          "item": "siliconage:deepslate_halite_ore"
+        }
+      ]
+    }
+  ],
+  "machine": "chlor_alkali_electrolyzer",
+  "ticks": 300
+}

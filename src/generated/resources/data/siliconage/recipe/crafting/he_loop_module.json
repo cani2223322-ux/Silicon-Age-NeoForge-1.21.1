@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ti_plate"
+    },
+    "B": {
+      "item": "siliconage:liquid_he_cell"
+    },
+    "C": {
+      "item": "siliconage:nb3_sn_coil"
+    },
+    "D": {
+      "item": "siliconage:ti_casing"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:he_loop_module"
+  }
+}

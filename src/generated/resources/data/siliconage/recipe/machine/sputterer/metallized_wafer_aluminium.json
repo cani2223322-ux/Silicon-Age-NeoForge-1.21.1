@@ -1,0 +1,27 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.03,
+  "fluid_input_a": {
+    "amount": 30,
+    "id": "siliconage:argon"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_annealed_wafer"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:sputter_target_aluminium"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_metallized_wafer"
+    }
+  ],
+  "machine": "sputterer"
+}

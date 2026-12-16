@@ -1,0 +1,21 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 500,
+    "id": "siliconage:chlorine"
+  },
+  "fluid_output_a": {
+    "amount": 500,
+    "id": "siliconage:zrcl4"
+  },
+  "item_inputs": [
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "siliconage:dust_zirconium"
+      }
+    }
+  ],
+  "machine": "chem_reactor",
+  "ticks": 300
+}

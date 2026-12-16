@@ -1,0 +1,20 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 2500,
+    "id": "minecraft:water"
+  },
+  "fluid_output_a": {
+    "amount": 2000,
+    "id": "siliconage:steam"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "minecraft:coal"
+      }
+    }
+  ],
+  "machine": "boiler_mv",
+  "ticks": 25
+}

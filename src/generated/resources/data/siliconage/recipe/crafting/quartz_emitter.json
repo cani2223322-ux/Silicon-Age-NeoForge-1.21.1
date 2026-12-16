@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "minecraft:quartz"
+    },
+    "B": {
+      "item": "siliconage:copper_coil"
+    },
+    "C": {
+      "item": "siliconage:focus_lens"
+    },
+    "D": {
+      "item": "siliconage:sensor"
+    }
+  },
+  "pattern": [
+    " A ",
+    "BCB",
+    " D "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quartz_emitter"
+  }
+}

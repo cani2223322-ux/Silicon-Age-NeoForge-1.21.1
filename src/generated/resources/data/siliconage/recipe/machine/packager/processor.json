@@ -1,0 +1,28 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_processor_wafer"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:lead_frame40"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:ceramic_package"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_processor"
+    }
+  ],
+  "machine": "packager",
+  "ticks": 300
+}

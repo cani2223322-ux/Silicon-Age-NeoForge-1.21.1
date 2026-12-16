@@ -1,0 +1,17 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 2000,
+    "id": "minecraft:water"
+  },
+  "fluid_input_b": {
+    "amount": 50,
+    "id": "siliconage:hydrogen"
+  },
+  "fluid_output_a": {
+    "amount": 100,
+    "id": "siliconage:heavy_water"
+  },
+  "machine": "chem_reactor",
+  "ticks": 100
+}

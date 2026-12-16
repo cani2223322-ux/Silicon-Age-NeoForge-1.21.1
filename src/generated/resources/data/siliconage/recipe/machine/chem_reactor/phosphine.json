@@ -1,0 +1,20 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.03,
+  "fluid_input_a": {
+    "amount": 500,
+    "id": "siliconage:hydrogen"
+  },
+  "fluid_output_a": {
+    "amount": 500,
+    "id": "siliconage:ph3"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:dust_neodymium"
+      }
+    }
+  ],
+  "machine": "chem_reactor"
+}

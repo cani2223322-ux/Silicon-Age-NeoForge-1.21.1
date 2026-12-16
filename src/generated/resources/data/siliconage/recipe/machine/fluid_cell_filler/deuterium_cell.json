@@ -1,0 +1,22 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 250,
+    "id": "siliconage:deuterium"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "minecraft:bucket"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:deuterium_cell"
+    }
+  ],
+  "machine": "fluid_cell_filler",
+  "ticks": 50
+}

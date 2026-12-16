@@ -1,0 +1,22 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:ti_plate"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:ingot_tungsten"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:w_ti_plate"
+    }
+  ],
+  "machine": "kiln"
+}

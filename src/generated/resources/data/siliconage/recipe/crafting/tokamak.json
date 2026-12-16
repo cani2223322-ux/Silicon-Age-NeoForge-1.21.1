@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:power_core_frame"
+    },
+    "B": {
+      "item": "siliconage:nb3_sn_coil"
+    },
+    "C": {
+      "item": "siliconage:cable_quantum"
+    },
+    "D": {
+      "item": "siliconage:fusion_reactor"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_processor"
+    }
+  },
+  "pattern": [
+    "CBC",
+    "ADA",
+    "CEC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tokamak"
+  }
+}

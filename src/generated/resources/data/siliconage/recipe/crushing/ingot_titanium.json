@@ -1,0 +1,11 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "item": "siliconage:ingot_titanium"
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:dust_titanium"
+  },
+  "ticks": 100
+}

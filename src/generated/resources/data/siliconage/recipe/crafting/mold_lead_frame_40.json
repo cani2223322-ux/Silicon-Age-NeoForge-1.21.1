@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_tungsten"
+    },
+    "B": {
+      "item": "siliconage:ingot_copper"
+    },
+    "C": {
+      "item": "siliconage:mold_lead_frame_16"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "BCB",
+    "ABA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:mold_lead_frame_40"
+  }
+}

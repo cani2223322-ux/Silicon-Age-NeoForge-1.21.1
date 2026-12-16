@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "siliconage:block/machine_casing_hv",
+    "side": "siliconage:block/machine_casing_hv",
+    "top": "siliconage:block/machine_solar_panel_ga_as_front"
+  }
+}

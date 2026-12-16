@@ -1,0 +1,16 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 200,
+    "id": "siliconage:heavy_water"
+  },
+  "fluid_output_a": {
+    "amount": 200,
+    "id": "siliconage:deuterium"
+  },
+  "fluid_output_b": {
+    "amount": 100,
+    "id": "siliconage:oxygen"
+  },
+  "machine": "chlor_alkali_electrolyzer"
+}

@@ -1,0 +1,23 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:rubber"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:dust_aluminium_oxide"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:rubber_heat_resist"
+    }
+  ],
+  "machine": "kiln",
+  "ticks": 150
+}

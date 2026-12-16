@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:ti_casing"
+    },
+    "B": {
+      "item": "siliconage:he_loop_module"
+    },
+    "C": {
+      "item": "siliconage:cable_niobium_titanium"
+    },
+    "D": {
+      "item": "siliconage:plasma_generator"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_processor"
+    }
+  },
+  "pattern": [
+    "CBC",
+    "ADA",
+    "CEC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:plasma_reactor"
+  }
+}

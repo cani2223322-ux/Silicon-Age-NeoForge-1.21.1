@@ -1,0 +1,18 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.03,
+  "fluid_input_a": {
+    "amount": 50,
+    "id": "siliconage:naoh"
+  },
+  "fluid_input_b": {
+    "amount": 50,
+    "id": "minecraft:water"
+  },
+  "fluid_output_a": {
+    "amount": 100,
+    "id": "siliconage:developer"
+  },
+  "machine": "chem_reactor",
+  "ticks": 150
+}

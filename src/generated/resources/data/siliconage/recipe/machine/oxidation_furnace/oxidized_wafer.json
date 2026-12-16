@@ -1,0 +1,24 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.02,
+  "fluid_input_a": {
+    "amount": 50,
+    "id": "siliconage:oxygen"
+  },
+  "item_inputs": [
+    {
+      "count": 6,
+      "ingredient": {
+        "item": "siliconage:silicon_material_si_wafer"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 6,
+      "id": "siliconage:silicon_material_oxidized_wafer"
+    }
+  ],
+  "machine": "oxidation_furnace",
+  "ticks": 300
+}

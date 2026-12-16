@@ -1,0 +1,27 @@
+{
+  "type": "siliconage:machine_processing",
+  "byproducts": [
+    {
+      "chance": 0.85,
+      "stack": {
+        "count": 1,
+        "id": "siliconage:dust_hafnium"
+      }
+    }
+  ],
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:crushed_ore_zirconium"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:dust_zirconium"
+    }
+  ],
+  "machine": "centrifuge",
+  "ticks": 300
+}

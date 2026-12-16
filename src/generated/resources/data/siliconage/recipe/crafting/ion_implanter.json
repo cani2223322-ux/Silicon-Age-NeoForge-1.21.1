@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:ti_frame"
+    },
+    "B": {
+      "item": "siliconage:quartz_emitter"
+    },
+    "C": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "D": {
+      "item": "siliconage:w_barrel"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:ion_implanter"
+  }
+}

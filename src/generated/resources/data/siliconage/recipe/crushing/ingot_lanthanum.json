@@ -1,0 +1,11 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "item": "siliconage:ingot_lanthanum"
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:dust_lanthanum"
+  },
+  "ticks": 100
+}

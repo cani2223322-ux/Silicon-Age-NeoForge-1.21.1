@@ -1,0 +1,30 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 1000,
+    "id": "siliconage:crude_oil"
+  },
+  "fluid_output_a": {
+    "amount": 500,
+    "id": "siliconage:photoresist"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:dust_palladium"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 2,
+      "id": "siliconage:polymer_plate"
+    },
+    {
+      "count": 2,
+      "id": "siliconage:ptfe_sheet"
+    }
+  ],
+  "machine": "refinery",
+  "ticks": 500
+}

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:fusion_core"
+    },
+    "B": {
+      "item": "siliconage:matter_capsule"
+    },
+    "C": {
+      "item": "siliconage:cable_singular"
+    },
+    "D": {
+      "item": "siliconage:tokamak_xv"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_singular_matrix"
+    }
+  },
+  "pattern": [
+    "CBC",
+    "ADA",
+    "CEC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:singular_reactor"
+  }
+}

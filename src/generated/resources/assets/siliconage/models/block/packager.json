@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "siliconage:block/machine_packager_front",
+    "side": "siliconage:block/machine_casing_mv",
+    "top": "siliconage:block/machine_casing_mv"
+  }
+}

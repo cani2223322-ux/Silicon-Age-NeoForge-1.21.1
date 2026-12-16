@@ -6,6 +6,8 @@ import com.sc.client.gui.CrusherScreen;
 import com.sc.client.gui.EnergyBankScreen;
 import com.sc.client.gui.EnergyConverterScreen;
 import com.sc.client.gui.EnergyStorageScreen;
+import com.sc.client.gui.GeneratorScreen;
+import com.sc.client.gui.MachineScreen;
 import com.sc.client.gui.SolidFuelGeneratorScreen;
 import com.sc.client.gui.WirelessScreen;
 import com.sc.client.render.ConduitBundleRendererSC;
@@ -13,6 +15,7 @@ import com.sc.client.render.TankRendererSC;
 import com.sc.init.SCContent0;
 import com.sc.init.SCContent2;
 import com.sc.init.SCContent3;
+import com.sc.init.SCContent4;
 import com.sc.item.ItemBatterySC;
 import com.sc.item.ItemEntangledCrystalSC;
 import net.minecraft.client.renderer.item.ItemProperties;
@@ -65,6 +68,16 @@ public final class SCClientEvents {
         event.register(
                 SCContent3.CONDUIT_BUNDLE_MENU.get(),
                 ConduitBundleScreen::new
+        );
+
+        event.register(
+                SCContent4.MACHINE_MENU.get(),
+                MachineScreen::new
+        );
+
+        event.register(
+                SCContent4.GENERATOR_MENU.get(),
+                GeneratorScreen::new
         );
     }
 

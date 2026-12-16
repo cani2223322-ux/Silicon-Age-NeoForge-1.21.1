@@ -1,0 +1,34 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 1000,
+    "id": "siliconage:liquid_helium"
+  },
+  "item_inputs": [
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "siliconage:silicon_material_processor"
+      }
+    },
+    {
+      "count": 2,
+      "ingredient": {
+        "item": "siliconage:ingot_hafnium"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:hfo2_die"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_exo_processor"
+    }
+  ],
+  "machine": "upgrade_station_ev",
+  "ticks": 1200
+}

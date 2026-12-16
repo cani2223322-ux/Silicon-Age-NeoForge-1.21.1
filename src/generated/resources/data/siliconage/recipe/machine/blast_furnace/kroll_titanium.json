@@ -1,0 +1,23 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 1000,
+    "id": "siliconage:ticl4"
+  },
+  "item_inputs": [
+    {
+      "count": 2,
+      "ingredient": {
+        "item": "siliconage:ingot_magnesium"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:ingot_titanium"
+    }
+  ],
+  "machine": "blast_furnace",
+  "ticks": 600
+}

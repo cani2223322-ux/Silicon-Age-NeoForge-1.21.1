@@ -1,0 +1,187 @@
+package com.sc.block;
+
+import com.sc.blockentity.BlockEntityGeneratorSC;
+import com.sc.energy.GeneratorType;
+import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.FluidUtil;
+import org.jetbrains.annotations.Nullable;
+
+public class BlockGeneratorSC extends Block implements EntityBlock {
+    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
+    public static final BooleanProperty LIT = BlockStateProperties.LIT;
+
+    private static final TagKey<Item> WRENCHES = ItemTags.create(
+            ResourceLocation.fromNamespaceAndPath("c", "tools/wrench"));
+
+    private final GeneratorType generatorType;
+    private final Supplier<BlockEntityType<BlockEntityGeneratorSC>> beTypeSupplier;
+    @Nullable
+    private final BiConsumer<ServerPlayer, BlockEntityGeneratorSC> menuOpener;
+
+    public BlockGeneratorSC(
+            GeneratorType generatorType,
+            Supplier<BlockEntityType<BlockEntityGeneratorSC>> beTypeSupplier,
+            @Nullable BiConsumer<ServerPlayer, BlockEntityGeneratorSC> menuOpener,
+            BlockBehaviour.Properties properties
+    ) {
+        super(properties);
+        this.generatorType = Objects.requireNonNull(generatorType);
+        this.beTypeSupplier = Objects.requireNonNull(beTypeSupplier);
+        this.menuOpener = menuOpener;
+        registerDefaultState(stateDefinition.any()
+                .setValue(FACING, Direction.NORTH)
+                .setValue(LIT, false));
+    }
+
+    public GeneratorType getGeneratorType() {
+        return generatorType;
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(FACING, LIT);
+    }
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    protected BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+    }
+
+    @Override
+    protected BlockState mirror(BlockState state, Mirror mirror) {
+        return state.rotate(mirror.getRotation(state.getValue(FACING)));
+    }
+
+    @Override
+    public BlockEntityGeneratorSC newBlockEntity(BlockPos pos, BlockState state) {
+        return new BlockEntityGeneratorSC(beTypeSupplier.get(), pos, state);
+    }
+
+    @Override
+    @Nullable
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(
+            Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide || type != beTypeSupplier.get()) return null;
+        return (world, pos, current, entity) -> {
+            if (entity instanceof BlockEntityGeneratorSC be)
+                BlockEntityGeneratorSC.serverTick(world, pos, current, be);
+        };
+    }
+
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state,
+                            @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof BlockEntityGeneratorSC be)
+            be.applyPlacedFromItem(stack);
+    }
+
+    @Override
+    protected ItemInteractionResult useItemOn(
+            ItemStack stack, BlockState state, Level level, BlockPos pos,
+            Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!(level.getBlockEntity(pos) instanceof BlockEntityGeneratorSC be))
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+
+        if (stack.is(WRENCHES)) {
+            if (level.isClientSide) return ItemInteractionResult.SUCCESS;
+            if (!player.mayBuild()) return ItemInteractionResult.FAIL;
+
+            if (player.isShiftKeyDown()) {
+                ItemStack machine = new ItemStack(this);
+                be.saveToItemStack(machine);
+                if (level.removeBlock(pos, false)) {
+                    if (!player.getInventory().add(machine)) player.drop(machine, false);
+                }
+            } else {
+                level.setBlock(pos, state.setValue(FACING,
+                        state.getValue(FACING).getClockWise()), Block.UPDATE_ALL);
+            }
+            return ItemInteractionResult.CONSUME;
+        }
+
+        if (stack.getCapability(Capabilities.FluidHandler.ITEM) != null) {
+            if (level.isClientSide) return ItemInteractionResult.SUCCESS;
+            if (FluidUtil.interactWithFluidHandler(player, hand, be.getAutomationFluidHandler())) {
+                be.setChanged();
+                level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
+                return ItemInteractionResult.CONSUME;
+            }
+        }
+        return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(
+            BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (menuOpener == null) return InteractionResult.PASS;
+        if (level.isClientSide) return InteractionResult.SUCCESS;
+        if (player instanceof ServerPlayer serverPlayer
+                && level.getBlockEntity(pos) instanceof BlockEntityGeneratorSC be) {
+            menuOpener.accept(serverPlayer, be);
+            return InteractionResult.CONSUME;
+        }
+        return InteractionResult.PASS;
+    }
+
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos,
+                            BlockState newState, boolean moving) {
+        if (!state.is(newState.getBlock())) {
+            if (!level.isClientSide && level.getBlockEntity(pos) instanceof BlockEntityGeneratorSC be)
+                be.dropLooseWorkingInventory();
+            level.updateNeighbourForOutputSignal(pos, this);
+        }
+        super.onRemove(state, level, pos, newState, moving);
+    }
+
+    @Override
+    protected boolean hasAnalogOutputSignal(BlockState state) {
+        return true;
+    }
+
+    @Override
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+        if (!(level.getBlockEntity(pos) instanceof BlockEntityGeneratorSC be)) return 0;
+        long capacity = be.getMaxEnergyStored();
+        if (capacity <= 0 || be.getEnergyStored() <= 0) return 0;
+        return Math.clamp(1 + (int) (14.0 * be.getEnergyStored() / capacity), 0, 15);
+    }
+}

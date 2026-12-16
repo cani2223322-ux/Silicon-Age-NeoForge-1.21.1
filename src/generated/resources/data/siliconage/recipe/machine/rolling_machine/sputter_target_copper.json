@@ -1,0 +1,29 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:mold_target"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:sputter_backing"
+      }
+    },
+    {
+      "count": 2,
+      "ingredient": {
+        "item": "siliconage:ingot_copper"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:sputter_target_copper"
+    }
+  ],
+  "machine": "rolling_machine",
+  "ticks": 160
+}

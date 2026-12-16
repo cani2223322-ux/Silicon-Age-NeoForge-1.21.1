@@ -1,0 +1,22 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.03,
+  "fluid_input_a": {
+    "amount": 50,
+    "id": "siliconage:oxygen"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:dust_tantalum"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:dielectric"
+    }
+  ],
+  "machine": "chem_reactor"
+}

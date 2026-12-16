@@ -1,0 +1,25 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_output_a": {
+    "amount": 500,
+    "id": "siliconage:hydrogen"
+  },
+  "fluid_output_b": {
+    "amount": 10,
+    "id": "siliconage:deuterium"
+  },
+  "item_inputs": [
+    {
+      "ingredient": [
+        {
+          "item": "siliconage:halite_ore"
+        },
+        {
+          "item": "siliconage:deepslate_halite_ore"
+        }
+      ]
+    }
+  ],
+  "machine": "chlor_alkali_electrolyzer",
+  "ticks": 300
+}

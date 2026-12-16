@@ -1,0 +1,36 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 1000,
+    "id": "siliconage:chlorine"
+  },
+  "fluid_output_a": {
+    "amount": 1000,
+    "id": "siliconage:ticl4"
+  },
+  "item_inputs": [
+    {
+      "ingredient": [
+        {
+          "item": "siliconage:ilmenite_ore"
+        },
+        {
+          "item": "siliconage:deepslate_ilmenite_ore"
+        },
+        {
+          "item": "siliconage:dust_titanium"
+        },
+        {
+          "item": "siliconage:crushed_ore_titanium"
+        }
+      ]
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:coke"
+      }
+    }
+  ],
+  "machine": "chem_reactor",
+  "ticks": 400
+}

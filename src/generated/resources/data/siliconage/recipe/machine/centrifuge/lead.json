@@ -1,0 +1,27 @@
+{
+  "type": "siliconage:machine_processing",
+  "byproducts": [
+    {
+      "chance": 0.33,
+      "stack": {
+        "count": 1,
+        "id": "siliconage:dust_tiny_silver"
+      }
+    }
+  ],
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:purified_crushed_ore_lead"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:dust_lead"
+    }
+  ],
+  "machine": "centrifuge",
+  "ticks": 300
+}

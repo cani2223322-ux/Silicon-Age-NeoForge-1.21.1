@@ -1,0 +1,648 @@
+package com.sc.client.gui;
+
+import com.sc.energy.GeneratorType;
+import com.sc.energy.Tier;
+import com.sc.menu.GeneratorMenu;
+import com.sc.menu.SCMenuLayout;
+import com.sc.network.SCNetwork;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.neoforged.neoforge.fluids.FluidStack;
+import org.jetbrains.annotations.Nullable;
+
+public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
+
+    private static final int[] TANK_X = {16, 29, 181};
+    private static final int TANK_Y = 40;
+    private static final int TANK_W = 11;
+    private static final int TANK_H = 38;
+
+    private static final int TIER_X = 70;
+    private static final int TIER_Y = 48;
+    private static final int TIER_W = 73;
+    private static final int TIER_H = 17;
+
+    private static final int IGNITION_X = 69;
+    private static final int IGNITION_Y = 52;
+    private static final int IGNITION_W = 77;
+    private static final int IGNITION_H = 5;
+
+    private static final int IGNITION_COLOR = 0xFFFFAB45;
+    private static final int ERROR_COLOR = 0xFFFF6262;
+    private static final int BUTTON_BG = 0xFF102932;
+    private static final int BUTTON_HOVER = 0xFF194451;
+    private static final int BUTTON_EDGE = 0xFF52CBDD;
+
+    private final GuiPowerSC powerWidget;
+
+    public GeneratorScreen(
+            GeneratorMenu menu,
+            Inventory playerInventory,
+            Component title
+    ) {
+        super(menu, playerInventory, title);
+
+        imageWidth = SCMenuLayout.W;
+        imageHeight = SCMenuLayout.H;
+
+        powerWidget = new GuiPowerSC(new GuiPowerSC.PowerView() {
+            @Override
+            public boolean isPowerOn() {
+                return menu.isSyncedPowerOn();
+            }
+
+            @Override
+            public int getRedstoneMode() {
+                return menu.getSyncedRedstoneMode();
+            }
+
+            @Override
+            public Tier inputTier() {
+                return menu.getSyncedOutputTier();
+            }
+
+            @Override
+            @Nullable
+            public Tier lineTier() {
+                return null;
+            }
+
+            @Override
+            public boolean acceptsAnyVoltage() {
+                return true;
+            }
+        });
+    }
+
+    @Override
+    protected void renderBg(
+            GuiGraphics g,
+            float partialTick,
+            int mouseX,
+            int mouseY
+    ) {
+        int x = leftPos;
+        int y = topPos;
+
+        GeneratorType type = menu.getSyncedGeneratorType();
+        long energy = menu.getSyncedEnergy();
+        long capacity = menu.getSyncedMaxEnergy();
+        long output = menu.getSyncedLastOutputEu();
+
+        GuiBigSC.window(g, x, y, true, 4);
+
+        GuiBigSC.titleBar(
+                g,
+                font,
+                x,
+                y,
+                title,
+                menu.getSyncedOutputTier()
+        );
+
+        GuiHoloSC.screen(
+                g,
+                x + SCMenuLayout.SCREEN_X,
+                y + SCMenuLayout.SCREEN_Y,
+                SCMenuLayout.SCREEN_W,
+                SCMenuLayout.SCREEN_H
+        );
+
+        drawReadout(
+                g,
+                x + 15,
+                y + 28,
+                "EU",
+                formatNumber(energy) + " / " + formatNumber(capacity),
+                184,
+                GuiHoloSC.VALUE
+        );
+
+        GuiHoloSC.slot(g, x + 46, y + 40, menu.getSlot(0).hasItem());
+        GuiHoloSC.slot(g, x + 46, y + 62, menu.getSlot(1).hasItem());
+        GuiHoloSC.slot(g, x + 152, y + 62, menu.getSlot(2).hasItem());
+
+        for (int i = 0; i < TANK_X.length; i++) {
+            FluidStack fluid = menu.getSyncedTank(i);
+
+            GuiTankGaugeSC.drawCompact(
+                    g,
+                    x + TANK_X[i],
+                    y + TANK_Y,
+                    TANK_W,
+                    TANK_H,
+                    fluid,
+                    menu.getSyncedTankCapacity(),
+                    fluid.isEmpty() && isUnusedTank(type, i)
+            );
+        }
+
+        if (type.needsIgnition()) {
+            drawReactor(g, x, y, type);
+        } else if (type == GeneratorType.CREATIVE) {
+            drawTierButton(
+                    g,
+                    x,
+                    y,
+                    mouseX - x,
+                    mouseY - y
+            );
+        } else {
+            drawReadout(
+                    g,
+                    x + 69,
+                    y + 45,
+                    "Tier",
+                    menu.getSyncedOutputTier().name(),
+                    77,
+                    GuiHoloSC.VALUE
+            );
+
+            drawReadout(
+                    g,
+                    x + 69,
+                    y + 62,
+                    "EU/t",
+                    formatNumber(type.euPerTick()),
+                    77,
+                    GuiHoloSC.LABEL
+            );
+        }
+
+        drawReadout(
+                g,
+                x + 15,
+                y + 83,
+                "Output EU/t",
+                formatNumber(output),
+                type.isMultiblockReactor() ? 123 : 184,
+                output > 0L ? GuiHoloSC.OK : GuiHoloSC.VALUE
+        );
+
+        if (type.isMultiblockReactor()) {
+            drawStructureBadge(g, x + 143, y + 81);
+        }
+
+        GuiHoloSC.glint(
+                g,
+                x + SCMenuLayout.SCREEN_X + 2,
+                y + SCMenuLayout.SCREEN_Y + 2,
+                SCMenuLayout.SCREEN_W - 4,
+                SCMenuLayout.SCREEN_H - 4
+        );
+
+        GuiEnergyGaugeSC.draw(
+                g,
+                x + SCMenuLayout.GAUGE_X,
+                y + SCMenuLayout.POWER_GAUGE_Y,
+                SCMenuLayout.GAUGE_W,
+                SCMenuLayout.POWER_GAUGE_H,
+                fraction(energy, capacity)
+        );
+
+        powerWidget.drawButtons(g, x, y, mouseX, mouseY);
+        powerWidget.drawGaugeOffOverlay(g, font, x, y);
+    }
+
+    private void drawReactor(
+            GuiGraphics g,
+            int x,
+            int y,
+            GeneratorType type
+    ) {
+        boolean ignited = menu.isSyncedIgnited();
+
+        float progress = ignited
+                ? 1.0F
+                : fraction(
+                        menu.getSyncedIgnitionEu(),
+                        type.ignitionThreshold()
+                );
+
+        int color = ignited ? GuiHoloSC.OK : IGNITION_COLOR;
+
+        drawReadout(
+                g,
+                x + 69,
+                y + 40,
+                "IGN",
+                ignited ? "ON" : Math.round(progress * 100.0F) + "%",
+                77,
+                color
+        );
+
+        GuiHoloSC.bar(
+                g,
+                x + IGNITION_X,
+                y + IGNITION_Y,
+                IGNITION_W,
+                IGNITION_H,
+                progress,
+                12,
+                color
+        );
+
+        drawReadout(
+                g,
+                x + 69,
+                y + 59,
+                "Heat",
+                formatNumber(menu.getSyncedHeat()),
+                77,
+                IGNITION_COLOR
+        );
+
+        drawReadout(
+                g,
+                x + 69,
+                y + 70,
+                "Ramp",
+                formatNumber(menu.getSyncedRamp()),
+                77,
+                GuiHoloSC.VALUE
+        );
+    }
+
+    private void drawStructureBadge(GuiGraphics g, int x, int y) {
+        boolean valid = menu.isSyncedStructureValid();
+        int color = valid ? GuiHoloSC.OK : ERROR_COLOR;
+        String text = valid ? "OK" : "INVALID";
+
+        g.fill(x, y, x + 56, y + 13, 0xB0102028);
+        g.fill(x, y, x + 2, y + 13, color);
+
+        g.drawString(
+                font,
+                text,
+                x + 29 - font.width(text) / 2,
+                y + 2,
+                color,
+                false
+        );
+    }
+
+    private void drawTierButton(
+            GuiGraphics g,
+            int x,
+            int y,
+            double mouseX,
+            double mouseY
+    ) {
+        boolean hovered = isOverTier(mouseX, mouseY);
+
+        int bx = x + TIER_X;
+        int by = y + TIER_Y;
+
+        g.fill(bx, by, bx + TIER_W, by + TIER_H, BUTTON_EDGE);
+
+        g.fill(
+                bx + 1,
+                by + 1,
+                bx + TIER_W - 1,
+                by + TIER_H - 1,
+                hovered ? BUTTON_HOVER : BUTTON_BG
+        );
+
+        String text = "Tier " + menu.getSyncedCreativeTier().name() + " >";
+
+        g.drawString(
+                font,
+                text,
+                bx + (TIER_W - font.width(text)) / 2,
+                by + (TIER_H - font.lineHeight) / 2,
+                hovered ? 0xFFFFFFFF : GuiHoloSC.VALUE,
+                false
+        );
+    }
+
+    @Override
+    protected void renderLabels(
+            GuiGraphics g,
+            int mouseX,
+            int mouseY
+    ) {
+        GuiBigSC.labels(
+                g,
+                font,
+                Component.translatable("gui.siliconage.upgrades"),
+                playerInventoryTitle
+        );
+    }
+
+    @Override
+    public void render(
+            GuiGraphics g,
+            int mouseX,
+            int mouseY,
+            float partialTick
+    ) {
+        super.render(g, mouseX, mouseY, partialTick);
+
+        renderTooltip(g, mouseX, mouseY);
+
+        double mx = mouseX - leftPos;
+        double my = mouseY - topPos;
+
+        GeneratorType type = menu.getSyncedGeneratorType();
+        int tank = hoveredTank(mx, my);
+
+        if (tank >= 0) {
+            renderTankTooltip(g, tank, mouseX, mouseY);
+            return;
+        }
+
+        if (GuiBigSC.isOver(
+                SCMenuLayout.GAUGE_X,
+                SCMenuLayout.POWER_GAUGE_Y,
+                SCMenuLayout.GAUGE_W,
+                SCMenuLayout.POWER_GAUGE_H,
+                mx,
+                my
+        )) {
+            g.renderTooltip(
+                    font,
+                    Component.literal(
+                            formatNumber(menu.getSyncedEnergy())
+                                    + " / "
+                                    + formatNumber(menu.getSyncedMaxEnergy())
+                                    + " EU"
+                    ),
+                    mouseX,
+                    mouseY
+            );
+            return;
+        }
+
+        if (type == GeneratorType.CREATIVE && isOverTier(mx, my)) {
+            g.renderTooltip(
+                    font,
+                    Component.translatableWithFallback(
+                            "gui.siliconage.generator.cycle_tier",
+                            "ЛКМ — переключить уровень напряжения"
+                    ),
+                    mouseX,
+                    mouseY
+            );
+            return;
+        }
+
+        if (type.needsIgnition()
+                && GuiBigSC.isOver(
+                        IGNITION_X, 39, IGNITION_W, 19, mx, my
+                )) {
+            g.renderComponentTooltip(
+                    font,
+                    List.of(
+                            Component.translatableWithFallback(
+                                    "gui.siliconage.generator.ignition",
+                                    "Энергия зажигания"
+                            ),
+                            Component.literal(
+                                    formatNumber(menu.getSyncedIgnitionEu())
+                                            + " / "
+                                            + formatNumber(type.ignitionThreshold())
+                                            + " EU"
+                            ).withStyle(ChatFormatting.GOLD)
+                    ),
+                    mouseX,
+                    mouseY
+            );
+            return;
+        }
+
+        if (type.isMultiblockReactor()
+                && GuiBigSC.isOver(143, 81, 56, 13, mx, my)) {
+            boolean valid = menu.isSyncedStructureValid();
+
+            g.renderTooltip(
+                    font,
+                    Component.translatableWithFallback(
+                            valid
+                                    ? "gui.siliconage.structure.valid"
+                                    : "gui.siliconage.structure.invalid",
+                            valid
+                                    ? "Структура собрана правильно"
+                                    : "Структура не завершена"
+                    ).withStyle(
+                            valid ? ChatFormatting.GREEN : ChatFormatting.RED
+                    ),
+                    mouseX,
+                    mouseY
+            );
+            return;
+        }
+
+        List<Component> tooltip = powerWidget.tooltip(mx, my);
+
+        if (!tooltip.isEmpty()) {
+            g.renderComponentTooltip(font, tooltip, mouseX, mouseY);
+        }
+    }
+
+    private void renderTankTooltip(
+            GuiGraphics g,
+            int index,
+            int mouseX,
+            int mouseY
+    ) {
+        FluidStack fluid = menu.getSyncedTank(index);
+        List<Component> lines = new ArrayList<>(4);
+
+        lines.add(switch (index) {
+            case 0 -> Component.translatableWithFallback(
+                    "gui.siliconage.generator.tank_a",
+                    "Топливный бак A"
+            );
+            case 1 -> Component.translatableWithFallback(
+                    "gui.siliconage.generator.tank_b",
+                    "Топливный бак B"
+            );
+            default -> Component.translatableWithFallback(
+                    "gui.siliconage.generator.tank_output",
+                    "Выходной бак"
+            );
+        });
+
+        if (fluid.isEmpty()) {
+            boolean unused = isUnusedTank(
+                    menu.getSyncedGeneratorType(),
+                    index
+            );
+
+            lines.add(Component.translatableWithFallback(
+                    unused
+                            ? "gui.siliconage.tank.unused"
+                            : "gui.siliconage.tank.empty",
+                    unused ? "Не используется" : "Пусто"
+            ).withStyle(ChatFormatting.GRAY));
+        } else {
+            lines.add(fluid.getHoverName());
+        }
+
+        lines.add(Component.literal(
+                formatNumber(fluid.getAmount())
+                        + " / "
+                        + formatNumber(menu.getSyncedTankCapacity())
+                        + " mB"
+        ).withStyle(ChatFormatting.AQUA));
+
+        if (!fluid.isEmpty()) {
+            lines.add(Component.translatableWithFallback(
+                    "gui.siliconage.tank.clear",
+                    "Shift + ЛКМ — очистить бак"
+            ).withStyle(ChatFormatting.RED));
+        }
+
+        g.renderComponentTooltip(font, lines, mouseX, mouseY);
+    }
+
+    @Override
+    public boolean mouseClicked(
+            double mouseX,
+            double mouseY,
+            int button
+    ) {
+        double mx = mouseX - leftPos;
+        double my = mouseY - topPos;
+
+        if (button == 0) {
+            int tank = hoveredTank(mx, my);
+
+            if (tank >= 0) {
+                if (hasShiftDown() && !menu.getSyncedTank(tank).isEmpty()) {
+                    sendButton(GeneratorMenu.BTN_CLEAR_TANK_BASE + tank);
+                }
+
+                return true;
+            }
+
+            if (menu.getSyncedGeneratorType() == GeneratorType.CREATIVE
+                    && isOverTier(mx, my)) {
+                sendButton(GeneratorMenu.BTN_CREATIVE_TIER);
+                return true;
+            }
+        }
+
+        if (powerWidget.mouseClicked(
+                mouseX,
+                mouseY,
+                button,
+                leftPos,
+                topPos,
+                menu.containerId,
+                menu.getBlockPos()
+        )) {
+            return true;
+        }
+
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private void sendButton(int buttonId) {
+        SCNetwork.sendButtonClick(
+                menu.containerId,
+                menu.getBlockPos(),
+                buttonId,
+                0
+        );
+    }
+
+    private static int hoveredTank(double mx, double my) {
+        for (int i = 0; i < TANK_X.length; i++) {
+            if (GuiBigSC.isOver(
+                    TANK_X[i], TANK_Y, TANK_W, TANK_H, mx, my
+            )) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static boolean isOverTier(double mx, double my) {
+        return GuiBigSC.isOver(
+                TIER_X, TIER_Y, TIER_W, TIER_H, mx, my
+        );
+    }
+
+    private static boolean isUnusedTank(GeneratorType type, int index) {
+        return switch (type.kind()) {
+            case FLUID_FUEL -> index != 0;
+            case DUAL_FLUID -> false;
+            case FUSION, EXO, SINGULAR -> false;
+            default -> true;
+        };
+    }
+
+    private void drawReadout(
+            GuiGraphics g,
+            int x,
+            int y,
+            String label,
+            String value,
+            int width,
+            int valueColor
+    ) {
+        g.drawString(font, label, x, y, GuiHoloSC.LABEL, false);
+
+        int labelWidth = font.width(label) + 5;
+        int available = width - labelWidth;
+
+        if (available <= 0) {
+            return;
+        }
+
+        int valueWidth = font.width(value);
+
+        if (valueWidth <= available) {
+            g.drawString(
+                    font,
+                    value,
+                    x + width - valueWidth,
+                    y,
+                    valueColor,
+                    false
+            );
+            return;
+        }
+
+        float scale = (float) available / Math.max(1, valueWidth);
+
+        g.pose().pushPose();
+
+        try {
+            g.pose().translate(
+                    x + labelWidth,
+                    y + font.lineHeight * (1.0F - scale) / 2.0F,
+                    0.0F
+            );
+
+            g.pose().scale(scale, scale, 1.0F);
+            g.drawString(font, value, 0, 0, valueColor, false);
+        } finally {
+            g.pose().popPose();
+        }
+    }
+
+    private static float fraction(long value, long maximum) {
+        if (maximum <= 0L || value <= 0L) {
+            return 0.0F;
+        }
+
+        if (value >= maximum) {
+            return 1.0F;
+        }
+
+        return (float) ((double) value / maximum);
+    }
+
+    private static String formatNumber(long value) {
+        return String.format(Locale.ROOT, "%,d", value);
+    }
+}

@@ -1,0 +1,21 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 3000,
+    "id": "minecraft:water"
+  },
+  "fluid_input_b": {
+    "amount": 150,
+    "id": "siliconage:naoh"
+  },
+  "fluid_output_a": {
+    "amount": 2000,
+    "id": "siliconage:hydrogen"
+  },
+  "fluid_output_b": {
+    "amount": 1000,
+    "id": "siliconage:oxygen"
+  },
+  "machine": "chlor_alkali_electrolyzer",
+  "ticks": 800
+}

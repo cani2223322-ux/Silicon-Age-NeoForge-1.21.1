@@ -1,0 +1,27 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.08,
+  "fluid_input_a": {
+    "amount": 1000,
+    "id": "minecraft:water"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_si_ingot"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:diamond_wire"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 8,
+      "id": "siliconage:silicon_material_si_wafer"
+    }
+  ],
+  "machine": "wire_saw"
+}

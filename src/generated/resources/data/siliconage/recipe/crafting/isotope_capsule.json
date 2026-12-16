@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "A": {
+      "item": "siliconage:lead_glass"
+    },
+    "B": {
+      "item": "siliconage:ingot_steel"
+    },
+    "C": {
+      "item": "siliconage:lead_block"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "BCB",
+    "ABA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:isotope_capsule"
+  }
+}

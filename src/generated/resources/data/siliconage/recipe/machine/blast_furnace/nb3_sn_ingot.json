@@ -1,0 +1,24 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.02,
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:ingot_niobium"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:ingot_tin"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:nb3_sn_ingot"
+    }
+  ],
+  "machine": "blast_furnace",
+  "ticks": 300
+}

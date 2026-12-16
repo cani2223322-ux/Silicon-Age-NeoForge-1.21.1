@@ -1,0 +1,29 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 500,
+    "id": "siliconage:singular_matter"
+  },
+  "item_inputs": [
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "siliconage:silicon_material_exo_processor"
+      }
+    },
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "siliconage:silicon_material_gaas_wafer"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_singular_matrix"
+    }
+  ],
+  "machine": "euv_lithograph",
+  "ticks": 2400
+}

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:al_frame"
+    },
+    "B": {
+      "item": "siliconage:copper_coil"
+    },
+    "C": {
+      "item": "siliconage:cable_silver"
+    },
+    "D": {
+      "item": "siliconage:electric_furnace"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_memory_chip"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:induction_furnace"
+  }
+}

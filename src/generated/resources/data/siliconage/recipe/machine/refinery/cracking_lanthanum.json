@@ -1,0 +1,26 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 1000,
+    "id": "siliconage:crude_oil"
+  },
+  "fluid_output_a": {
+    "amount": 800,
+    "id": "siliconage:diesel"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:dust_lanthanum"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 3,
+      "id": "siliconage:rubber"
+    }
+  ],
+  "machine": "refinery",
+  "ticks": 500
+}

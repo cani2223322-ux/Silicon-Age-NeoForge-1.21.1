@@ -1,0 +1,18 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.01,
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_doped_wafer"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_annealed_wafer"
+    }
+  ],
+  "machine": "oxidation_furnace"
+}

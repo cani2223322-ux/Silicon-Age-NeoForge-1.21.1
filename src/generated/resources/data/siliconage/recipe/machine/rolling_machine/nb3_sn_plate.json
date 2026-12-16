@@ -1,0 +1,23 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:mold_plate"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:nb3_sn_ingot"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:nb3_sn_plate"
+    }
+  ],
+  "machine": "rolling_machine",
+  "ticks": 160
+}

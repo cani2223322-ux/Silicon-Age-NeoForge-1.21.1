@@ -1,0 +1,25 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.03,
+  "fluid_input_a": {
+    "amount": 500,
+    "id": "siliconage:chlorine"
+  },
+  "fluid_output_a": {
+    "amount": 500,
+    "id": "siliconage:bcl3"
+  },
+  "item_inputs": [
+    {
+      "ingredient": [
+        {
+          "item": "siliconage:halite_ore"
+        },
+        {
+          "item": "siliconage:deepslate_halite_ore"
+        }
+      ]
+    }
+  ],
+  "machine": "chem_reactor"
+}

@@ -1,0 +1,30 @@
+{
+  "type": "siliconage:machine_processing",
+  "byproducts": [
+    {
+      "chance": 0.15,
+      "stack": {
+        "count": 1,
+        "id": "siliconage:dust_gallium"
+      }
+    }
+  ],
+  "fluid_input_a": {
+    "amount": 1000,
+    "id": "minecraft:water"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:crushed_ore_zinc"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:purified_crushed_ore_zinc"
+    }
+  ],
+  "machine": "ore_washer"
+}

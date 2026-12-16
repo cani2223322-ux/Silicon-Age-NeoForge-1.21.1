@@ -1,0 +1,28 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.05,
+  "fluid_input_a": {
+    "amount": 1000,
+    "id": "minecraft:water"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_metallized_wafer"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:diamond_blade"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 8,
+      "id": "siliconage:silicon_material_die"
+    }
+  ],
+  "machine": "dicing_saw",
+  "ticks": 150
+}

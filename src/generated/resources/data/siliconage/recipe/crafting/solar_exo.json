@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:fusion_core"
+    },
+    "B": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "C": {
+      "item": "siliconage:cable_exo"
+    },
+    "D": {
+      "item": "siliconage:solar_quantum"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_exo_processor"
+    }
+  },
+  "pattern": [
+    "BBB",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:solar_exo"
+  }
+}

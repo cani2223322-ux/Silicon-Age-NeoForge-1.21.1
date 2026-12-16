@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:steel_casing"
+    },
+    "B": {
+      "item": "siliconage:copper_coil"
+    },
+    "C": {
+      "item": "siliconage:cable_copper_insulated"
+    },
+    "D": {
+      "item": "siliconage:diamond_blade"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_transistor"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:dicing_saw"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "type": "siliconage:machine_processing",
+  "consumes_tools_whole": true,
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:photomask"
+      }
+    },
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "siliconage:ingot_tungsten"
+      }
+    },
+    {
+      "count": 2,
+      "ingredient": {
+        "item": "siliconage:quartz_chamber"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:euv_mask"
+    }
+  ],
+  "machine": "upgrade_station_ev",
+  "ticks": 1200
+}

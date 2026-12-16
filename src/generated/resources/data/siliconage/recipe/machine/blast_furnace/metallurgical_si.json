@@ -1,0 +1,29 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.05,
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_silica_sand"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:coke"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:limestone"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_metallurgical_si"
+    }
+  ],
+  "machine": "blast_furnace",
+  "ticks": 800
+}

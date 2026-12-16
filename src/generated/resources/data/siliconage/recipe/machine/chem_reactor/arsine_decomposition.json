@@ -1,0 +1,19 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.03,
+  "fluid_input_a": {
+    "amount": 100,
+    "id": "siliconage:ash3"
+  },
+  "fluid_output_a": {
+    "amount": 100,
+    "id": "siliconage:hydrogen"
+  },
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:dust_arsenic"
+    }
+  ],
+  "machine": "chem_reactor"
+}

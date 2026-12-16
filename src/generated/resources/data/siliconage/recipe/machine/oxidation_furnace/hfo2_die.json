@@ -1,0 +1,28 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.03,
+  "fluid_input_a": {
+    "amount": 100,
+    "id": "siliconage:oxygen"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_die"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:dust_hafnium"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:hfo2_die"
+    }
+  ],
+  "machine": "oxidation_furnace",
+  "ticks": 300
+}

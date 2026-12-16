@@ -1,0 +1,28 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.15,
+  "fluid_input_a": {
+    "amount": 250,
+    "id": "siliconage:krypton"
+  },
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_metallized_wafer"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:euv_mask"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_processor_wafer"
+    }
+  ],
+  "machine": "euv_lithograph",
+  "ticks": 600
+}

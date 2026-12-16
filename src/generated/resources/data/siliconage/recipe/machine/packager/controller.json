@@ -1,0 +1,30 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.04,
+  "item_inputs": [
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "siliconage:silicon_material_die"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:lead_frame40"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:compound"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:silicon_material_controller"
+    }
+  ],
+  "machine": "packager",
+  "ticks": 250
+}

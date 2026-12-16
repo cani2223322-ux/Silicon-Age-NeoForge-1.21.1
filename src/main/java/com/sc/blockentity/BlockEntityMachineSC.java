@@ -1,0 +1,651 @@
+package com.sc.blockentity;
+
+import com.sc.block.BlockHeveaCutSC;
+import com.sc.block.BlockMachineSC;
+import com.sc.capability.SCCapabilities;
+import com.sc.component.SCDataComponents;
+import com.sc.energy.*;
+import com.sc.fluid.*;
+import com.sc.init.*;
+import com.sc.item.ItemToolSC;
+import com.sc.machine.MachineType;
+import com.sc.machine.UpgradeType;
+import com.sc.material.Material;
+import com.sc.material.MaterialItemKind;
+import com.sc.material.SimpleComponentId;
+import com.sc.recipe.MachineRecipe;
+import com.sc.registry.*;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.Containers;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.*;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.items.ItemStackHandler;
+import org.jetbrains.annotations.Nullable;
+
+public class BlockEntityMachineSC extends BlockEntityEnergyBase {
+    public static final int BASE_TANK_CAPACITY = 4_000, MATTER_PER_CAPSULE = 256;
+
+    private final MachineType machineType;
+    private int progress, total = 1, heat, matterMass, heatTicks;
+    private final int[] smeltProgress = new int[2];
+    private final String[] smeltIds = {"", ""};
+    private String recipeId = "";
+    private boolean coolingDown, overheatedThisRun, liquidMatterMode;
+
+    private final ItemStackHandler itemInventory = new ItemStackHandler(7) {
+        @Override public boolean isItemValid(int slot, ItemStack stack) {
+            return slot < 3 || slot == 6 && stack.getCapability(SCCapabilities.EU_ITEM) != null;
+        }
+        @Override protected void onContentsChanged(int slot) { setChanged(); }
+    };
+
+    private final IItemHandler automationItems = new IItemHandler() {
+        public int getSlots() { return 7; }
+        public ItemStack getStackInSlot(int slot) { return itemInventory.getStackInSlot(slot); }
+        public int getSlotLimit(int slot) { return itemInventory.getSlotLimit(slot); }
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return itemInventory.isItemValid(slot, stack);
+        }
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            return isItemValid(slot, stack) ? itemInventory.insertItem(slot, stack, simulate) : stack;
+        }
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            return slot >= 3 && slot <= 5
+                    ? itemInventory.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+        }
+    };
+
+    private FluidTank tank() {
+        return new FluidTank(BASE_TANK_CAPACITY) {
+            @Override protected void onContentsChanged() { setChanged(); }
+        };
+    }
+
+    private final FluidTank inputTankA = tank(), inputTankB = tank();
+    private final FluidTank outputTankA = tank(), outputTankB = tank();
+    private final FluidTank[] tanks = {inputTankA, inputTankB, outputTankA, outputTankB};
+
+    private static boolean same(FluidTank tank, FluidStack fluid) {
+        return !tank.isEmpty() && FluidStack.isSameFluidSameComponents(tank.getFluid(), fluid);
+    }
+
+    private final IFluidHandler automationFluids = new IFluidHandler() {
+        public int getTanks() { return 4; }
+        public FluidStack getFluidInTank(int i) { return tanks[i].getFluid().copy(); }
+        public int getTankCapacity(int i) { return tanks[i].getCapacity(); }
+        public boolean isFluidValid(int i, FluidStack fluid) {
+            return i >= 0 && i < 2 && tanks[i].isFluidValid(fluid);
+        }
+        public int fill(FluidStack fluid, FluidAction action) {
+            if (fluid.isEmpty()) return 0;
+            if (same(inputTankA, fluid)) return inputTankA.fill(fluid, action);
+            if (same(inputTankB, fluid)) return inputTankB.fill(fluid, action);
+            if (inputTankA.isEmpty()) return inputTankA.fill(fluid, action);
+            if (inputTankB.isEmpty()) return inputTankB.fill(fluid, action);
+            return 0;
+        }
+        public FluidStack drain(FluidStack fluid, FluidAction action) {
+            FluidStack result = outputTankA.drain(fluid, action);
+            return result.isEmpty() ? outputTankB.drain(fluid, action) : result;
+        }
+        public FluidStack drain(int amount, FluidAction action) {
+            FluidStack result = outputTankA.drain(amount, action);
+            return result.isEmpty() ? outputTankB.drain(amount, action) : result;
+        }
+    };
+
+    private static MachineType resolve(BlockState state) {
+        return state.getBlock() instanceof BlockMachineSC b
+                ? b.getMachineType() : MachineType.ORE_WASHER;
+    }
+
+    public BlockEntityMachineSC(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+        super(type, pos, state, resolve(state).tier(), 4);
+        machineType = resolve(state);
+    }
+
+    public MachineType getMachineType() { return machineType; }
+    public ItemStackHandler getItemInventory() { return itemInventory; }
+    public IItemHandler getAutomationItemHandler() { return automationItems; }
+    public FluidTank getInputTankA() { return inputTankA; }
+    public FluidTank getInputTankB() { return inputTankB; }
+    public FluidTank getOutputTankA() { return outputTankA; }
+    public FluidTank getOutputTankB() { return outputTankB; }
+    public IFluidHandler getAutomationFluidHandler() { return automationFluids; }
+    public int getProgressTicks() { return progress; }
+    public int getTotalTicks() { return total; }
+    public int getHeat() { return heat; }
+    public boolean isCoolingDown() { return coolingDown; }
+    public int getMatterMass() { return matterMass; }
+    public boolean isLiquidMatterMode() { return liquidMatterMode; }
+    public int getTankCapacity() {
+        return BASE_TANK_CAPACITY + UpgradeType.tankBonusMb(upgradeCount(UpgradeType.TANK_EXTENSION));
+    }
+    public long getEffectiveEuPerTick() {
+        return (long) Math.ceil(machineType.euPerTick()
+                * UpgradeType.energyMultiplier(upgradeCount(UpgradeType.OVERCLOCKER))
+                * Math.pow(1.25D, upgradeCount(UpgradeType.QUALITY)));
+    }
+
+    @Override public boolean isEnergySink(@Nullable Direction side) { return true; }
+    @Override public boolean isEnergySource(@Nullable Direction side) { return false; }
+    @Override protected long minimumWorkingBuffer() {
+        return Math.max(baseTier.getBuffer(), getEffectiveEuPerTick() * 4L);
+    }
+
+    private void resizeTanks() {
+        for (FluidTank tank : tanks) tank.setCapacity(getTankCapacity());
+    }
+
+    @Override protected void onUpgradesChanged() {
+        resizeTanks();
+        super.onUpgradesChanged();
+    }
+
+    public void toggleLiquidMatterMode() {
+        if (!machineType.isCompressor()) return;
+        liquidMatterMode = !liquidMatterMode;
+        markDirtyAndSync();
+    }
+
+    public boolean clearTank(int index) {
+        if (index < 0 || index >= tanks.length || tanks[index].isEmpty()) return false;
+        long cost = (tanks[index].getFluidAmount() + 9L) / UpgradeType.CLEAR_MB_PER_EU;
+        if (energyStored < cost) return false;
+        consumeEnergyInternal(cost);
+        tanks[index].setFluid(FluidStack.EMPTY);
+        markDirtyAndSync();
+        return true;
+    }
+
+    public void dropLooseWorkingInventory(Level level, BlockPos pos) {
+        if (level.isClientSide) return;
+        for (int i = 0; i < 7; i++) {
+            ItemStack stack = itemInventory.getStackInSlot(i);
+            if (!stack.isEmpty()) {
+                itemInventory.setStackInSlot(i, ItemStack.EMPTY);
+                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), stack);
+            }
+        }
+    }
+
+    private boolean spend() {
+        long cost = getEffectiveEuPerTick();
+        if (energyStored < cost) return false;
+        consumeEnergyInternal(cost);
+        return true;
+    }
+
+    private void dischargeBattery() {
+        ItemStack stack = itemInventory.getStackInSlot(6);
+        if (stack.isEmpty()) return;
+        var battery = stack.getCapability(SCCapabilities.EU_ITEM);
+        long space = getMaxEnergyStored() - energyStored;
+        if (battery != null && space > 0) {
+            Tier targetTier = acceptsAnyVoltage() ? battery.getTier(stack) : inputTier();
+            addEnergyInternal(battery.discharge(stack, Math.min(space, targetTier.getVoltage()), targetTier, false));
+        }
+    }
+
+    public static void serverTick(Level level, BlockPos pos, BlockState state,
+                                  BlockEntityMachineSC be) {
+        if (level.isClientSide) return;
+        boolean active = false;
+        if (be.isEffectivePowerOn()) {
+            be.dischargeBattery();
+            if (level.getGameTime() % 4 == 0) be.automate(level, pos);
+            MachineType type = be.machineType;
+            if (type.isSmelter()) active = be.smelt(level);
+            else if (type.isCompressor()) active = be.compress();
+            else if (type.isPump()) active = be.pump(level, pos);
+            else if (type.isPlantation()) active = be.plantation(level, pos);
+            else active = be.process(level);
+        }
+        if (!active && be.heat > 0 && level.getGameTime() % 6 == 0) {
+            be.heat = Math.max(0, be.heat - 1 - be.upgradeCount(UpgradeType.HEAT_SINK));
+            if (be.heat <= 70) be.coolingDown = false;
+            be.setChanged();
+        }
+        if (state.hasProperty(BlockStateProperties.LIT)
+                && state.getValue(BlockStateProperties.LIT) != active) {
+            level.setBlock(pos, state.setValue(BlockStateProperties.LIT, active), Block.UPDATE_ALL);
+        }
+        if (active) be.setChanged();
+    }
+
+    private boolean hasUpgrade(String name) {
+        for (UpgradeType type : UpgradeType.values()) {
+            if (type.name().equals(name)) return upgradeCount(type) > 0;
+        }
+        return false;
+    }
+
+    private void automate(Level level, BlockPos pos) {
+        boolean pull = upgradeCount(UpgradeType.PULLER) > 0;
+        boolean push = upgradeCount(UpgradeType.EJECTOR) > 0;
+        // The supplied UpgradeType has no separate fluid upgrade constants.
+        boolean fluidPull = hasUpgrade("FLUID_PULLER") || pull;
+        boolean fluidPush = hasUpgrade("FLUID_EJECTOR") || push;
+        if (!pull && !push && !fluidPull && !fluidPush) return;
+        for (Direction side : Direction.values()) {
+            BlockPos neighbor = pos.relative(side);
+            if (!level.hasChunkAt(neighbor)) continue;
+            if (pull || push) {
+                var other = level.getCapability(Capabilities.ItemHandler.BLOCK, neighbor, side.getOpposite());
+                if (other != null) {
+                    if (pull) transferItems(other, automationItems, false);
+                    if (push) pushOutputItems(other);
+                }
+            }
+            if (fluidPull || fluidPush) {
+                var other = level.getCapability(Capabilities.FluidHandler.BLOCK, neighbor, side.getOpposite());
+                if (other != null) {
+                    if (fluidPull) transferFluid(other, automationFluids, 1000);
+                    if (fluidPush) transferFluid(automationFluids, other, 1000);
+                }
+            }
+        }
+    }
+
+    private static void transferItems(IItemHandler from, IItemHandler to, boolean unused) {
+        for (int i = 0; i < from.getSlots(); i++) {
+            ItemStack sample = from.extractItem(i, 64, true);
+            if (sample.isEmpty()) continue;
+            int count = sample.getCount() - ItemHandlerHelper.insertItemStacked(to, sample, true).getCount();
+            if (count <= 0) continue;
+            ItemStack extracted = from.extractItem(i, count, false);
+            ItemStack remainder = ItemHandlerHelper.insertItemStacked(to, extracted, false);
+            if (!remainder.isEmpty()) from.insertItem(i, remainder, false);
+            return;
+        }
+    }
+
+    private void pushOutputItems(IItemHandler to) {
+        for (int slot = 3; slot <= 5; slot++) {
+            ItemStack current = itemInventory.getStackInSlot(slot);
+            if (current.isEmpty()) continue;
+            ItemStack sample = current.copy();
+            int count = sample.getCount() - ItemHandlerHelper.insertItemStacked(to, sample, true).getCount();
+            if (count <= 0) continue;
+            ItemStack extracted = itemInventory.extractItem(slot, count, false);
+            ItemStack remainder = ItemHandlerHelper.insertItemStacked(to, extracted, false);
+            if (!remainder.isEmpty()) {
+                ItemStack left = itemInventory.getStackInSlot(slot);
+                if (left.isEmpty()) {
+                    itemInventory.setStackInSlot(slot, remainder);
+                } else if (ItemStack.isSameItemSameComponents(left, remainder)) {
+                    left.grow(remainder.getCount());
+                    itemInventory.setStackInSlot(slot, left);
+                }
+            }
+            return;
+        }
+    }
+
+    private static void transferFluid(IFluidHandler from, IFluidHandler to, int amount) {
+        net.neoforged.neoforge.fluids.FluidUtil.tryFluidTransfer(to, from, amount, true);
+    }
+
+    private static boolean fits(ItemStack existing, ItemStack added) {
+        return added.isEmpty() || (existing.isEmpty()
+                || ItemStack.isSameItemSameComponents(existing, added))
+                && existing.getCount() + added.getCount() <= added.getMaxStackSize();
+    }
+
+    private boolean insertOutputs(List<ItemStack> outputs, boolean simulate) {
+        ItemStack[] slots = new ItemStack[3];
+        for (int i = 0; i < 3; i++) slots[i] = itemInventory.getStackInSlot(i + 3).copy();
+        for (ItemStack output : outputs) {
+            ItemStack left = output.copy();
+            for (int pass = 0; pass < 2 && !left.isEmpty(); pass++) {
+                for (int i = 0; i < 3 && !left.isEmpty(); i++) {
+                    if (slots[i].isEmpty() != (pass == 1)) continue;
+                    if (!slots[i].isEmpty() && !ItemStack.isSameItemSameComponents(slots[i], left)) continue;
+                    int n = Math.min(left.getCount(), left.getMaxStackSize() - slots[i].getCount());
+                    if (n <= 0) continue;
+                    if (slots[i].isEmpty()) slots[i] = left.copyWithCount(n);
+                    else slots[i].grow(n);
+                    left.shrink(n);
+                }
+            }
+            if (!left.isEmpty()) return false;
+        }
+        if (!simulate) for (int i = 0; i < 3; i++) itemInventory.setStackInSlot(i + 3, slots[i]);
+        return true;
+    }
+
+    private boolean smelt(Level level) {
+        boolean induction = machineType == MachineType.INDUCTION_FURNACE;
+        int duration = induction ? 100 - heat * 67 / 100 : 100;
+        total = UpgradeType.processingTicks(duration, upgradeCount(UpgradeType.OVERCLOCKER));
+        boolean active = false;
+        for (int i = 0; i < machineType.smeltStreams(); i++) {
+            ItemStack stack = itemInventory.getStackInSlot(i);
+            SingleRecipeInput input = new SingleRecipeInput(stack);
+            var match = level.getRecipeManager().getRecipeFor(RecipeType.SMELTING, input, level);
+            if (match.isEmpty()) {
+                smeltProgress[i] = 0;
+                smeltIds[i] = "";
+                continue;
+            }
+            var holder = match.get();
+            if (!smeltIds[i].equals(holder.id().toString())) {
+                smeltIds[i] = holder.id().toString();
+                smeltProgress[i] = 0;
+            }
+            ItemStack result = holder.value().assemble(input, level.registryAccess());
+            ItemStack out = itemInventory.getStackInSlot(i + 3);
+            if (result.isEmpty() || !fits(out, result)) continue;
+            if (!active && !spend()) break;
+            active = true;
+            if (++smeltProgress[i] >= total) {
+                itemInventory.extractItem(i, 1, false);
+                itemInventory.setStackInSlot(i + 3, result.copyWithCount(out.getCount() + result.getCount()));
+                smeltProgress[i] = 0;
+            }
+        }
+        if (active && induction) heat = Math.min(100, heat + 1);
+        progress = Math.max(smeltProgress[0], smeltProgress[1]);
+        return active;
+    }
+
+    private boolean canOutputCompressedMatter() {
+        if (liquidMatterMode) {
+            FluidStack fluid = new FluidStack(SCFluids.source(SCFluidId.SINGULAR_MATTER).get(), 50);
+            return canFill(outputTankA, fluid);
+        }
+        return insertOutputs(List.of(new ItemStack(
+                SCContent1.component(SimpleComponentId.MATTER_CAPSULE).get())), true);
+    }
+
+    private boolean compress() {
+        total = MATTER_PER_CAPSULE;
+        boolean active = false;
+        if (matterMass < total && (matterMass + 1 < total || canOutputCompressedMatter())) {
+            for (int i = 0; i < 3; i++) {
+                if (itemInventory.getStackInSlot(i).isEmpty()) continue;
+                if (!spend()) return false;
+                itemInventory.extractItem(i, 1, false);
+                matterMass++;
+                active = true;
+                break;
+            }
+        }
+        if (matterMass >= total) {
+            if (liquidMatterMode) {
+                FluidStack fluid = new FluidStack(SCFluids.source(SCFluidId.SINGULAR_MATTER).get(), 50);
+                if (canFill(outputTankA, fluid)) {
+                    outputTankA.fill(fluid, FluidAction.EXECUTE);
+                    matterMass -= total;
+                    active = true;
+                }
+            } else if (insertOutputs(List.of(new ItemStack(
+                    SCContent1.component(SimpleComponentId.MATTER_CAPSULE).get())), false)) {
+                matterMass -= total;
+                active = true;
+            }
+        }
+        progress = matterMass;
+        return active;
+    }
+
+    private boolean pump(Level level, BlockPos pos) {
+        int sources = 0;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            var fluid = level.getFluidState(pos.relative(side));
+            if (fluid.isSource() && fluid.is(Fluids.WATER)) sources++;
+        }
+        FluidStack water = new FluidStack(Fluids.WATER, 200);
+        boolean active = sources >= 2 && canFill(outputTankA, water) && spend();
+        if (active) outputTankA.fill(water, FluidAction.EXECUTE);
+        for (Direction side : Direction.values()) {
+            if (outputTankA.isEmpty()) break;
+            BlockPos neighbor = pos.relative(side);
+            if (!level.hasChunkAt(neighbor)) continue;
+            var target = level.getCapability(Capabilities.FluidHandler.BLOCK, neighbor, side.getOpposite());
+            if (target != null) transferFluid(outputTankA, target, 1000);
+        }
+        return active;
+    }
+
+    private boolean plantation(Level level, BlockPos pos) {
+        total = 20;
+        if (!spend()) return false;
+        if (++progress < total) return true;
+        progress = 0;
+        ItemStack latex = new ItemStack(SCContent1.component(SimpleComponentId.LATEX).get());
+        for (BlockPos p : BlockPos.betweenClosed(pos.offset(-4, -1, -4), pos.offset(4, 6, 4))) {
+            if (!level.hasChunkAt(p)) continue;
+            BlockState state = level.getBlockState(p);
+            if (state.getBlock() instanceof BlockHeveaCutSC && insertOutputs(List.of(latex), true)) {
+                BlockState before = state;
+                BlockHeveaCutSC.harvest(level, p, level.random);
+                if (!level.getBlockState(p).equals(before)) insertOutputs(List.of(latex), false);
+            }
+            if (!state.isAir() || (p.getX() - pos.getX()) % 3 != 0
+                    || (p.getZ() - pos.getZ()) % 3 != 0) continue;
+            BlockState soil = level.getBlockState(p.below());
+            if (!soil.is(Blocks.GRASS_BLOCK) && !soil.is(Blocks.DIRT)) continue;
+            BlockState sapling = SCContent1.HEVEA_SAPLING.get().defaultBlockState();
+            for (int i = 0; i < 3; i++) {
+                if (itemInventory.getStackInSlot(i).is(sapling.getBlock().asItem())
+                        && sapling.canSurvive(level, p) && level.setBlockAndUpdate(p, sapling)) {
+                    itemInventory.extractItem(i, 1, false);
+                    break;
+                }
+            }
+        }
+        AABB area = new AABB(
+                pos.getX() - 4, pos.getY() - 1, pos.getZ() - 4,
+                pos.getX() + 5, pos.getY() + 7, pos.getZ() + 5);
+        for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, area)) {
+            if (entity.isAlive() && insertOutputs(List.of(entity.getItem()), false)) entity.discard();
+        }
+        return true;
+    }
+
+    private static boolean canFill(FluidTank tank, FluidStack fluid) {
+        return fluid.isEmpty() || tank.fill(fluid, FluidAction.SIMULATE) == fluid.getAmount();
+    }
+
+    private ItemStack scrap() {
+        return new ItemStack(SCContent1.materialItem(Material.SCRAP, MaterialItemKind.DUST).get());
+    }
+
+    private boolean process(Level level) {
+        if (coolingDown) return false;
+        var input = new MachineRecipe.MachineInput(machineType, List.of(
+                itemInventory.getStackInSlot(0), itemInventory.getStackInSlot(1),
+                itemInventory.getStackInSlot(2)), inputTankA.getFluid(), inputTankB.getFluid());
+        RecipeHolder<MachineRecipe> best = null;
+        for (var holder : level.getRecipeManager().getAllRecipesFor(MachineRecipe.TYPE_INSTANCE)) {
+            MachineRecipe r = holder.value();
+            if (r.matches(input, level) && (best == null
+                    || r.specificity() > best.value().specificity())) best = holder;
+        }
+        String id = best == null ? "" : best.id().toString();
+        if (!recipeId.equals(id)) {
+            recipeId = id;
+            progress = 0;
+            overheatedThisRun = false;
+            setChanged();
+        }
+        if (best == null) return false;
+        MachineRecipe r = best.value();
+        total = UpgradeType.processingTicks(r.ticks(), upgradeCount(UpgradeType.OVERCLOCKER));
+        List<ItemStack> possible = new ArrayList<>(r.itemOutputs());
+        for (var byproduct : r.byproducts()) {
+            if (byproduct.chance() > 0) possible.add(byproduct.stack());
+        }
+        if (!insertOutputs(possible, true) || !canFill(outputTankA, r.fluidOutputA())
+                || !canFill(outputTankB, r.fluidOutputB())) return false;
+        if (r.defectChance() > 0 && !r.itemOutputs().isEmpty()
+                && !insertOutputs(List.of(scrap()), true)) return false;
+        if (!spend()) return false;
+        if (machineType.isHeatCapable()) {
+            int sinks = upgradeCount(UpgradeType.HEAT_SINK);
+            if (++heatTicks >= 1 + sinks) {
+                heatTicks = 0;
+                heat = Math.min(100, heat + 1);
+            }
+            if (heat >= 100) {
+                coolingDown = true;
+                overheatedThisRun = true;
+            }
+            if (level.getGameTime() % 6 == 0) heat = Math.max(0, heat - sinks);
+        }
+        if (++progress < total) return true;
+        consumeInputs(r);
+        double chance = r.defectChance() * (overheatedThisRun ? 2D : 1D)
+                * Math.pow(0.5D, upgradeCount(UpgradeType.QUALITY));
+        if (!r.itemOutputs().isEmpty() && level.random.nextDouble() < chance) {
+            insertOutputs(List.of(scrap()), false);
+        } else {
+            List<ItemStack> results = new ArrayList<>(r.itemOutputs());
+            for (var byproduct : r.byproducts()) {
+                if (level.random.nextFloat() < byproduct.chance()) results.add(byproduct.stack());
+            }
+            insertOutputs(results, false);
+            outputTankA.fill(r.fluidOutputA(), FluidAction.EXECUTE);
+            outputTankB.fill(r.fluidOutputB(), FluidAction.EXECUTE);
+        }
+        progress = 0;
+        overheatedThisRun = false;
+        return true;
+    }
+
+    private void consumeInputs(MachineRecipe r) {
+        boolean[] used = new boolean[3];
+        for (var required : r.itemInputs()) {
+            for (int i = 0; i < 3; i++) {
+                ItemStack stack = itemInventory.getStackInSlot(i);
+                if (used[i] || !required.test(stack, r.consumesToolsWhole())) continue;
+                used[i] = true;
+                if (stack.getItem() instanceof ItemToolSC && !r.consumesToolsWhole()) {
+                    int damage = stack.getDamageValue() + 1;
+                    if (damage >= stack.getMaxDamage()) stack.shrink(1);
+                    else stack.setDamageValue(damage);
+                } else stack.shrink(required.count());
+                itemInventory.setStackInSlot(i, stack.isEmpty() ? ItemStack.EMPTY : stack);
+                break;
+            }
+        }
+        FluidStack a = r.fluidInputA(), b = r.fluidInputB();
+        boolean straight = MachineRecipe.fluidSatisfied(a, inputTankA.getFluid())
+                && MachineRecipe.fluidSatisfied(b, inputTankB.getFluid());
+        if (!a.isEmpty()) (straight ? inputTankA : inputTankB).drain(a, FluidAction.EXECUTE);
+        if (!b.isEmpty()) (straight ? inputTankB : inputTankA).drain(b, FluidAction.EXECUTE);
+    }
+
+    @Override protected FluidStack exportSavedTank1() { return inputTankA.getFluid().copy(); }
+    @Override protected FluidStack exportSavedTank2() { return inputTankB.getFluid().copy(); }
+
+    @Override protected void importSavedTanks(FluidStack a, FluidStack b) {
+        resizeTanks();
+        inputTankA.setFluid(a.copy());
+        inputTankB.setFluid(b.copy());
+    }
+
+    @Override protected void writeSavedExtra(CompoundTag tag) {
+        tag.putBoolean("LiquidMatter", liquidMatterMode);
+        tag.putInt("MatterMass", matterMass);
+        if (level != null) {
+            tag.put("OutputA", outputTankA.writeToNBT(level.registryAccess(), new CompoundTag()));
+            tag.put("OutputB", outputTankB.writeToNBT(level.registryAccess(), new CompoundTag()));
+        }
+    }
+
+    @Override protected void readSavedExtra(CompoundTag tag) {
+        liquidMatterMode = tag.getBoolean("LiquidMatter");
+        matterMass = Math.max(0, tag.getInt("MatterMass"));
+        if (level != null) {
+            outputTankA.readFromNBT(level.registryAccess(), tag.getCompound("OutputA"));
+            outputTankB.readFromNBT(level.registryAccess(), tag.getCompound("OutputB"));
+        }
+    }
+
+    @Override public void saveToItemStack(ItemStack stack) {
+        super.saveToItemStack(stack);
+        List<ItemStack> upgrades = new ArrayList<>();
+        for (int i = 0; i < 4; i++) upgrades.add(upgradeInventory.getStackInSlot(i).copy());
+        CompoundTag extra = new CompoundTag();
+        writeSavedExtra(extra);
+        stack.set(SCDataComponents.SAVED_MACHINE.get(), SCDataComponents.SavedMachineData.of(
+                powerOn, redstoneMode, energyStored, upgrades, exportSavedTank1(), exportSavedTank2(), extra));
+    }
+
+    @Override public void applyPlacedFromItem(ItemStack stack) {
+        var saved = stack.get(SCDataComponents.SAVED_MACHINE.get());
+        super.applyPlacedFromItem(stack);
+        setPowerOn(saved == null || saved.powerOn());
+        markDirtyAndSync();
+    }
+
+    @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.put("Inventory", itemInventory.serializeNBT(registries));
+        for (int i = 0; i < 4; i++)
+            tag.put("Tank" + i, tanks[i].writeToNBT(registries, new CompoundTag()));
+        tag.putInt("Progress", progress);
+        tag.putInt("Total", total);
+        tag.putInt("Heat", heat);
+        tag.putInt("HeatTicks", heatTicks);
+        tag.putInt("MatterMass", matterMass);
+        tag.putBoolean("LiquidMatter", liquidMatterMode);
+        tag.putBoolean("Cooling", coolingDown);
+        tag.putBoolean("Overheated", overheatedThisRun);
+        tag.putString("Recipe", recipeId);
+        for (int i = 0; i < 2; i++) {
+            tag.putInt("Smelt" + i, smeltProgress[i]);
+            tag.putString("SmeltId" + i, smeltIds[i]);
+        }
+    }
+
+    @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        resizeTanks();
+        if (tag.contains("Inventory")) itemInventory.deserializeNBT(registries, tag.getCompound("Inventory"));
+        for (int i = 0; i < 4; i++)
+            tanks[i].readFromNBT(registries, tag.getCompound("Tank" + i));
+        progress = Math.max(0, tag.getInt("Progress"));
+        total = Math.max(1, tag.getInt("Total"));
+        heat = Math.clamp(tag.getInt("Heat"), 0, 100);
+        heatTicks = Math.max(0, tag.getInt("HeatTicks"));
+        matterMass = Math.max(0, tag.getInt("MatterMass"));
+        liquidMatterMode = tag.getBoolean("LiquidMatter");
+        coolingDown = tag.getBoolean("Cooling") && heat > 70;
+        overheatedThisRun = tag.getBoolean("Overheated");
+        recipeId = tag.getString("Recipe");
+        for (int i = 0; i < 2; i++) {
+            smeltProgress[i] = Math.max(0, tag.getInt("Smelt" + i));
+            smeltIds[i] = tag.getString("SmeltId" + i);
+        }
+    }
+
+    // Integration assumptions requiring the omitted project sources:
+    // SCCapabilities.EU_ITEM exposes extractEnergy(long, boolean).
+    // SCFluids.source returns a holder and SavedMachineData exposes powerOn().
+    // harvest changes the cut state and does not independently spawn latex.
+    // Compilation and GameTests were not run in this read-only session.
+}

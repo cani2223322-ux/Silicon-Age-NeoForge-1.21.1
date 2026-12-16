@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:ti_casing"
+    },
+    "B": {
+      "item": "siliconage:focus_lens"
+    },
+    "C": {
+      "item": "siliconage:cable_superconductor"
+    },
+    "D": {
+      "item": "siliconage:stepper"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_processor"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:stepper_ev"
+  }
+}

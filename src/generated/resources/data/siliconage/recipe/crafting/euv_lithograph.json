@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:power_core_frame"
+    },
+    "B": {
+      "item": "siliconage:quartz_emitter"
+    },
+    "C": {
+      "item": "siliconage:cable_quantum"
+    },
+    "D": {
+      "item": "siliconage:stepper_ev"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_processor"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:euv_lithograph"
+  }
+}

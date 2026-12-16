@@ -1,0 +1,18 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:dust_aluminium_oxide"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:ingot_aluminium"
+    }
+  ],
+  "machine": "chlor_alkali_electrolyzer",
+  "ticks": 400
+}

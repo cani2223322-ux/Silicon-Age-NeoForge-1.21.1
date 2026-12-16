@@ -1,0 +1,22 @@
+{
+  "type": "siliconage:machine_processing",
+  "defect_chance": 0.05,
+  "fluid_input_a": {
+    "amount": 500,
+    "id": "siliconage:hydrogen"
+  },
+  "fluid_output_a": {
+    "amount": 1000,
+    "id": "siliconage:crude_oil"
+  },
+  "item_inputs": [
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "minecraft:coal"
+      }
+    }
+  ],
+  "machine": "chem_reactor",
+  "ticks": 400
+}
