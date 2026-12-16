@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "siliconage:block/energy_storage_sv_front",
+    "side": "siliconage:block/energy_storage_sv_side",
+    "top": "siliconage:block/energy_storage_sv_side"
+  }
+}

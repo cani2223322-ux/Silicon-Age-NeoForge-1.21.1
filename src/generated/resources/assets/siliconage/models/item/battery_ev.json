@@ -1,0 +1,64 @@
+{
+  "parent": "minecraft:item/generated",
+  "overrides": [
+    {
+      "model": "siliconage:item/battery_ev_step_1",
+      "predicate": {
+        "siliconage:charge_step": 1.0,
+        "siliconage:mode_active": 0.0
+      }
+    },
+    {
+      "model": "siliconage:item/battery_ev_step_1_on",
+      "predicate": {
+        "siliconage:charge_step": 1.0,
+        "siliconage:mode_active": 1.0
+      }
+    },
+    {
+      "model": "siliconage:item/battery_ev_step_2",
+      "predicate": {
+        "siliconage:charge_step": 2.0,
+        "siliconage:mode_active": 0.0
+      }
+    },
+    {
+      "model": "siliconage:item/battery_ev_step_2_on",
+      "predicate": {
+        "siliconage:charge_step": 2.0,
+        "siliconage:mode_active": 1.0
+      }
+    },
+    {
+      "model": "siliconage:item/battery_ev_step_3",
+      "predicate": {
+        "siliconage:charge_step": 3.0,
+        "siliconage:mode_active": 0.0
+      }
+    },
+    {
+      "model": "siliconage:item/battery_ev_step_3_on",
+      "predicate": {
+        "siliconage:charge_step": 3.0,
+        "siliconage:mode_active": 1.0
+      }
+    },
+    {
+      "model": "siliconage:item/battery_ev_step_4",
+      "predicate": {
+        "siliconage:charge_step": 4.0,
+        "siliconage:mode_active": 0.0
+      }
+    },
+    {
+      "model": "siliconage:item/battery_ev_step_4_on",
+      "predicate": {
+        "siliconage:charge_step": 4.0,
+        "siliconage:mode_active": 1.0
+      }
+    }
+  ],
+  "textures": {
+    "layer0": "siliconage:item/battery_ev_0"
+  }
+}

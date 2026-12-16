@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_qproc": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:silicon_material_processor"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "siliconage:entangled_crystal"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_qproc"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "siliconage:entangled_crystal"
+    ]
+  }
+}

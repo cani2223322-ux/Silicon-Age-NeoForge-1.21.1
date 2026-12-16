@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "siliconage:block/energy_converter_front_rf",
+    "side": "siliconage:block/energy_converter_side",
+    "top": "siliconage:block/energy_converter_top"
+  }
+}

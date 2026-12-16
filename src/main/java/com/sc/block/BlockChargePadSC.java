@@ -1,0 +1,82 @@
+package com.sc.block;
+
+import com.sc.blockentity.BlockEntityChargePadSC;
+import com.sc.blockentity.BlockEntityEnergyStorageSC;
+import com.sc.energy.Tier;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import org.jetbrains.annotations.Nullable;
+
+public class BlockChargePadSC extends BlockEnergyStorageSC {
+
+    public static final DirectionProperty FACING =
+            BlockStateProperties.HORIZONTAL_FACING;
+
+    public static final BooleanProperty ACTIVE =
+            BooleanProperty.create("active");
+
+    public BlockChargePadSC(
+            Tier tier,
+            Supplier<? extends BlockEntityType<
+                    ? extends BlockEntityChargePadSC>> beTypeSupplier,
+            @Nullable BiConsumer<ServerPlayer, BlockEntityEnergyStorageSC> menuOpener,
+            BlockBehaviour.Properties properties
+    ) {
+        super(tier, beTypeSupplier, menuOpener, properties);
+
+        registerDefaultState(
+                stateDefinition.any()
+                        .setValue(FACING, Direction.NORTH)
+                        .setValue(ACTIVE, false)
+        );
+    }
+
+    @Override
+    protected DirectionProperty facingProperty() {
+        return FACING;
+    }
+
+    @Override
+    protected void createBlockStateDefinition(
+            StateDefinition.Builder<Block, BlockState> builder
+    ) {
+        builder.add(FACING, ACTIVE);
+    }
+
+    @Override
+    protected Direction placeFacing(BlockPlaceContext context) {
+        return context.getHorizontalDirection().getOpposite();
+    }
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return defaultBlockState()
+                .setValue(FACING, placeFacing(context))
+                .setValue(ACTIVE, false);
+    }
+
+    @Override
+    public BlockEntityChargePadSC newBlockEntity(
+            BlockPos pos,
+            BlockState state
+    ) {
+        return new BlockEntityChargePadSC(
+                beTypeSupplier.get(),
+                pos,
+                state,
+                tier
+        );
+    }
+}

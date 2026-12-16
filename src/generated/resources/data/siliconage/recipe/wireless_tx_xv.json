@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": {
+      "item": "siliconage:silicon_material_exo_processor"
+    },
+    "E": {
+      "item": "minecraft:ender_pearl"
+    },
+    "H": {
+      "item": "siliconage:fusion_core"
+    },
+    "K": {
+      "item": "siliconage:cable_exo"
+    }
+  },
+  "pattern": [
+    " E ",
+    "CHC",
+    "KCK"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:wireless_tx_xv"
+  }
+}

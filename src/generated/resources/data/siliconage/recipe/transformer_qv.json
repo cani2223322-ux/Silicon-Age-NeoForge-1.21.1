@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": {
+      "item": "siliconage:fusion_core"
+    },
+    "H": {
+      "item": "siliconage:cable_exo"
+    },
+    "L": {
+      "item": "siliconage:cable_quantum"
+    }
+  },
+  "pattern": [
+    "LHL",
+    "CHC",
+    "LHL"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:transformer_qv"
+  }
+}

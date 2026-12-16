@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_storage": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:energy_storage_sv"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "siliconage:charge_pad_sv"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_storage"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "siliconage:charge_pad_sv"
+    ]
+  }
+}

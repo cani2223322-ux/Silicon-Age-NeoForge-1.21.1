@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "H": {
+      "item": "siliconage:ti_frame"
+    },
+    "K": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "R": {
+      "item": "minecraft:redstone_block"
+    }
+  },
+  "pattern": [
+    "RCR",
+    "KHK",
+    "RCR"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_converter"
+  }
+}

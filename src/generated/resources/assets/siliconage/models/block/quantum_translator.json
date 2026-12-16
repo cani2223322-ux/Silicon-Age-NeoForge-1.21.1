@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "siliconage:block/quantum_translator_front",
+    "side": "siliconage:block/quantum_translator_side",
+    "top": "siliconage:block/quantum_translator_side"
+  }
+}

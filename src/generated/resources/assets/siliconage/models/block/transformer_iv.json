@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "siliconage:block/transformer_ivqv_front_down",
+    "side": "siliconage:block/transformer_ivqv_side",
+    "top": "siliconage:block/transformer_ivqv_side"
+  }
+}

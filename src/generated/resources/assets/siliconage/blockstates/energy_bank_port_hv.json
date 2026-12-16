@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "siliconage:block/energy_bank_port_hv"
+    }
+  }
+}

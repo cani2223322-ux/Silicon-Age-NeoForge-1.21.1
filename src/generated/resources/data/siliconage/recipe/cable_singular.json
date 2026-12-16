@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "C": {
+      "item": "siliconage:cable_exo"
+    },
+    "S": {
+      "item": "siliconage:matter_capsule"
+    }
+  },
+  "pattern": [
+    "AAA",
+    "CSC",
+    "AAA"
+  ],
+  "result": {
+    "count": 4,
+    "id": "siliconage:cable_singular"
+  }
+}

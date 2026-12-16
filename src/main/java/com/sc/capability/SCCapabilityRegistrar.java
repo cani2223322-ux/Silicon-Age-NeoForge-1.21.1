@@ -2,7 +2,10 @@ package com.sc.capability;
 
 import com.sc.SiliconAgeMod;
 import com.sc.init.SCContent0;
+import com.sc.init.SCContent2;
+import com.sc.item.ItemBatterySC;
 import com.sc.item.ItemWrenchSC;
+import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -59,6 +62,83 @@ public final class SCCapabilityRegistrar {
                         ? w : null,
                 SCContent0.WRENCH_ELECTRIC.get(),
                 SCContent0.WRENCH_QUANTUM.get()
+        );
+
+        event.registerItem(
+                SCCapabilities.EU_ITEM,
+                (stack, ctx) -> stack.getItem() instanceof ItemBatterySC b
+                        ? b : null,
+                SCContent2.BATTERIES.values().stream()
+                        .map(h -> (Item) h.get())
+                        .toArray(Item[]::new)
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                SCContent2.ENERGY_STORAGE_BE.get(),
+                (be, side) -> be
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                SCContent2.CHARGE_PAD_BE.get(),
+                (be, side) -> be
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                SCContent2.TRANSFORMER_BE.get(),
+                (be, side) -> be
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                SCContent2.ENERGY_BANK_PORT_BE.get(),
+                (be, side) -> side == null || be.canConnectEnergy(side)
+                        ? be : null
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                SCContent2.WIRELESS_BE.get(),
+                (be, side) -> be
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                SCContent2.ENERGY_CONVERTER_BE.get(),
+                (be, side) -> side == null || be.canConnectEnergy(side)
+                        ? be : null
+        );
+
+        event.registerBlockEntity(
+                Capabilities.EnergyStorage.BLOCK,
+                SCContent2.ENERGY_CONVERTER_BE.get(),
+                (be, side) -> be.getFeCapability(side)
+        );
+
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                SCContent2.ENERGY_STORAGE_BE.get(),
+                (be, side) -> be.getItemInventory()
+        );
+
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                SCContent2.CHARGE_PAD_BE.get(),
+                (be, side) -> be.getItemInventory()
+        );
+
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                SCContent2.WIRELESS_BE.get(),
+                (be, side) -> be.getSlotInventory()
+        );
+
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                SCContent2.ENERGY_CONVERTER_BE.get(),
+                (be, side) -> be.getChargeInventory()
         );
     }
 }

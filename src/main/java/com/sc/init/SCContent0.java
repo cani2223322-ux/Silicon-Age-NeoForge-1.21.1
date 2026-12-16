@@ -181,8 +181,7 @@ public final class SCContent0 {
                             (pos, state) -> new BlockEntityCableSC(
                                     SCContent0.CABLE_BE.get(), pos, state
                             ),
-                            CABLE_COPPER_INSULATED.get(),
-                            CABLE_TUNGSTEN.get()
+                            SCContent2.allCableBlocks()
                     ).build(null)
             );
 

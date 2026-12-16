@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "siliconage:item/battery_xv_2",
+    "layer1": "siliconage:item/battery_lamp"
+  }
+}

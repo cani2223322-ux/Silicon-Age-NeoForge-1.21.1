@@ -43,6 +43,7 @@ public final class EnergyNetSC {
 
     private static final class LevelData {
         final Set<BlockPos> nodes = new LinkedHashSet<>();
+        final Set<BlockPos> liveBareCables = new HashSet<>();
         List<CableNetwork> networks = List.of();
         List<DirectPair> directPairs = List.of();
         long version;
@@ -165,6 +166,7 @@ public final class EnergyNetSC {
         }
 
         data.cursor++;
+        data.liveBareCables.clear();
 
         for (DirectPair pair : data.directPairs) {
             transferDirect(level, pair);
@@ -518,13 +520,17 @@ public final class EnergyNetSC {
         }
 
         int voltage = activeSourceTier.getVoltage();
-        long budget = type.maxThroughput();
+        long initialBudget = type.maxThroughput();
+        long budget = initialBudget;
 
         budget -= distribute(
                 level, data, net, generators, consumers, voltage, budget
         );
 
         if (data.version != data.builtVersion || budget <= 0L) {
+            if (!type.insulated && budget < initialBudget) {
+                data.liveBareCables.addAll(net.edges().keySet());
+            }
             return;
         }
 
@@ -535,8 +541,17 @@ public final class EnergyNetSC {
         budget -= buffered;
 
         if (data.version == data.builtVersion && budget > 0L && buffered == 0L) {
-            distribute(level, data, net, generators, buffersIn, voltage, budget);
+            budget -= distribute(level, data, net, generators, buffersIn, voltage, budget);
         }
+
+        if (!type.insulated && budget < initialBudget) {
+            data.liveBareCables.addAll(net.edges().keySet());
+        }
+    }
+
+    public boolean isBareCableLive(ServerLevel level, BlockPos pos) {
+        LevelData data = levels.get(level);
+        return data != null && data.liveBareCables.contains(pos);
     }
 
     /**

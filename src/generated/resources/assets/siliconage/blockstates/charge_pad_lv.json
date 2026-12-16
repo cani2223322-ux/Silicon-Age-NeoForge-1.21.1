@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "active=false,facing=east": {
+      "model": "siliconage:block/charge_pad_lv",
+      "y": 90
+    },
+    "active=false,facing=north": {
+      "model": "siliconage:block/charge_pad_lv"
+    },
+    "active=false,facing=south": {
+      "model": "siliconage:block/charge_pad_lv",
+      "y": 180
+    },
+    "active=false,facing=west": {
+      "model": "siliconage:block/charge_pad_lv",
+      "y": 270
+    },
+    "active=true,facing=east": {
+      "model": "siliconage:block/charge_pad_lv_on",
+      "y": 90
+    },
+    "active=true,facing=north": {
+      "model": "siliconage:block/charge_pad_lv_on"
+    },
+    "active=true,facing=south": {
+      "model": "siliconage:block/charge_pad_lv_on",
+      "y": 180
+    },
+    "active=true,facing=west": {
+      "model": "siliconage:block/charge_pad_lv_on",
+      "y": 270
+    }
+  }
+}

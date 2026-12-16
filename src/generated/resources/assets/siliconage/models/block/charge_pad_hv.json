@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable_with_bottom",
+  "textures": {
+    "bottom": "siliconage:block/energy_storage_hv_side",
+    "front": "siliconage:block/energy_storage_hv_front",
+    "side": "siliconage:block/energy_storage_hv_side",
+    "top": "siliconage:block/charge_pad_hv_top"
+  }
+}

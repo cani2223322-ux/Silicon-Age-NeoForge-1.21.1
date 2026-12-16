@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "P": {
+      "item": "minecraft:heavy_weighted_pressure_plate"
+    },
+    "S": {
+      "item": "siliconage:energy_storage_lv"
+    }
+  },
+  "pattern": [
+    "PPP",
+    "CSC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:charge_pad_lv"
+  }
+}

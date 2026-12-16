@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "K": {
+      "item": "siliconage:cable_singular"
+    },
+    "X": {
+      "item": "siliconage:battery_xv"
+    }
+  },
+  "pattern": [
+    " K ",
+    "CXC",
+    "CXC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:battery_sv"
+  }
+}

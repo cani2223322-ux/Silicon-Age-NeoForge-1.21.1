@@ -58,6 +58,7 @@ public final class SCRegistries {
         com.sc.fluid.SCFluids.init();
         com.sc.init.SCContent0.init();
         com.sc.init.SCContent1.init();
+        com.sc.init.SCContent2.init();
 
         BLOCKS.register(modBus);
         ITEMS.register(modBus);

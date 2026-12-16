@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "E": {
+      "item": "minecraft:ender_pearl"
+    },
+    "H": {
+      "item": "siliconage:al_frame"
+    },
+    "K": {
+      "item": "siliconage:cable_silver"
+    }
+  },
+  "pattern": [
+    " E ",
+    "CHC",
+    "KCK"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:wireless_tx_mv"
+  }
+}

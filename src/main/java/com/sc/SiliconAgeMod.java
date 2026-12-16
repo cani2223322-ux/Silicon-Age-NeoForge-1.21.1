@@ -1,6 +1,7 @@
 package com.sc;
 
 import com.mojang.logging.LogUtils;
+import com.sc.blockentity.BlockEntityWirelessSC;
 import com.sc.config.SCConfig;
 import com.sc.energy.EnergyNetSC;
 import com.sc.registry.SCRegistries;
@@ -10,6 +11,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.world.chunk.RegisterTicketControllersEvent;
 import org.slf4j.Logger;
 
 @Mod(SiliconAgeMod.MODID)
@@ -24,6 +26,10 @@ public final class SiliconAgeMod {
         modContainer.registerConfig(ModConfig.Type.CLIENT, SCConfig.CLIENT_SPEC);
 
         SCRegistries.register(modEventBus);
+        modEventBus.addListener(
+                (RegisterTicketControllersEvent e) ->
+                        e.register(BlockEntityWirelessSC.QUANTUM_TICKETS)
+        );
         EnergyNetSC.registerEvents(NeoForge.EVENT_BUS);
     }
 

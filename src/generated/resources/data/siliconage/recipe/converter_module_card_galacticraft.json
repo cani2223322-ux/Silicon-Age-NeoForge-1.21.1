@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_aluminium"
+    },
+    "P": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    }
+  },
+  "pattern": [
+    "ARA",
+    "RPR",
+    "ARA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:converter_module_card_galacticraft"
+  }
+}

@@ -9,8 +9,11 @@ import com.sc.energy.IEnergyHandlerSC;
 import com.sc.tag.SCTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -379,5 +382,38 @@ public class BlockCableSC extends Block implements EntityBlock, SimpleWaterlogge
         return super.useItemOn(
                 stack, state, level, pos, player, hand, hitResult
         );
+    }
+
+    @Override
+    protected void entityInside(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Entity entity
+    ) {
+        if (!cableType.insulated
+                && level instanceof ServerLevel sl
+                && entity instanceof LivingEntity living
+                && sl.getGameTime() % 10L == 0L
+                && EnergyNetSC.instance().isBareCableLive(sl, pos)) {
+            living.hurt(sl.damageSources().lightningBolt(), 2.0F);
+        }
+    }
+
+    @Override
+    public void stepOn(
+            Level level,
+            BlockPos pos,
+            BlockState state,
+            Entity entity
+    ) {
+        if (!cableType.insulated
+                && level instanceof ServerLevel sl
+                && entity instanceof LivingEntity living
+                && sl.getGameTime() % 10L == 0L
+                && EnergyNetSC.instance().isBareCableLive(sl, pos)) {
+            living.hurt(sl.damageSources().lightningBolt(), 2.0F);
+        }
+        super.stepOn(level, pos, state, entity);
     }
 }

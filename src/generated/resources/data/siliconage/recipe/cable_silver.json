@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "R": {
+      "item": "siliconage:rubber"
+    },
+    "S": {
+      "item": "siliconage:ingot_silver"
+    }
+  },
+  "pattern": [
+    "RRR",
+    "SSS",
+    "RRR"
+  ],
+  "result": {
+    "count": 6,
+    "id": "siliconage:cable_silver"
+  }
+}

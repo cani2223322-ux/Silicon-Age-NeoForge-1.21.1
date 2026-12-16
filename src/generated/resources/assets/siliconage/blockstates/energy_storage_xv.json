@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=down": {
+      "model": "siliconage:block/energy_storage_xv",
+      "x": 90
+    },
+    "facing=east": {
+      "model": "siliconage:block/energy_storage_xv",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "siliconage:block/energy_storage_xv"
+    },
+    "facing=south": {
+      "model": "siliconage:block/energy_storage_xv",
+      "y": 180
+    },
+    "facing=up": {
+      "model": "siliconage:block/energy_storage_xv",
+      "x": 270
+    },
+    "facing=west": {
+      "model": "siliconage:block/energy_storage_xv",
+      "y": 270
+    }
+  }
+}

@@ -172,6 +172,7 @@ public final class SCDataGenerators {
                     SCContent0.CRUSHER.get()
             );
             SCPhase1TagsProvider.addBlockTags(this::tag);
+            SCPhase2DataGen.addBlockTags(this::tag);
         }
     }
 
@@ -265,6 +266,10 @@ public final class SCDataGenerators {
                                         NORMAL_LEAVES_SAPLING_CHANCES
                                 )
                         )
+                );
+                SCPhase2DataGen.addLootTables(
+                        this::dropSelf,
+                        this::dropWithSavedMachine
                 );
             }
 
@@ -500,6 +505,8 @@ public final class SCDataGenerators {
                     ),
                     null
             );
+
+            SCPhase2DataGen.addRecipes(recipeOutput);
         }
     }
 
@@ -562,6 +569,7 @@ public final class SCDataGenerators {
                     "cable_tungsten"
             );
             SCPhase1Models.registerBlockStates(this);
+            SCPhase2DataGen.registerBlockStates(this);
         }
 
         private void registerMachine(
@@ -683,6 +691,7 @@ public final class SCDataGenerators {
                 basicItem(SCContent0.upgrade(type).get());
             }
             SCPhase1Models.registerItemModels(this);
+            SCPhase2DataGen.registerItemModels(this);
         }
 
         public net.neoforged.neoforge.client.model.generators.ItemModelBuilder

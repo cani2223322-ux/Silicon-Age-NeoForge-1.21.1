@@ -1,5 +1,6 @@
 package com.sc.item;
 
+import com.sc.block.IWrenchActionBlockSC;
 import com.sc.blockentity.IDismantlableSC;
 import com.sc.component.SCDataComponents;
 import com.sc.component.SCDataComponents.EuCharge;
@@ -297,6 +298,16 @@ public class ItemWrenchSC extends Item implements IEnergyItemSC {
 
         if (mode == MODE_ROTATE) {
             BlockState state = level.getBlockState(pos);
+            if (state.getBlock() instanceof IWrenchActionBlockSC actionBlock
+                    && actionBlock.onWrenchUse(
+                            state,
+                            level,
+                            pos,
+                            player,
+                            context.getClickedFace()
+                    )) {
+                return InteractionResult.sidedSuccess(level.isClientSide);
+            }
             BlockState rotated = state.rotate(
                     level,
                     pos,

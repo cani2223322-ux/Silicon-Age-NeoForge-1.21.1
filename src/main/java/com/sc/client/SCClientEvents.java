@@ -2,11 +2,21 @@ package com.sc.client;
 
 import com.sc.SiliconAgeMod;
 import com.sc.client.gui.CrusherScreen;
+import com.sc.client.gui.EnergyBankScreen;
+import com.sc.client.gui.EnergyConverterScreen;
+import com.sc.client.gui.EnergyStorageScreen;
 import com.sc.client.gui.SolidFuelGeneratorScreen;
+import com.sc.client.gui.WirelessScreen;
 import com.sc.init.SCContent0;
+import com.sc.init.SCContent2;
+import com.sc.item.ItemBatterySC;
+import com.sc.item.ItemEntangledCrystalSC;
+import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
 @EventBusSubscriber(modid = SiliconAgeMod.MODID, value = Dist.CLIENT)
@@ -26,5 +36,55 @@ public final class SCClientEvents {
                 SCContent0.CRUSHER_MENU.get(),
                 CrusherScreen::new
         );
+
+        event.register(
+                SCContent2.ENERGY_STORAGE_MENU.get(),
+                EnergyStorageScreen::new
+        );
+
+        event.register(
+                SCContent2.ENERGY_BANK_MENU.get(),
+                EnergyBankScreen::new
+        );
+
+        event.register(
+                SCContent2.WIRELESS_MENU.get(),
+                WirelessScreen::new
+        );
+
+        event.register(
+                SCContent2.ENERGY_CONVERTER_MENU.get(),
+                EnergyConverterScreen::new
+        );
+    }
+
+    @SubscribeEvent
+    public static void onClientSetup(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> {
+            ResourceLocation chargeProp = ResourceLocation.fromNamespaceAndPath(
+                    SiliconAgeMod.MODID, "charge_step"
+            );
+            ResourceLocation activeProp = ResourceLocation.fromNamespaceAndPath(
+                    SiliconAgeMod.MODID, "mode_active"
+            );
+            for (var bat : SCContent2.BATTERIES.values()) {
+                ItemProperties.register(
+                        bat.get(),
+                        chargeProp,
+                        (stack, level, entity, seed) -> ItemBatterySC.getChargeStep(stack)
+                );
+                ItemProperties.register(
+                        bat.get(),
+                        activeProp,
+                        (stack, level, entity, seed) -> ItemBatterySC.isModeActive(stack) ? 1.0F : 0.0F
+                );
+            }
+
+            ItemProperties.register(
+                    SCContent2.ENTANGLED_HALF.get(),
+                    ResourceLocation.fromNamespaceAndPath(SiliconAgeMod.MODID, "half_no"),
+                    (stack, level, entity, seed) -> ItemEntangledCrystalSC.halfOf(stack) == 2 ? 2.0F : 1.0F
+            );
+        });
     }
 }

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "siliconage:block/quantum_translator",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "siliconage:block/quantum_translator"
+    },
+    "facing=south": {
+      "model": "siliconage:block/quantum_translator",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "siliconage:block/quantum_translator",
+      "y": 270
+    }
+  }
+}

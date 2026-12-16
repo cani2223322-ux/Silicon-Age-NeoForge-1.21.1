@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "siliconage:block/wireless_rx_xv",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "siliconage:block/wireless_rx_xv"
+    },
+    "facing=south": {
+      "model": "siliconage:block/wireless_rx_xv",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "siliconage:block/wireless_rx_xv",
+      "y": 270
+    }
+  }
+}

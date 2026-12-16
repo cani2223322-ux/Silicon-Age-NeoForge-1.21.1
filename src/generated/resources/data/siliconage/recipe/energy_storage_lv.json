@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "B": {
+      "item": "siliconage:battery_lv"
+    },
+    "C": {
+      "item": "siliconage:cable_copper_insulated"
+    },
+    "H": {
+      "item": "siliconage:steel_casing"
+    }
+  },
+  "pattern": [
+    "BCB",
+    "BHB",
+    "BCB"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_storage_lv"
+  }
+}
