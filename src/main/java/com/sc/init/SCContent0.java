@@ -193,7 +193,7 @@ public final class SCContent0 {
                             (pos, state) -> new BlockEntityTankSC(
                                     SCContent0.TANK_BE.get(), pos, state
                             ),
-                            TANK_STEEL.get()
+                            SCContent3.allTankBlocks()
                     ).build(null)
             );
 

@@ -3,6 +3,7 @@ package com.sc.capability;
 import com.sc.SiliconAgeMod;
 import com.sc.init.SCContent0;
 import com.sc.init.SCContent2;
+import com.sc.init.SCContent3;
 import com.sc.item.ItemBatterySC;
 import com.sc.item.ItemWrenchSC;
 import net.minecraft.world.item.Item;
@@ -139,6 +140,36 @@ public final class SCCapabilityRegistrar {
                 Capabilities.ItemHandler.BLOCK,
                 SCContent2.ENERGY_CONVERTER_BE.get(),
                 (be, side) -> be.getChargeInventory()
+        );
+
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                SCContent3.PIPE_BE.get(),
+                (be, side) -> be.getFluidCapability(side)
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.CABLE_BLOCK,
+                SCContent3.CONDUIT_BUNDLE_BE.get(),
+                (be, side) -> be.getCableCapability(side)
+        );
+
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                SCContent3.CONDUIT_BUNDLE_BE.get(),
+                (be, side) -> be.getFluidCapability(side)
+        );
+
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                SCContent3.WATER_INTAKE_BE.get(),
+                (be, side) -> be.getFluidHandler()
+        );
+
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                SCContent3.DISPOSAL_TANK_BE.get(),
+                (be, side) -> be.getFluidHandler()
         );
     }
 }

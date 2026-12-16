@@ -34,7 +34,7 @@
     }
   ],
   "textures": {
-    "all": "siliconage:block/cable_tungsten",
-    "particle": "siliconage:block/cable_tungsten"
+    "all": "siliconage:block/conduit/cable_tungsten_core",
+    "particle": "siliconage:block/conduit/cable_tungsten_core"
   }
 }

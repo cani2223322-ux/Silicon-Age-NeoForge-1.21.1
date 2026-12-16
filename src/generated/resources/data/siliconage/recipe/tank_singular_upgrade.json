@@ -1,0 +1,25 @@
+{
+  "type": "siliconage:tank_upgrade",
+  "category": "misc",
+  "group": "tanks",
+  "key": {
+    "C": {
+      "item": "siliconage:matter_capsule"
+    },
+    "P": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "T": {
+      "item": "siliconage:tank_superconductor"
+    }
+  },
+  "pattern": [
+    "CPC",
+    "PTP",
+    "CPC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tank_singular"
+  }
+}

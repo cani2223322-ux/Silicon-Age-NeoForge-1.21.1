@@ -1,0 +1,25 @@
+{
+  "type": "siliconage:tank_upgrade",
+  "category": "misc",
+  "group": "tanks",
+  "key": {
+    "C": {
+      "item": "minecraft:glass"
+    },
+    "P": {
+      "item": "siliconage:ingot_titanium"
+    },
+    "T": {
+      "item": "siliconage:tank_steel"
+    }
+  },
+  "pattern": [
+    "CPC",
+    "PTP",
+    "CPC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tank_titanium"
+  }
+}

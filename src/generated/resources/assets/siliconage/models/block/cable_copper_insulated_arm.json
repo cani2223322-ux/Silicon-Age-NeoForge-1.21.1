@@ -34,7 +34,7 @@
     }
   ],
   "textures": {
-    "all": "siliconage:block/cable_copper_insulated",
-    "particle": "siliconage:block/cable_copper_insulated"
+    "all": "siliconage:block/conduit/cable_copper_insulated",
+    "particle": "siliconage:block/conduit/cable_copper_insulated"
   }
 }

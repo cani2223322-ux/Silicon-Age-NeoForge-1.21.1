@@ -1,0 +1,25 @@
+{
+  "type": "siliconage:tank_upgrade",
+  "category": "misc",
+  "group": "tanks",
+  "key": {
+    "C": {
+      "item": "siliconage:lead_glass"
+    },
+    "P": {
+      "item": "siliconage:ingot_tungsten"
+    },
+    "T": {
+      "item": "siliconage:tank_titanium"
+    }
+  },
+  "pattern": [
+    "CPC",
+    "PTP",
+    "CPC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tank_tungsten"
+  }
+}

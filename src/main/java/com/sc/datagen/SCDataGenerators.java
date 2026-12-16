@@ -173,6 +173,7 @@ public final class SCDataGenerators {
             );
             SCPhase1TagsProvider.addBlockTags(this::tag);
             SCPhase2DataGen.addBlockTags(this::tag);
+            SCPhase3DataGen.addBlockTags(this::tag);
         }
     }
 
@@ -270,6 +271,11 @@ public final class SCDataGenerators {
                 SCPhase2DataGen.addLootTables(
                         this::dropSelf,
                         this::dropWithSavedMachine
+                );
+                SCPhase3DataGen.addLootTables(
+                        this::dropSelf,
+                        this::dropWithSavedMachine,
+                        blk -> add(blk, noDrop())
                 );
             }
 
@@ -507,6 +513,7 @@ public final class SCDataGenerators {
             );
 
             SCPhase2DataGen.addRecipes(recipeOutput);
+            SCPhase3DataGen.addRecipes(recipeOutput);
         }
     }
 
@@ -570,6 +577,7 @@ public final class SCDataGenerators {
             );
             SCPhase1Models.registerBlockStates(this);
             SCPhase2DataGen.registerBlockStates(this);
+            SCPhase3DataGen.registerBlockStates(this);
         }
 
         private void registerMachine(
@@ -591,12 +599,13 @@ public final class SCDataGenerators {
         }
 
         private void registerCable(Block block, String name) {
-            ResourceLocation texture = modLoc("block/" + name);
+            ResourceLocation coreTex = modLoc("block/conduit/" + name + "_core");
+            ResourceLocation armTex = modLoc("block/conduit/" + name);
 
             BlockModelBuilder core = models()
                     .getBuilder(name + "_core")
-                    .texture("particle", texture)
-                    .texture("all", texture)
+                    .texture("particle", coreTex)
+                    .texture("all", coreTex)
                     .element()
                         .from(5.0F, 5.0F, 5.0F)
                         .to(11.0F, 11.0F, 11.0F)
@@ -606,8 +615,8 @@ public final class SCDataGenerators {
             // Base arm points north. Rotations reuse the same geometry.
             BlockModelBuilder arm = models()
                     .getBuilder(name + "_arm")
-                    .texture("particle", texture)
-                    .texture("all", texture)
+                    .texture("particle", armTex)
+                    .texture("all", armTex)
                     .element()
                         .from(5.0F, 5.0F, 0.0F)
                         .to(11.0F, 11.0F, 5.0F)
@@ -692,6 +701,7 @@ public final class SCDataGenerators {
             }
             SCPhase1Models.registerItemModels(this);
             SCPhase2DataGen.registerItemModels(this);
+            SCPhase3DataGen.registerItemModels(this);
         }
 
         public net.neoforged.neoforge.client.model.generators.ItemModelBuilder

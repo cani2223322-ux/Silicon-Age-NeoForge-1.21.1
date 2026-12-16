@@ -64,6 +64,14 @@
     "siliconage:wireless_rx_xv",
     "siliconage:wireless_rx_sv",
     "siliconage:quantum_translator",
-    "siliconage:energy_converter"
+    "siliconage:energy_converter",
+    "siliconage:pipe_copper",
+    "siliconage:pipe_steel",
+    "siliconage:pipe_ptfe",
+    "siliconage:pipe_titanium",
+    "siliconage:tube_item_pneumatic",
+    "siliconage:conduit_bundle",
+    "siliconage:water_intake",
+    "siliconage:disposal_tank"
   ]
 }

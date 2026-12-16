@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "minecraft:bucket"
+    },
+    "H": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "P": {
+      "item": "minecraft:paper"
+    }
+  },
+  "pattern": [
+    " P ",
+    "BHB",
+    " P "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:fluid_filter"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "type": "siliconage:tank_upgrade",
+  "category": "misc",
+  "group": "tanks",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_superconductor"
+    },
+    "P": {
+      "item": "siliconage:nb3_sn_plate"
+    },
+    "T": {
+      "item": "siliconage:tank_tungsten"
+    }
+  },
+  "pattern": [
+    "CPC",
+    "PTP",
+    "CPC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tank_superconductor"
+  }
+}

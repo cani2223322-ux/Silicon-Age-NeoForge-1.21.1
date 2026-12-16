@@ -1,4 +1,4 @@
-// 1.21.1	2026-12-17T01:38:09.6383022	Item Models: siliconage
+// 1.21.1	2026-12-17T01:55:48.6653651	Item Models: siliconage
 cc8704160cb1d2f7805413908663f4ea990c5983 assets/siliconage/models/item/al_foil.json
 d73c2809d06cac0732aa65439d0d136a41dd65ea assets/siliconage/models/item/al_frame.json
 560f2f0436c32e6e3c7f059957a2c6b0d1ff7561 assets/siliconage/models/item/battery_ev.json
@@ -104,6 +104,7 @@ b0ef22a09b047713162961076ba6a5b121d9e9b7 assets/siliconage/models/item/cable_sup
 e5f3e2e5434a3754bf656461a061d26f806eb405 assets/siliconage/models/item/coke.json
 c746ca795f8f347acb711727e89d730c931f523c assets/siliconage/models/item/combustion_chamber.json
 eaf00eb656ff6497002d86ddace4be395b8bb5c4 assets/siliconage/models/item/compound.json
+b19157a086b8053b6e23113874c361331d655ec9 assets/siliconage/models/item/conduit_bundle.json
 dfed2ca1525097e9da97243023c03f01a3a038dc assets/siliconage/models/item/converter_module_amplifier.json
 642c8d43e3374c8c95344475c9eb6e67650ab936 assets/siliconage/models/item/converter_module_card_galacticraft.json
 0a6c86409a3d9c1e3bdf3bbcc5ed3d2271f04173 assets/siliconage/models/item/converter_module_card_mekanism.json
@@ -167,6 +168,7 @@ fa15fbc2e3103b463caf1b37bdf309d707f4cf1d assets/siliconage/models/item/energy_ce
 4dd359b5f775b9b7f9025e170d5aafb8db6b748e assets/siliconage/models/item/entangled_crystal.json
 b7a09fd766680814657d83435551c2076804219a assets/siliconage/models/item/entangled_half.json
 f40c4ec77ddb1c47b9864a3097696cd18bfa9da5 assets/siliconage/models/item/entangled_half_2.json
+957c614da11e431ff4faf37a722d206567996113 assets/siliconage/models/item/fluid_filter.json
 81f5eafe48af94cdc7190d0afd7e5b9c41ee9633 assets/siliconage/models/item/focus_lens.json
 19bef843050fa54cb9849ef19fe82ee66df33797 assets/siliconage/models/item/fusion_core.json
 3c002895ccc1314d199abad52c05cb2f06f196cc assets/siliconage/models/item/hevea_sapling.json
@@ -196,6 +198,8 @@ deed9edfd1720cdcd2aa302a0dbbaaa8a364ecdf assets/siliconage/models/item/ingot_sil
 09301365f0f2e91017a7d33768bf77a3e529cc24 assets/siliconage/models/item/ingot_tungsten.json
 d4b55cf3d44c98592908c6efe4d10b084ff9d549 assets/siliconage/models/item/ingot_zinc.json
 396de7d3362260e94daa7856eb703b15aaf54289 assets/siliconage/models/item/ingot_zirconium.json
+d6730a2e60559b8c0e087245aeff2ee3e56f687a assets/siliconage/models/item/item_filter_advanced.json
+f0b4e5ea0f1d825cde0749ab4b3c8e70bf55fdde assets/siliconage/models/item/item_filter_basic.json
 5e016cd54582d8ee72a0280107d55cbc4962f752 assets/siliconage/models/item/latex.json
 5cacc4b17ea2372c6538a35b315cb017f6810b58 assets/siliconage/models/item/lead_frame16.json
 c3bd172d0466ee05181e12bdef8f7c7fc659ae96 assets/siliconage/models/item/lead_frame3.json
@@ -208,6 +212,10 @@ ab0f14ccfd9389e7c7b5419caed2fee3a16d9c5c assets/siliconage/models/item/lead_fram
 1f71a587c28c003d9ee6d15669eba2091d7af080 assets/siliconage/models/item/nb3_sn_coil.json
 871110cc33024301c9901d0576f3d1ad4fada072 assets/siliconage/models/item/nb3_sn_ingot.json
 690f21b803bb7b76053975c59a53b3fbde2dcf61 assets/siliconage/models/item/nb3_sn_plate.json
+4e7f8b946d54c0ec39dba2458bcb76c3379bb662 assets/siliconage/models/item/pipe_copper.json
+b24e1ffb5ae52b4280d596eb306967f11678fba8 assets/siliconage/models/item/pipe_ptfe.json
+6d7adbcee1979c21e9c95c147315ac06a95af9ae assets/siliconage/models/item/pipe_steel.json
+5e90838c33730f1d7599edbcbecb503e90e02ae6 assets/siliconage/models/item/pipe_titanium.json
 0584d1fa345a33e67e4058db56e05045031555b9 assets/siliconage/models/item/polymer_handle.json
 b0968d1ce95794ecb7aeb1d4f12eecb89c4417aa assets/siliconage/models/item/polymer_plate.json
 54636681cbed2b79ffeb6c1ee63ebe9b91e3abad assets/siliconage/models/item/power_core_frame.json
@@ -256,6 +264,8 @@ ac3226a0ea616015635969d844c4bfd679bf5eb7 assets/siliconage/models/item/silicon_m
 d43daa85695618ef21921e37a0ddc10729f37b45 assets/siliconage/models/item/ti_casing.json
 48dd58a7234fae5aae9b748ecf76991dcde854d0 assets/siliconage/models/item/ti_frame.json
 b6a3653d7e443ac8fb96728ec7d3a6410389d974 assets/siliconage/models/item/ti_plate.json
+5a242504880550154fbdf01298f1a46e61700824 assets/siliconage/models/item/tube_item_pneumatic.json
+b70d9197bd80375c3a16e23a25dffa781a60c8f5 assets/siliconage/models/item/tube_speed_upgrade.json
 8ab748187d7b6b61c77d033e9cf9b15809a943a4 assets/siliconage/models/item/turbine_blade_titanium.json
 0c1a0c632477021190b4254fa220d79a7b52332e assets/siliconage/models/item/turbine_blade_tungsten.json
 8a3ccce02cdb71d23b354f544832e127a8547917 assets/siliconage/models/item/upgrade_adaptive_transformer.json

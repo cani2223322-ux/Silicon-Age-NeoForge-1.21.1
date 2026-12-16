@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "S": {
+      "item": "siliconage:ingot_steel"
+    }
+  },
+  "pattern": [
+    "SSS",
+    "GGG",
+    "SSS"
+  ],
+  "result": {
+    "count": 6,
+    "id": "siliconage:pipe_steel"
+  }
+}

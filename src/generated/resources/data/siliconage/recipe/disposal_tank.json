@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "B": {
+      "item": "minecraft:iron_bars"
+    },
+    "C": {
+      "item": "siliconage:pipe_steel"
+    },
+    "H": {
+      "item": "siliconage:steel_casing"
+    },
+    "L": {
+      "item": "minecraft:lava_bucket"
+    },
+    "S": {
+      "item": "siliconage:ingot_steel"
+    }
+  },
+  "pattern": [
+    "SBS",
+    "CHC",
+    "SLS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:disposal_tank"
+  }
+}

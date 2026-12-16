@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "R": {
+      "item": "siliconage:rubber"
+    },
+    "S": {
+      "item": "siliconage:ingot_steel"
+    }
+  },
+  "pattern": [
+    "SRS",
+    "R R",
+    "SRS"
+  ],
+  "result": {
+    "count": 4,
+    "id": "siliconage:conduit_bundle"
+  }
+}
