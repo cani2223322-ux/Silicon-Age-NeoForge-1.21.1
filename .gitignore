@@ -1,0 +1,43 @@
+# Build output and Gradle caches
+build/
+.gradle/
+out/
+
+# Dev run folders (worlds, configs, logs, gametests)
+run/
+runs/
+
+# Local third-party compile-only jars
+libs/*.jar
+
+# Local AI session logs & scratch notes (kept out of public repository)
+SESSIONS.md
+CLAUDE.md
+Команды.txt
+.claude/
+*.jsonl
+
+# Secrets & keys (never commit)
+.env
+.env.*
+*.pem
+*.key
+*.keystore
+*.jks
+
+# Python / tool caches
+tools/__pycache__/
+__pycache__/
+*.pyc
+
+# IDE / OS files
+*.iml
+.idea/
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+.vscode/
+Thumbs.db
+desktop.ini
