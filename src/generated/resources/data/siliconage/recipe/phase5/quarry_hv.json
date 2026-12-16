@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ti_frame"
+    },
+    "B": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "C": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "D": {
+      "item": "siliconage:quarry_mv"
+    },
+    "E": {
+      "item": "siliconage:energy_cell_hv"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quarry_hv"
+  }
+}

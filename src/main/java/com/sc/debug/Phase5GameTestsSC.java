@@ -1,0 +1,290 @@
+package com.sc.debug;
+
+import com.sc.SiliconAgeMod;
+import com.sc.block.BlockFarmSC.FarmBlockEntity;
+import com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity;
+import com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity.LinkResult;
+import com.sc.block.BlockQuarrySC.QuarryBlockEntity;
+import com.sc.block.BlockReactorPartSC;
+import com.sc.block.BlockReactorPartSC.CapsulePortBlockEntity;
+import com.sc.block.BlockReplicatorSC.ReplicatorBlockEntity;
+import com.sc.blockentity.BlockEntityEnergyBase;
+import com.sc.blockentity.BlockEntityGeneratorSC;
+import com.sc.energy.GeneratorType;
+import com.sc.fluid.SCFluidId;
+import com.sc.fluid.SCFluids;
+import com.sc.init.*;
+import com.sc.item.ItemSingularCellSC;
+import com.sc.item.QuarryItemsSC.ItemAreaCardSC;
+import com.sc.item.QuarryItemsSC.ItemOreLensSC;
+import com.sc.machine.*;
+import com.sc.material.SimpleComponentId;
+import com.sc.radiation.RadiationSC;
+import com.sc.worldgen.OreEntry;
+import java.lang.reflect.Modifier;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.entity.*;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.items.IItemHandler;
+
+import static com.sc.block.BlockReplicatorSC.ReplicatorBlockEntity.*;
+
+@GameTestHolder(SiliconAgeMod.MODID)
+@PrefixGameTestTemplate(false)
+public final class Phase5GameTestsSC {
+    private Phase5GameTestsSC() {}
+
+    // Read-only: сборка не запускалась. Не переданные контракты требуют сверки.
+    private static void check(GameTestHelper h, boolean ok, String message) {
+        h.assertTrue(ok, message);
+    }
+
+    private static <T> T place(GameTestHelper h, BlockPos p, Block block, Class<T> type) {
+        h.setBlock(p, block);
+        return type.cast(h.getLevel().getBlockEntity(h.absolutePos(p)));
+    }
+
+    private static void put(GameTestHelper h, IItemHandler inv, int slot, ItemStack stack) {
+        check(h, inv.insertItem(slot, stack, false).isEmpty(), "Rejected slot " + slot);
+    }
+
+    private static boolean contains(IItemHandler inv, int from, int to, String path) {
+        for (int i = from; i < to; i++) {
+            var s = inv.getStackInSlot(i);
+            if (!s.isEmpty() && (path == null ||
+                    BuiltInRegistries.ITEM.getKey(s.getItem()).getPath().equals(path))) return true;
+        }
+        return false;
+    }
+
+    private static void registered(GameTestHelper h, Object value, String name) {
+        if (value instanceof Block b) {
+            var id = BuiltInRegistries.BLOCK.getKey(b);
+            check(h, b != Blocks.AIR && id.getNamespace().equals(SiliconAgeMod.MODID)
+                    && BuiltInRegistries.BLOCK.get(id) == b, "Missing block " + name);
+        } else if (value instanceof Item i) {
+            var id = BuiltInRegistries.ITEM.getKey(i);
+            check(h, i != Items.AIR && id.getNamespace().equals(SiliconAgeMod.MODID)
+                    && BuiltInRegistries.ITEM.get(id) == i, "Missing item " + name);
+        } else h.fail("Unexpected registry value " + name);
+    }
+
+    private static Object invoke(Object target, String name, Object... args) {
+        Class<?> type = target instanceof Class<?> c ? c : target.getClass();
+        for (var m : type.getMethods()) {
+            if (!m.getName().equals(name) || m.getParameterCount() != args.length) continue;
+            try {
+                return m.invoke(target instanceof Class<?> ? null : target, args);
+            } catch (IllegalArgumentException ignored) {
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(type.getName() + "." + name, e);
+            }
+        }
+        throw new AssertionError("Missing method " + type.getName() + "." + name);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static void tick(ServerLevel level, BlockEntity be, int count) {
+        for (int i = 0; i < count; i++) {
+            var state = level.getBlockState(be.getBlockPos());
+            BlockEntityTicker ticker = state.getTicker(level, be.getType());
+            if (ticker == null) throw new AssertionError("No ticker for " + state);
+            ticker.tick(level, be.getBlockPos(), state, be);
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void phase5RegistryAndHandbookCoverage(GameTestHelper h) {
+        int blocks = 0, items = 0;
+        try {
+            for (var f : SCContent5.class.getFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) || !(f.get(null) instanceof Supplier<?> s))
+                    continue;
+                Object value = s.get();
+                if (value instanceof Block) blocks++;
+                else if (value instanceof Item) items++;
+                else continue;
+                registered(h, value, f.getName());
+            }
+            check(h, blocks == 15, "Expected 15 Phase 5 blocks, got " + blocks);
+            check(h, items > 0, "No standalone Phase 5 items");
+            registered(h, SCContent5.LEAD_HELMET.get(), "lead_helmet");
+            registered(h, SCContent5.ORE_LENS.get(), "ore_lens");
+            check(h, QuarryModuleKind.values().length == 25, "Expected 25 modules");
+            check(h, DrillHeadKind.values().length == 5, "Expected 5 drill heads");
+            for (var k : QuarryModuleKind.values())
+                registered(h, SCContent5.QUARRY_MODULES.get(k).get(), k.name());
+            for (var k : DrillHeadKind.values())
+                registered(h, SCContent5.DRILL_HEADS.get(k).get(), k.name());
+            var missing = com.sc.registry.SCBookLinks.findUnboundRegisteredContent();
+            check(h, missing.isEmpty(), "Unbound handbook content " + missing);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void tokamakAndSingularReactorMultiblocksGenerateAndProduceMatter(GameTestHelper h) {
+        var t = new BlockPos(2, 7, 2);
+        var tok = place(h, t, SCContent4.generatorBlock(GeneratorType.TOKAMAK).get(),
+                BlockEntityGeneratorSC.class);
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++)
+            if (x != 0 || z != 0) h.setBlock(t.offset(x, 0, z), SCContent5.TOKAMAK_COIL.get());
+        put(h, tok.getItemInventory(), 0, new ItemStack(
+                SCContent1.component(SimpleComponentId.DEUTERIUM_CELL).get()));
+        put(h, tok.getItemInventory(), 1, new ItemStack(
+                SCContent1.component(SimpleComponentId.LI_BLANKET_MODULE).get()));
+        tok.setIgnitedForTest(true);
+        var c = new BlockPos(3, 3, 3);
+        for (int y = -2; y <= 2; y++) for (int x = -3; x <= 3; x++)
+            for (int z = -3; z <= 3; z++) {
+                int d = Math.max(Math.abs(x), Math.abs(z));
+                h.setBlock(c.offset(x, y, z), Math.abs(y) == 2 || d == 3
+                        ? SCContent1.LEAD_BLOCK.get() : Math.abs(y) == 1 && d == 1
+                        ? SCContent5.GRAVITY_COIL.get() : Blocks.AIR);
+            }
+        var port = place(h, c.offset(3, 0, 0), SCContent5.CAPSULE_PORT.get(),
+                CapsulePortBlockEntity.class);
+        var gen = place(h, c, SCContent4.generatorBlock(GeneratorType.SINGULAR_REACTOR).get(),
+                BlockEntityGeneratorSC.class);
+        check(h, gen.getFuelTankA().fill(new FluidStack(
+                SCFluids.source(SCFluidId.LIQUID_HELIUM).get(), 4000), FluidAction.EXECUTE)
+                == 4000, "Helium rejected");
+        check(h, com.sc.blockentity.MultiblockReactorsSC.validate(gen), "Invalid singular shell");
+        put(h, port.getItemHandler(), 0, new ItemStack(
+                SCContent1.component(SimpleComponentId.MATTER_CAPSULE).get()));
+        gen.setIgnitedForTest(true);
+        h.runAfterDelay(25, () -> {
+            check(h, tok.isStructureValid(), "Invalid tokamak");
+            check(h, ((Number) invoke(tok, "getLastOutputEu")).longValue() > 0, "No tokamak EU");
+            check(h, gen.isStructureValid(), "Invalid singular reactor");
+            check(h, ((Number) invoke(gen, "getLastOutputEu")).longValue() >= 131_072L, "Low EU");
+            check(h, h.getBlockState(c.offset(1, 1, 0)).getValue(BlockReactorPartSC.LIT), "Dark coil");
+            var out = gen.getOutputTank().getFluid();
+            check(h, !out.isEmpty() && out.getFluid() == SCFluids.source(
+                    SCFluidId.SINGULAR_MATTER).get(), "No singular matter");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void radiationLeadShieldingProtectorAndShowerDecontamination(GameTestHelper h) {
+        var l = h.getLevel();
+        var a = new BlockPos(1, 3, 1);
+        var p = h.absolutePos(a);
+        for (int i = 1; i <= 2; i++) h.setBlock(a.east(i), Blocks.AIR);
+        var end = h.absolutePos(a.east(3));
+        Supplier<Float> pass = () -> RadiationSC.through(l, p.getX() + .5, p.getY() + .5,
+                p.getZ() + .5, end.getX() + .5, end.getY() + .5, end.getZ() + .5);
+        check(h, pass.get() == 1F, "Air attenuation");
+        for (int i = 1; i <= 2; i++) h.setBlock(a.east(i), SCContent1.LEAD_BLOCK.get());
+        check(h, pass.get() <= .001F, "Lead shielding failed");
+        var player = h.makeMockPlayer(GameType.SURVIVAL);
+        RadiationSC.setDose(player, 50F);
+        var drug = SCContent5.RADIOPROTECTOR.get();
+        drug.finishUsingItem(new ItemStack(drug), l, player);
+        check(h, RadiationSC.doseOf(player) == 20F, "Incorrect radioprotector dose");
+        var shower = place(h, new BlockPos(2, 1, 2), SCContent5.SHOWER.get(), BlockEntityEnergyBase.class);
+        var tank = (FluidTank) invoke(shower, "getWaterTank");
+        check(h, tank.fill(new FluidStack(Fluids.WATER, 4000), FluidAction.EXECUTE) == 4000, "Water");
+        shower.setEnergyStoredDirect(10_000L);
+        var q = shower.getBlockPos();
+        player.setPos(q.getX() + .5, q.getY() + 1, q.getZ() + .5);
+        check(h, l.addFreshEntity(player), "Mock player not added");
+        h.runAfterDelay(25, () -> {
+            float dose = RadiationSC.doseOf(player);
+            player.discard();
+            check(h, tank.getFluidAmount() < 4000 && dose < 20F, "Shower inactive");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void forceFieldClusterAndReplicatorAntiDupeScanAndClone(GameTestHelper h) {
+        var l = h.getLevel();
+        var a = place(h, new BlockPos(1, 1, 1), SCContent5.FIELD_GENERATOR.get(), FieldGeneratorBlockEntity.class);
+        var b = place(h, new BlockPos(5, 1, 1), SCContent5.FIELD_GENERATOR.get(), FieldGeneratorBlockEntity.class);
+        check(h, FieldGeneratorBlockEntity.linkNodes(l, a.getBlockPos(), b.getBlockPos(), null) == LinkResult.LINKED, "Link");
+        a.setEnergyStoredDirect(100_000L);
+        tick(l, a, 2);
+        check(h, a.isFieldActive() && a.getActiveClusterNodes().size() == 2, "Inactive cluster");
+        check(h, FieldGeneratorBlockEntity.isBlockProtectedFromExplosion(l, a.getBlockPos().east(), 200), "Explosion");
+        var r = place(h, new BlockPos(3, 1, 4), SCContent5.REPLICATOR.get(), ReplicatorBlockEntity.class);
+        var pick = new ItemStack(Items.DIAMOND_PICKAXE);
+        pick.setDamageValue(1);
+        var diamond = new ItemStack(Items.DIAMOND);
+        var named = diamond.copy();
+        named.set(DataComponents.CUSTOM_NAME, Component.literal("QA"));
+        check(h, !ReplicatorCatalogSC.canScan(pick) && !ReplicatorCatalogSC.canScan(named)
+                && ReplicatorCatalogSC.canScan(diamond), "Scan whitelist");
+        var inv = r.getItemInventory();
+        put(h, inv, SLOT_SCAN, diamond);
+        put(h, inv, SLOT_CELL_IN, ItemSingularCellSC.filled(SCContent5.SINGULAR_MATTER_CELL.get(), 1000));
+        put(h, inv, SLOT_CHIP, new ItemStack(SCContent5.REPLICATOR_CHIP.get()));
+        var blank = inv.getStackInSlot(SLOT_CHIP).copy();
+        r.getMatterTank().fill(new FluidStack(SCFluids.source(SCFluidId.SINGULAR_MATTER).get(), 3000), FluidAction.EXECUTE);
+        r.setEnergyStoredDirect(50_000_000L);
+        check(h, r.startScan(), "Scan rejected");
+        tick(l, r, r.getTotalTicks());
+        check(h, !r.isScanning() && r.getPatterns().contains(ReplicatorCatalogSC.keyOf(new ItemStack(Items.DIAMOND)))
+                && inv.getStackInSlot(SLOT_SCAN).isEmpty() && r.getMatterTank().getFluidAmount() == 4000, "Scan failed");
+        check(h, !ItemStack.isSameItemSameComponents(blank, inv.getStackInSlot(SLOT_CHIP)), "Chip unchanged");
+        r.setRunMode(MODE_SINGLE);
+        tick(l, r, 1);
+        check(h, r.isReplicating(), "Clone rejected");
+        tick(l, r, r.getTotalTicks());
+        var out = inv.getStackInSlot(SLOT_OUTPUT);
+        check(h, out.is(Items.DIAMOND) && out.getCount() == 1 && r.getRunMode() == MODE_STOP, "Clone count");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void autofarmQuarryToMinYAndExoRigOreLens(GameTestHelper h) {
+        var l = h.getLevel();
+        var f = place(h, new BlockPos(1, 2, 1), SCContent5.AUTOFARM.get(), FarmBlockEntity.class);
+        f.setEnergyStoredDirect(10_000L);
+        f.getWaterTank().fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE);
+        h.setBlock(new BlockPos(1, 1, 1), Blocks.WATER);
+        h.setBlock(new BlockPos(2, 1, 1), Blocks.FARMLAND);
+        h.setBlock(new BlockPos(2, 2, 1), Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
+        var q = place(h, new BlockPos(4, 6, 1), SCContent5.QUARRY_LV.get(), QuarryBlockEntity.class);
+        var inv = q.getItemInventory();
+        put(h, inv, 45, new ItemStack(SCContent5.DRILL_HEADS.get(DrillHeadKind.DIAMOND).get()));
+        put(h, inv, 27, new ItemStack(SCContent5.QUARRY_MODULES.get(QuarryModuleKind.CRUSH).get()));
+        var lo = new BlockPos(3, 4, 1);
+        var hi = lo.offset(1, 1, 1);
+        for (var p : BlockPos.betweenClosed(lo, hi)) h.setBlock(p, Blocks.AIR);
+        h.setBlock(lo.above(), SCContent0.CHALCOPYRITE_ORE.get());
+        put(h, inv, 47, (ItemStack) invoke(ItemAreaCardSC.class, "createWithArea",
+                SCContent5.AREA_CARD.get(), l.dimension(), h.absolutePos(lo), h.absolutePos(hi)));
+        q.setEnergyStoredDirect(100_000L);
+        var exo = place(h, new BlockPos(4, 6, 4), SCContent5.QUARRY_XV.get(), QuarryBlockEntity.class);
+        put(h, exo.getItemInventory(), 48, ItemOreLensSC.ofBlock(SCContent5.ORE_LENS.get(),
+                SCContent1.stoneOre(OreEntry.ILMENITE).get()));
+        exo.setEnergyStoredDirect(20_000_000L);
+        h.runAfterDelay(25, () -> {
+            check(h, contains(f.getItemInventory(), 6, 15, "wheat"), "No wheat");
+            check(h, exo.getMinedCount() >= 1 && contains(exo.getItemInventory(), 0, 27, null), "No Exo haul");
+            for (int i = 0; i < 200 && !q.isDone(); i++) q.serverTick(l);
+            check(h, q.getMinedCount() == 1 && contains(inv, 0, 27, "crushed_ore_copper"), "Copper crushing");
+            check(h, q.getBottomY() == l.getMinBuildHeight(), "Default bottom Y " + q.getBottomY());
+            h.succeed();
+        });
+    }
+}

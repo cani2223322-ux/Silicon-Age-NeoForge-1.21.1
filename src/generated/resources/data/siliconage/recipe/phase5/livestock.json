@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:steel_casing"
+    },
+    "B": {
+      "item": "minecraft:wheat"
+    },
+    "C": {
+      "item": "siliconage:copper_coil"
+    },
+    "D": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "E": {
+      "item": "minecraft:lead"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:livestock"
+  }
+}

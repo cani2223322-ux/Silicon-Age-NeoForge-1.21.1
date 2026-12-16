@@ -27,8 +27,10 @@ public final class SiliconAgeMod {
 
         SCRegistries.register(modEventBus);
         modEventBus.addListener(
-                (RegisterTicketControllersEvent e) ->
-                        e.register(BlockEntityWirelessSC.QUANTUM_TICKETS)
+                (RegisterTicketControllersEvent e) -> {
+                    e.register(BlockEntityWirelessSC.QUANTUM_TICKETS);
+                    e.register(com.sc.block.BlockQuarrySC.QUARRY_TICKETS);
+                }
         );
         EnergyNetSC.registerEvents(NeoForge.EVENT_BUS);
     }

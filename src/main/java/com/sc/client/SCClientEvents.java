@@ -79,6 +79,23 @@ public final class SCClientEvents {
                 SCContent4.GENERATOR_MENU.get(),
                 GeneratorScreen::new
         );
+
+        event.register(
+                com.sc.init.SCContent5.FIELD_GENERATOR_MENU.get(),
+                com.sc.client.gui.Phase5ScreensSC.FieldGeneratorScreen::new
+        );
+        event.register(
+                com.sc.init.SCContent5.REPLICATOR_MENU.get(),
+                com.sc.client.gui.Phase5ScreensSC.ReplicatorScreen::new
+        );
+        event.register(
+                com.sc.init.SCContent5.FARM_MENU.get(),
+                com.sc.client.gui.Phase5ScreensSC.FarmScreen::new
+        );
+        event.register(
+                com.sc.init.SCContent5.QUARRY_MENU.get(),
+                com.sc.client.gui.Phase5ScreensSC.QuarryScreen::new
+        );
     }
 
     @SubscribeEvent

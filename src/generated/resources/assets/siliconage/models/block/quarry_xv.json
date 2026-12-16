@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable_with_bottom",
+  "textures": {
+    "bottom": "siliconage:block/machine_casing_xv",
+    "front": "siliconage:block/exo_drill_front",
+    "side": "siliconage:block/machine_casing_xv",
+    "top": "siliconage:block/exo_drill_top"
+  }
+}

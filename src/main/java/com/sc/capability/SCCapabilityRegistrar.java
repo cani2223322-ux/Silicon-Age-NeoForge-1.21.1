@@ -208,5 +208,108 @@ public final class SCCapabilityRegistrar {
                 SCContent4.GENERATOR_BE.get(),
                 (be, side) -> be.getAutomationFluidHandler()
         );
+
+        // Phase 5 capabilities
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                com.sc.init.SCContent5.CAPSULE_PORT_BE.get(),
+                (be, side) -> be.getItemHandler()
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent5.SHOWER_BE.get(),
+                (be, side) -> be
+        );
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                com.sc.init.SCContent5.SHOWER_BE.get(),
+                (be, side) -> be.getWaterTank()
+        );
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                com.sc.init.SCContent5.SHOWER_BE.get(),
+                (be, side) -> be.getBatteryInventory()
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent5.FIELD_GENERATOR_BE.get(),
+                (be, side) -> be
+        );
+
+        event.registerItem(
+                Capabilities.FluidHandler.ITEM,
+                (stack, ctx) -> new com.sc.item.ItemSingularCellSC.FluidHandler(stack),
+                com.sc.init.SCContent5.SINGULAR_MATTER_CELL.get()
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent5.REPLICATOR_BE.get(),
+                (be, side) -> be
+        );
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                com.sc.init.SCContent5.REPLICATOR_BE.get(),
+                (be, side) -> be.getAutomationItemHandler()
+        );
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                com.sc.init.SCContent5.REPLICATOR_BE.get(),
+                (be, side) -> be.getMatterTank()
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent5.FARM_BE.get(),
+                (be, side) -> be
+        );
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                com.sc.init.SCContent5.FARM_BE.get(),
+                (be, side) -> be.getAutomationItemHandler()
+        );
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                com.sc.init.SCContent5.FARM_BE.get(),
+                (be, side) -> be.getWaterTank()
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent5.QUARRY_BE.get(),
+                (be, side) -> be
+        );
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                com.sc.init.SCContent5.QUARRY_BE.get(),
+                (be, side) -> be.getAutomationItemHandler()
+        );
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                com.sc.init.SCContent5.QUARRY_BE.get(),
+                (be, side) -> new net.neoforged.neoforge.fluids.capability.IFluidHandler() {
+                    @Override public int getTanks() { return 2; }
+                    @Override public net.neoforged.neoforge.fluids.FluidStack getFluidInTank(int t) {
+                        return (t == 0 ? be.getWashTank() : be.getPumpTank()).getFluid().copy();
+                    }
+                    @Override public int getTankCapacity(int t) {
+                        return (t == 0 ? be.getWashTank() : be.getPumpTank()).getCapacity();
+                    }
+                    @Override public boolean isFluidValid(int t, net.neoforged.neoforge.fluids.FluidStack s) {
+                        return t == 0 && be.getWashTank().isFluidValid(s);
+                    }
+                    @Override public int fill(net.neoforged.neoforge.fluids.FluidStack r, FluidAction a) {
+                        return be.getWashTank().fill(r, a);
+                    }
+                    @Override public net.neoforged.neoforge.fluids.FluidStack drain(net.neoforged.neoforge.fluids.FluidStack r, FluidAction a) {
+                        return be.getPumpTank().drain(r, a);
+                    }
+                    @Override public net.neoforged.neoforge.fluids.FluidStack drain(int maxDrain, FluidAction a) {
+                        return be.getPumpTank().drain(maxDrain, a);
+                    }
+                }
+        );
     }
 }

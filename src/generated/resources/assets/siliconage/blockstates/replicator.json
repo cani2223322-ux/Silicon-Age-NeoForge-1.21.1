@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "facing=east,state=0": {
+      "model": "siliconage:block/replicator",
+      "y": 90
+    },
+    "facing=east,state=1": {
+      "model": "siliconage:block/replicator_scan",
+      "y": 90
+    },
+    "facing=east,state=2": {
+      "model": "siliconage:block/replicator_active",
+      "y": 90
+    },
+    "facing=north,state=0": {
+      "model": "siliconage:block/replicator"
+    },
+    "facing=north,state=1": {
+      "model": "siliconage:block/replicator_scan"
+    },
+    "facing=north,state=2": {
+      "model": "siliconage:block/replicator_active"
+    },
+    "facing=south,state=0": {
+      "model": "siliconage:block/replicator",
+      "y": 180
+    },
+    "facing=south,state=1": {
+      "model": "siliconage:block/replicator_scan",
+      "y": 180
+    },
+    "facing=south,state=2": {
+      "model": "siliconage:block/replicator_active",
+      "y": 180
+    },
+    "facing=west,state=0": {
+      "model": "siliconage:block/replicator",
+      "y": 270
+    },
+    "facing=west,state=1": {
+      "model": "siliconage:block/replicator_scan",
+      "y": 270
+    },
+    "facing=west,state=2": {
+      "model": "siliconage:block/replicator_active",
+      "y": 270
+    }
+  }
+}

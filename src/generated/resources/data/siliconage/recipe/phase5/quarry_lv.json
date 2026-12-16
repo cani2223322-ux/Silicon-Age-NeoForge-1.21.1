@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:steel_casing"
+    },
+    "B": {
+      "item": "minecraft:iron_pickaxe"
+    },
+    "C": {
+      "item": "siliconage:cable_copper_insulated"
+    },
+    "D": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "E": {
+      "item": "minecraft:piston"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quarry_lv"
+  }
+}

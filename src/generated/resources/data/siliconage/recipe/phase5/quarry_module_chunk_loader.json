@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_steel"
+    },
+    "B": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "C": {
+      "item": "siliconage:copper_coil"
+    },
+    "D": {
+      "item": "minecraft:ender_eye"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quarry_module_chunk_loader"
+  }
+}

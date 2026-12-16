@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:nb3_sn_plate"
+    },
+    "B": {
+      "item": "siliconage:silicon_material_exo_processor"
+    },
+    "C": {
+      "item": "siliconage:nb3_sn_coil"
+    },
+    "D": {
+      "item": "siliconage:power_core_frame"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:gravity_coil"
+  }
+}

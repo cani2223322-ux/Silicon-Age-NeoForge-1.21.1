@@ -128,6 +128,19 @@
     "siliconage:exo_reactor",
     "siliconage:creative",
     "siliconage:tokamak_xv",
-    "siliconage:singular_reactor"
+    "siliconage:singular_reactor",
+    "siliconage:capsule_port",
+    "siliconage:data_port",
+    "siliconage:shower",
+    "siliconage:field_generator_sc",
+    "siliconage:replicator",
+    "siliconage:autofarm",
+    "siliconage:treefarm",
+    "siliconage:livestock",
+    "siliconage:quarry_lv",
+    "siliconage:quarry_mv",
+    "siliconage:quarry_hv",
+    "siliconage:quarry_ev",
+    "siliconage:quarry_xv"
   ]
 }

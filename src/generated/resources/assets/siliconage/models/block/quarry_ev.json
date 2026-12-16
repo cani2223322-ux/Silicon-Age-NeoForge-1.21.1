@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable_with_bottom",
+  "textures": {
+    "bottom": "siliconage:block/machine_casing_ev",
+    "front": "siliconage:block/quarry_front_ev",
+    "side": "siliconage:block/machine_casing_ev",
+    "top": "siliconage:block/quarry_top"
+  }
+}

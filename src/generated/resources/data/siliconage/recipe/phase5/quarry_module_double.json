@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_steel"
+    },
+    "B": {
+      "item": "siliconage:silicon_material_processor"
+    },
+    "C": {
+      "item": "siliconage:copper_coil"
+    },
+    "D": {
+      "item": "siliconage:drill_head_diamond"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quarry_module_double"
+  }
+}

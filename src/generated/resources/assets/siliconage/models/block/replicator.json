@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable_with_bottom",
+  "textures": {
+    "bottom": "siliconage:block/replicator_bottom",
+    "front": "siliconage:block/replicator_front",
+    "side": "siliconage:block/replicator_side",
+    "top": "siliconage:block/replicator_top"
+  }
+}

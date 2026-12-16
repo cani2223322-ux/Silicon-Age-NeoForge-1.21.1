@@ -1,0 +1,270 @@
+package com.sc.block;
+
+import com.sc.blockentity.BlockEntityGeneratorSC;
+import com.sc.energy.GeneratorType;
+import com.sc.init.SCContent1;
+import com.sc.material.SimpleComponentId;
+import java.util.Objects;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.items.IItemHandler;
+import org.jetbrains.annotations.Nullable;
+
+public class BlockReactorPartSC extends Block implements EntityBlock {
+    public enum PartKind { TOKAMAK_COIL, GRAVITY_COIL, CAPSULE_PORT, DATA_PORT }
+
+    public static final BooleanProperty LIT = BlockStateProperties.LIT;
+
+    private final PartKind kind;
+    @Nullable private final Supplier<BlockEntityType<?>> beTypeSupplier;
+
+    public BlockReactorPartSC(BlockBehaviour.Properties props, PartKind kind,
+                              @Nullable Supplier<BlockEntityType<?>> beTypeSupplier) {
+        super(props);
+        this.kind = Objects.requireNonNull(kind);
+        this.beTypeSupplier = switch (kind) {
+            case CAPSULE_PORT, DATA_PORT -> Objects.requireNonNull(beTypeSupplier);
+            default -> beTypeSupplier;
+        };
+        registerDefaultState(stateDefinition.any().setValue(LIT, false));
+    }
+
+    public PartKind getPartKind() { return kind; }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(LIT);
+    }
+
+    @Override
+    public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        if (beTypeSupplier == null) return null;
+        return switch (kind) {
+            case CAPSULE_PORT -> new CapsulePortBlockEntity(beTypeSupplier.get(), pos, state);
+            case DATA_PORT -> new DataPortBlockEntity(beTypeSupplier.get(), pos, state);
+            default -> null;
+        };
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(
+            Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide || kind != PartKind.DATA_PORT
+                || beTypeSupplier == null || type != beTypeSupplier.get()) return null;
+        BlockEntityTicker<DataPortBlockEntity> ticker = DataPortBlockEntity::serverTick;
+        return (BlockEntityTicker<T>) ticker;
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
+                                                Player player, BlockHitResult hit) {
+        if (kind != PartKind.DATA_PORT) return InteractionResult.PASS;
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof DataPortBlockEntity be) {
+            int mode = be.toggleMode();
+            player.displayClientMessage(Component.translatable(mode == 1
+                    ? "sc.dataport.mode.permit" : "sc.dataport.mode.stop"), true);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    @Override
+    protected boolean hasAnalogOutputSignal(BlockState state) {
+        return kind == PartKind.DATA_PORT;
+    }
+
+    @Override
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+        return kind == PartKind.DATA_PORT
+                && level.getBlockEntity(pos) instanceof DataPortBlockEntity be
+                ? be.getComparatorLevel() : 0;
+    }
+
+    private static void saveBinding(CompoundTag tag, @Nullable BlockPos pos) {
+        tag.putBoolean("Bound", pos != null);
+        if (pos == null) return;
+        tag.putInt("Rx", pos.getX());
+        tag.putInt("Ry", pos.getY());
+        tag.putInt("Rz", pos.getZ());
+    }
+
+    private static @Nullable BlockPos loadBinding(CompoundTag tag) {
+        return tag.getBoolean("Bound")
+                ? new BlockPos(tag.getInt("Rx"), tag.getInt("Ry"), tag.getInt("Rz"))
+                : null;
+    }
+
+    private static @Nullable BlockEntityGeneratorSC resolve(
+            @Nullable Level level, @Nullable BlockPos pos) {
+        if (level == null || pos == null || !level.hasChunkAt(pos)) return null;
+        return level.getBlockEntity(pos) instanceof BlockEntityGeneratorSC r ? r : null;
+    }
+
+    public static class CapsulePortBlockEntity extends BlockEntity {
+        @Nullable private BlockPos reactorPos;
+
+        private final IItemHandler handler = new IItemHandler() {
+            @Override public int getSlots() { return 1; }
+
+            @Override public ItemStack getStackInSlot(int slot) { return ItemStack.EMPTY; }
+
+            @Override public int getSlotLimit(int slot) { return slot == 0 ? 64 : 0; }
+
+            @Override
+            public boolean isItemValid(int slot, ItemStack stack) {
+                return slot == 0 && stack.is(
+                        SCContent1.component(SimpleComponentId.MATTER_CAPSULE).get());
+            }
+
+            @Override
+            public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+                if (stack.isEmpty() || !isItemValid(slot, stack)
+                        || level == null || level.isClientSide || isRemoved()) return stack;
+                var r = resolve(level, reactorPos);
+                if (r == null || r.getGeneratorType() != GeneratorType.SINGULAR_REACTOR)
+                    return stack;
+                return r.getItemInventory().insertItem(0, stack, simulate);
+            }
+
+            @Override
+            public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                return ItemStack.EMPTY;
+            }
+        };
+
+        public CapsulePortBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+            super(type, pos, state);
+        }
+
+        public void bind(BlockPos pos) {
+            if (pos.equals(reactorPos)) return;
+            reactorPos = pos.immutable();
+            setChanged();
+        }
+
+        public @Nullable BlockPos getBoundPos() { return reactorPos; }
+
+        public IItemHandler getItemHandler() { return handler; }
+
+        @Override
+        protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+            super.saveAdditional(tag, registries);
+            saveBinding(tag, reactorPos);
+        }
+
+        @Override
+        protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+            super.loadAdditional(tag, registries);
+            reactorPos = loadBinding(tag);
+        }
+    }
+
+    public static class DataPortBlockEntity extends BlockEntity {
+        public static final int MODE_STOP = 0, MODE_PERMIT = 1;
+
+        private int mode = MODE_STOP;
+        @Nullable private BlockPos reactorPos;
+        private boolean lastPowered, checked;
+        private int lastComp = -1;
+
+        public DataPortBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+            super(type, pos, state);
+        }
+
+        public int getMode() { return mode; }
+
+        public int toggleMode() {
+            mode = mode == MODE_STOP ? MODE_PERMIT : MODE_STOP;
+            setChanged();
+            return mode;
+        }
+
+        public void bind(BlockPos pos) {
+            if (pos.equals(reactorPos)) return;
+            reactorPos = pos.immutable();
+            checked = false;
+            lastComp = -1;
+            setChanged();
+        }
+
+        public @Nullable BlockEntityGeneratorSC resolveReactor() {
+            return resolve(level, reactorPos);
+        }
+
+        public int getComparatorLevel() {
+            var r = resolveReactor();
+            if (r == null || !r.isIgnited()) return 0;
+            if (r.getGeneratorType() == GeneratorType.SINGULAR_REACTOR) return 8;
+            return Math.clamp(r.getRamp() * 15 / 1000, 1, 15);
+        }
+
+        public static void serverTick(Level level, BlockPos pos, BlockState state,
+                                      DataPortBlockEntity be) {
+            if (level.isClientSide || level.getGameTime() % 10L != 0L) return;
+
+            boolean powered = level.hasNeighborSignal(pos);
+            boolean firstCheck = !be.checked;
+            boolean changed = firstCheck || powered != be.lastPowered;
+
+            if (state.getValue(LIT) != powered)
+                level.setBlock(pos, state.setValue(LIT, powered), Block.UPDATE_ALL);
+
+            var r = be.resolveReactor();
+            if (!firstCheck && r != null && r.isIgnited()
+                    && ((be.mode == MODE_STOP && powered && !be.lastPowered)
+                    || (be.mode == MODE_PERMIT && !powered))) {
+                r.setIgnitedForTest(false);
+            }
+
+            be.checked = true;
+            be.lastPowered = powered;
+
+            int comp = be.getComparatorLevel();
+            if (comp != be.lastComp) {
+                be.lastComp = comp;
+                level.updateNeighbourForOutputSignal(pos, state.getBlock());
+                changed = true;
+            }
+            if (changed) be.setChanged();
+        }
+
+        @Override
+        protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+            super.saveAdditional(tag, registries);
+            saveBinding(tag, reactorPos);
+            tag.putInt("Mode", mode);
+            tag.putBoolean("LastPowered", lastPowered);
+            tag.putBoolean("Checked", checked);
+            tag.putInt("LastComp", lastComp);
+        }
+
+        @Override
+        protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+            super.loadAdditional(tag, registries);
+            reactorPos = loadBinding(tag);
+            mode = tag.getInt("Mode") == MODE_PERMIT ? MODE_PERMIT : MODE_STOP;
+            lastPowered = tag.getBoolean("LastPowered");
+            checked = tag.getBoolean("Checked");
+            lastComp = tag.contains("LastComp")
+                    ? Math.clamp(tag.getInt("LastComp"), -1, 15) : -1;
+        }
+    }
+}

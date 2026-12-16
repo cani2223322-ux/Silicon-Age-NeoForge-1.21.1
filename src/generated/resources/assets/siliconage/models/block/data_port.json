@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "siliconage:block/data_port",
+    "side": "siliconage:block/data_port_side"
+  }
+}

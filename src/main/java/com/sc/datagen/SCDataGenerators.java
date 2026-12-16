@@ -175,6 +175,7 @@ public final class SCDataGenerators {
             SCPhase2DataGen.addBlockTags(this::tag);
             SCPhase3DataGen.addBlockTags(this::tag);
             SCPhase4DataGen.addBlockTags(this::tag);
+            SCPhase5DataGen.addBlockTags(this::tag);
         }
     }
 
@@ -279,6 +280,7 @@ public final class SCDataGenerators {
                         blk -> add(blk, noDrop())
                 );
                 SCPhase4DataGen.addLootTables(this::dropWithSavedMachine);
+                SCPhase5DataGen.addLootTables(this::dropSelf, this::dropWithSavedMachine);
             }
 
             private void dropWithSavedMachine(Block block) {
@@ -343,6 +345,7 @@ public final class SCDataGenerators {
             SCPhase3DataGen.addRecipes(recipeOutput);
             SCPhase4DataGen.addCraftingRecipes(recipeOutput);
             SCPhase4ProcessRecipes.addProcessRecipes(recipeOutput);
+            SCPhase5DataGen.addRecipes(recipeOutput);
         }
 
         private void buildCraftingRecipes(RecipeOutput recipeOutput) {
@@ -582,6 +585,7 @@ public final class SCDataGenerators {
             SCPhase2DataGen.registerBlockStates(this);
             SCPhase3DataGen.registerBlockStates(this);
             SCPhase4DataGen.registerBlockStates(this);
+            SCPhase5DataGen.registerBlockStates(this);
         }
 
         private void registerMachine(
@@ -707,6 +711,7 @@ public final class SCDataGenerators {
             SCPhase2DataGen.registerItemModels(this);
             SCPhase3DataGen.registerItemModels(this);
             SCPhase4DataGen.registerItemModels(this);
+            SCPhase5DataGen.registerItemModels(this);
         }
 
         public net.neoforged.neoforge.client.model.generators.ItemModelBuilder

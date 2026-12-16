@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:steel_casing"
+    },
+    "B": {
+      "item": "minecraft:iron_axe"
+    },
+    "C": {
+      "item": "siliconage:copper_coil"
+    },
+    "D": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "E": {
+      "item": "minecraft:oak_sapling"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:treefarm"
+  }
+}
