@@ -1,5 +1,6 @@
 package com.sc.item;
 
+import com.sc.block.BlockConduitBundleSC;
 import com.sc.block.IWrenchActionBlockSC;
 import com.sc.blockentity.IDismantlableSC;
 import com.sc.component.SCDataComponents;
@@ -284,6 +285,21 @@ public class ItemWrenchSC extends Item implements IEnergyItemSC {
         BlockPos pos = context.getClickedPos();
         Player player = context.getPlayer();
         int mode = getMode(stack);
+
+        if (level.getBlockState(pos).getBlock() instanceof BlockConduitBundleSC bundle
+                && (mode == MODE_DISMANTLE || (player != null && player.isShiftKeyDown()))) {
+            if (level.isClientSide) {
+                return InteractionResult.SUCCESS;
+            }
+            if (wrenchTier.dismantleCost() > 0L
+                    && !spendCharge(stack, player, wrenchTier.dismantleCost())) {
+                return InteractionResult.CONSUME;
+            }
+            bundle.dismantleAimedChannel(
+                    level.getBlockState(pos), level, pos, player, context.getClickLocation()
+            );
+            return InteractionResult.CONSUME;
+        }
 
         if ((mode == MODE_DISMANTLE
                 || (player != null && player.isShiftKeyDown()))

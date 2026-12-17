@@ -113,10 +113,20 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
         }
     };
 
+    private boolean suppressDrops;
+
     public BlockEntityConduitBundleSC(BlockEntityType<?> type,
                                       BlockPos pos, BlockState state) {
         super(type, pos, state);
         resetFilters();
+    }
+
+    public void suppressDropsOnRemove() {
+        this.suppressDrops = true;
+    }
+
+    public boolean isSuppressDrops() {
+        return suppressDrops;
     }
 
     private static int index(ConduitKind kind, Direction side) {

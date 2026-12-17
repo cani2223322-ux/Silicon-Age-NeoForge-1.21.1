@@ -614,4 +614,47 @@ public final class GuiReworkParityGameTestsSC {
 
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void conduitBundleCreativeBreakNoDropsAndWrenchDismantlesSingleChannel(GameTestHelper h) {
+        var block = com.sc.init.SCContent3.CONDUIT_BUNDLE.get();
+        var level = h.getLevel();
+
+        // 1. Wrench dismantle in a 3-channel bundle removes ONLY the aimed channel
+        var be = place(h, 0, block, BlockEntityConduitBundleSC.class);
+        check(h, be.addCable(CableType.COPPER_INSULATED), "Add cable failed");
+        check(h, be.addPipe(PipeType.TITANIUM), "Add pipe failed");
+        check(h, be.addTube(), "Add tube failed");
+
+        var pos = be.getBlockPos();
+        var survival = h.makeMockPlayer(GameType.SURVIVAL);
+        var pipePoint = new net.minecraft.world.phys.Vec3(
+                pos.getX() + 0.5D * (ConduitKind.PIPE.lo(0) + ConduitKind.PIPE.hi(0)),
+                pos.getY() + 0.5D * (ConduitKind.PIPE.lo(1) + ConduitKind.PIPE.hi(1)),
+                pos.getZ() + 0.5D * (ConduitKind.PIPE.lo(2) + ConduitKind.PIPE.hi(2))
+        );
+        check(h, block.dismantleAimedChannel(level.getBlockState(pos), level, pos, survival, pipePoint),
+                "Dismantle aimed pipe failed");
+        check(h, !be.hasChannel(ConduitKind.PIPE), "Pipe channel was not removed");
+        check(h, be.hasChannel(ConduitKind.CABLE) && be.hasChannel(ConduitKind.TUBE),
+                "Other channels were unexpectedly removed");
+        check(h, survival.getInventory().countItem(
+                        com.sc.init.SCContent3.PIPES.get(PipeType.TITANIUM).asItem()) == 1,
+                "Dismantled pipe not returned to survival inventory");
+
+        // 2. Creative break drops zero items
+        var creativeBe = place(h, 2, block, BlockEntityConduitBundleSC.class);
+        check(h, creativeBe.addPipe(PipeType.STEEL), "Add steel pipe failed");
+        var cPos = creativeBe.getBlockPos();
+        var creative = h.makeMockPlayer(GameType.CREATIVE);
+        block.playerWillDestroy(level, cPos, level.getBlockState(cPos), creative);
+        level.removeBlock(cPos, false);
+
+        var dropped = level.getEntitiesOfClass(
+                net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(cPos).inflate(2.0D)
+        );
+        check(h, dropped.isEmpty(), "Creative break dropped items: " + dropped.size());
+        h.succeed();
+    }
 }

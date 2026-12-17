@@ -13,6 +13,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -293,10 +295,19 @@ public class BlockConduitBundleSC extends Block
     }
 
     @Nullable
-    private ConduitKind pickAimedChannel(
+    public ConduitKind pickAimedChannel(
             BlockEntityConduitBundleSC be,
             BlockPos pos,
             @Nullable HitResult target
+    ) {
+        return pickAimedChannel(be, pos, target != null ? target.getLocation() : null);
+    }
+
+    @Nullable
+    public ConduitKind pickAimedChannel(
+            BlockEntityConduitBundleSC be,
+            BlockPos pos,
+            @Nullable Vec3 hitLocation
     ) {
         ConduitKind only = null;
         int count = 0;
@@ -309,14 +320,13 @@ public class BlockConduitBundleSC extends Block
         if (count == 0) {
             return null;
         }
-        if (count == 1 || target == null) {
+        if (count == 1 || hitLocation == null) {
             return only;
         }
 
-        Vec3 hit = target.getLocation();
-        double lx = hit.x - pos.getX();
-        double ly = hit.y - pos.getY();
-        double lz = hit.z - pos.getZ();
+        double lx = hitLocation.x - pos.getX();
+        double ly = hitLocation.y - pos.getY();
+        double lz = hitLocation.z - pos.getZ();
 
         ConduitKind best = only;
         double bestDistSqr = Double.MAX_VALUE;
@@ -337,6 +347,92 @@ public class BlockConduitBundleSC extends Block
             }
         }
         return best;
+    }
+
+    public boolean dismantleAimedChannel(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            @Nullable Player player,
+            @Nullable Vec3 clickLocation
+    ) {
+        if (!(level.getBlockEntity(pos) instanceof BlockEntityConduitBundleSC be)) {
+            return false;
+        }
+
+        ConduitKind target = pickAimedChannel(be, pos, clickLocation);
+        if (target == null) {
+            return false;
+        }
+
+        if (!(level instanceof ServerLevel sl)) {
+            return true;
+        }
+
+        Item removedItem = channelItem(be, target);
+        if (removedItem == null) {
+            return false;
+        }
+
+        switch (target) {
+            case CABLE -> be.removeCable();
+            case PIPE -> be.removePipe();
+            case TUBE -> {
+                be.removeTube();
+                if (player == null || !player.isCreative()) {
+                    var upgrades = be.getSpeedUpgrades();
+                    for (int slot = 0; slot < upgrades.getSlots(); slot++) {
+                        ItemStack upg = upgrades.getStackInSlot(slot);
+                        if (!upg.isEmpty()) {
+                            upgrades.setStackInSlot(slot, ItemStack.EMPTY);
+                            giveOrDrop(sl, pos, player, upg.copy());
+                        }
+                    }
+                }
+            }
+        }
+
+        ItemStack removedStack = new ItemStack(removedItem);
+        if (player == null || !player.isCreative()) {
+            giveOrDrop(sl, pos, player, removedStack);
+        }
+
+        if (player != null) {
+            player.displayClientMessage(
+                    Component.literal("Демонтировано: ").append(removedStack.getHoverName()),
+                    true
+            );
+        }
+
+        sl.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1.0F, 1.0F);
+
+        if (be.isEmpty()) {
+            be.suppressDropsOnRemove();
+            level.removeBlock(pos, false);
+            EnergyNetSC.instance().invalidate(sl);
+        } else {
+            refreshBundle(level, pos, state, be);
+        }
+
+        return true;
+    }
+
+    private static void giveOrDrop(
+            ServerLevel level,
+            BlockPos pos,
+            @Nullable Player player,
+            ItemStack stack
+    ) {
+        if (stack.isEmpty()) {
+            return;
+        }
+        if (player != null) {
+            if (!player.getInventory().add(stack)) {
+                player.drop(stack, false);
+            }
+        } else {
+            Block.popResource(level, pos, stack);
+        }
     }
 
     @Nullable
@@ -389,6 +485,12 @@ public class BlockConduitBundleSC extends Block
         }
 
         if (stack.is(SCTags.WRENCHES)) {
+            if (player != null && player.isShiftKeyDown()) {
+                if (dismantleAimedChannel(state, level, pos, player, hit.getLocation())) {
+                    return ItemInteractionResult.sidedSuccess(level.isClientSide);
+                }
+                return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            }
             if (onWrenchUse(state, level, pos, player, hit.getDirection())) {
                 return ItemInteractionResult.sidedSuccess(level.isClientSide);
             }
@@ -475,30 +577,7 @@ public class BlockConduitBundleSC extends Block
 
         if (level instanceof ServerLevel sl) {
             if (player != null && player.isShiftKeyDown()) {
-                Item item = null;
-                CableType cable = be.getCable();
-                PipeType pipe = be.getPipeType();
-
-                if (cable != null) {
-                    be.removeCable();
-                    item = cableItemLookup.apply(cable);
-                } else if (pipe != null) {
-                    be.removePipe();
-                    item = pipeItemLookup.apply(pipe);
-                } else if (be.hasChannel(ConduitKind.TUBE)) {
-                    be.removeTube();
-                    item = tubeItemSupplier.get();
-                } else {
-                    return false;
-                }
-
-                dropItem(sl, pos, item);
-                if (be.isEmpty()) {
-                    level.removeBlock(pos, false);
-                } else {
-                    refreshBundle(level, pos, state, be);
-                }
-                return true;
+                return dismantleAimedChannel(state, level, pos, player, null);
             }
 
             StringBuilder status = new StringBuilder("Сторона: ").append(switch (dir) {
@@ -598,6 +677,20 @@ public class BlockConduitBundleSC extends Block
     }
 
     @Override
+    public BlockState playerWillDestroy(
+            Level level,
+            BlockPos pos,
+            BlockState state,
+            Player player
+    ) {
+        if (!level.isClientSide && player.isCreative()
+                && level.getBlockEntity(pos) instanceof BlockEntityConduitBundleSC be) {
+            be.suppressDropsOnRemove();
+        }
+        return super.playerWillDestroy(level, pos, state, player);
+    }
+
+    @Override
     protected void onRemove(
             BlockState state,
             Level level,
@@ -609,7 +702,8 @@ public class BlockConduitBundleSC extends Block
 
         if (replaced && level instanceof ServerLevel serverLevel) {
             if (level.getBlockEntity(pos)
-                    instanceof BlockEntityConduitBundleSC be) {
+                    instanceof BlockEntityConduitBundleSC be
+                    && !be.isSuppressDrops()) {
 
                 CableType cable = be.getCable();
                 PipeType pipe = be.getPipeType();
