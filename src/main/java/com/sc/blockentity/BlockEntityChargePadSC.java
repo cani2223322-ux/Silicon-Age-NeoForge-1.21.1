@@ -3,7 +3,10 @@ package com.sc.blockentity;
 import com.sc.block.BlockChargePadSC;
 import com.sc.energy.Tier;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -12,12 +15,21 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Team;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import org.jetbrains.annotations.Nullable;
 
 public class BlockEntityChargePadSC extends BlockEntityEnergyStorageSC {
 
     private static final int CHARGE_INTERVAL = 5;
 
     private int chargeTicks;
+
+    @Nullable
+    private UUID ownerUuid;
+    private String ownerName = "";
+    private boolean ownerOnly;
 
     public BlockEntityChargePadSC(
             BlockEntityType<?> type,
@@ -31,6 +43,68 @@ public class BlockEntityChargePadSC extends BlockEntityEnergyStorageSC {
     @Override
     public boolean isChargePad() {
         return true;
+    }
+
+    @Override
+    public boolean isPadOwnerOnly() {
+        return ownerOnly;
+    }
+
+    public boolean hasOwner() {
+        return ownerUuid != null || (ownerName != null && !ownerName.isEmpty());
+    }
+
+    public String getOwnerName() {
+        return ownerName == null ? "" : ownerName;
+    }
+
+    public void setOwner(@Nullable Player player) {
+        if (player == null || player instanceof FakePlayer) {
+            return;
+        }
+        ownerUuid = player.getUUID();
+        ownerName = player.getScoreboardName();
+        setChanged();
+    }
+
+    public boolean isOwner(@Nullable Player player) {
+        if (player == null) {
+            return false;
+        }
+        if (ownerUuid != null) {
+            return ownerUuid.equals(player.getUUID());
+        }
+        if (ownerName != null && !ownerName.isEmpty()
+                && ownerName.equalsIgnoreCase(player.getScoreboardName())) {
+            ownerUuid = player.getUUID();
+            setChanged();
+            return true;
+        }
+        return false;
+    }
+
+    public boolean isOwnerOnly() {
+        return ownerOnly;
+    }
+
+    public void setOwnerOnly(boolean on) {
+        if (ownerOnly == on) {
+            return;
+        }
+        ownerOnly = on;
+        markDirtyAndSync();
+    }
+
+    public boolean mayCharge(Player player) {
+        if (!ownerOnly || !hasOwner() || isOwner(player)) {
+            return true;
+        }
+        if (level == null || ownerName == null || ownerName.isEmpty()) {
+            return false;
+        }
+        PlayerTeam ownerTeam = level.getScoreboard().getPlayersTeam(ownerName);
+        Team playerTeam = player.getTeam();
+        return ownerTeam != null && playerTeam != null && ownerTeam.isAlliedTo(playerTeam);
     }
 
     private void setActive(ServerLevel level, boolean active) {
@@ -88,6 +162,9 @@ public class BlockEntityChargePadSC extends BlockEntityEnergyStorageSC {
             if (budget <= 0L || energyStored <= 0L) {
                 break;
             }
+            if (!mayCharge(player)) {
+                continue;
+            }
 
             long before = energyStored;
             long remainderBefore = getFeRemainder();
@@ -103,6 +180,50 @@ public class BlockEntityChargePadSC extends BlockEntityEnergyStorageSC {
         }
 
         setActive(level, active);
+    }
+
+    @Override
+    protected void saveAdditional(
+            CompoundTag tag,
+            HolderLookup.Provider registries
+    ) {
+        super.saveAdditional(tag, registries);
+
+        if (ownerUuid != null) {
+            tag.putUUID("PadOwnerId", ownerUuid);
+        }
+        if (ownerName != null && !ownerName.isEmpty()) {
+            tag.putString("PadOwner", ownerName);
+        }
+        tag.putBoolean("PadOwnerOnly", ownerOnly);
+    }
+
+    @Override
+    protected void loadAdditional(
+            CompoundTag tag,
+            HolderLookup.Provider registries
+    ) {
+        super.loadAdditional(tag, registries);
+
+        ownerUuid = tag.hasUUID("PadOwnerId") ? tag.getUUID("PadOwnerId") : null;
+        ownerName = tag.getString("PadOwner");
+        ownerOnly = tag.getBoolean("PadOwnerOnly");
+    }
+
+    @Override
+    protected void writeSavedExtra(CompoundTag tag) {
+        super.writeSavedExtra(tag);
+
+        if (ownerOnly) {
+            tag.putBoolean("PadOwnerOnly", true);
+        }
+    }
+
+    @Override
+    protected void readSavedExtra(CompoundTag tag) {
+        super.readSavedExtra(tag);
+
+        ownerOnly = tag.getBoolean("PadOwnerOnly");
     }
 
     private long chargePlayer(Player player, long budget) {

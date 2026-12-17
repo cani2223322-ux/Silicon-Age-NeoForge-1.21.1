@@ -1,5 +1,6 @@
 package com.sc.menu;
 
+import com.sc.blockentity.BlockEntityChargePadSC;
 import com.sc.blockentity.BlockEntityEnergyStorageSC;
 import com.sc.energy.Tier;
 import com.sc.network.ISyncedMenuSC;
@@ -27,6 +28,12 @@ import org.jetbrains.annotations.Nullable;
 public class EnergyStorageMenu extends AbstractContainerMenu
         implements ISyncedMenuSC {
 
+    public static final int SLOT_X = 20;
+    public static final int CHARGE_Y = 39;
+    public static final int DISCHARGE_Y = 82;
+
+    public static final int BTN_PAD_MODE = 3;
+
     private static final int CHARGE_SLOT = 0;
     private static final int DISCHARGE_SLOT = 1;
     private static final int UPGRADE_START = 2;
@@ -35,7 +42,7 @@ public class EnergyStorageMenu extends AbstractContainerMenu
     private static final int HOTBAR_START = 33;
     private static final int PLAYER_END = 42;
 
-    private static final int STATE_SIZE = 9;
+    private static final int STATE_SIZE = 12;
     private static final double MAX_DISTANCE_SQR = 64.0D;
     private static final Tier[] TIERS = Tier.values();
 
@@ -129,16 +136,24 @@ public class EnergyStorageMenu extends AbstractContainerMenu
         addSlot(new SlotItemHandler(
                 itemInv,
                 BlockEntityEnergyStorageSC.SLOT_CHARGE,
-                26,
-                38
+                SLOT_X,
+                CHARGE_Y
         ));
 
         addSlot(new SlotItemHandler(
                 itemInv,
                 BlockEntityEnergyStorageSC.SLOT_DISCHARGE,
-                26,
-                62
+                SLOT_X,
+                DISCHARGE_Y
         ));
+
+        if (storage != null) {
+            syncedState[9] = Math.max(1, storage.getPacketsPerTick());
+            syncedState[10] = storage.isChargePad() ? 1L : 0L;
+            syncedState[11] = storage.isPadOwnerOnly() ? 1L : 0L;
+        } else {
+            syncedState[9] = 1L;
+        }
 
         for (int i = 0; i < 4; i++) {
             addSlot(new SlotItemHandler(
@@ -178,7 +193,10 @@ public class EnergyStorageMenu extends AbstractContainerMenu
                 storage.outputTier().ordinal(),
                 storage.acceptsAnyVoltage() ? 1L : 0L,
                 storage.getFlowPerTick(),
-                storage.getExtraOutputMask()
+                storage.getExtraOutputMask(),
+                Math.max(1, storage.getPacketsPerTick()),
+                storage.isChargePad() ? 1L : 0L,
+                storage.isPadOwnerOnly() ? 1L : 0L
         };
 
         if (!Arrays.equals(lastSentState, state)) {
@@ -246,6 +264,19 @@ public class EnergyStorageMenu extends AbstractContainerMenu
         return (int) (syncedState[8] & 0x3FL);
     }
 
+    public int getSyncedPacketsPerTick() {
+        return (int) Math.max(1L, syncedState[9]);
+    }
+
+    public boolean isSyncedChargePad() {
+        return syncedState[10] == 1L
+                || (storage != null && storage.isChargePad());
+    }
+
+    public boolean isSyncedPadOwnerOnly() {
+        return syncedState[11] == 1L;
+    }
+
     public BlockPos getBlockPos() {
         return pos;
     }
@@ -288,6 +319,21 @@ public class EnergyStorageMenu extends AbstractContainerMenu
             case SCMenuLayout.BTN_REDSTONE -> {
                 int nextMode = (storage.getRedstoneMode() + 1) % 3;
                 storage.setRedstoneMode(nextMode);
+            }
+
+            case BTN_PAD_MODE -> {
+                if (!(storage instanceof BlockEntityChargePadSC pad)) {
+                    return;
+                }
+                if (pad.hasOwner() && !pad.isOwner(player) && !player.isCreative()) {
+                    return;
+                }
+                pad.setOwnerOnly(!pad.isOwnerOnly());
+                SCSounds.playPowerClick(
+                        player.serverLevel(),
+                        this.pos,
+                        !pad.isOwnerOnly()
+                );
             }
 
             default -> {

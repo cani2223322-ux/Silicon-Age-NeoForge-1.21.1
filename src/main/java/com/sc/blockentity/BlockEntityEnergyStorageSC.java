@@ -135,6 +135,14 @@ public class BlockEntityEnergyStorageSC extends BlockEntityEnergyBase {
         return false;
     }
 
+    public boolean isPadOwnerOnly() {
+        return false;
+    }
+
+    public int getPacketsPerTick() {
+        return packetsPerTick();
+    }
+
     @Override
     public boolean canAcceptUpgrade(UpgradeType type) {
         return switch (type) {
