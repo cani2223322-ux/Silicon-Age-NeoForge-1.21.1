@@ -29,10 +29,15 @@ import org.jetbrains.annotations.Nullable;
 
 public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
 
+    public static final int INPUT_SLOTS = 3;
+    public static final int OUTPUT_SLOTS = 3;
+    public static final int SLOT_INPUT_START = 0;
     public static final int SLOT_INPUT = 0;
-    public static final int SLOT_OUTPUT_PRIMARY = 1;
-    public static final int SLOT_OUTPUT_SECONDARY = 2;
-    public static final int WORKING_SLOTS = 3;
+    public static final int SLOT_OUTPUT_START = INPUT_SLOTS;
+    public static final int SLOT_OUTPUT_PRIMARY = SLOT_OUTPUT_START;
+    public static final int SLOT_OUTPUT_SECONDARY = SLOT_OUTPUT_START + 1;
+    public static final int SLOT_OUTPUT_TERTIARY = SLOT_OUTPUT_START + 2;
+    public static final int WORKING_SLOTS = INPUT_SLOTS + OUTPUT_SLOTS;
     public static final int UPGRADE_SLOT_COUNT = 4;
 
     private static final int AUTOMATION_INTERVAL = 10;
@@ -40,6 +45,7 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
     private int progressTicks;
     private int totalTicks;
     private long lockedEuPerTick;
+    private int lockedInputSlot = -1;
     private boolean working;
 
     @Nullable
@@ -49,7 +55,7 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
             new ItemStackHandler(WORKING_SLOTS) {
                 @Override
                 public boolean isItemValid(int slot, ItemStack stack) {
-                    return slot == SLOT_INPUT && !stack.isEmpty();
+                    return isInputSlot(slot) && !stack.isEmpty();
                 }
 
                 @Override
@@ -57,6 +63,16 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
                     setChanged();
                 }
             };
+
+    private static boolean isInputSlot(int slot) {
+        return slot >= SLOT_INPUT_START
+                && slot < SLOT_INPUT_START + INPUT_SLOTS;
+    }
+
+    private static boolean isOutputSlot(int slot) {
+        return slot >= SLOT_OUTPUT_START
+                && slot < SLOT_OUTPUT_START + OUTPUT_SLOTS;
+    }
 
     private final IItemHandler automationItemHandler = new IItemHandler() {
         @Override
@@ -75,7 +91,7 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
                 ItemStack stack,
                 boolean simulate
         ) {
-            if (slot != SLOT_INPUT) {
+            if (!isInputSlot(slot)) {
                 return stack;
             }
 
@@ -88,8 +104,7 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
                 int amount,
                 boolean simulate
         ) {
-            if (slot != SLOT_OUTPUT_PRIMARY
-                    && slot != SLOT_OUTPUT_SECONDARY) {
+            if (!isOutputSlot(slot)) {
                 return ItemStack.EMPTY;
             }
 
@@ -103,7 +118,7 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
 
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            return slot == SLOT_INPUT
+            return isInputSlot(slot)
                     && workingInventory.isItemValid(slot, stack);
         }
     };
@@ -210,42 +225,65 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
     }
 
     private boolean processTick(ServerLevel level) {
-        ItemStack input = workingInventory.getStackInSlot(SLOT_INPUT);
+        int activeSlot = -1;
+        RecipeHolder<CrusherRecipe> holder = null;
 
-        if (input.isEmpty()) {
-            resetOperation();
-            return false;
+        // First try to continue the currently locked input slot & recipe.
+        if (isInputSlot(lockedInputSlot) && lockedRecipeId != null) {
+            ItemStack lockedStack = workingInventory.getStackInSlot(lockedInputSlot);
+            if (!lockedStack.isEmpty()) {
+                RecipeHolder<CrusherRecipe> candidate = level.getRecipeManager()
+                        .getRecipeFor(
+                                CrusherRecipe.TYPE_INSTANCE,
+                                new SingleRecipeInput(lockedStack),
+                                level
+                        )
+                        .orElse(null);
+                if (candidate != null
+                        && lockedRecipeId.equals(candidate.id())
+                        && canFitRecipeOutputs(candidate.value())) {
+                    activeSlot = lockedInputSlot;
+                    holder = candidate;
+                }
+            }
         }
 
-        RecipeHolder<CrusherRecipe> holder = level.getRecipeManager()
-                .getRecipeFor(
-                        CrusherRecipe.TYPE_INSTANCE,
-                        new SingleRecipeInput(input),
-                        level
-                )
-                .orElse(null);
-
+        // Otherwise pick the first input slot (0..2) with a runnable recipe.
         if (holder == null) {
+            for (int slot = SLOT_INPUT_START;
+                    slot < SLOT_INPUT_START + INPUT_SLOTS;
+                    slot++) {
+                ItemStack input = workingInventory.getStackInSlot(slot);
+                if (input.isEmpty()) {
+                    continue;
+                }
+                RecipeHolder<CrusherRecipe> candidate = level.getRecipeManager()
+                        .getRecipeFor(
+                                CrusherRecipe.TYPE_INSTANCE,
+                                new SingleRecipeInput(input),
+                                level
+                        )
+                        .orElse(null);
+                if (candidate != null && canFitRecipeOutputs(candidate.value())) {
+                    activeSlot = slot;
+                    holder = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (holder == null || activeSlot < 0) {
             resetOperation();
             return false;
         }
 
         CrusherRecipe recipe = holder.value();
-
         ItemStack primary = recipe.primaryOutput();
         ItemStack secondary = recipe.secondaryOutput();
 
-        if (!canFitOutput(SLOT_OUTPUT_PRIMARY, primary)
-                || (recipe.secondaryChance() > 0.0F
-                    && !secondary.isEmpty()
-                    && !canFitOutput(SLOT_OUTPUT_SECONDARY, secondary))) {
-            resetOperation();
-            return false;
-        }
-
-        // A different recipe must never inherit paid progress.
-        if (lockedRecipeId != null
-                && !lockedRecipeId.equals(holder.id())) {
+        // A different recipe or input slot must never inherit paid progress.
+        if ((lockedRecipeId != null && !lockedRecipeId.equals(holder.id()))
+                || (lockedInputSlot >= 0 && lockedInputSlot != activeSlot)) {
             resetOperation();
         }
 
@@ -257,9 +295,11 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
 
             if (totalTicks != duration
                     || lockedEuPerTick != cost
+                    || lockedInputSlot != activeSlot
                     || !holder.id().equals(lockedRecipeId)) {
                 totalTicks = duration;
                 lockedEuPerTick = cost;
+                lockedInputSlot = activeSlot;
                 lockedRecipeId = holder.id();
                 setChanged();
             }
@@ -283,16 +323,16 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
 
         if (progressTicks >= totalTicks) {
             workingInventory.extractItem(
-                    SLOT_INPUT,
+                    activeSlot,
                     recipe.inputCount(),
                     false
             );
 
-            insertOutput(SLOT_OUTPUT_PRIMARY, primary);
+            insertOutputAny(primary);
 
             if (!secondary.isEmpty()
                     && level.random.nextFloat() < recipe.secondaryChance()) {
-                insertOutput(SLOT_OUTPUT_SECONDARY, secondary);
+                insertOutputAny(secondary);
             }
 
             level.playSound(
@@ -315,6 +355,7 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
         if (progressTicks == 0
                 && totalTicks == 0
                 && lockedEuPerTick == 0L
+                && lockedInputSlot == -1
                 && lockedRecipeId == null) {
             return;
         }
@@ -322,29 +363,118 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
         progressTicks = 0;
         totalTicks = 0;
         lockedEuPerTick = 0L;
+        lockedInputSlot = -1;
         lockedRecipeId = null;
 
         setChanged();
     }
 
-    private boolean canFitOutput(int slot, ItemStack result) {
+    private boolean canFitRecipeOutputs(CrusherRecipe recipe) {
+        ItemStack[] simulated = new ItemStack[OUTPUT_SLOTS];
+        for (int i = 0; i < OUTPUT_SLOTS; i++) {
+            simulated[i] = workingInventory.getStackInSlot(SLOT_OUTPUT_START + i).copy();
+        }
+
+        if (!simulateInsertOutput(simulated, recipe.primaryOutput())) {
+            return false;
+        }
+
+        ItemStack secondary = recipe.secondaryOutput();
+        if (recipe.secondaryChance() > 0.0F && !secondary.isEmpty()) {
+            return simulateInsertOutput(simulated, secondary);
+        }
+
+        return true;
+    }
+
+    private boolean simulateInsertOutput(ItemStack[] simulated, ItemStack result) {
         if (result.isEmpty()) {
             return true;
         }
 
-        ItemStack existing = workingInventory.getStackInSlot(slot);
+        int remaining = result.getCount();
 
-        int limit = Math.min(
-                workingInventory.getSlotLimit(slot),
-                result.getMaxStackSize()
-        );
-
-        if (existing.isEmpty()) {
-            return result.getCount() <= limit;
+        // First merge into matching non-full output stacks.
+        for (int i = 0; i < OUTPUT_SLOTS && remaining > 0; i++) {
+            ItemStack existing = simulated[i];
+            if (existing.isEmpty()
+                    || !ItemStack.isSameItemSameComponents(existing, result)) {
+                continue;
+            }
+            int limit = Math.min(
+                    workingInventory.getSlotLimit(SLOT_OUTPUT_START + i),
+                    result.getMaxStackSize()
+            );
+            int space = limit - existing.getCount();
+            if (space > 0) {
+                int add = Math.min(remaining, space);
+                existing.grow(add);
+                remaining -= add;
+            }
         }
 
-        return ItemStack.isSameItemSameComponents(existing, result)
-                && result.getCount() <= limit - existing.getCount();
+        // Then place any remainder into empty output slots.
+        for (int i = 0; i < OUTPUT_SLOTS && remaining > 0; i++) {
+            if (!simulated[i].isEmpty()) {
+                continue;
+            }
+            int limit = Math.min(
+                    workingInventory.getSlotLimit(SLOT_OUTPUT_START + i),
+                    result.getMaxStackSize()
+            );
+            int add = Math.min(remaining, limit);
+            if (add > 0) {
+                simulated[i] = result.copyWithCount(add);
+                remaining -= add;
+            }
+        }
+
+        return remaining <= 0;
+    }
+
+    private void insertOutputAny(ItemStack result) {
+        if (result.isEmpty()) {
+            return;
+        }
+
+        int remaining = result.getCount();
+
+        for (int i = 0; i < OUTPUT_SLOTS && remaining > 0; i++) {
+            int slot = SLOT_OUTPUT_START + i;
+            ItemStack existing = workingInventory.getStackInSlot(slot);
+            if (existing.isEmpty()
+                    || !ItemStack.isSameItemSameComponents(existing, result)) {
+                continue;
+            }
+            int limit = Math.min(
+                    workingInventory.getSlotLimit(slot),
+                    result.getMaxStackSize()
+            );
+            int space = limit - existing.getCount();
+            if (space > 0) {
+                int add = Math.min(remaining, space);
+                ItemStack merged = existing.copy();
+                merged.grow(add);
+                workingInventory.setStackInSlot(slot, merged);
+                remaining -= add;
+            }
+        }
+
+        for (int i = 0; i < OUTPUT_SLOTS && remaining > 0; i++) {
+            int slot = SLOT_OUTPUT_START + i;
+            if (!workingInventory.getStackInSlot(slot).isEmpty()) {
+                continue;
+            }
+            int limit = Math.min(
+                    workingInventory.getSlotLimit(slot),
+                    result.getMaxStackSize()
+            );
+            int add = Math.min(remaining, limit);
+            if (add > 0) {
+                workingInventory.setStackInSlot(slot, result.copyWithCount(add));
+                remaining -= add;
+            }
+        }
     }
 
     private void insertOutput(int slot, ItemStack result) {
@@ -365,12 +495,18 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
         workingInventory.setStackInSlot(slot, merged);
     }
 
+    private boolean hasAnyOutput() {
+        for (int i = 0; i < OUTPUT_SLOTS; i++) {
+            if (!workingInventory.getStackInSlot(SLOT_OUTPUT_START + i).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void ejectOutputs(ServerLevel level) {
         for (Direction side : Direction.values()) {
-            if (workingInventory.getStackInSlot(SLOT_OUTPUT_PRIMARY).isEmpty()
-                    && workingInventory.getStackInSlot(
-                            SLOT_OUTPUT_SECONDARY
-                    ).isEmpty()) {
+            if (!hasAnyOutput()) {
                 return;
             }
 
@@ -392,8 +528,9 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
                 continue;
             }
 
-            ejectSlot(target, SLOT_OUTPUT_PRIMARY);
-            ejectSlot(target, SLOT_OUTPUT_SECONDARY);
+            for (int i = 0; i < OUTPUT_SLOTS; i++) {
+                ejectSlot(target, SLOT_OUTPUT_START + i);
+            }
         }
     }
 
@@ -438,15 +575,50 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
         }
     }
 
+    private boolean hasInputSpace() {
+        for (int i = 0; i < INPUT_SLOTS; i++) {
+            int slot = SLOT_INPUT_START + i;
+            ItemStack current = workingInventory.getStackInSlot(slot);
+            if (current.isEmpty()
+                    || current.getCount() < Math.min(
+                            current.getMaxStackSize(),
+                            workingInventory.getSlotLimit(slot)
+                    )) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int findTargetInputSlot(ItemStack candidate) {
+        // First prefer merging into a matching non-full input slot.
+        for (int i = 0; i < INPUT_SLOTS; i++) {
+            int slot = SLOT_INPUT_START + i;
+            ItemStack existing = workingInventory.getStackInSlot(slot);
+            if (!existing.isEmpty()
+                    && ItemStack.isSameItemSameComponents(existing, candidate)) {
+                ItemStack simRem = workingInventory.insertItem(slot, candidate, true);
+                if (simRem.getCount() < candidate.getCount()) {
+                    return slot;
+                }
+            }
+        }
+        // Then fall back to the first empty input slot.
+        for (int i = 0; i < INPUT_SLOTS; i++) {
+            int slot = SLOT_INPUT_START + i;
+            if (workingInventory.getStackInSlot(slot).isEmpty()) {
+                ItemStack simRem = workingInventory.insertItem(slot, candidate, true);
+                if (simRem.getCount() < candidate.getCount()) {
+                    return slot;
+                }
+            }
+        }
+        return -1;
+    }
+
     private void pullInputs(ServerLevel level) {
         for (Direction side : Direction.values()) {
-            ItemStack current = workingInventory.getStackInSlot(SLOT_INPUT);
-
-            if (!current.isEmpty()
-                    && current.getCount() >= Math.min(
-                            current.getMaxStackSize(),
-                            workingInventory.getSlotLimit(SLOT_INPUT)
-                    )) {
+            if (!hasInputSpace()) {
                 return;
             }
 
@@ -479,8 +651,13 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
                     continue;
                 }
 
+                int targetSlot = findTargetInputSlot(candidate);
+                if (targetSlot < 0) {
+                    continue;
+                }
+
                 ItemStack simulatedRemainder = workingInventory.insertItem(
-                        SLOT_INPUT,
+                        targetSlot,
                         candidate,
                         true
                 );
@@ -511,7 +688,7 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
 
                 if (ItemStack.isSameItemSameComponents(extracted, candidate)) {
                     remainder = workingInventory.insertItem(
-                            SLOT_INPUT,
+                            targetSlot,
                             extracted,
                             false
                     );
@@ -607,6 +784,7 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
         tag.putInt("ProgressTicks", progressTicks);
         tag.putInt("TotalTicks", totalTicks);
         tag.putLong("LockedEuPerTick", lockedEuPerTick);
+        tag.putInt("LockedInputSlot", lockedInputSlot);
 
         if (lockedRecipeId != null) {
             tag.putString("LockedRecipeId", lockedRecipeId.toString());
@@ -627,9 +805,22 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
                 ? tag.getCompound("WorkingInventory").copy()
                 : new CompoundTag();
 
-        // Keep the working inventory layout fixed across save versions.
-        inventoryTag.putInt("Size", WORKING_SLOTS);
-        workingInventory.deserializeNBT(registries, inventoryTag);
+        int savedSize = inventoryTag.getInt("Size");
+        if (savedSize == 3) {
+            // Migrate legacy 3-slot crusher saves (0=in, 1=out1, 2=out2) to 6-slot (0..2=in, 3..5=out).
+            ItemStackHandler legacy = new ItemStackHandler(3);
+            legacy.deserializeNBT(registries, inventoryTag);
+            for (int i = 0; i < WORKING_SLOTS; i++) {
+                workingInventory.setStackInSlot(i, ItemStack.EMPTY);
+            }
+            workingInventory.setStackInSlot(SLOT_INPUT, legacy.getStackInSlot(0));
+            workingInventory.setStackInSlot(SLOT_OUTPUT_PRIMARY, legacy.getStackInSlot(1));
+            workingInventory.setStackInSlot(SLOT_OUTPUT_SECONDARY, legacy.getStackInSlot(2));
+        } else {
+            // Keep the working inventory layout fixed across save versions.
+            inventoryTag.putInt("Size", WORKING_SLOTS);
+            workingInventory.deserializeNBT(registries, inventoryTag);
+        }
 
         progressTicks = Math.max(0, tag.getInt("ProgressTicks"));
         totalTicks = Math.max(0, tag.getInt("TotalTicks"));
@@ -640,6 +831,10 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
                 Long.MAX_VALUE / 2L
         );
 
+        lockedInputSlot = tag.contains("LockedInputSlot", Tag.TAG_INT)
+                ? tag.getInt("LockedInputSlot")
+                : (progressTicks > 0 ? SLOT_INPUT : -1);
+
         lockedRecipeId = tag.contains("LockedRecipeId", Tag.TAG_STRING)
                 ? ResourceLocation.tryParse(tag.getString("LockedRecipeId"))
                 : null;
@@ -647,10 +842,12 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
         if (totalTicks <= 0
                 || lockedEuPerTick <= 0L
                 || progressTicks >= totalTicks
+                || !isInputSlot(lockedInputSlot)
                 || lockedRecipeId == null) {
             progressTicks = 0;
             totalTicks = 0;
             lockedEuPerTick = 0L;
+            lockedInputSlot = -1;
             lockedRecipeId = null;
         }
 

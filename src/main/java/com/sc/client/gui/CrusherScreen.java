@@ -21,10 +21,10 @@ import org.jetbrains.annotations.Nullable;
 
 public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
 
-    private static final int UPGRADE_START = 3;
+    private static final int UPGRADE_START = 6;
     private static final int UPGRADE_COUNT = 4;
 
-    private static final int DATA_X = 68;
+    private static final int DATA_X = 84;
     private static final int RIGHT_PADDING = 6;
 
     private final GuiPowerSC powerWidget;
@@ -120,10 +120,7 @@ public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
                 SCMenuLayout.SCREEN_H - 4
         );
 
-        // CrusherMenu:
-        // input     (22, 34)
-        // primary   (22, 86)
-        // secondary (44, 86)
+        // CrusherMenu: 3 input slots (0..2) and 3 output slots (3..5).
         for (int i = 0; i < UPGRADE_START; i++) {
             Slot slot = menu.getSlot(i);
 
@@ -135,8 +132,7 @@ public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
             );
         }
 
-        // Processing column ends at relative X=61,
-        // including the secondary output frame.
+        // Processing column ends at relative X=77 (3 slots across: 16, 38, 60).
         final int dataX = x + DATA_X;
         final int dataW = screenRight - RIGHT_PADDING - dataX;
 

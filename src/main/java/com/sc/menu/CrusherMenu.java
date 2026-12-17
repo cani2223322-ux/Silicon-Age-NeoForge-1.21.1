@@ -25,11 +25,15 @@ import org.jetbrains.annotations.Nullable;
 
 public class CrusherMenu extends AbstractContainerMenu implements ISyncedMenuSC {
 
-    private static final int INPUT = 0;
-    private static final int UPGRADE_START = 3;
-    private static final int PLAYER_START = 7;
-    private static final int HOTBAR_START = 34;
-    private static final int PLAYER_END = 43;
+    private static final int INPUT_START = 0;
+    private static final int INPUT_END = BlockEntityCrusherSC.INPUT_SLOTS;
+    private static final int OUTPUT_START = BlockEntityCrusherSC.SLOT_OUTPUT_START;
+    private static final int OUTPUT_END = BlockEntityCrusherSC.WORKING_SLOTS;
+    private static final int UPGRADE_START = BlockEntityCrusherSC.WORKING_SLOTS;
+    private static final int PLAYER_START =
+            UPGRADE_START + BlockEntityCrusherSC.UPGRADE_SLOT_COUNT;
+    private static final int HOTBAR_START = PLAYER_START + 27;
+    private static final int PLAYER_END = HOTBAR_START + 9;
     private static final int STATE_SIZE = 10;
 
     private static final Tier[] TIERS = Tier.values();
@@ -102,36 +106,32 @@ public class CrusherMenu extends AbstractContainerMenu implements ISyncedMenuSC 
                     }
                 };
 
-        addSlot(new SlotItemHandler(
-                workingInv, BlockEntityCrusherSC.SLOT_INPUT, 22, 34
-        ) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return !stack.isEmpty()
-                        && workingInv.isItemValid(
-                                BlockEntityCrusherSC.SLOT_INPUT, stack
-                        )
-                        && super.mayPlace(stack);
-            }
-        });
+        // 3 input slots (0..2) and 3 output slots (3..5), matching 1.7.10 ContainerMachineSC.
+        for (int i = 0; i < BlockEntityCrusherSC.INPUT_SLOTS; i++) {
+            final int slotIndex = BlockEntityCrusherSC.SLOT_INPUT_START + i;
+            addSlot(new SlotItemHandler(
+                    workingInv, slotIndex, 16 + i * 22, 30
+            ) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return !stack.isEmpty()
+                            && workingInv.isItemValid(slotIndex, stack)
+                            && super.mayPlace(stack);
+                }
+            });
+        }
 
-        addSlot(new SlotItemHandler(
-                workingInv, BlockEntityCrusherSC.SLOT_OUTPUT_PRIMARY, 22, 86
-        ) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return false;
-            }
-        });
-
-        addSlot(new SlotItemHandler(
-                workingInv, BlockEntityCrusherSC.SLOT_OUTPUT_SECONDARY, 44, 86
-        ) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return false;
-            }
-        });
+        for (int i = 0; i < BlockEntityCrusherSC.OUTPUT_SLOTS; i++) {
+            final int slotIndex = BlockEntityCrusherSC.SLOT_OUTPUT_START + i;
+            addSlot(new SlotItemHandler(
+                    workingInv, slotIndex, 16 + i * 22, 88
+            ) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return false;
+                }
+            });
+        }
 
         for (int i = 0; i < BlockEntityCrusherSC.UPGRADE_SLOT_COUNT; i++) {
             final int index = i;
@@ -316,8 +316,8 @@ public class CrusherMenu extends AbstractContainerMenu implements ISyncedMenuSC 
                 moved = moveToValidMachineSlots(
                         stack, UPGRADE_START, PLAYER_START
                 );
-            } else if (slots.get(INPUT).mayPlace(stack)) {
-                moved = moveToValidMachineSlots(stack, INPUT, INPUT + 1);
+            } else if (slots.get(INPUT_START).mayPlace(stack)) {
+                moved = moveToValidMachineSlots(stack, INPUT_START, INPUT_END);
             }
 
             if (!moved) {
