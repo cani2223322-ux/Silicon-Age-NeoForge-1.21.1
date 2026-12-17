@@ -26,7 +26,7 @@ public abstract class BlockEntityEnergyBase extends BlockEntityBaseSC
 
     protected Tier baseTier;
     protected long energyStored;
-    protected boolean powerOn = true;
+    protected boolean powerOn = false;
     protected int redstoneMode = 0;
     protected final ItemStackHandler upgradeInventory;
 
@@ -463,8 +463,8 @@ public abstract class BlockEntityEnergyBase extends BlockEntityBaseSC
 
             redstoneMode = Math.clamp(tag.getInt("RedstoneMode"), 0, 2);
 
-            // Chunk reloads and server restarts preserve the saved power state.
-            powerOn = !tag.contains("PowerOn") || tag.getBoolean("PowerOn");
+            // Chunk reloads and server restarts preserve the saved power state; fresh BEs start OFF.
+            powerOn = tag.contains("PowerOn") && tag.getBoolean("PowerOn");
         } finally {
             loadingState = false;
         }

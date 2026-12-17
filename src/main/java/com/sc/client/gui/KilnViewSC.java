@@ -103,69 +103,31 @@ final class KilnViewSC {
     private static void drawVaultedKiln(
             GuiGraphics g, int x, int y, int w, int h, float anim, boolean working, boolean powerOn
     ) {
-        // Outer vaulted brick silhouette
-        g.fill(x + 10, y, x + w - 10, y + 4, 0xFF8C4630);
-        g.fill(x + 4, y + 4, x + w - 4, y + 9, 0xFF7B3C29);
-        g.fill(x, y + 9, x + w, y + h, 0xFF6B3222);
+        Gui25DSceneSC.draw(g, "kiln", 176, 112,
+                x, y, w, h, working, powerOn);
 
-        // Brick courses texture
-        for (int by = y + 10; by < y + h - 2; by += 5) {
-            g.fill(x + 1, by, x + w - 1, by + 1, 0xFF442018);
-            int off = ((by - y) / 5) % 2 == 0 ? 0 : 6;
-            for (int bx = x + 4 + off; bx < x + w - 4; bx += 12) {
-                g.fill(bx, by, bx + 1, Math.min(y + h - 1, by + 5), 0xFF442018);
-            }
+        if (!working) return;
+
+        int cx = x + w / 2;
+        int fireY = y + h * 3 / 4;
+
+        for (int i = -1; i <= 1; i++) {
+            float phase = anim + i * 5.3F;
+            int radius = 5 + (int) Math.round(Math.sin(phase * 0.63D));
+            Gui25DSceneSC.drawPulseAura(
+                    g, cx + i * 10, fireY, radius, phase, 0xFFFF6014
+            );
         }
 
-        // Steel reinforcing bands & rivets
-        g.fill(x, y + 9, x + 5, y + h, LVMachineViewHelperSC.STEEL_MID);
-        g.fill(x + w - 5, y + 9, x + w, y + h, LVMachineViewHelperSC.STEEL_MID);
-        g.fill(x + 6, y + 4, x + w - 6, y + 7, LVMachineViewHelperSC.STEEL_LIGHT);
-        g.fill(x + 2, y + h - 3, x + w - 2, y + h, LVMachineViewHelperSC.STEEL_DARK);
-
-        // Interior firebox arch
-        int ix = x + 10;
-        int iy = y + 10;
-        int iw = w - 20;
-        int ih = h - 14;
-        g.fill(ix + 6, iy - 2, ix + iw - 6, iy + 2, working ? 0xFF6A1A10 : 0xFF1A1618);
-        g.fill(ix, iy + 2, ix + iw, iy + ih, working ? 0xFF48100A : 0xFF141216);
-
-        if (working) {
-            int glow = (int) (Math.sin(anim * 0.45F) * 14);
-            int r = Math.clamp(190 + glow, 160, 235);
-            int warmBg = 0xFF000000 | (r << 16) | (46 << 8) | 16;
-            g.fill(ix + 4, iy + 4, ix + iw - 4, iy + ih - 4, warmBg);
-
-            // Dancing embers & flame tongues at floor
-            for (int fx = ix + 4; fx < ix + iw - 4; fx += 5) {
-                int fh = 4 + (int) (Math.abs(Math.sin(anim * 0.65F + fx * 0.37F)) * 7);
-                g.fill(fx, iy + ih - fh, fx + 3, iy + ih, 0xFFFF6E1A);
-                g.fill(fx + 1, iy + ih - Math.max(2, fh - 2), fx + 2, iy + ih, 0xFFFFDF5A);
-            }
-        } else {
-            // Cold/dim embers
-            for (int fx = ix + 6; fx < ix + iw - 6; fx += 7) {
-                g.fill(fx, iy + ih - 2, fx + 3, iy + ih, powerOn ? 0xFF3E1C14 : 0xFF222024);
-            }
+        for (int i = 0; i < 8; i++) {
+            int rise = (int) (anim * 0.8F + i * 4.7F) % 13;
+            int ex = cx - 14 + i * 4
+                    + (int) Math.round(Math.sin(anim * 0.42D + i) * 1.5D);
+            int ey = fireY - rise;
+            int alpha = 240 - rise * 15;
+            int rgb = rise < 5 ? 0xFFE478 : 0xFF8628;
+            g.fill(ex, ey, ex + 1, ey + 2, (alpha << 24) | rgb);
         }
-
-        // Two ceramic shelves with pottery/bricks inside the kiln
-        int sy = iy + ih - 12;
-        g.fill(ix + 6, sy, ix + 42, sy + 2, 0xFF9C7E66);
-        g.fill(ix + 10, sy + 2, ix + 13, iy + ih - 2, 0xFF7B624E);
-        g.fill(ix + 35, sy + 2, ix + 38, iy + ih - 2, 0xFF7B624E);
-        // Crucibles on left shelf
-        g.fill(ix + 13, sy - 6, ix + 21, sy, 0xFFB8683C);
-        g.fill(ix + 14, sy - 5, ix + 20, sy - 4, working ? 0xFFFFBA68 : 0xFF8C4E2C);
-        g.fill(ix + 25, sy - 4, ix + 35, sy, 0xFFA85C34);
-
-        g.fill(ix + 50, sy, ix + iw - 6, sy + 2, 0xFF9C7E66);
-        g.fill(ix + 54, sy + 2, ix + 57, iy + ih - 2, 0xFF7B624E);
-        g.fill(ix + iw - 12, sy + 2, ix + iw - 9, iy + ih - 2, 0xFF7B624E);
-        // Bricks/ingots on right shelf
-        g.fill(ix + 55, sy - 4, ix + 67, sy, working ? 0xFFE88642 : 0xFF8A543A);
-        g.fill(ix + 70, sy - 4, ix + 82, sy, working ? 0xFF9AAEC4 : 0xFF5A6878);
     }
 
     private static void drawFiringCurve(

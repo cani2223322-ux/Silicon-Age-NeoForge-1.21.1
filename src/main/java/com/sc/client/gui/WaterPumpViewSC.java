@@ -24,8 +24,8 @@ import org.jetbrains.annotations.Nullable;
 final class WaterPumpViewSC {
 
     private static final int TANK_INDEX = 2; // outputTankA
-    private static final int TANK_X = 184, TANK_Y = 27, TANK_W = 16, TANK_H = 66;
-    private static final int CLEAR_X = 186, CLEAR_Y = 96;
+    private static final int TANK_X = 185, TANK_Y = 27, TANK_W = 18, TANK_H = 66;
+    private static final int CLEAR_X = 189, CLEAR_Y = 96;
 
     private WaterPumpViewSC() {
     }
@@ -35,16 +35,9 @@ final class WaterPumpViewSC {
     }
 
     static void renderBg(
-            GuiGraphics g,
-            Font font,
-            MachineMenu menu,
-            GuiPowerSC powerWidget,
-            GuiBigSC.ClearArmState clearArm,
-            Component title,
-            int x,
-            int y,
-            int mouseX,
-            int mouseY
+            GuiGraphics g, Font font, MachineMenu menu,
+            GuiPowerSC powerWidget, GuiBigSC.ClearArmState clearArm,
+            Component title, int x, int y, int mouseX, int mouseY
     ) {
         LVMachineViewHelperSC.drawWindowAndEnergy(g, font, menu, powerWidget, title, x, y, mouseX, mouseY);
 
@@ -52,30 +45,40 @@ final class WaterPumpViewSC {
         boolean working = powerOn && menu.isSyncedWorking();
         float anim = (Util.getMillis() % 1_000_000L) / 50.0F;
         int facesMask = menu.getSyncedPumpFacesMask();
-        int horizSources = Integer.bitCount(facesMask & 0b111100); // N,S,W,E bits 2..5
+        int horizSources = Integer.bitCount(facesMask & 0b111100);
         boolean tankFull = menu.getSyncedTankCapacity() > 0
                 && menu.getSyncedFluid(TANK_INDEX).getAmount() >= menu.getSyncedTankCapacity();
 
-        double mx = mouseX - x;
-        double my = mouseY - y;
-
-        // Left upper card: 6-face water source compass
         drawSixFaceCompass(g, font, x + 13, y + 25, 62, 55, facesMask);
-
-        // Left lower card: pressure dial + bar / flow rate
         drawPressureCard(g, font, x + 13, y + 83, 62, 29, anim, working, horizSources);
 
-        // Right inside screen: Canon 1.7.10 output water tank + 2-click clear button
+        Gui25DSceneSC.draw(g, "water_pump", 144, 144,
+                x + 80, y + 25, 100, 70, working, powerOn);
+
+        if (working) {
+            int cx = x + 130;
+            int cy = y + 59;
+
+            for (int i = 0; i < 8; i++) {
+                double angle = anim * 0.22 + i * Math.PI / 4.0;
+                double radius = 12.0 + 3.0 * Math.sin(anim * 0.16 + i);
+                int bx = cx + (int) Math.round(Math.cos(angle) * radius);
+                int by = cy + (int) Math.round(Math.sin(angle) * radius * 0.85);
+                g.fill(bx, by, bx + 2, by + 2, 0xAA54DEFF);
+                g.fill(bx, by, bx + 1, by + 1, 0xEEDEFFFF);
+            }
+
+            Gui25DSceneSC.drawSparks(g, cx, cy, 15, 12, anim, 0xFF42DEFF, 4);
+        }
+
+        drawStatusBar(g, font, x + 81, y + 98, 96, 14,
+                powerOn, working, horizSources, tankFull, menu);
+
         LVMachineViewHelperSC.drawCompactTankWithClear(
                 g, menu, clearArm, TANK_INDEX, x, y,
-                TANK_X, TANK_Y, TANK_W, TANK_H, CLEAR_X, CLEAR_Y, mx, my
+                TANK_X, TANK_Y, TANK_W, TANK_H, CLEAR_X, CLEAR_Y,
+                mouseX - x, mouseY - y
         );
-
-        // Center: circular twin-impeller hydro-housing + intake & discharge pipes
-        drawTwinImpellerHousing(g, x + 80, y + 26, 100, 68, anim, working, horizSources >= 2);
-
-        // Bottom status strip under the hydro-housing
-        drawStatusBar(g, font, x + 81, y + 98, 96, 14, powerOn, working, horizSources, tankFull, menu);
     }
 
     private static void drawSixFaceCompass(

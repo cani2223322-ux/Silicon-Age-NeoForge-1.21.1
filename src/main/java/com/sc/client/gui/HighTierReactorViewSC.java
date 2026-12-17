@@ -171,47 +171,30 @@ final class HighTierReactorViewSC {
         boolean fuel = m.getSlot(0).hasItem();
         boolean blanket = m.getSlot(1).hasItem();
         boolean lit = m.isSyncedIgnited();
-        float ignition = ignition(m);
+        boolean power = m.isSyncedPowerOn();
         float heat = run ? 1.0F : lit
                 ? Math.max(0.15F, fraction(m.getSyncedRamp(), 100L)) : 0.0F;
 
         stages(g, f, 35, 24, 170, FUSION_STAGES,
-                new boolean[]{ignition >= 1.0F || lit, blanket, lit,
+                new boolean[]{ignition(m) >= 1.0F || lit, blanket, lit,
                         lit && (m.getSyncedRamp() > 0 || run), run}, ORANGE);
-
         text(g, f, "Дейтерий", 21, 33, 25, 0.53F, fuel ? CYAN : DIM);
         text(g, f, "Бланкет", 21, 65, 25, 0.53F, blanket ? GOLD : DIM);
         fuelSlot(g, m.getSlot(0), 42, CYAN);
         fuelSlot(g, m.getSlot(1), 74, GOLD);
 
         card(g, 35, 37, 170, 43);
-        int cx = 120;
-        int cy = 54;
-        float phase = lit && m.isSyncedPowerOn() ? t * 0.12F : 0.0F;
-        int hot = run ? ORANGE : lit ? PINK : STEEL;
+        Gui25DSceneSC.draw(g, "fusion_reactor", 192, 96,
+                36, 38, 168, 30, run, power);
+        if (run) {
+            Gui25DSceneSC.drawPulseAura(g, 120, 53, 7, t, VIOLET);
+            Gui25DSceneSC.drawSparks(g, 120, 53, 20, 7, t, VIOLET, 7);
+            Gui25DSceneSC.drawSparks(g, 120, 53, 15, 5, -t, CYAN, 5);
+        }
 
-        for (int i = 0; i < 7; i++) {
-            int dx = (i - 3) * 21;
-            g.fill(cx + dx, 39, cx + dx + 1, 67, 0xFF0D2534);
-        }
-        for (int i = 0; i < 8; i++) {
-            double a = i * Math.PI / 4.0D;
-            int px = cx + (int) Math.round(Math.cos(a) * 43);
-            int py = cy + (int) Math.round(Math.sin(a) * 11);
-            g.fill(px - 3, py - 3, px + 4, py + 4, 0xFF263B49);
-            g.fill(px - 2, py - 2, px + 3, py + 3, STEEL);
-            g.fill(px - 1, py - 2, px + 1, py + 3, lit ? GOLD : DIM);
-        }
-        ring(g, cx, cy, 39, 10, 0.0D, phase, hot, lit ? PINK : STEEL, 2);
-        ring(g, cx, cy, 34, 7, 0.0D, -phase, lit ? GOLD : DIM, hot, 1);
-        if (lit) {
-            orbit(g, cx, cy, 37, 9, 0.0D, phase, 6, WHITE);
-            orbit(g, cx, cy, 34, 8, 0.0D, -phase, 4, PINK);
-        }
-        text(g, f, "Плазма", cx, 51, 35, 0.65F, lit ? GOLD : DIM);
         bar(g, 40, 69, 160, 8, heat, lit ? 0xFFAB462B : STEEL);
         text(g, f, run ? "150 млн K" : lit ? "Разогрев" : "Нет плазмы",
-                cx, 70, 140, 0.71F, TEXT);
+                120, 70, 140, 0.71F, TEXT);
         scope(g, f, m, 35, 82, 170, 30, t, run);
     }
 
@@ -233,30 +216,18 @@ final class HighTierReactorViewSC {
         float load = fraction(m.getSyncedLastOutputEu(), m.getSyncedRatedOutputEu());
         float supply = Math.min(fraction(argon.getAmount(), 4L),
                 fraction(deuterium.getAmount(), 1L));
-        float phase = run ? t * 0.15F : 0.0F;
 
         card(g, 50, 25, 155, 54);
         text(g, f, "Камера высокого давления", 127, 27, 149, 0.70F, TEXT);
-        g.fill(56, 42, 127, 63, 0xFF263948);
-        g.fill(58, 43, 125, 62, 0xFF111827);
-        for (int i = 0; i < 2; i++) {
-            int xx = 55 + i * 66;
-            g.fill(xx, 39, xx + 7, 66, STEEL);
-            g.fill(xx + 1, 40, xx + 3, 65, 0xFF9DAFBE);
-            g.fill(xx + 4, 41, xx + 6, 64, 0xFF334653);
-        }
-        int col = run ? VIOLET : STEEL;
-        ring(g, 91, 52, 25, 12, 0.0D, phase, col, run ? PINK : DIM, 2);
-        ring(g, 91, 52, 18, 8, 0.0D, -phase, col, run ? CYAN : STEEL, 1);
+        Gui25DSceneSC.draw(g, "plasma_reactor", 176, 112,
+                52, 34, 78, 34, run, m.isSyncedPowerOn());
         if (run) {
-            disc(g, 91, 52, 6, 0xFF612EA1);
-            disc(g, 91, 52, 3, 0xFFE9C9FF);
-            orbit(g, 91, 52, 23, 11, 0.0D, phase, 5, WHITE);
+            Gui25DSceneSC.drawPulseAura(g, 91, 51, 9, t, VIOLET);
+            Gui25DSceneSC.drawSparks(g, 91, 51, 15, 8, t, VIOLET, 7);
         }
 
         dial(g, f, 148, 48, "Давл.", supply, CYAN);
         dial(g, f, 185, 48, "Плазма", run ? load : 0.0F, VIOLET);
-
         g.fill(55, 69, 200, 76, GRID);
         g.fill(56, 70, 170, 75, argon.isEmpty() ? STEEL : 0xFF23658A);
         g.fill(171, 70, 199, 75, deuterium.isEmpty() ? STEEL : 0xFF8044A5);
@@ -272,39 +243,29 @@ final class HighTierReactorViewSC {
         boolean lit = m.isSyncedIgnited();
         float charge = ignition(m);
         float output = fraction(m.getSyncedLastOutputEu(), m.getSyncedRatedOutputEu());
-        float phase = lit && m.isSyncedPowerOn() ? t * 0.10F : 0.0F;
 
         stages(g, f, 33, 24, 172, EXO_STAGES,
                 new boolean[]{cooled, charge >= 1.0F || lit, lit, run}, VIOLET);
         card(g, 33, 37, 172, 55);
-
-        int cx = 119;
-        int cy = 64;
-        int violet = lit ? VIOLET : STEEL;
-        int gold = lit ? GOLD : DIM;
-        disc(g, cx, cy, 19, lit ? 0xFF25183E : 0xFF101E29);
-        disc(g, cx, cy, 16, lit ? 0xFF442264 : 0xFF172936);
-        ring(g, cx, cy, 30, 9, -0.34D, phase, violet, gold, 2);
-        ring(g, cx, cy, 24, 12, 0.48D, -phase, gold, violet, 1);
-        disc(g, cx, cy, 13, violet);
-        disc(g, cx, cy, 11, 0xFF030108);
-        disc(g, cx, cy, 8, 0xFF000003);
-        if (lit) {
-            orbit(g, cx, cy, 29, 9, -0.34D, phase, 7, GOLD);
-            orbit(g, cx, cy, 24, 12, 0.48D, -phase, 4, VIOLET);
+        Gui25DSceneSC.draw(g, "exo_reactor", 176, 128,
+                85, 38, 68, 53, run, m.isSyncedPowerOn());
+        if (run) {
+            Gui25DSceneSC.drawPulseAura(g, 119, 64, 15, t, VIOLET);
+            Gui25DSceneSC.drawPulseAura(g, 119, 64, 8, t + 5.0F, GOLD);
+            Gui25DSceneSC.drawSparks(g, 119, 64, 22, 10, t, GOLD, 8);
+            Gui25DSceneSC.drawSparks(g, 119, 64, 16, 13, -t, VIOLET, 6);
         }
 
         telemetry(g, f, 36, 40, "Розжиг", percent(charge), GOLD);
         telemetry(g, f, 36, 65, "Мощность", percent(output), GREEN);
-        telemetry(g, f, 154, 40, "Плазма", lit ? "Есть" : "Нет", violet);
+        telemetry(g, f, 154, 40, "Плазма", lit ? "Есть" : "Нет", lit ? VIOLET : STEEL);
         telemetry(g, f, 154, 65, "Гелий",
                 spaces(helium.getAmount()) + " мБ", cooled ? CYAN : DIM);
 
         card(g, 33, 94, 172, 18);
         bar(g, 36, 97, 166, 12, charge, 0xFF623E91);
-        String label = lit ? "Розжиг завершён"
-                : "Заряд " + percent(charge) + " / 100M EU";
-        text(g, f, label, 119, 99, 161, 0.80F, lit ? GREEN : TEXT);
+        text(g, f, lit ? "Розжиг завершён" : "Заряд " + percent(charge) + " / 100M EU",
+                119, 99, 161, 0.80F, lit ? GREEN : TEXT);
     }
 
     private static void creative(
@@ -312,33 +273,21 @@ final class HighTierReactorViewSC {
             boolean run, int mx, int my
     ) {
         boolean on = m.isSyncedPowerOn();
-        float phase = on ? t * 0.09F : 0.0F;
-        int cx = 65;
-        int cy = 48;
-        int violet = on ? VIOLET : STEEL;
-        int gold = on ? GOLD : DIM;
-
         card(g, 12, 25, 193, 47);
-        for (int i = 0; i < 3; i++) {
-            double tilt = Math.sin(phase * 0.35D + i * 2.094D) * 0.48D;
-            ring(g, cx, cy, 36 - i * 4, 7 + i * 2,
-                    tilt, phase + i, violet, gold, 1);
-            if (on) {
-                orbit(g, cx, cy, 36 - i * 4, 7 + i * 2,
-                        tilt, phase + i * 2.0D, 3, i == 1 ? WHITE : GOLD);
-            }
+        Gui25DSceneSC.draw(g, "creative_gen", 144, 112,
+                25, 26, 80, 45, run, on);
+        if (run) {
+            Gui25DSceneSC.drawPulseAura(g, 65, 48, 14, t, VIOLET);
+            Gui25DSceneSC.drawPulseAura(g, 65, 48, 7, t + 4.0F, GOLD);
+            Gui25DSceneSC.drawSparks(g, 65, 48, 21, 13, t, GOLD, 9);
+            Gui25DSceneSC.drawSparks(g, 65, 48, 15, 16, -t, CYAN, 6);
         }
-        disc(g, cx, cy, 12, on ? 0xFF432364 : 0xFF172B39);
-        disc(g, cx, cy, 9, on ? 0xFF7843BC : STEEL);
-        disc(g, cx, cy, 6, violet);
-        text(g, f, "∞", cx, cy - 5, 16, 1.12F, WHITE);
 
-        text(g, f, "Квантовое ядро", 154, 30, 95, 0.82F, violet);
-        text(g, f, on ? "+" + spaces(m.getSyncedLastOutputEu()) + " EU/t"
-                        : "Выключен",
+        text(g, f, "Квантовое ядро", 154, 30, 95, 0.82F, on ? VIOLET : STEEL);
+        text(g, f, on ? "+" + spaces(m.getSyncedLastOutputEu()) + " EU/t" : "Выключен",
                 154, 43, 95, 0.88F, run ? GREEN : DIM);
         text(g, f, "Напряжение: " + m.getSyncedCreativeTier().name(),
-                154, 57, 95, 0.74F, gold);
+                154, 57, 95, 0.74F, on ? GOLD : DIM);
 
         for (int i = 0; i < Math.min(8, TIERS.length); i++) {
             int bx = MATRIX_X + (i % 4) * STEP_X;

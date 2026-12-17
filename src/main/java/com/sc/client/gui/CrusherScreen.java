@@ -286,220 +286,42 @@ public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
     }
 
     private void drawJawCrusherScene(
-            GuiGraphics g,
-            int cx,
-            int topY,
-            float animTime,
-            boolean running,
-            boolean powerOn,
-            boolean hasInput,
-            boolean hasOutput,
-            float progress
+            GuiGraphics g, int cx, int topY, float animTime,
+            boolean running, boolean powerOn, boolean hasInput,
+            boolean hasOutput, float progress
     ) {
-        // Kinematics: jaws squeeze in and hydraulic pistons push inward rhythmically while running.
-        float cycle = running ? (float) (0.5D + 0.5D * Math.sin(animTime * 0.52D)) : 0.0F;
-        // 0 = fully closed (max squeeze), 3 = open.
-        int jawGapOffset = running ? Math.round((1.0F - cycle) * 3.0F) : (powerOn ? 2 : 3);
-        int pistonAdvance = 3 - jawGapOffset; // 0..3 px inward stroke
+        boolean working = powerOn && running;
+        float impact = working
+                ? 0.5F + 0.5F * (float) Math.sin(animTime * 0.65F)
+                : 0.0F;
+        int shake = impact > 0.78F
+                ? (int) Math.round(Math.sin(animTime * 3.2D))
+                : 0;
 
-        // Subtle ambient glow behind the central chamber while running.
-        if (running) {
-            g.fill(cx - 28, topY + 12, cx + 28, topY + 44, 0x143CAADC);
+        Gui25DSceneSC.draw(
+                g, "crusher", 192, 128,
+                cx - RIGHT_W / 2 + shake, topY,
+                RIGHT_W, SCENE_H, working, powerOn
+        );
+
+        if (!working) return;
+
+        int mx = cx + shake;
+        if (impact > 0.55F) {
+            Gui25DSceneSC.drawSparks(
+                    g, mx, topY + 23, 5, 6,
+                    animTime * 1.6F, 0xFFFF9832, 5
+            );
         }
 
-        // ---- 1. Top ore chunks resting on the hopper grate (when input slots are non-empty) ----
-        if (hasInput || running) {
-            int bob = running ? (int) Math.round(Math.sin(animTime * 0.45D) * 0.6D) : 0;
-            drawMiniOreChunk(g, cx - 12, topY + 1 + bob, 9, 6, 0xFFD08244);
-            drawMiniOreChunk(g, cx + 2, topY + (running ? -bob : 0), 10, 6, 0xFF9EC2D8);
-        }
-
-        // ---- 2. Hopper steel collar & slotted grate (topY + 4 .. topY + 13) ----
-        int hopL = cx - 24;
-        int hopR = cx + 24;
-        int hopT = topY + 4;
-        int hopB = topY + 13;
-
-        g.fill(hopL, hopT, hopR, hopB, STEEL_DARK);
-        g.fill(hopL + 1, hopT + 1, hopR - 1, hopB, STEEL_FACE);
-        g.fill(hopL + 1, hopT + 1, hopR - 1, hopT + 2, STEEL_LIGHT);
-        // Dark interior grate opening
-        g.fill(hopL + 5, hopT + 2, hopR - 5, hopB - 1, CHAMBER_VOID);
-        // Horizontal grate rails + vertical bars
-        g.fill(hopL + 5, hopT + 4, hopR - 5, hopT + 5, STEEL_MID);
-        g.fill(hopL + 5, hopT + 7, hopR - 5, hopT + 8, STEEL_SHADOW);
-        for (int gx = hopL + 9; gx < hopR - 6; gx += 6) {
-            g.fill(gx, hopT + 2, gx + 2, hopB - 1, STEEL_MID);
-            g.fill(gx, hopT + 2, gx + 1, hopB - 1, STEEL_LIGHT);
-        }
-        // Hopper flange rivets
-        drawRivet(g, hopL + 2, hopT + 3);
-        drawRivet(g, hopR - 3, hopT + 3);
-
-        // ---- 3. Side hydraulic piston wings (left: cx-53..cx-24, right: cx+24..cx+53) ----
-        int wingT = topY + 14;
-        int wingB = topY + 39;
-        drawPistonHousing(g, cx - 53, wingT, 29, wingB - wingT, true, pistonAdvance, powerOn);
-        drawPistonHousing(g, cx + 24, wingT, 29, wingB - wingT, false, pistonAdvance, powerOn);
-
-        // ---- 4. Central riveted crushing chamber housing (cx-25..cx+25, topY+11..topY+44) ----
-        int boxL = cx - 25;
-        int boxR = cx + 25;
-        int boxT = topY + 11;
-        int boxB = topY + 44;
-
-        // Outer beveled steel frame
-        g.fill(boxL, boxT, boxR, boxB, STEEL_DARK);
-        g.fill(boxL + 1, boxT + 1, boxR - 1, boxB - 1, STEEL_FACE);
-        g.fill(boxL + 1, boxT + 1, boxR - 1, boxT + 2, STEEL_LIGHT);
-        g.fill(boxL + 1, boxT + 1, boxL + 2, boxB - 1, STEEL_LIGHT);
-        g.fill(boxL + 1, boxB - 2, boxR - 1, boxB - 1, STEEL_SHADOW);
-        g.fill(boxR - 2, boxT + 1, boxR - 1, boxB - 1, STEEL_SHADOW);
-
-        // Corner rivets on main chamber
-        drawRivet(g, boxL + 2, boxT + 2);
-        drawRivet(g, boxR - 3, boxT + 2);
-        drawRivet(g, boxL + 2, boxB - 4);
-        drawRivet(g, boxR - 3, boxB - 4);
-
-        // Dark recessed crushing cavity
-        int cavL = boxL + 4;
-        int cavR = boxR - 4;
-        int cavT = boxT + 3;
-        int cavB = boxB - 3;
-        g.fill(cavL, cavT, cavR, cavB, CHAMBER_VOID);
-        g.fill(cavL, cavT, cavR, cavT + 2, CHAMBER_WALL);
-        g.fill(cavL, cavT, cavL + 1, cavB, 0xFF1D2834);
-        g.fill(cavR - 1, cavT, cavR, cavB, 0xFF1D2834);
-
-        // Piston push rods connecting side cylinders into the backs of the jaws
-        int rodY = topY + 25;
-        int leftJawBackX = cx - 15 - jawGapOffset;
-        int rightJawBackX = cx + 15 + jawGapOffset;
-        drawPistonRod(g, cavL, leftJawBackX + 2, rodY);
-        drawPistonRod(g, rightJawBackX - 2, cavR, rodY);
-
-        // ---- 5. Twin angled toothed steel jaws inside the cavity ----
-        // Slanted V-funnel narrowing toward the bottom exit
-        int jawTopY = cavT + 2;
-        int jawRows = 21;
-        for (int row = 0; row < jawRows; row++) {
-            int py = jawTopY + row;
-            int slope = row / 4; // 0..5 px inward slope as we go down
-            int jawThick = 5;
-
-            // Left jaw
-            int lx0 = cx - 18 - jawGapOffset + slope;
-            int lx1 = lx0 + jawThick;
-            g.fill(lx0, py, lx1, py + 1, row % 4 == 0 ? STEEL_LIGHT : STEEL_FACE);
-            g.fill(lx0, py, lx0 + 1, py + 1, STEEL_SHADOW);
-            g.fill(lx1 - 1, py, lx1, py + 1, STEEL_HIGHLIGHT);
-            // Inner teeth on left jaw (pointing right)
-            if (row >= 1 && row <= jawRows - 2) {
-                int toothPhase = row % 4;
-                if (toothPhase == 1 || toothPhase == 2) {
-                    int tw = toothPhase == 1 ? 3 : 2;
-                    g.fill(lx1, py, lx1 + tw, py + 1, STEEL_TOOTH);
-                    g.fill(lx1 + tw - 1, py, lx1 + tw, py + 1, 0xFFFFFFFF);
-                }
-            }
-
-            // Right jaw
-            int rx1 = cx + 18 + jawGapOffset - slope;
-            int rx0 = rx1 - jawThick;
-            g.fill(rx0, py, rx1, py + 1, row % 4 == 0 ? STEEL_LIGHT : STEEL_FACE);
-            g.fill(rx1 - 1, py, rx1, py + 1, STEEL_SHADOW);
-            g.fill(rx0, py, rx0 + 1, py + 1, STEEL_HIGHLIGHT);
-            // Inner teeth on right jaw (pointing left)
-            if (row >= 1 && row <= jawRows - 2) {
-                int toothPhase = row % 4;
-                if (toothPhase == 1 || toothPhase == 2) {
-                    int tw = toothPhase == 1 ? 3 : 2;
-                    g.fill(rx0 - tw, py, rx0, py + 1, STEEL_TOOTH);
-                    g.fill(rx0 - tw, py, rx0 - tw + 1, py + 1, 0xFFFFFFFF);
-                }
-            }
-        }
-
-        // ---- 6. Ore chunk being crushed, orange sparks & falling chips ----
-        if (running) {
-            int fall = (int) (animTime * 0.65F) % 10;
-            int oreY = cavT + 4 + (fall < 7 ? fall : 6 - (fall - 7));
-            int shakeX = (jawGapOffset <= 1) ? (((int) animTime & 1) == 0 ? -1 : 1) : 0;
-            drawMiniOreChunk(g, cx - 5 + shakeX, oreY, 10, 8, 0xFFE07E38);
-
-            // Bright orange/gold friction sparks when jaws squeeze tightly
-            if (jawGapOffset <= 1) {
-                g.fill(cx - 8, oreY - 2, cx - 6, oreY, 0xFFFFD864);
-                g.fill(cx + 6, oreY - 1, cx + 8, oreY + 1, 0xFFFF9A2E);
-                g.fill(cx - 7, oreY + 6, cx - 5, oreY + 8, 0xFFFF7820);
-                g.fill(cx + 5, oreY + 5, cx + 7, oreY + 7, 0xFFFFEA8A);
-                g.fill(cx - 2, oreY - 3, cx, oreY - 2, 0xFFFFB840);
-                g.fill(cx + 2, oreY + 8, cx + 3, oreY + 9, 0xFFFFD864);
-            } else {
-                // Lighter trailing sparks during jaw opening
-                g.fill(cx - 6, oreY + 1, cx - 5, oreY + 2, 0xCCFFB840);
-                g.fill(cx + 5, oreY + 4, cx + 6, oreY + 5, 0xCCFF8828);
-            }
-
-            // Falling ore chips & dust motes dropping from the jaws into the lower tray
-            for (int i = 0; i < 6; i++) {
-                int drop = (int) ((animTime * 1.1F + i * 3.1F) % 14.0F);
-                int chipX = cx - 5 + ((i * 7 + (int) (animTime * 0.2F)) % 11);
-                int chipY = cavT + 16 + drop;
-                if (chipY < topY + 48) {
-                    int chipCol = (i % 2 == 0) ? DUST_LIGHT : 0xFFFFC866;
-                    g.fill(chipX, chipY, chipX + 1, chipY + 2, chipCol);
-                }
-            }
-        } else if (hasInput && powerOn) {
-            // Static ore chunk waiting between open jaws
-            drawMiniOreChunk(g, cx - 5, cavT + 6, 10, 8, 0xFFB07040);
-        }
-
-        // ---- 7. Bottom steel collection tray filling with crushed ore dust ----
-        int trayT = topY + 43;
-        int trayB = topY + 53;
-        int trayTopHalf = 22;
-        int trayBotHalf = 17;
-
-        // Sloped trapezoidal steel tray walls
-        for (int r = 0; r < trayB - trayT; r++) {
-            int half = trayTopHalf - (r * (trayTopHalf - trayBotHalf)) / Math.max(1, trayB - trayT - 1);
-            int py = trayT + r;
-            g.fill(cx - half, py, cx + half, py + 1, STEEL_DARK);
-            if (r > 0 && r < trayB - trayT - 1) {
-                g.fill(cx - half + 1, py, cx + half - 1, py + 1, STEEL_FACE);
-                g.fill(cx - half + 3, py, cx + half - 3, py + 1, CHAMBER_VOID);
-            } else if (r == trayB - trayT - 1) {
-                g.fill(cx - half + 1, py, cx + half - 1, py + 1, STEEL_SHADOW);
-            } else {
-                g.fill(cx - half + 1, py, cx + half - 1, py + 1, STEEL_LIGHT);
-                g.fill(cx - half + 3, py, cx + half - 3, py + 1, CHAMBER_VOID);
-            }
-        }
-
-        // Growing conical ore dust pile inside the tray
-        float dustFactor = running
-                ? Math.max(0.25F, progress)
-                : (hasOutput ? 0.65F : (progress > 0.0F ? progress : 0.0F));
-        if (dustFactor > 0.01F) {
-            int maxPileH = 7;
-            int pileH = Math.max(2, Math.round(dustFactor * maxPileH));
-            int pileBaseY = trayB - 2;
-            int maxBaseHalf = Math.min(14, 6 + Math.round(dustFactor * 8));
-
-            for (int r = 0; r < pileH; r++) {
-                int py = pileBaseY - r;
-                int half = Math.max(2, maxBaseHalf - (r * (maxBaseHalf - 2)) / Math.max(1, pileH - 1));
-                int col = r == pileH - 1 ? DUST_SPEC
-                        : (r >= pileH - 2 ? DUST_LIGHT : (r == 0 ? DUST_SHADOW : DUST_MID));
-                g.fill(cx - half, py, cx + half, py + 1, col);
-                if (r > 0 && half > 3) {
-                    g.fill(cx - half + 2, py, cx - half + 3, py + 1, DUST_SPEC);
-                    g.fill(cx + half - 3, py, cx + half - 2, py + 1, DUST_SHADOW);
-                }
-            }
+        for (int i = 0; i < 7; i++) {
+            float p = (animTime * 0.085F + i / 7.0F) % 1.0F;
+            int px = mx + (int) Math.round(
+                    Math.sin(i * 2.4D + animTime * 0.17D) * (2 + p * 3)
+            );
+            int py = topY + 29 + Math.round(p * p * 14);
+            g.fill(px, py, px + 1, py + 2,
+                    i % 2 == 0 ? DUST_LIGHT : DUST_SPEC);
         }
     }
 

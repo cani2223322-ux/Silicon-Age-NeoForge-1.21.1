@@ -39,8 +39,8 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
     private static final String[] LIVE_MODES = {"Овцы", "Коровы", "Свиньи", "Куры"};
 
     private static final int WATER_CAP = 8_000;
-    private static final int WATER_X = 188, WATER_Y = 39, WATER_W = 14, WATER_H = 44;
-    private static final int DIORAMA_X = 129, DIORAMA_Y = 39, DIORAMA_W = 56, DIORAMA_H = 44;
+    private static final int WATER_X = 187, WATER_Y = 39, WATER_W = 17, WATER_H = 44;
+    private static final int DIORAMA_X = 129, DIORAMA_Y = 39, DIORAMA_W = 55, DIORAMA_H = 44;
 
     // Shared right-column control row coordinates (relative to GUI origin)
     private static final int OFF_Y = 86, CTRL_Y = 99, BTN_H = 11;
@@ -62,10 +62,28 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
 
     private final List<Btn> buttons = new ArrayList<>();
     private final GuiPowerSC powerWidget;
-    private float yaw3D = 42.0F;
-    private float pitch3D = 30.0F;
-    private boolean drag3D = false;
-    private boolean userRotated3D = false;
+    private final Gui3DShowcaseSC.Rotation farm3D =
+            new Gui3DShowcaseSC.Rotation(42F, 30F, 1.1F, 12F, 68F);
+    private final Gui3DShowcaseSC.Rotation forest3D =
+            new Gui3DShowcaseSC.Rotation(42F, 26F, 0.85F, 10F, 60F);
+    private final Gui3DShowcaseSC.Rotation animal3D =
+            new Gui3DShowcaseSC.Rotation(28F, 8F, 0.75F, -25F, 32F);
+
+    private Gui3DShowcaseSC.Rotation rotation3D() {
+        return switch (kind()) {
+            case AUTOFARM -> farm3D;
+            case TREEFARM -> forest3D;
+            case LIVESTOCK -> animal3D;
+        };
+    }
+
+    private boolean over3D(double mx, double my) {
+        return switch (kind()) {
+            case AUTOFARM -> GuiBigSC.isOver(DIORAMA_X, DIORAMA_Y, DIORAMA_W, DIORAMA_H, mx, my);
+            case TREEFARM -> GuiBigSC.isOver(129, 39, 77, 44, mx, my);
+            case LIVESTOCK -> GuiBigSC.isOver(129, 38, 77, 33, mx, my);
+        };
+    }
 
     public FarmViewSC(FarmMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
@@ -74,9 +92,9 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
         powerWidget = new GuiPowerSC(new GuiPowerSC.PowerView() {
             @Override public boolean isPowerOn() { return menu.value(2) != 0L; }
             @Override public int getRedstoneMode() { return (int) Math.clamp(menu.value(3), 0L, 2L); }
-            @Override public Tier inputTier() { return Tier.LV; }
-            @Override public Tier lineTier() { return null; }
-            @Override public boolean acceptsAnyVoltage() { return false; }
+            @Override public Tier inputTier() { return menu.getSyncedInputTier(); }
+            @Override public Tier lineTier() { return menu.getSyncedLineTier(); }
+            @Override public boolean acceptsAnyVoltage() { return menu.isSyncedAcceptsAnyVoltage(); }
         });
     }
 
@@ -196,19 +214,24 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
         // Subtle divider between input/output groups and right visual showcase
         g.fill(x + 70, y + 38, x + 71, y + 111, 0xFF173848);
 
-        // Right diorama / visualization per approved variant
+        // Right diorama / visualization per approved variant (ALL 3 farms in real interactive 3D!)
         if (k == FarmKind.AUTOFARM) {
-            float effectiveYaw = userRotated3D ? yaw3D : (yaw3D + anim * 1.1F) % 360.0F;
             Gui3DShowcaseSC.renderFarmDiorama3D(
                     g, x + DIORAMA_X, y + DIORAMA_Y, DIORAMA_W, DIORAMA_H,
-                    effectiveYaw, pitch3D, anim, m, run
+                    farm3D.yaw(), farm3D.pitch(), anim, m, run
             );
             FluidStack water = menu.fluidAt(0).copy();
             GuiTankGaugeSC.drawCompact(g, x + WATER_X, y + WATER_Y, WATER_W, WATER_H, water, WATER_CAP, false);
         } else if (k == FarmKind.TREEFARM) {
-            drawForestDiorama(g, x + 129, y + 39, 77, 44, anim, run);
+            Gui3DShowcaseSC.renderForestDiorama3D(
+                    g, x + 129, y + 39, 77, 44,
+                    forest3D.yaw(), forest3D.pitch(), anim, m, run
+            );
         } else {
-            drawLivestockDiorama(g, x + 129, y + 38, 77, 33, anim, run, m);
+            Gui3DShowcaseSC.renderLivestock3D(
+                    g, x + 129, y + 38, 77, 33,
+                    animal3D.yaw(), animal3D.pitch(), anim, m, run
+            );
             // Limit row for Livestock
             int lim = herdLimit();
             TextFitSC.draw(g, font, "Лимит", x + 129, y + LIM_Y + 2, 22, GuiHoloSC.LABEL);
@@ -433,14 +456,14 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
             g.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
         }
-        if (kind() == FarmKind.AUTOFARM && !drag3D
-                && GuiBigSC.isOver(DIORAMA_X, DIORAMA_Y, DIORAMA_W, DIORAMA_H, mx, my)) {
+        if (!rotation3D().dragging() && over3D(mx, my)) {
             int zoneSide = halfSize() * 2 + 1;
-            List<Component> lines = new ArrayList<>();
-            lines.add(Component.literal("3D-макет поля (" + zoneSide + "x" + zoneSide + ")").withStyle(ChatFormatting.AQUA));
-            lines.add(Component.literal("Зажми ЛКМ и тяни — вращать 3D").withStyle(ChatFormatting.GRAY));
-            lines.add(Component.literal("ПКМ — сбросить ракурс").withStyle(ChatFormatting.DARK_GRAY));
-            g.renderComponentTooltip(font, lines, mouseX, mouseY);
+            String label = switch (kind()) {
+                case AUTOFARM -> "3D-макет поля (" + zoneSide + "x" + zoneSide + ")";
+                case TREEFARM -> "3D-макет лесофермы (" + zoneSide + "x" + zoneSide + ")";
+                case LIVESTOCK -> "3D — " + LIVE_MODES[Math.clamp(mode(), 0, 3)];
+            };
+            Gui3DShowcaseSC.tooltip3D(g, font, mouseX, mouseY, label);
             return;
         }
         for (Btn b : buttons) {
@@ -456,24 +479,8 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         double rx = mouseX - leftPos;
         double ry = mouseY - topPos;
-        if (kind() == FarmKind.AUTOFARM
-                && GuiBigSC.isOver(DIORAMA_X, DIORAMA_Y, DIORAMA_W, DIORAMA_H, rx, ry)) {
-            if (button == 0) {
-                if (!userRotated3D) {
-                    float anim = (Util.getMillis() % 1_000_000L) / 50.0F;
-                    yaw3D = (yaw3D + anim * 1.1F) % 360.0F;
-                }
-                drag3D = true;
-                userRotated3D = true;
-                return true;
-            }
-            if (button == 1) {
-                yaw3D = 42.0F;
-                pitch3D = 30.0F;
-                drag3D = false;
-                userRotated3D = false;
-                return true;
-            }
+        if (over3D(rx, ry) && rotation3D().click(button)) {
+            return true;
         }
         if (button == 0) {
             if (GuiBigSC.isOver(SCMenuLayout.GAUGE_X + 16, SCMenuLayout.GAUGE_Y, 10, SCMenuLayout.POWER_BTN_H, rx, ry)) {
@@ -503,20 +510,13 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (drag3D && button == 0) {
-            yaw3D = (yaw3D + (float) dragX * 2.2F) % 360.0F;
-            pitch3D = Math.clamp(pitch3D + (float) dragY * 1.6F, 12.0F, 68.0F);
-            return true;
-        }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return rotation3D().drag(button, dragX, dragY)
+                || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0 && drag3D) {
-            drag3D = false;
-            return true;
-        }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return rotation3D().release(button)
+                || super.mouseReleased(mouseX, mouseY, button);
     }
 }

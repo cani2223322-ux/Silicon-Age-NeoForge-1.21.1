@@ -69,9 +69,9 @@ public class ArmorStationViewSC
             @Override public int getRedstoneMode() {
                 return (int) Math.clamp(menu.value(3), 0L, 2L);
             }
-            @Override public Tier inputTier() { return Tier.MV; }
-            @Override public Tier lineTier() { return null; }
-            @Override public boolean acceptsAnyVoltage() { return false; }
+            @Override public Tier inputTier() { return menu.getSyncedInputTier(); }
+            @Override public Tier lineTier() { return menu.getSyncedLineTier(); }
+            @Override public boolean acceptsAnyVoltage() { return menu.isSyncedAcceptsAnyVoltage(); }
         });
     }
 
@@ -287,20 +287,13 @@ public class ArmorStationViewSC
             }
         }
         if (button == 0) {
-            int id = -1;
-
-            if (GuiBigSC.isOver(SCMenuLayout.GAUGE_X + 16, SCMenuLayout.GAUGE_Y,
-                    10, SCMenuLayout.POWER_BTN_H, mx, my)) {
-                id = SCMenuLayout.BTN_REDSTONE;
-            } else if (GuiBigSC.isOver(SCMenuLayout.GAUGE_X, SCMenuLayout.GAUGE_Y,
-                    SCMenuLayout.POWER_W, SCMenuLayout.POWER_BTN_H, mx, my)) {
-                id = SCMenuLayout.BTN_POWER;
-            } else if (overInstall(mx, my)) {
-                id = Phase7MenusSC.BTN_INSTALL_CHIP;
+            if (powerWidget.mouseClicked(mouseX, mouseY, button, leftPos, topPos,
+                    menu.containerId, menu.getMenuBlockPos())) {
+                return true;
             }
-
-            if (id >= 0) {
-                SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), id, 0);
+            if (overInstall(mx, my)) {
+                SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(),
+                        Phase7MenusSC.BTN_INSTALL_CHIP, 0);
                 return true;
             }
         }

@@ -169,6 +169,17 @@ public final class GuiPowerSC {
         } finally {
             g.pose().popPose();
         }
+
+        // Automatically show 1.7.10 overvoltage warning plaque when switched off beside a stronger line.
+        if (view.isLineTooStrong()) {
+            drawOvervoltageWarning(
+                    g,
+                    font,
+                    leftPos + SCMenuLayout.SCREEN_X + 3,
+                    topPos + SCMenuLayout.SCREEN_Y + 31,
+                    SCMenuLayout.SCREEN_W - 6
+            );
+        }
     }
 
     public void drawOvervoltageWarning(
@@ -178,44 +189,46 @@ public final class GuiPowerSC {
             int y,
             int w
     ) {
-        if (w < 8 || !view.isLineTooStrong()) {
+        if (w < 20 || view.isPowerOn() || !view.isLineTooStrong()) {
             return;
         }
 
         Tier line = view.lineTier();
-
         if (line == null) {
             return;
         }
 
+        Tier in = view.inputTier();
         boolean armed = isArmed();
+        int borderCol = armed ? AMBER : 0xFFFF8C1E;
+        int ph = 31;
 
-        Component warning = armed
-                ? Component.translatableWithFallback(
-                        "gui.siliconage.power.confirm",
-                        "Нажмите ещё раз для включения!"
-                )
-                : Component.translatableWithFallback(
-                        "gui.siliconage.power.overvoltage",
-                        "Перенапряжение! %s > %s",
-                        line.name(),
-                        view.inputTier().name()
-                );
+        g.pose().pushPose();
+        try {
+            // Render cleanly above machine scenes, slots, and 3D viewports.
+            g.pose().translate(0.0F, 0.0F, 260.0F);
+            g.fill(x, y, x + w, y + ph, 0xF03A160A);
+            g.fill(x, y, x + w, y + 1, borderCol);
+            g.fill(x, y + ph - 1, x + w, y + ph, borderCol);
+            g.fill(x, y, x + 2, y + ph, armed ? AMBER : RED);
+            g.fill(x + w - 1, y, x + w, y + ph, borderCol);
 
-        int color = armed ? AMBER : RED;
-        int h = font.lineHeight + 4;
+            // Warning [!] icon badge
+            g.fill(x + 4, y + 4, x + 13, y + 13, borderCol);
+            g.drawString(font, "!", x + 7, y + 5, 0xFF281200, false);
 
-        g.fill(x, y, x + w, y + h, 0xDD32151A);
-        g.fill(x, y, x + 2, y + h, color);
+            String line1 = "Сеть " + line.name() + " (" + line.getVoltage() + " EU) — взорвётся!";
+            String line2 = "Допустимый вход: " + in.name() + " (" + in.getVoltage() + " EU)";
+            String line3 = armed
+                    ? "Нажмите ещё раз для включения!"
+                    : "Включение: двойной клик за 1.5 с";
 
-        g.drawString(
-                font,
-                net.minecraft.locale.Language.getInstance().getVisualOrder(
-                        font.substrByWidth(warning, Math.max(0, w - 7))
-                ),
-                x + 4, y + 2,
-                color, false
-        );
+            TextFitSC.draw(g, font, line1, x + 16, y + 3, w - 19, 0xFFFFD068);
+            TextFitSC.draw(g, font, line2, x + 16, y + 12, w - 19, 0xFFFFB270);
+            TextFitSC.draw(g, font, line3, x + 5, y + 21, w - 9, armed ? 0xFFFFFF88 : 0xFFE8CEB4);
+        } finally {
+            g.pose().popPose();
+        }
     }
 
     public boolean mouseClicked(

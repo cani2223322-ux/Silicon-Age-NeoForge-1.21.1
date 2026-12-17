@@ -15,11 +15,11 @@ import org.jetbrains.annotations.Nullable;
 
 final class HighTierMachineViewSC {
 
-    private static final int TANK_X = 186;
+    private static final int TANK_X = 185;
     private static final int TANK_Y = 27;
-    private static final int TANK_W = 15;
+    private static final int TANK_W = 18;
     private static final int TANK_H = 66;
-    private static final int CLEAR_X = 188;
+    private static final int CLEAR_X = 189;
     private static final int CLEAR_Y = 96;
 
     private static final int MODE_X = 80;
@@ -134,53 +134,17 @@ final class HighTierMachineViewSC {
             GuiGraphics g, MachineMenu menu, float time, boolean active
     ) {
         LVMachineViewHelperSC.drawCard(g, 80, 25, 102, 54);
-        g.fill(82, 27, 180, 77, DARK);
-
-        for (int i = 87; i < 180; i += 9) {
-            g.fill(i, 28, i + 1, 76, GRID);
-        }
-        for (int i = 33; i < 77; i += 9) {
-            g.fill(83, i, 179, i + 1, GRID);
-        }
-
-        float pulse = active ? 0.5F + 0.5F * (float) Math.sin(time * 4.0F) : 0.0F;
-        int travel = Math.round(pulse * 5);
-        int glow = active ? MAGENTA : 0xFF684880;
-
-        for (int side : new int[]{85, 171}) {
-            g.fill(side, 28, side + 6, 76, LVMachineViewHelperSC.STEEL_SHADOW);
-            g.fill(side + 1, 28, side + 3, 76, LVMachineViewHelperSC.STEEL_FACE);
-            g.fill(side + 4, 29, side + 5, 75, FRAME);
-            for (int i = 31; i < 75; i += 7) {
-                g.fill(side, i, side + 6, i + 2, LVMachineViewHelperSC.STEEL_DARK);
-                g.fill(side + 2, i, side + 4, i + 1, glow);
-            }
-        }
-
-        drawPiston(g, 27, 1, travel, glow);
-        drawPiston(g, 77, -1, travel, glow);
+        Gui25DSceneSC.draw(g, "matter_compressor", 128, 144,
+                81, 26, 100, 52, active, menu.isSyncedPowerOn());
 
         if (active) {
-            for (int i = 0; i < 24; i++) {
-                float phase = (time * 0.85F + i * 0.137F) % 1.0F;
-                int dir = (i & 1) == 0 ? 1 : -1;
-                int px = 131 + dir * Math.round(35 * (1.0F - phase));
-                int py = 52 + Math.round((float) Math.sin(i * 2.4F + time * 3)
-                        * 12 * (1.0F - phase));
-                int color = i % 3 == 0 ? CYAN : VIOLET;
-                g.fill(px - 1, py, px + 2, py + 1, 0x667F4FD9);
-                g.fill(px, py, px + 1, py + 1, color);
-            }
+            float t = time * 20.0F;
+            float mass = LVMachineViewHelperSC.fraction(
+                    menu.getSyncedMatterMass(), MASS_MAX);
+            int radius = 5 + Math.round(mass * 4);
+            Gui25DSceneSC.drawPulseAura(g, 131, 52, radius, t, MAGENTA);
+            Gui25DSceneSC.drawSparks(g, 131, 52, radius + 3, 5, t, MAGENTA, 9);
         }
-
-        float mass = LVMachineViewHelperSC.fraction(menu.getSyncedMatterMass(), MASS_MAX);
-        int radius = 4 + Math.round(mass * 2) + (active ? 1 : 0);
-        int ry = Math.max(3, radius - Math.round(pulse * 2));
-        ellipse(g, 131, 52, radius + 7, ry + 5, active ? 0x337F32EF : 0x223A225F);
-        ellipse(g, 131, 52, radius + 3, ry + 2, active ? 0x77832CF2 : 0x44392657);
-        ellipse(g, 131, 52, radius, ry, active ? PURPLE : 0xFF493462);
-        ellipse(g, 131, 52, radius - 2, ry - 1, glow);
-        ellipse(g, 130, 51, 2, 1, active ? WHITE : VIOLET);
     }
 
     private static void drawPiston(
@@ -239,37 +203,14 @@ final class HighTierMachineViewSC {
 
     private static void drawOptics(GuiGraphics g, float time, boolean active) {
         LVMachineViewHelperSC.drawCard(g, 80, 25, 51, 54);
-        g.fill(82, 27, 129, 77, DARK);
-        for (int i = 87; i < 129; i += 7) {
-            g.fill(i, 28, i + 1, 76, GRID);
-        }
+        Gui25DSceneSC.draw(g, "euv_lithograph", 176, 112,
+                81, 26, 49, 52, active, true);
 
-        g.fill(85, 29, 100, 36, LVMachineViewHelperSC.STEEL_MID);
-        g.fill(86, 30, 99, 31, LVMachineViewHelperSC.STEEL_HI);
-        g.fill(88, 32, 97, 35, active ? VIOLET : FRAME);
-        g.fill(91, 36, 95, 39, active ? MAGENTA : MUTED);
-
-        int beam = active ? VIOLET : 0xFF393253;
-        int reflected = active ? CYAN : 0xFF284052;
-        drawBeam(g, 93, 38, 118, 43, beam, active, time, 0.0F);
-        drawBeam(g, 118, 43, 91, 52, reflected, active, time, 0.25F);
-        drawBeam(g, 91, 52, 119, 59, beam, active, time, 0.5F);
-        drawBeam(g, 119, 59, 105, 69, reflected, active, time, 0.75F);
-
-        drawMirror(g, 119, 43, 1);
-        drawMirror(g, 90, 52, -1);
-        drawMirror(g, 120, 59, 1);
-
-        g.fill(87, 72, 124, 76, LVMachineViewHelperSC.STEEL_SHADOW);
-        g.fill(90, 72, 121, 73, LVMachineViewHelperSC.STEEL_LIGHT);
-        g.fill(93, 69, 118, 72, 0xFF5453A0);
-        g.fill(95, 68, 116, 70, active ? CYAN : MUTED);
-        for (int i = 96; i < 116; i += 4) {
-            g.fill(i, 69, i + 1, 72, 0xFF323057);
-        }
         if (active) {
-            ellipse(g, 105, 68, 6, 2, 0x5589DFFF);
-            g.fill(104, 67, 107, 70, WHITE);
+            float t = time * 20.0F;
+            Gui25DSceneSC.drawVerticalBeam(g, 105, 43, 61, t, VIOLET);
+            Gui25DSceneSC.drawPulseAura(g, 105, 61, 4, t, VIOLET);
+            Gui25DSceneSC.drawSparks(g, 105, 61, 7, 2, t, VIOLET, 6);
         }
     }
 

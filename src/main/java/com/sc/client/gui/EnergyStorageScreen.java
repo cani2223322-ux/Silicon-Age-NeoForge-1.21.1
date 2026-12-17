@@ -112,7 +112,7 @@ public class EnergyStorageScreen
             @Override
             @Nullable
             public Tier lineTier() {
-                return null;
+                return menu.getSyncedLineTier();
             }
 
             @Override
@@ -379,182 +379,63 @@ public class EnergyStorageScreen
      * live glowing plasma fill, rising/falling energy particles, and electric arcs.
      */
     private void drawIndustrialCapacitor(
-            GuiGraphics g,
-            int x,
-            int y,
-            int w,
-            int h,
-            float t,
-            float fillFrac,
-            long flow,
-            boolean powered,
-            Tier tier,
-            int tierTint
+            GuiGraphics g, int x, int y, int w, int h,
+            float t, float fillFrac, long flow, boolean powered,
+            Tier tier, int tierTint
     ) {
-        int capL = x + 1;
-        int capR = x + w - 1;
-        int topCapY = y + 9;
-        int glassTopY = y + 19;
-        int glassBotY = y + h - 10;
-        int botY = y + h - 1;
+        float frac = Math.clamp(fillFrac, 0.0F, 1.0F);
+        float scale = Math.min(w / 112.0F, h / 192.0F);
+        int dx = x + (w - Math.round(112 * scale)) / 2;
+        int dy = y + (h - Math.round(192 * scale)) / 2;
 
-        // 1. Twin ribbed brass high-voltage insulator coils on top (y .. y+9).
-        drawInsulatorCoil(g, x + 7, y, 7, 9);
-        drawInsulatorCoil(g, x + w - 14, y, 7, 9);
+        int l = dx + Math.round(28 * scale);
+        int r = dx + Math.round(83 * scale);
+        int top = dy + Math.round(50 * scale);
+        int bot = dy + Math.round(154 * scale);
+        int cx = (l + r) / 2;
+        int fillH = Math.round((bot - top) * frac);
+        int fy = bot - fillH;
 
-        // Occasional tiny arc spark between the two insulator coils when actively flowing.
-        if (powered && flow != 0L && fillFrac > 0.05F) {
-            int sparkFrame = ((int) (t * 0.7F)) % 14;
-            if (sparkFrame < 4) {
-                int arcCol = flow > 0L ? 0xFF8CFFCE : 0xFFFFD87A;
-                int sy = y + 2 + (sparkFrame % 2);
-                g.fill(x + 15, sy, x + 19, sy + 1, arcCol);
-                g.fill(x + 19, sy - 1, x + 22, sy, 0xFFFFFFFF);
-                g.fill(x + 22, sy, x + 25, sy + 1, arcCol);
-            }
-        }
+        int core = !powered ? 0xFF294950
+                : frac < 0.12F ? 0xFFE64B4B
+                : flow < 0L || frac < 0.25F ? 0xFFE8A838
+                : 0xFF36DC78;
+        int edge = brighten(core, 45);
 
-        // 2. Top riveted steel & copper octagonal cap (topCapY .. glassTopY).
-        drawCapacitorCap(g, capL, topCapY, capR - capL, glassTopY - topCapY, tier.name(), tierTint, true);
+        g.fill(l, top, r, bot, 0xFF06131D);
 
-        // 3. Bottom riveted steel & copper base (glassBotY .. botY).
-        drawCapacitorCap(g, capL, glassBotY, capR - capL, botY - glassBotY, tier.name(), tierTint, false);
-
-        // 4. Armored glass cylinder housing (glassTopY .. glassBotY).
-        int bodyL = x + 3;
-        int bodyR = x + w - 3;
-        int innerL = bodyL + 3;
-        int innerR = bodyR - 3;
-        int innerT = glassTopY + 1;
-        int innerB = glassBotY - 1;
-        int innerW = innerR - innerL;
-        int innerH = innerB - innerT;
-
-        // Outer structural steel & copper support pillars along left/right edges.
-        g.fill(bodyL, glassTopY, bodyR, glassBotY, 0xFF151E26);
-        // Left pillar (steel + copper rib).
-        g.fill(bodyL, glassTopY, bodyL + 3, glassBotY, 0xFF475461);
-        g.fill(bodyL + 1, glassTopY, bodyL + 2, glassBotY, 0xFF7B8C9C);
-        g.fill(bodyL + 2, glassTopY, bodyL + 3, glassBotY, 0xFF28323B);
-        // Right pillar.
-        g.fill(bodyR - 3, glassTopY, bodyR, glassBotY, 0xFF39444F);
-        g.fill(bodyR - 2, glassTopY, bodyR - 1, glassBotY, 0xFF607080);
-        g.fill(bodyR - 1, glassTopY, bodyR, glassBotY, 0xFF232B33);
-
-        // Recessed dark glass interior.
-        g.fill(innerL, innerT, innerR, innerB, 0xFF07131B);
-        // Subtle vertical depth shading inside empty chamber.
-        g.fill(innerL, innerT, innerL + 2, innerB, 0xFF0B1C26);
-        g.fill(innerR - 2, innerT, innerR, innerB, 0xFF050E15);
-
-        // Subtle horizontal armored glass brace lines behind plasma.
-        for (int gy = innerT + innerH / 4; gy < innerB - 4; gy += innerH / 4) {
-            g.fill(innerL, gy, innerR, gy + 1, 0xFF112633);
-        }
-
-        // 5. Live glowing plasma fill inside glass chamber.
-        int fillH = Math.round(innerH * Math.clamp(fillFrac, 0.0F, 1.0F));
         if (fillH > 0) {
-            int fillTop = innerB - fillH;
-            int coreColor;
-            int darkColor;
-            int edgeColor;
+            g.fillGradient(l, fy, r, bot, core, powered ? 0xFF123A35 : 0xFF14252D);
+            g.fill(l + 2, fy, r - 2, bot, (core & 0xFFFFFF) | 0x99000000);
+            g.fill(l + 4, fy, r - 4, bot, 0x22FFFFFF);
+            g.fill(l, fy, r, fy + 1, edge);
 
-            if (!powered) {
-                coreColor = 0xFF2B4D54;
-                darkColor = 0xFF1A3138;
-                edgeColor = 0xFF4A727A;
-            } else if (fillFrac < 0.12F) {
-                coreColor = 0xFFE64B4B;
-                darkColor = 0xFF8C2424;
-                edgeColor = 0xFFFF9696;
-            } else if (flow < 0L || fillFrac < 0.25F) {
-                coreColor = 0xFFE8A838;
-                darkColor = 0xFF8E5B16;
-                edgeColor = 0xFFFFDF80;
-            } else {
-                coreColor = 0xFF3CE074;
-                darkColor = 0xFF177A42;
-                edgeColor = 0xFF9EFFB8;
-            }
-
-            // Cylindrical horizontal shading for the plasma column (bright center, deeper sides).
-            g.fill(innerL, fillTop, innerR, innerB, darkColor);
-            g.fill(innerL + 2, fillTop, innerR - 2, innerB, coreColor);
-            g.fill(innerL + 6, fillTop, innerR - 6, innerB, brighten(coreColor, 30));
-
-            // Subtle pulsing horizontal energy bands inside the plasma.
-            if (powered) {
-                int bandOffset = (int) (t * (flow >= 0L ? -0.6F : 0.6F));
-                for (int py = fillTop + 2; py < innerB - 1; py += 5) {
-                    int bY = fillTop + Math.floorMod(py - fillTop + bandOffset, Math.max(1, fillH));
-                    if (bY >= fillTop + 1 && bY < innerB - 1) {
-                        g.fill(innerL + 2, bY, innerR - 2, bY + 1, 0x28FFFFFF);
-                    }
-                }
-            }
-
-            // Glowing surface meniscus ellipse/line at top of plasma.
-            g.fill(innerL, fillTop, innerR, Math.min(innerB, fillTop + 2), edgeColor);
-            if (fillTop + 1 < innerB) {
-                g.fill(innerL + 3, fillTop, innerR - 3, fillTop + 1, 0xCCFFFFFF);
-            }
-
-            // Animated rising/falling energy bubbles & electric lightning arcs when powered.
-            if (powered) {
-                boolean activeFlow = flow != 0L;
-                int particleCount = activeFlow ? 6 : 3;
-                float speed = activeFlow ? 0.55F : 0.22F;
-                for (int k = 0; k < particleCount; k++) {
-                    float phase = ((t * speed * 0.08F) + k * 0.173F) % 1.0F;
-                    float fracY = flow < 0L ? phase : (1.0F - phase);
-                    int py = innerT + 2 + (int) (fracY * (innerH - 5));
-                    int px = innerL + 3 + ((k * 7 + (int) (t * 0.15F + k)) % Math.max(1, innerW - 6));
-                    int pCol = py >= fillTop ? 0xDDFFFFFF : (flow < 0L ? 0xAAFFCF70 : 0xAA7BFFB0);
-                    g.fill(px, py, px + 1, py + 1, pCol);
-                    if (k % 2 == 0 && px + 1 < innerR - 1) {
-                        g.fill(px + 1, py, px + 2, py + 1, 0x55FFFFFF);
-                    }
+            if (powered && fillH >= 4) {
+                for (int i = 0; i < 5; i++) {
+                    float p = (t * (flow == 0L ? 0.018F : 0.045F) + i * 0.2F) % 1.0F;
+                    int px = l + 2 + Math.floorMod(i * 7, Math.max(1, r - l - 4));
+                    int py = fy + 1 + Math.round((flow < 0L ? p : 1.0F - p) * (fillH - 3));
+                    g.fill(px, py, px + 1, py + 1, 0xDDFFFFFF);
                 }
 
-                // Electric plasma arc zigzag inside the filled column (stronger when flow != 0).
-                if (fillH >= 10 && (activeFlow || ((int) t) % 24 < 6)) {
-                    int arcSeed = (int) (t * (activeFlow ? 0.9F : 0.35F));
-                    int ax = innerL + innerW / 2;
-                    int segs = Math.min(6, Math.max(2, fillH / 8));
-                    int stepY = Math.max(3, (fillH - 4) / segs);
-                    int ay = fillTop + 2;
-                    for (int s = 0; s < segs && ay < innerB - 2; s++) {
-                        int hash = ((arcSeed * 31 + s * 17) ^ (s * 13)) & 7;
-                        int nextX = Math.clamp(ax + (hash - 3), innerL + 3, innerR - 4);
-                        int nextY = Math.min(innerB - 2, ay + stepY);
-                        drawPixelBoltSegment(g, ax, ay, nextX, nextY, edgeColor);
-                        ax = nextX;
-                        ay = nextY;
-                    }
+                if (flow != 0L && fillH >= 12) {
+                    int bend = (int) Math.round(Math.sin(t * 0.8D) * 4);
+                    int mid = (fy + bot) / 2;
+                    drawPixelBoltSegment(g, cx, fy + 2, cx + bend, mid, edge);
+                    drawPixelBoltSegment(g, cx + bend, mid, cx, bot - 2, edge);
                 }
             }
         }
 
-        // 6. Specular glass highlights along left & right edges (over plasma for glass depth).
-        g.fill(innerL + 1, innerT + 1, innerL + 2, innerB - 1, 0x40D8F4FF);
-        g.fill(innerR - 2, innerT + 1, innerR - 1, innerB - 1, 0x22A8D8EE);
-
-        // 7. Crisp centered percentage readout over the glass chamber.
-        String pctText = Math.round(fillFrac * 100.0F) + "%";
-        int pctY = innerT + (innerH - 8) / 2;
-        int pctBgW = Math.min(innerW - 2, font.width(pctText) + 4);
-        int pctBgX = x + w / 2 - pctBgW / 2;
-        g.fill(pctBgX, pctY - 1, pctBgX + pctBgW, pctY + 9, 0x9906121A);
-        drawCenteredScaled(
-                g,
-                pctText,
-                x + w / 2,
-                pctY,
-                innerW - 2,
-                0.92F,
-                powered ? 0xFFFFFFFF : 0xFF9CB2C0
+        Gui25DSceneSC.draw(
+                g, "energy_storage", 112, 192,
+                x, y, w, h, powered && frac > 0.0F, powered
         );
+
+        int cy = (top + bot) / 2;
+        g.fill(l + 1, cy - 5, r - 1, cy + 5, 0xB006121A);
+        drawCenteredScaled(g, Math.round(frac * 100) + "%", cx, cy - 3,
+                r - l - 3, 0.78F, powered ? 0xFFFFFFFF : 0xFF9CB2C0);
     }
 
     private static void drawInsulatorCoil(GuiGraphics g, int x, int y, int w, int h) {

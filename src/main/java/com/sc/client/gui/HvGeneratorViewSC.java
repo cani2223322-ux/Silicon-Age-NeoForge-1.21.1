@@ -280,47 +280,12 @@ final class HvGeneratorViewSC {
     }
 
     private static void plasma(GuiGraphics g, Font font, int x, int y, float t, boolean on) {
-        card(g, x + 34, y + 25, 117, 52);
-        int cx = x + 92;
-        int cy = y + 51;
-        g.fill(x + 38, cy - 5, x + 147, cy + 6, STEEL);
-        g.fill(x + 39, cy - 3, x + 146, cy + 4, on ? BLUE : FRAME);
-        g.fill(x + 49, y + 31, x + 136, y + 72, 0xFF273441);
-        g.fillGradient(x + 51, y + 33, x + 134, y + 70, 0xFF465363, 0xFF162431);
-        g.fill(x + 54, y + 36, x + 131, y + 67, 0xFF100D24);
-
-        for (int i = 0; i < 7; i++) {
-            int px = x + 57 + i * 11;
-            g.fill(px, y + 29, px + 6, y + 73, 0xFF39284D);
-            g.fill(px + 1, y + 30, px + 5, y + 72, on ? VIOLET : STEEL);
-            g.fill(px + 2, y + 31, px + 3, y + 71, on ? CYAN : LIGHT);
-            g.fill(px, y + 39, px + 6, y + 64, 0xFF18132D);
-        }
-
-        for (int dx = -35; dx <= 35; dx++) {
-            double shape = Math.sqrt(Math.max(0.0D, 1.0D - dx * dx / 1225.0D));
-            double pulse = on ? Math.sin(t * 0.28D + dx * 0.31D) : 0.0D;
-            int radius = Math.max(1, (int) Math.round(shape * (9.0D + pulse * 1.8D)));
-            int py = cy + (on ? (int) Math.round(Math.sin(dx * 0.16D - t * 0.2D)) : 0);
-            int px = cx + dx;
-            g.fill(px, py - radius, px + 1, py + radius + 1, on ? 0xFF703DC2 : 0xFF302748);
-            int inner = radius * 2 / 3;
-            g.fill(px, py - inner, px + 1, py + inner + 1, on ? VIOLET : 0xFF453A61);
-            if (on) {
-                g.fill(px, py - radius / 3, px + 1, py + radius / 3 + 1, CYAN);
-                g.fill(px, py, px + 1, py + 1, WHITE);
-            }
-        }
-
-        card(g, x + 154, y + 25, 50, 52);
-        label(g, font, "Ar+", x + 179, y + 28, 44, on ? CYAN : IDLE);
-        for (int i = 0; i < 10; i++) {
-            int px = x + 158 + i * 4;
-            double wave = Math.sin(i * 2.37D + t * 0.17D);
-            int h = on ? 5 + (int) ((wave + 1.0D) * 11.0D) + i % 3 : 2;
-            g.fill(px, y + 39, px + 2, y + 72, 0xFF152638);
-            g.fillGradient(px, y + 72 - h, px + 2, y + 72,
-                    on ? CYAN : IDLE, on ? VIOLET : FRAME);
+        card(g, x + 34, y + 25, 170, 52);
+        Gui25DSceneSC.draw(g, "plasma_generator", 192, 112,
+                x + 35, y + 26, 168, 50, on, on);
+        if (on) {
+            Gui25DSceneSC.drawPulseAura(g, x + 119, y + 51, 10, t, VIOLET);
+            Gui25DSceneSC.drawSparks(g, x + 119, y + 51, 23, 9, t, VIOLET, 7);
         }
     }
 
@@ -328,121 +293,35 @@ final class HvGeneratorViewSC {
             GuiGraphics g, Font font, int x, int y, float t, boolean on, long output
     ) {
         card(g, x + 12, y + 25, 192, 42);
-        g.fillGradient(x + 17, y + 29, x + 35, y + 63, on ? AMBER : STEEL, 0xFF872619);
-        g.fillGradient(x + 166, y + 29, x + 184, y + 63, on ? CYAN : STEEL, 0xFF174E83);
-        for (int i = 0; i < 6; i++) {
-            int py = y + 31 + i * 5;
-            g.fill(x + 15, py, x + 32, py + 2, on ? HOT : 0xFF864335);
-            g.fill(x + 169, py, x + 186, py + 2, on ? CYAN : FRAME);
+        Gui25DSceneSC.draw(g, "thermoelectric", 224, 112,
+                x + 13, y + 26, 190, 40, on, on);
+        if (on) {
+            Gui25DSceneSC.drawFlowPackets(g, x + 74, x + 108, y + 43, t, HOT, 4);
+            Gui25DSceneSC.drawFlowPackets(g, x + 108, x + 142, y + 48, t, CYAN, 4);
         }
-        g.fill(x + 36, y + 29, x + 165, y + 32, LIGHT);
-        g.fill(x + 36, y + 60, x + 165, y + 63, LIGHT);
-        for (int i = 0; i < 8; i++) {
-            int px = x + 39 + i * 16;
-            boolean n = (i & 1) == 0;
-            g.fill(px, y + 34, px + 11, y + 58, 0xFF1B303D);
-            g.fillGradient(px + 1, y + 35, px + 10, y + 57,
-                    n ? BLUE : COPPER, n ? 0xFF164463 : 0xFF71341F);
-            label(g, font, n ? "N" : "P", px + 5, y + 41, 9, WHITE);
-            int bridgeY = y + (n ? 32 : 58);
-            g.fill(px, bridgeY, px + (i == 7 ? 11 : 27), bridgeY + 2, AMBER);
-        }
-        for (int i = 0; i < 4; i++) {
-            int px = x + 38 + (int) ((on ? t * 1.5F + i * 30 : i * 30) % 120);
-            arrow(g, px, y + 53, on ? AMBER : IDLE);
-        }
-        g.fill(x + 189, y + 31, x + 195, y + 61, COPPER);
-        g.fill(x + 190, y + 32, x + 192, y + 60, AMBER);
-        bus(g, x + 195, y + 44, x + 203, t, on);
         card(g, x + 12, y + 69, 192, 11);
-        label(g, font, "dT  " + (on ? "Перепад температур  +" + output + " EU/t"
-                : "Нет выработки"), x + 108, y + 70, 184, on ? AMBER : IDLE);
+        label(g, font, on ? "Перепад температур  +" + output + " EU/t"
+                : "Нет выработки", x + 108, y + 70, 184, on ? AMBER : IDLE);
     }
 
     private static void geothermal(GuiGraphics g, Font font, int x, int y, float t, boolean on) {
         card(g, x + 56, y + 25, 148, 52);
-        label(g, font, "Теплообмен", x + 86, y + 28, 56, AMBER);
-        label(g, font, "Турбина", x + 135, y + 28, 38, LIGHT);
-        label(g, font, "Динамо", x + 178, y + 28, 40, CYAN);
-        g.fill(x + 51, y + 52, x + 72, y + 59, 0xFF69351D);
-        g.fill(x + 51, y + 54, x + 72, y + 57, on ? HOT : COPPER);
-        g.fill(x + 69, y + 39, x + 106, y + 73, STEEL);
-        g.fill(x + 71, y + 41, x + 104, y + 71, 0xFF291613);
-        for (int i = 0; i < 5; i++) {
-            int py = y + 43 + i * 5;
-            int col = on && ((int) (t * 0.4F) + i) % 5 == 0 ? AMBER : HOT;
-            g.fill(x + 74, py, x + 101, py + 3, on ? col : 0xFF874026);
-            g.fill(x + 75, py, x + 100, py + 1, on ? 0xFFFFD477 : COPPER);
-            if (i < 4) {
-                int px = x + ((i & 1) == 0 ? 98 : 74);
-                g.fill(px, py + 3, px + 3, py + 5, on ? HOT : COPPER);
-            }
+        Gui25DSceneSC.draw(g, "geothermal", 224, 96,
+                x + 57, y + 26, 146, 50, on, on);
+        if (on) {
+            Gui25DSceneSC.drawPulseAura(g, x + 97, y + 55, 10, t, HOT);
+            Gui25DSceneSC.drawSparks(g, x + 165, y + 50, 9, 8, t, CYAN, 5);
         }
-        g.fill(x + 106, y + 51, x + 164, y + 59, STEEL);
-        g.fill(x + 106, y + 53, x + 164, y + 55, on ? CYAN : LIGHT);
-        int cx = x + 134;
-        int cy = y + 55;
-        for (int dy = -16; dy <= 16; dy++) {
-            int r = (int) Math.sqrt(256 - dy * dy);
-            g.fill(cx - r, cy + dy, cx + r + 1, cy + dy + 1, STEEL);
-            if (r > 2) {
-                g.fill(cx - r + 2, cy + dy, cx + r - 1, cy + dy + 1, DARK);
-            }
-        }
-        for (int i = 0; i < 6; i++) {
-            double a = i * Math.PI / 3.0D + (on ? t * 0.32D : 0.0D);
-            for (int r = 3; r <= 12; r++) {
-                int px = cx + (int) Math.round(Math.cos(a + r * 0.035D) * r);
-                int py = cy + (int) Math.round(Math.sin(a + r * 0.035D) * r);
-                g.fill(px - 1, py - 1, px + 2, py + 2, r > 8 ? LIGHT : STEEL);
-            }
-        }
-        g.fill(cx - 3, cy - 3, cx + 4, cy + 4, COPPER);
-        g.fill(cx - 1, cy - 1, cx + 2, cy + 2, AMBER);
-        g.fill(x + 159, y + 42, x + 190, y + 69, STEEL);
-        g.fill(x + 162, y + 43, x + 187, y + 68, 0xFF492716);
-        for (int i = 0; i < 8; i++) {
-            int px = x + 163 + i * 3;
-            g.fillGradient(px, y + 44, px + 2, y + 67, AMBER, COPPER);
-            if (on && (i + (int) t) % 5 == 0) {
-                g.fill(px, y + 40, px + 2, y + 43, GREEN);
-                g.fill(px + 1, y + 39, px + 3, y + 40, WHITE);
-            }
-        }
-        bus(g, x + 190, y + 53, x + 203, t, on);
     }
 
     private static void fuelCell(GuiGraphics g, Font font, int x, int y, float t, boolean on) {
         card(g, x + 50, y + 25, 132, 55);
-        label(g, font, "2H2 + O2 -> 2H2O", x + 116, y + 28, 126, WHITE);
-        g.fill(x + 55, y + 39, x + 177, y + 66, 0xFF0B2433);
-        g.fill(x + 59, y + 39, x + 66, y + 66, BLUE);
-        g.fill(x + 166, y + 39, x + 173, y + 66, COPPER);
-        for (int i = 0; i < 6; i++) {
-            int py = y + 40 + i * 4;
-            g.fill(x + 60, py, x + 65, py + 2, CYAN);
-            g.fill(x + 167, py, x + 172, py + 2, AMBER);
+        Gui25DSceneSC.draw(g, "fuel_cell", 176, 96,
+                x + 51, y + 26, 130, 53, on, on);
+        if (on) {
+            Gui25DSceneSC.drawFlowPackets(g, x + 86, x + 146, y + 51, t, CYAN, 6);
+            Gui25DSceneSC.drawSparks(g, x + 148, y + 45, 7, 6, t, AMBER, 4);
         }
-        g.fill(x + 109, y + 38, x + 123, y + 67, on ? 0xFF306B82 : FRAME);
-        for (int i = 0; i < 4; i++) {
-            int px = x + 110 + i * 3;
-            g.fill(px, y + 39, px + 2, y + 66, on ? CYAN : STEEL);
-        }
-        for (int i = 0; i < 12; i++) {
-            float phase = ((on ? t * 0.018F : 0.0F) + i / 12.0F) % 1.0F;
-            int px = x + 68 + (int) (phase * 94);
-            int py = y + 42 + (i % 4) * 6;
-            int col = on ? (i % 3 == 0 ? AMBER : CYAN) : IDLE;
-            g.fill(px - 1, py - 1, px + 2, py + 2, col);
-            g.fill(px, py, px + 1, py + 1, on ? WHITE : STEEL);
-        }
-        g.fill(x + 173, y + 50, x + 186, y + 55, FRAME);
-        g.fill(x + 173, y + 51, x + 186, y + 54, on ? CYAN : IDLE);
-        g.fill(x + 55, y + 70, x + 119, y + 75, BLUE);
-        g.fill(x + 55, y + 70, x + 119, y + 72, CYAN);
-        g.fill(x + 120, y + 70, x + 152, y + 75, COPPER);
-        g.fill(x + 120, y + 70, x + 152, y + 72, AMBER);
-        label(g, font, "2:1", x + 166, y + 68, 24, WHITE);
     }
 
     private static void scope(

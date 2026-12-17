@@ -126,6 +126,7 @@ public final class Phase6GameTestsSC {
         var c = (BlockEntityFactoryControllerSC)
                 h.getLevel().getBlockEntity(h.absolutePos(front));
         check(h, c != null, "Missing controller " + kind);
+        c.setPowerOn(true);
         tick(c);
         check(h, c.isFormed() && c.getFormedHeight() == 3, "Unformed " + kind);
         check(h, c.getStations().size() == machines.length, "Station count " + kind);

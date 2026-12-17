@@ -4,6 +4,7 @@ import com.sc.SiliconAgeMod;
 import com.sc.block.ArmorStationsAndBlocksSC.ArmorStationBlockEntity;
 import com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity;
 import com.sc.blockentity.BlockEntityEnergyBase;
+import com.sc.energy.Tier;
 import com.sc.init.SCContent7;
 import com.sc.network.ISyncedMenuSC;
 import com.sc.network.SCNetwork;
@@ -87,6 +88,24 @@ public final class Phase7MenusSC {
             return index >= 0 && index < state.length ? state[index] : 0L;
         }
 
+        public final Tier getSyncedInputTier() {
+            if (state.length < 3) return Tier.MV;
+            int ord = (int) state[state.length - 3];
+            Tier[] vals = Tier.values();
+            return ord >= 0 && ord < vals.length ? vals[ord] : Tier.MV;
+        }
+
+        public final Tier getSyncedLineTier() {
+            if (state.length < 2) return null;
+            int ord = (int) state[state.length - 2];
+            Tier[] vals = Tier.values();
+            return ord >= 0 && ord < vals.length ? vals[ord] : null;
+        }
+
+        public final boolean isSyncedAcceptsAnyVoltage() {
+            return state.length >= 1 && state[state.length - 1] != 0L;
+        }
+
         public final SimpleFluidContent fluidAt(int index) {
             return index >= 0 && index < fluids.size()
                     ? fluids.get(index) : SimpleFluidContent.EMPTY;
@@ -105,7 +124,12 @@ public final class Phase7MenusSC {
         @Override public final void broadcastChanges() {
             super.broadcastChanges();
             if (!(owner instanceof ServerPlayer sp) || sp.containerMenu != this) return;
-            long[] next = snapshot();
+            long[] raw = snapshot();
+            long[] next = Arrays.copyOf(raw, raw.length + 3);
+            Tier line = be.strongestAdjacentLineTier();
+            next[raw.length] = be.inputTier().ordinal();
+            next[raw.length + 1] = line == null ? -1L : line.ordinal();
+            next[raw.length + 2] = be.acceptsAnyVoltage() ? 1L : 0L;
             List<SimpleFluidContent> contents = tanks();
             if (!Arrays.equals(state, next) || !fluids.equals(contents)) {
                 state = next;
@@ -130,8 +154,8 @@ public final class Phase7MenusSC {
             if (sp.containerMenu != this || !sp.mayBuild() || sp.isSpectator()
                     || !stillValid(sp) || arg != 0) return;
             switch (button) {
-                case 0 -> be.setPowerOn(!be.isPowerOn());
-                case 1 -> be.setRedstoneMode((be.getRedstoneMode() + 1) % 3);
+                case SCMenuLayout.BTN_POWER -> be.setPowerOn(!be.isPowerOn());
+                case SCMenuLayout.BTN_REDSTONE -> be.setRedstoneMode((be.getRedstoneMode() + 1) % 3);
                 default -> {
                     if (!click(button, arg)) return;
                 }

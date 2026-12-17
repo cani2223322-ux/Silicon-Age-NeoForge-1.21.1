@@ -118,7 +118,7 @@ public final class EnergyConverterScreen
             @Override
             @Nullable
             public Tier lineTier() {
-                return null;
+                return menu.getSyncedLineTier();
             }
 
             @Override
@@ -276,146 +276,69 @@ public final class EnergyConverterScreen
      * insulators, labeled cap ("EU" or "FE"), live plasma fill, bubbles, arcs, and centered %.
      */
     private void drawPlasmaCapacitor(
-            GuiGraphics g,
-            int x,
-            int y,
-            int w,
-            int h,
-            float t,
-            float fillFrac,
-            boolean powered,
-            boolean converting,
-            String label,
-            boolean isEu
+            GuiGraphics g, int x, int y, int w, int h,
+            float t, float fillFrac, boolean powered,
+            boolean converting, String label, boolean isEu
     ) {
-        int capL = x + 1;
-        int capR = x + w - 1;
-        int topCapY = y + 8;
-        int glassTopY = y + 17;
-        int glassBotY = y + h - 8;
-        int botY = y + h - 1;
+        float frac = Math.clamp(fillFrac, 0.0F, 1.0F);
+        float scale = Math.min(w / 96.0F, h / 144.0F);
+        int dx = x + (w - Math.round(96 * scale)) / 2;
+        int dy = y + (h - Math.round(144 * scale)) / 2;
 
-        int accent = isEu ? EU_COL : FE_COL;
+        int l = dx + Math.round(23 * scale);
+        int r = dx + Math.round(72 * scale);
+        int top = dy + Math.round(39 * scale);
+        int bot = dy + Math.round(116 * scale);
+        int cx = (l + r) / 2;
+        int fillH = Math.round((bot - top) * frac);
+        int fy = bot - fillH;
 
-        // Twin ribbed brass insulator coils on top.
-        drawInsulatorCoil(g, x + 7, y, 7, 8);
-        drawInsulatorCoil(g, x + w - 14, y, 7, 8);
+        int core = powered
+                ? (isEu ? EU_COL : FE_COL)
+                : (isEu ? 0xFF28504E : 0xFF593821);
+        int dark = isEu ? 0xFF103C32 : 0xFF57240E;
+        int edge = brighten(core, 48);
 
-        if (powered && converting && fillFrac > 0.04F) {
-            int sparkFrame = ((int) (t * 0.75F) + (isEu ? 0 : 7)) % 14;
-            if (sparkFrame < 4) {
-                int sy = y + 2 + (sparkFrame % 2);
-                g.fill(x + 15, sy, x + 25, sy + 1, accent);
-                g.fill(x + 19, sy - 1, x + 22, sy, 0xFFFFFFFF);
-            }
-        }
+        g.fill(l, top, r, bot, 0xFF06131D);
 
-        // Top & bottom riveted steel/copper caps.
-        drawCapacitorCap(g, capL, topCapY, capR - capL, glassTopY - topCapY, label, accent, true);
-        drawCapacitorCap(g, capL, glassBotY, capR - capL, botY - glassBotY, "", accent, false);
-
-        // Armored glass cylinder housing.
-        int bodyL = x + 3;
-        int bodyR = x + w - 3;
-        int innerL = bodyL + 3;
-        int innerR = bodyR - 3;
-        int innerT = glassTopY + 1;
-        int innerB = glassBotY - 1;
-        int innerW = innerR - innerL;
-        int innerH = innerB - innerT;
-
-        g.fill(bodyL, glassTopY, bodyR, glassBotY, 0xFF151E26);
-        g.fill(bodyL, glassTopY, bodyL + 3, glassBotY, 0xFF475461);
-        g.fill(bodyL + 1, glassTopY, bodyL + 2, glassBotY, 0xFF7B8C9C);
-        g.fill(bodyL + 2, glassTopY, bodyL + 3, glassBotY, 0xFF28323B);
-
-        g.fill(bodyR - 3, glassTopY, bodyR, glassBotY, 0xFF39444F);
-        g.fill(bodyR - 2, glassTopY, bodyR - 1, glassBotY, 0xFF607080);
-        g.fill(bodyR - 1, glassTopY, bodyR, glassBotY, 0xFF232B33);
-
-        // Dark recessed glass interior.
-        g.fill(innerL, innerT, innerR, innerB, 0xFF07131B);
-        g.fill(innerL, innerT, innerL + 2, innerB, 0xFF0B1C26);
-        g.fill(innerR - 2, innerT, innerR, innerB, 0xFF050E15);
-
-        int fillH = Math.round(innerH * Math.clamp(fillFrac, 0.0F, 1.0F));
         if (fillH > 0) {
-            int fillTop = innerB - fillH;
-            int darkCol;
-            int coreCol;
-            int edgeCol;
-            if (!powered) {
-                darkCol = isEu ? 0xFF183338 : 0xFF382418;
-                coreCol = isEu ? 0xFF2B5258 : 0xFF583824;
-                edgeCol = isEu ? 0xFF4B7A82 : 0xFF82563A;
-            } else if (isEu) {
-                darkCol = 0xFF157A48;
-                coreCol = 0xFF3CE088;
-                edgeCol = 0xFFA4FFD0;
-            } else {
-                darkCol = 0xFF9C3E10;
-                coreCol = 0xFFFF8628;
-                edgeCol = 0xFFFFDF80;
-            }
+            g.fillGradient(l, fy, r, bot, core, powered ? dark : 0xFF142029);
+            g.fill(l + 2, fy, r - 2, bot, (core & 0xFFFFFF) | 0x99000000);
+            g.fill(l + 4, fy, r - 4, bot, 0x26FFFFFF);
+            g.fill(l, fy, r, fy + 1, edge);
 
-            g.fill(innerL, fillTop, innerR, innerB, darkCol);
-            g.fill(innerL + 2, fillTop, innerR - 2, innerB, coreCol);
-            g.fill(innerL + 6, fillTop, innerR - 6, innerB, brighten(coreCol, 30));
+            if (powered && fillH >= 5) {
+                float phase = t * (converting ? 1.0F : 0.35F) + (isEu ? 0 : 7);
 
-            // Glowing meniscus top surface.
-            g.fill(innerL, fillTop, innerR, Math.min(innerB, fillTop + 2), edgeCol);
-            if (fillTop + 1 < innerB) {
-                g.fill(innerL + 3, fillTop, innerR - 3, fillTop + 1, 0xCCFFFFFF);
-            }
+                g.enableScissor(l, fy, r, bot);
+                try {
+                    Gui25DSceneSC.drawBubbles(
+                            g, l + 1, fy, r - l - 2, fillH,
+                            phase, edge, converting ? 5 : 2
+                    );
 
-            // Live plasma particles & lightning arcs when powered.
-            if (powered) {
-                int count = converting ? 5 : 2;
-                float spd = converting ? 0.55F : 0.22F;
-                for (int k = 0; k < count; k++) {
-                    float phase = ((t * spd * 0.08F) + k * 0.21F + (isEu ? 0.0F : 0.5F)) % 1.0F;
-                    int py = innerT + 2 + (int) ((1.0F - phase) * (innerH - 5));
-                    int px = innerL + 3 + ((k * 7 + (int) (t * 0.16F)) % Math.max(1, innerW - 6));
-                    g.fill(px, py, px + 1, py + 1, py >= fillTop ? 0xDDFFFFFF : ((edgeCol & 0x00FFFFFF) | 0xAA000000));
-                }
-
-                if (fillH >= 10 && (converting || ((int) t) % 24 < 6)) {
-                    int seed = (int) (t * (converting ? 0.9F : 0.35F)) + (isEu ? 3 : 19);
-                    int ax = innerL + innerW / 2;
-                    int segs = Math.min(5, Math.max(2, fillH / 8));
-                    int stepY = Math.max(3, (fillH - 4) / segs);
-                    int ay = fillTop + 2;
-                    for (int s = 0; s < segs && ay < innerB - 2; s++) {
-                        int hash = ((seed * 31 + s * 17) ^ (s * 11)) & 7;
-                        int nextX = Math.clamp(ax + (hash - 3), innerL + 3, innerR - 4);
-                        int nextY = Math.min(innerB - 2, ay + stepY);
-                        drawBoltSegment(g, ax, ay, nextX, nextY, edgeCol);
-                        ax = nextX;
-                        ay = nextY;
+                    if (converting && fillH >= 10) {
+                        int bend = (int) Math.round(Math.sin(phase * 0.7D) * 4);
+                        int mid = (fy + bot) / 2;
+                        drawBoltSegment(g, cx, fy + 1, cx + bend, mid, edge);
+                        drawBoltSegment(g, cx + bend, mid, cx, bot - 2, edge);
                     }
+                } finally {
+                    g.disableScissor();
                 }
             }
         }
 
-        // Specular glass reflections.
-        g.fill(innerL + 1, innerT + 1, innerL + 2, innerB - 1, 0x3CD8F4FF);
-        g.fill(innerR - 2, innerT + 1, innerR - 1, innerB - 1, 0x22A8D8EE);
-
-        // Crisp centered percentage readout.
-        String pctText = Math.round(fillFrac * 100.0F) + "%";
-        int pctY = innerT + (innerH - 7) / 2;
-        int pctBgW = Math.min(innerW - 2, font.width(pctText) + 4);
-        int pctBgX = x + w / 2 - pctBgW / 2;
-        g.fill(pctBgX, pctY - 1, pctBgX + pctBgW, pctY + 8, 0x9906121A);
-        drawCenteredScaled(
-                g,
-                pctText,
-                x + w / 2,
-                pctY,
-                innerW - 2,
-                0.86F,
-                powered ? 0xFFFFFFFF : 0xFF9CB2C0
+        Gui25DSceneSC.draw(
+                g, isEu ? "converter_eu" : "converter_fe",
+                96, 144, x, y, w, h,
+                powered && frac > 0.0F, powered
         );
+
+        int cy = (top + bot) / 2;
+        g.fill(l + 1, cy - 5, r - 1, cy + 5, 0xB006121A);
+        drawCenteredScaled(g, Math.round(frac * 100) + "%", cx, cy - 3,
+                r - l - 3, 0.76F, powered ? 0xFFFFFFFF : 0xFF9CB2C0);
     }
 
     private static void drawInsulatorCoil(GuiGraphics g, int x, int y, int w, int h) {

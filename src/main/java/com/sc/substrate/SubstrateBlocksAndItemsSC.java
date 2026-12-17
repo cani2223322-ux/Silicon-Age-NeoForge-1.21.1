@@ -81,6 +81,7 @@ public final class SubstrateBlocksAndItemsSC {
     public static class ArcCrackBlockEntity extends BlockEntityEnergyBase {
         public ArcCrackBlockEntity(BlockPos pos, BlockState state) {
             super(SCContent9.ARC_CRACK_BE.get(), pos, state, Tier.LV, 0);
+            this.powerOn = true;
         }
         @Override public boolean isEnergySource(@Nullable Direction side) { return true; }
         @Override public boolean isEnergySink(@Nullable Direction side) { return false; }
@@ -110,6 +111,7 @@ public final class SubstrateBlocksAndItemsSC {
     public static class StolenSolarBlockEntity extends BlockEntityEnergyBase {
         public StolenSolarBlockEntity(BlockPos pos, BlockState state) {
             super(SCContent9.STOLEN_SOLAR_BE.get(), pos, state, Tier.LV, 0);
+            this.powerOn = true;
         }
         @Override public boolean isEnergySource(@Nullable Direction side) { return true; }
         @Override public boolean isEnergySink(@Nullable Direction side) { return false; }
@@ -260,7 +262,10 @@ public final class SubstrateBlocksAndItemsSC {
     }
     public static class RelayBlockEntity extends BlockEntityEnergyBase {
         private static final Set<RelayBlockEntity> LOADED = weakSet();
-        public RelayBlockEntity(BlockPos pos, BlockState state) { super(SCContent9.RELAY_BE.get(), pos, state, Tier.MV, 0); }
+        public RelayBlockEntity(BlockPos pos, BlockState state) {
+            super(SCContent9.RELAY_BE.get(), pos, state, Tier.MV, 0);
+            this.powerOn = true;
+        }
         @Override public boolean isEnergySink(@Nullable Direction side) { return true; }
         @Override public boolean isEnergySource(@Nullable Direction side) { return false; }
         @Override public long getMaxEnergyStored() { return 64_000L; }

@@ -80,115 +80,60 @@ final class CombustionGeneratorViewSC {
     }
 
     static void renderBg(
-            GuiGraphics g,
-            Font font,
-            GeneratorMenu menu,
-            GuiPowerSC powerWidget,
-            GuiBigSC.ClearArmState clearArm,
-            Component title,
-            int x,
-            int y,
-            int mouseX,
-            int mouseY
+            GuiGraphics g, Font font, GeneratorMenu menu,
+            GuiPowerSC powerWidget, GuiBigSC.ClearArmState clearArm,
+            Component title, int x, int y, int mouseX, int mouseY
     ) {
-        final long energy = menu.getSyncedEnergy();
-        final long capacity = menu.getSyncedMaxEnergy();
-        final long output = menu.getSyncedLastOutputEu();
-        final long rated = menu.getSyncedRatedOutputEu();
-        final int fuelPct = menu.getSyncedFuelPercent();
-        final boolean powerOn = menu.isSyncedPowerOn();
-        final boolean running = powerOn && output > 0L;
+        long energy = menu.getSyncedEnergy();
+        long capacity = menu.getSyncedMaxEnergy();
+        long output = menu.getSyncedLastOutputEu();
+        long rated = menu.getSyncedRatedOutputEu();
+        boolean powerOn = menu.isSyncedPowerOn();
+        boolean working = powerOn && output > 0L;
+        FluidStack fuel = menu.getSyncedFuelTankA();
+        float t = (Util.getMillis() % 3_600_000L) / 50.0F;
 
-        final FluidStack fuel = menu.getSyncedFuelTankA();
-        final int tankCap = menu.getSyncedTankCapacity();
-        final float energyFrac = fraction(energy, capacity);
-        final float animTime = (Util.getMillis() % 3_600_000L) / 50.0F;
-
-        // 1. Classic 1.7.10 steel window + title bar + holographic screen.
         GuiBigSC.window(g, x, y, true, 4);
         GuiBigSC.titleBar(g, font, x, y, title, menu.getSyncedOutputTier());
-        GuiHoloSC.screen(
-                g,
-                x + SCMenuLayout.SCREEN_X,
-                y + SCMenuLayout.SCREEN_Y,
-                SCMenuLayout.SCREEN_W,
-                SCMenuLayout.SCREEN_H
-        );
-        GuiHoloSC.glint(
-                g,
-                x + SCMenuLayout.SCREEN_X + 2,
-                y + SCMenuLayout.SCREEN_Y + 2,
-                SCMenuLayout.SCREEN_W - 4,
-                SCMenuLayout.SCREEN_H - 4
-        );
+        GuiHoloSC.screen(g, x + SCMenuLayout.SCREEN_X, y + SCMenuLayout.SCREEN_Y,
+                SCMenuLayout.SCREEN_W, SCMenuLayout.SCREEN_H);
+        GuiHoloSC.glint(g, x + SCMenuLayout.SCREEN_X + 2, y + SCMenuLayout.SCREEN_Y + 2,
+                SCMenuLayout.SCREEN_W - 4, SCMenuLayout.SCREEN_H - 4);
 
-        // 2. Far left inside screen: canonical 1.7.10 full fluid tank gauge + 2-click X clear button.
-        String tankTitle = fuel.isEmpty() ? "Топливо" : fuel.getHoverName().getString();
-        drawCenteredScaled(g, font, tankTitle, x + TANK_X + 12, y + 24, 34, 0.72F, 0xFFE6F4FC);
-        GuiTankGaugeSC.draw(g, x + TANK_X, y + TANK_Y, fuel, tankCap);
+        drawCenteredScaled(g, font, fuel.isEmpty() ? "Топливо" : fuel.getHoverName().getString(),
+                x + TANK_X + 12, y + 24, 34, 0.72F, 0xFFE6F4FC);
+        GuiTankGaugeSC.draw(g, x + TANK_X, y + TANK_Y, fuel, menu.getSyncedTankCapacity());
         if (!fuel.isEmpty()) {
-            GuiBigSC.drawClearButton(
-                    g,
-                    x + CLEAR_X,
-                    y + CLEAR_Y,
-                    clearArm.isArmed(0),
-                    GuiBigSC.isOverClear(CLEAR_X, CLEAR_Y, mouseX - x, mouseY - y)
-            );
+            GuiBigSC.drawClearButton(g, x + CLEAR_X, y + CLEAR_Y, clearArm.isArmed(0),
+                    GuiBigSC.isOverClear(CLEAR_X, CLEAR_Y, mouseX - x, mouseY - y));
         }
 
-        // 3. Top chain: copper fuel pipe -> piston engine -> rotating shaft -> copper dynamo -> green power bus.
-        drawCopperFuelPipe(g, x + 42, y + 54, x + ENG_X + 2, y + 37, animTime, running, !fuel.isEmpty());
-        drawPistonEngine(g, x + ENG_X, y + ENG_Y, ENG_W, ENG_H, animTime, running);
-        drawDriveShaft(g, x + ENG_X + ENG_W - 2, y + 54, x + DYN_X + 2, animTime, running);
-        drawDynamoCoil(g, x + DYN_X, y + DYN_Y, DYN_W, DYN_H, animTime, running);
-        drawGreenPowerBus(g, x + DYN_X + DYN_W - 1, y + 54, x + SCMenuLayout.SCREEN_X + SCMenuLayout.SCREEN_W - 2, animTime, running);
+        drawCopperFuelPipe(g, x + 42, y + 54, x + 70, y + 37, t, working, !fuel.isEmpty());
+        Gui25DSceneSC.draw(g, "combustion", 240, 112,
+                x + 68, y + 25, 103, 48, working, powerOn);
 
-        // Status line above shaft & dynamo.
-        drawStatusHeader(g, font, x + 108, y + 27, 96, powerOn, running, output, energy, capacity, fuel);
+        int endX = x + SCMenuLayout.SCREEN_X + SCMenuLayout.SCREEN_W - 2;
+        drawGreenPowerBus(g, x + 170, y + 54, endX, t, working);
+        if (working) {
+            Gui25DSceneSC.drawSparks(g, x + 151, y + 55, 14, 10, t, SCOPE_GREEN, 5);
+            Gui25DSceneSC.drawFlowPackets(g, x + 172, endX, y + 56, t, SCOPE_GREEN, 3);
+        }
 
-        // 4. Bottom left: fuel efficiency comparison table "Топливо (EU/мБ)".
+        drawStatusHeader(g, font, x + 108, y + 27, 96,
+                powerOn, working, output, energy, capacity, fuel);
         drawFuelTable(g, font, x + TAB_X, y + TAB_Y, TAB_W, TAB_H, activeFuelRow(fuel));
+        drawScopeAndReserve(g, font, x + SCOPE_X, y + SCOPE_Y, SCOPE_W, SCOPE_H,
+                t, powerOn, working, output, rated, fuel, menu.getSyncedFuelPercent());
 
-        // 5. Bottom right: vertically centered live green oscilloscope + reserve & burn rate footer.
-        drawScopeAndReserve(
-                g,
-                font,
-                x + SCOPE_X,
-                y + SCOPE_Y,
-                SCOPE_W,
-                SCOPE_H,
-                animTime,
-                powerOn,
-                running,
-                output,
-                rated,
-                fuel,
-                fuelPct
-        );
-
-        // 6. Battery charger slot in bottom steel bar under the energy gauge (1.7.10 layout).
         ItemStack battery = menu.getSlot(2).getItem();
-        long batCharge = 0L;
-        long batCap = 0L;
-        if (!battery.isEmpty()) {
-            IEnergyItemSC euItem = battery.getCapability(SCCapabilities.EU_ITEM);
-            if (euItem != null) {
-                batCharge = euItem.getEnergy(battery);
-                batCap = euItem.getMaxEnergy(battery);
-            }
-        }
-        boolean chargingBat = powerOn && energy > 0L && !battery.isEmpty() && batCap > 0L && batCharge < batCap;
-        GuiBatterySlotSC.draw(g, x, y, battery, batCharge, batCap, true, chargingBat);
+        IEnergyItemSC item = battery.isEmpty() ? null : battery.getCapability(SCCapabilities.EU_ITEM);
+        long charge = item == null ? 0L : item.getEnergy(battery);
+        long maxCharge = item == null ? 0L : item.getMaxEnergy(battery);
+        GuiBatterySlotSC.draw(g, x, y, battery, charge, maxCharge, true,
+                powerOn && energy > 0L && maxCharge > 0L && charge < maxCharge);
 
-        // 7. Far right sidebar: approved Variant 1 energy gauge + power/redstone buttons.
-        GuiEnergyGaugeSC.draw(
-                g,
-                x + SCMenuLayout.GAUGE_X,
-                y + SCMenuLayout.POWER_GAUGE_Y,
-                SCMenuLayout.GAUGE_W,
-                SCMenuLayout.POWER_GAUGE_H,
-                energyFrac
-        );
+        GuiEnergyGaugeSC.draw(g, x + SCMenuLayout.GAUGE_X, y + SCMenuLayout.POWER_GAUGE_Y,
+                SCMenuLayout.GAUGE_W, SCMenuLayout.POWER_GAUGE_H, fraction(energy, capacity));
         powerWidget.drawButtons(g, x, y, mouseX, mouseY);
         powerWidget.drawGaugeOffOverlay(g, font, x, y);
     }

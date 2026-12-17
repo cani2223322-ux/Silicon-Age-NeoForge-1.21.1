@@ -81,120 +81,70 @@ final class WaterWheelViewSC {
     }
 
     static void renderBg(
-            GuiGraphics g,
-            Font font,
-            GeneratorMenu menu,
-            GuiPowerSC powerWidget,
-            Component title,
-            int x,
-            int y,
-            int mouseX,
-            int mouseY
+            GuiGraphics g, Font font, GeneratorMenu menu,
+            GuiPowerSC powerWidget, Component title,
+            int x, int y, int mouseX, int mouseY
     ) {
-        final long energy = menu.getSyncedEnergy();
-        final long capacity = menu.getSyncedMaxEnergy();
-        final long output = menu.getSyncedLastOutputEu();
-        final long rated = menu.getSyncedRatedOutputEu();
-        final boolean powerOn = menu.isSyncedPowerOn();
-        final boolean running = powerOn && output > 0L;
+        long energy = menu.getSyncedEnergy();
+        long capacity = menu.getSyncedMaxEnergy();
+        long output = menu.getSyncedLastOutputEu();
+        long rated = menu.getSyncedRatedOutputEu();
+        boolean powerOn = menu.isSyncedPowerOn();
+        boolean working = powerOn && output > 0L;
+        float t = (Util.getMillis() % 3_600_000L) / 50.0F;
 
-        final int[] sides = sampleSides(menu.getBlockPos());
+        int[] sides = sampleSides(menu.getBlockPos());
         int flowingCount = 0;
-        for (int s : sides) {
-            if (s == 1) {
+        for (int side : sides) {
+            if (side == 1) {
                 flowingCount++;
             }
         }
 
-        final float energyFrac = fraction(energy, capacity);
-        final float animTime = (Util.getMillis() % 3_600_000L) / 50.0F;
-        final float spinSpeed = running ? (0.35F + 0.65F * (Math.max(1, flowingCount) / 4.0F)) : 0.0F;
-
-        // 1. Classic 1.7.10 steel window + title bar + holographic display.
         GuiBigSC.window(g, x, y, true, 4);
         GuiBigSC.titleBar(g, font, x, y, title, menu.getSyncedOutputTier());
-        GuiHoloSC.screen(
-                g,
-                x + SCMenuLayout.SCREEN_X,
-                y + SCMenuLayout.SCREEN_Y,
-                SCMenuLayout.SCREEN_W,
-                SCMenuLayout.SCREEN_H
-        );
-        GuiHoloSC.glint(
-                g,
-                x + SCMenuLayout.SCREEN_X + 2,
-                y + SCMenuLayout.SCREEN_Y + 2,
-                SCMenuLayout.SCREEN_W - 4,
-                SCMenuLayout.SCREEN_H - 4
-        );
+        GuiHoloSC.screen(g, x + SCMenuLayout.SCREEN_X, y + SCMenuLayout.SCREEN_Y,
+                SCMenuLayout.SCREEN_W, SCMenuLayout.SCREEN_H);
+        GuiHoloSC.glint(g, x + SCMenuLayout.SCREEN_X + 2, y + SCMenuLayout.SCREEN_Y + 2,
+                SCMenuLayout.SCREEN_W - 4, SCMenuLayout.SCREEN_H - 4);
 
-        // 2. Top-left: live cobblestone hydro channel & spinning paddle water wheel.
-        drawHydroWheelWindow(
-                g,
-                x + WHEEL_X,
-                y + WHEEL_Y,
-                WHEEL_W,
-                WHEEL_H,
-                animTime,
-                spinSpeed,
-                flowingCount,
-                running
-        );
+        Gui25DSceneSC.draw(g, "water_wheel", 256, 96,
+                x + 12, y + 25, 128, 48, working, powerOn);
 
-        // 3. Top-right: engineering chain (gearbox shaft -> copper hydro-dynamo -> green power bus).
-        drawStatusHeader(g, font, x + 86, y + 27, 118, powerOn, running, flowingCount, energy, capacity);
-        drawGearboxShaft(g, x + WHEEL_X + WHEEL_W, y + 50, x + DYN_X + 2, animTime, spinSpeed, running);
-        drawDynamoCoil(g, x + DYN_X, y + DYN_Y, DYN_W, DYN_H, animTime, running);
-        drawGreenPowerBus(
-                g,
-                x + DYN_X + DYN_W - 1,
-                y + 50,
-                x + SCMenuLayout.SCREEN_X + SCMenuLayout.SCREEN_W - 2,
-                animTime,
-                running
-        );
+        int endX = x + SCMenuLayout.SCREEN_X + SCMenuLayout.SCREEN_W - 2;
+        drawGreenPowerBus(g, x + 139, y + 50, endX, t, working);
 
-        // 4. Bottom-left: 4-side flow compass + 4 blue step segments.
-        drawCompassCard(g, font, x + COMP_X, y + COMP_Y, COMP_W, COMP_H, sides, flowingCount);
-
-        // 5. Bottom-right: vertically centered live green oscilloscope.
-        drawOscilloscope(
-                g,
-                font,
-                x + SCOPE_X,
-                y + SCOPE_Y,
-                SCOPE_W,
-                SCOPE_H,
-                animTime,
-                powerOn,
-                running,
-                output,
-                rated
-        );
-
-        // 6. Battery charger slot in bottom bar under the energy gauge (1.7.10 layout).
-        ItemStack battery = menu.getSlot(2).getItem();
-        long batCharge = 0L;
-        long batCap = 0L;
-        if (!battery.isEmpty()) {
-            IEnergyItemSC euItem = battery.getCapability(SCCapabilities.EU_ITEM);
-            if (euItem != null) {
-                batCharge = euItem.getEnergy(battery);
-                batCap = euItem.getMaxEnergy(battery);
+        if (working) {
+            float speed = 0.35F + 0.65F * Math.max(1, flowingCount) / 4.0F;
+            for (int i = 0; i < 9; i++) {
+                float p = (t * speed * 0.12F + i / 9.0F) % 1.0F;
+                int sx = x + 39 + i * 2 + Math.round((i - 4) * p * 2.0F);
+                int sy = y + 67 - (int) Math.round(4.0D * p * (1.0D - p) * (4 + i % 5));
+                g.fill(sx, sy, sx + 2, sy + 1, 0xCCBCEAFF);
+                g.fill(sx, sy, sx + 1, sy + 1, 0xEEFFFFFF);
             }
+            Gui25DSceneSC.drawSparks(g, x + 121, y + 53,
+                    13, 10, t, SCOPE_GREEN, 5);
+            Gui25DSceneSC.drawFlowPackets(g, x + 141, endX,
+                    y + 52, t, SCOPE_GREEN, 3);
         }
-        boolean chargingBat = powerOn && energy > 0L && !battery.isEmpty() && batCap > 0L && batCharge < batCap;
-        GuiBatterySlotSC.draw(g, x, y, battery, batCharge, batCap, true, chargingBat);
 
-        // 7. Far right sidebar: approved Variant 1 energy gauge + power/redstone buttons.
-        GuiEnergyGaugeSC.draw(
-                g,
-                x + SCMenuLayout.GAUGE_X,
-                y + SCMenuLayout.POWER_GAUGE_Y,
-                SCMenuLayout.GAUGE_W,
-                SCMenuLayout.POWER_GAUGE_H,
-                energyFrac
-        );
+        drawStatusHeader(g, font, x + 86, y + 27, 118,
+                powerOn, working, flowingCount, energy, capacity);
+        drawCompassCard(g, font, x + COMP_X, y + COMP_Y,
+                COMP_W, COMP_H, sides, flowingCount);
+        drawOscilloscope(g, font, x + SCOPE_X, y + SCOPE_Y,
+                SCOPE_W, SCOPE_H, t, powerOn, working, output, rated);
+
+        ItemStack battery = menu.getSlot(2).getItem();
+        IEnergyItemSC item = battery.isEmpty() ? null : battery.getCapability(SCCapabilities.EU_ITEM);
+        long charge = item == null ? 0L : item.getEnergy(battery);
+        long maxCharge = item == null ? 0L : item.getMaxEnergy(battery);
+        GuiBatterySlotSC.draw(g, x, y, battery, charge, maxCharge, true,
+                powerOn && energy > 0L && maxCharge > 0L && charge < maxCharge);
+
+        GuiEnergyGaugeSC.draw(g, x + SCMenuLayout.GAUGE_X, y + SCMenuLayout.POWER_GAUGE_Y,
+                SCMenuLayout.GAUGE_W, SCMenuLayout.POWER_GAUGE_H, fraction(energy, capacity));
         powerWidget.drawButtons(g, x, y, mouseX, mouseY);
         powerWidget.drawGaugeOffOverlay(g, font, x, y);
     }

@@ -44,6 +44,16 @@ public class ReplicatorViewSC extends AbstractContainerScreen<Phase5MenusSC.Repl
 
     private final List<Btn> buttons = new ArrayList<>();
     private final GuiPowerSC powerWidget;
+    private final Gui3DShowcaseSC.Rotation scanner3D =
+            new Gui3DShowcaseSC.Rotation(30F, 18F, 1.8F, -70F, 70F);
+    private final Gui3DShowcaseSC.Rotation synth3D =
+            new Gui3DShowcaseSC.Rotation(35F, 18F, 1.5F, -70F, 70F);
+
+    private Gui3DShowcaseSC.Rotation projectionAt(double mx, double my) {
+        if (GuiBigSC.isOver(84, 37, 29, 24, mx, my)) return scanner3D;
+        if (GuiBigSC.isOver(84, 79, 29, 17, mx, my)) return synth3D;
+        return null;
+    }
 
     public ReplicatorViewSC(Phase5MenusSC.ReplicatorMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
@@ -52,9 +62,9 @@ public class ReplicatorViewSC extends AbstractContainerScreen<Phase5MenusSC.Repl
         powerWidget = new GuiPowerSC(new GuiPowerSC.PowerView() {
             @Override public boolean isPowerOn() { return powered(); }
             @Override public int getRedstoneMode() { return redstone(); }
-            @Override public Tier inputTier() { return Tier.XV; }
-            @Override public Tier lineTier() { return null; }
-            @Override public boolean acceptsAnyVoltage() { return false; }
+            @Override public Tier inputTier() { return menu.getSyncedInputTier(); }
+            @Override public Tier lineTier() { return menu.getSyncedLineTier(); }
+            @Override public boolean acceptsAnyVoltage() { return menu.isSyncedAcceptsAnyVoltage(); }
         });
     }
 
@@ -189,45 +199,19 @@ public class ReplicatorViewSC extends AbstractContainerScreen<Phase5MenusSC.Repl
                 "Стоп", "Остановить синтез", mode() == 0, true));
     }
 
-    private static void drawProjection(GuiGraphics g, int x, int y, int w, int h,
-                                       float anim, boolean active, boolean synthesis) {
-        int cx = x + w / 2, cy = y + h / 2;
-        int edge = active ? (synthesis ? VIOLET : CYAN) : 0xFF345264;
-        int glow = synthesis ? 0x556F36D2 : 0x5531DDEF;
-        int r = synthesis ? 3 : 4;
+    private void drawProjection(GuiGraphics g, int x, int y, int w, int h,
+                                float anim, boolean active, boolean synthesis) {
+        Gui3DShowcaseSC.Rotation rotation = synthesis ? synth3D : scanner3D;
+        ItemStack stack = menu.getSlot(synthesis ? SLOT_OUTPUT : SLOT_SCAN).getItem();
+        if (stack.isEmpty() && synthesis) {
+            stack = menu.getSlot(SLOT_SCAN).getItem();
+        }
+        int accent = synthesis ? VIOLET : CYAN;
         g.fill(x, y, x + w, y + h, 0xFF061019);
-        for (int i = 3; i < h; i += 4)
-            g.fill(x, y + i, x + w, y + i + 1, 0xFF102634);
-
-        int top = cy - r * 2, bottom = cy + r * 2;
-        for (int i = 0; i <= r; i++) {
-            int span = i * 2;
-            g.fill(cx - span, top + i, cx - span + 2, top + i + 1, edge);
-            g.fill(cx + span - 1, top + i, cx + span + 1, top + i + 1, edge);
-            g.fill(cx - span, cy - i, cx - span + 2, cy - i + 1, edge);
-            g.fill(cx + span - 1, cy - i, cx + span + 1, cy - i + 1, edge);
-            g.fill(cx - span, bottom - i, cx - span + 2, bottom - i + 1, edge);
-            g.fill(cx + span - 1, bottom - i, cx + span + 1, bottom - i + 1, edge);
-        }
-        g.fill(cx - 2 * r, cy - r, cx - 2 * r + 1, cy + r + 1, edge);
-        g.fill(cx + 2 * r, cy - r, cx + 2 * r + 1, cy + r + 1, edge);
-        g.fill(cx, cy, cx + 1, bottom + 1, edge);
-
-        if (!active) return;
-        int offset = (int) (anim * 0.7F) % (h - 4);
-        int beam = synthesis ? y + h - 3 - offset
-                : y + 2 + (int) ((Math.sin(anim * 0.22F) + 1.0) * (h - 5) * 0.5);
-        g.fill(x + 1, beam - 1, x + w - 1, beam + 2, glow);
-        g.fill(x + 1, beam, x + w - 1, beam + 1, edge);
-        g.fill(cx - 3, beam, cx + 4, beam + 1, 0xFFFFFFFF);
-
-        if (synthesis) {
-            for (int i = 0; i < 6; i++) {
-                int px = x + 2 + (i * 11) % (w - 4);
-                int py = y + h - 2 - ((int) anim + i * 5) % (h - 2);
-                g.fill(px, py, px + 1, py + 1, VIOLET);
-            }
-        }
+        Gui3DShowcaseSC.renderSpinningItem3D(
+                g, x, y, w, h, rotation.yaw(), rotation.pitch(),
+                anim, active, accent, stack
+        );
     }
 
     private void drawMatter(GuiGraphics g, int x, int y) {
@@ -289,6 +273,16 @@ public class ReplicatorViewSC extends AbstractContainerScreen<Phase5MenusSC.Repl
             return;
         }
 
+        Gui3DShowcaseSC.Rotation projection = projectionAt(mx, my);
+        if (projection != null && !scanner3D.dragging() && !synth3D.dragging()) {
+            boolean synthesis = projection == synth3D;
+            ItemStack stack = menu.getSlot(synthesis ? SLOT_OUTPUT : SLOT_SCAN).getItem();
+            String label = stack.isEmpty()
+                    ? (synthesis ? "3D — Камера синтезатора" : "3D — Камера сканера")
+                    : "3D — " + stack.getHoverName().getString();
+            Gui3DShowcaseSC.tooltip3D(g, font, mouseX, mouseY, label);
+            return;
+        }
         List<Component> powerTip = powerWidget.tooltip(mx, my);
         if (!powerTip.isEmpty()) {
             g.renderComponentTooltip(font, powerTip, mouseX, mouseY);
@@ -320,6 +314,10 @@ public class ReplicatorViewSC extends AbstractContainerScreen<Phase5MenusSC.Repl
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        Gui3DShowcaseSC.Rotation projection = projectionAt(mouseX - leftPos, mouseY - topPos);
+        if (projection != null && projection.click(button)) {
+            return true;
+        }
         if (button == 0) {
             double mx = mouseX - leftPos, my = mouseY - topPos;
             if (GuiBigSC.isOver(SCMenuLayout.GAUGE_X + 16, SCMenuLayout.GAUGE_Y,
@@ -327,9 +325,8 @@ public class ReplicatorViewSC extends AbstractContainerScreen<Phase5MenusSC.Repl
                 send(SCMenuLayout.BTN_REDSTONE, (redstone() + 1) % 3);
                 return true;
             }
-            if (GuiBigSC.isOver(SCMenuLayout.GAUGE_X, SCMenuLayout.GAUGE_Y,
-                    SCMenuLayout.POWER_W, SCMenuLayout.POWER_BTN_H, mx, my)) {
-                send(SCMenuLayout.BTN_POWER, 0);
+            if (powerWidget.mouseClicked(mouseX, mouseY, button, leftPos, topPos,
+                    menu.containerId, menu.getMenuBlockPos())) {
                 return true;
             }
             for (Btn b : buttons) {
@@ -340,5 +337,19 @@ public class ReplicatorViewSC extends AbstractContainerScreen<Phase5MenusSC.Repl
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return scanner3D.drag(button, dx, dy)
+                || synth3D.drag(button, dx, dy)
+                || super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        return scanner3D.release(button)
+                || synth3D.release(button)
+                || super.mouseReleased(mx, my, button);
     }
 }

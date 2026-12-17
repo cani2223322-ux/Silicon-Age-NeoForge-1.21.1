@@ -42,10 +42,9 @@ public final class Phase5ScreensSC {
             power = powered ? new GuiPowerSC(new GuiPowerSC.PowerView() {
                 public boolean isPowerOn() { return on(2); }
                 public int getRedstoneMode() { return (int) v(3); }
-                // Phase5 snapshot does not transmit voltage tiers.
-                public Tier inputTier() { return Tier.LV; }
-                public Tier lineTier() { return null; }
-                public boolean acceptsAnyVoltage() { return false; }
+                public Tier inputTier() { return menu.getSyncedInputTier(); }
+                public Tier lineTier() { return menu.getSyncedLineTier(); }
+                public boolean acceptsAnyVoltage() { return menu.isSyncedAcceptsAnyVoltage(); }
             }) : null;
         }
 

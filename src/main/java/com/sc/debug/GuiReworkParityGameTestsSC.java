@@ -292,4 +292,84 @@ public final class GuiReworkParityGameTestsSC {
 
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void allMachinesStartPowerOffByDefault(GameTestHelper h) {
+        var storageLv = net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                .getOptional(SiliconAgeMod.id("energy_storage_lv"));
+        check(h, storageLv.isPresent(), "Missing energy_storage_lv");
+
+        Block[] blocks = {
+                com.sc.init.SCContent0.CRUSHER.get(),
+                SCContent4.machineBlock(MachineType.ORE_WASHER).get(),
+                com.sc.init.SCContent0.SOLID_FUEL_GENERATOR.get(),
+                SCContent4.generatorBlock(GeneratorType.STEAM_TURBINE).get(),
+                storageLv.orElseThrow(),
+                SCContent5.AUTOFARM.get(),
+                SCContent7.ARMOR_STATION.get(),
+                SCContent7.SINGULAR_STATION.get(),
+                SCContent5.REPLICATOR.get()
+        };
+
+        for (int i = 0; i < blocks.length; i++) {
+            var be = place(h, i, blocks[i], com.sc.blockentity.BlockEntityEnergyBase.class);
+            String name = blocks[i].getDescriptionId();
+
+            check(h, !be.isPowerOn(), name + " powered on after placement");
+            check(h, !be.isEffectivePowerOn(), name + " effectively powered after placement");
+
+            be.setPowerOn(true);
+            check(h, be.isPowerOn(), name + " failed to enable before placement reset");
+
+            be.applyPlacedFromItem(new ItemStack(blocks[i]));
+            check(h, !be.isPowerOn(), name + " powered on after applyPlacedFromItem");
+            check(h, !be.isEffectivePowerOn(), name + " effectively powered after reset");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void overvoltageLineDetectionProtectsSwitchedOffMachine(GameTestHelper h) {
+        var storageHv = net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                .getOptional(SiliconAgeMod.id("energy_storage_hv"));
+        check(h, storageHv.isPresent(), "Missing energy_storage_hv");
+
+        var block = SCContent4.machineBlock(MachineType.ORE_WASHER).get();
+        var machine = place(h, 0, block, BlockEntityMachineSC.class);
+        var hvPos = new BlockPos(2, 1, 1);
+        h.setBlock(hvPos, storageHv.orElseThrow().defaultBlockState()
+                .setValue(com.sc.block.BlockEnergyStorageSC.FACING, net.minecraft.core.Direction.WEST));
+        var source = (com.sc.blockentity.BlockEntityEnergyBase) h.getLevel().getBlockEntity(h.absolutePos(hvPos));
+        check(h, source != null, "Missing HV storage BE");
+
+        check(h, machine.inputTier() == Tier.LV, "Expected LV machine");
+        check(h, !machine.isPowerOn(), "Fresh LV machine powered on");
+        check(h, source.outputTier() == Tier.HV, "Expected HV source");
+
+        source.setEnergyStoredDirect(source.getMaxEnergyStored());
+        source.setPowerOn(true);
+        check(h, source.isEffectivePowerOn(), "HV source disabled");
+        check(h, source.offerableEnergy() > 0L, "HV source offers no EU");
+
+        var pos = machine.getBlockPos();
+        long initialEnergy = machine.getEnergyStored();
+
+        h.runAfterDelay(10, () -> {
+            check(h, h.getLevel().getBlockState(pos).is(block),
+                    "Switched-off LV machine exploded");
+            check(h, !machine.isRemoved() && h.getLevel().getBlockEntity(pos) == machine,
+                    "LV block entity removed or replaced");
+            check(h, !machine.isPowerOn(), "LV machine unexpectedly enabled");
+            check(h, machine.getEnergyStored() == initialEnergy,
+                    "Switched-off LV machine accepted EU");
+            check(h, machine.demandedEnergy() == 0L, "Disabled machine demands EU");
+
+            var line = machine.strongestAdjacentLineTier();
+            check(h, line == Tier.HV, "Expected adjacent HV line, got " + line);
+            check(h, machine.inputTier().excessTiersOf(line) > 0,
+                    "HV line not classified as overvoltage");
+
+            h.succeed();
+        });
+    }
 }

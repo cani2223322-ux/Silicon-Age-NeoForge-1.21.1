@@ -139,7 +139,10 @@ public final class BridgeBlocksAndEntitiesSC {
     }
 
     public static class BridgeEnergyPortBlockEntity extends BlockEntityEnergyBase {
-        public BridgeEnergyPortBlockEntity(BlockPos p, BlockState s) { super(SCContent8.BRIDGE_ENERGY_PORT_BE.get(), p, s, Tier.SV, 0); }
+        public BridgeEnergyPortBlockEntity(BlockPos p, BlockState s) {
+            super(SCContent8.BRIDGE_ENERGY_PORT_BE.get(), p, s, Tier.SV, 0);
+            this.powerOn = true;
+        }
         @Override public boolean isEnergySink(@Nullable Direction d) { return true; }
         @Override public boolean isEnergySource(@Nullable Direction d) { return false; }
         @Override public boolean acceptsAnyVoltage() { return true; }

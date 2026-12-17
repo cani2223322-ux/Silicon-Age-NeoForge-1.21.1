@@ -192,35 +192,21 @@ final class MvChemWaferViewSC {
             g.fill(bx, y + 24, bx + 31, y + 36, selected ? CYAN : FRAME);
             g.fill(bx + 1, y + 25, bx + 30, y + 35,
                     selected ? 0xFF104456 : DARK);
-            TextFitSC.drawCentered(
-                    g, font, MODES[i], bx + 15, y + 26, 28,
-                    selected ? WHITE : LABEL
-            );
+            TextFitSC.drawCentered(g, font, MODES[i], bx + 15, y + 26,
+                    28, selected ? WHITE : LABEL);
         }
 
         int a = x + 112;
         int b = y + 38;
         LVMachineViewHelperSC.drawCard(g, a, b, 57, 57);
-        g.fill(a + 3, b + 3, a + 54, b + 54, DARK);
-        g.fill(a + 4, b + 19, a + 27, b + 52, 0xFF193522);
-        g.fill(a + 30, b + 19, a + 53, b + 52, 0xFF0D3042);
-        g.fill(a + 4, b + 18, a + 27, b + 19, 0xFF538749);
-        g.fill(a + 30, b + 18, a + 53, b + 19, 0xFF2784A2);
-
-        for (int row = 19; row < 52; row += 4) {
-            g.fill(a + 27, b + row, a + 30, b + row + 2, LIGHT);
-            g.fill(a + 27, b + row + 2, a + 30, b + row + 4, SHADOW);
-        }
-
-        drawElectrode(g, a + 8, b + 13, working ? CHLORINE : STEEL, true);
-        drawElectrode(g, a + 43, b + 13, working ? CYAN : STEEL, false);
-
-        TextFitSC.drawCentered(g, font, "Cl2", a + 16, b + 4, 22, CHLORINE);
-        TextFitSC.drawCentered(g, font, "H2", a + 41, b + 4, 22, CYAN);
+        Gui25DSceneSC.draw(g, "chlor_alkali", 80, 128,
+                a + 1, b + 1, 55, 55, working, menu.isSyncedPowerOn());
 
         if (working) {
-            drawBubbles(g, a + 16, b + 13, time, CHLORINE);
-            drawBubbles(g, a + 32, b + 13, time + 13.0F, CYAN);
+            Gui25DSceneSC.drawBubbles(g, a + 17, b + 20, 10, 25, time, CHLORINE, 6);
+            Gui25DSceneSC.drawBubbles(g, a + 30, b + 20, 10, 25, time + 7, CYAN, 6);
+            Gui25DSceneSC.drawSparks(g, a + 21, b + 15, 3, 3, time, CHLORINE, 3);
+            Gui25DSceneSC.drawSparks(g, a + 35, b + 15, 3, 3, time + 4, CYAN, 3);
         }
 
         TextFitSC.drawCentered(g, font, "Анод", a + 13, y + 98, 26, CHLORINE);
@@ -264,55 +250,33 @@ final class MvChemWaferViewSC {
         int a = x + 115;
         int b = y + 25;
         LVMachineViewHelperSC.drawCard(g, a, b, 88, 55);
-        g.fill(a + 2, b + 2, a + 86, b + 53, DARK);
-
-        for (int i = 0; i < 13; i++) {
-            int inset = 13 - (int) Math.round(
-                    Math.sqrt(169.0 - (12 - i) * (12 - i))
-            );
-            g.fill(a + 7 + inset, b + 4 + i,
-                    a + 81 - inset, b + 5 + i, STEEL);
-            if (i > 1) {
-                g.fill(a + 9 + inset, b + 4 + i,
-                        a + 79 - inset, b + 5 + i, 0xFF10232F);
-            }
-        }
-        g.fill(a + 7, b + 17, a + 81, b + 47, STEEL);
-        g.fill(a + 9, b + 17, a + 79, b + 47, 0xFF10232F);
-        g.fill(a + 10, b + 16, a + 11, b + 44, 0xFF426478);
-        g.fill(a + 77, b + 18, a + 78, b + 44, 0xFF284857);
+        Gui25DSceneSC.draw(g, "cvd_chamber", 112, 144,
+                a + 1, b + 1, 86, 53, working, power);
 
         if (working) {
-            for (int i = 0; i < 14; i++) {
-                int px = a + 13 + (i * 17) % 61;
-                int py = b + 16 + (int) ((time * 0.45F + i * 5.3F) % 28);
-                g.fill(px, py, px + 1, py + 1, 0xFF52809A);
+            for (int i = 0; i < 3; i++) {
+                int rx = a + 34 + i * 10;
+                float phase = time + i * 3.0F;
+                int alpha = 65 + (int) (24 * Math.sin(phase * 0.32F));
+                int glow = (alpha << 24) | 0x00FF6518;
+                g.fill(rx - 3, b + 21, rx - 1, b + 39, glow);
+                g.fill(rx + 2, b + 21, rx + 4, b + 39, glow);
+                g.fill(rx - 3, b + 19, rx + 4, b + 22, glow);
+                Gui25DSceneSC.drawPulseAura(g, rx, b + 22, 4, phase, 0xFFFF701C);
+            }
+
+            for (int i = 0; i < 10; i++) {
+                int px = a + 30 + (i * 11) % 28
+                        + (int) Math.round(Math.sin(time * 0.17F + i));
+                int py = b + 34 - (int) ((time * 0.48F + i * 3.7F) % 22);
+                g.fill(px, py, px + 1, py + 2, 0x77FFE2BC);
             }
         }
 
-        for (int i = 0; i < 3; i++) {
-            drawSiliconRod(g, a + 17 + i * 20, b + 21,
-                    progress, time + i * 2.0F, working);
-        }
-
-        g.fill(a + 4, b + 46, a + 84, b + 52, SHADOW);
-        g.fill(a + 4, b + 46, a + 84, b + 48, LIGHT);
-        g.fill(a + 8, b + 49, a + 80, b + 51, STEEL);
-        for (int i = 0; i < 6; i++) {
-            int px = a + 17 + i * 10;
-            g.fill(px - 1, b + 44, px + 3, b + 49, 0xFFAD7939);
-        }
-
-        g.fill(a + 22, b + 5, a + 66, b + 17, working ? RED : FRAME);
-        g.fill(a + 23, b + 6, a + 65, b + 16, 0xFF241716);
-        TextFitSC.drawCentered(
-                g, font, "1100°C", a + 44, b + 7, 40, working ? AMBER : LABEL
-        );
-
+        long eu = menu.getSyncedEffectiveEuPerTick();
         LVMachineViewHelperSC.drawOscilloscope(
                 g, font, a, y + 83, 88, 29, time, working, power,
-                menu.getSyncedEffectiveEuPerTick(),
-                working ? "-" + menu.getSyncedEffectiveEuPerTick() + " EU/t" : "0 EU/t"
+                eu, working ? "-" + eu + " EU/t" : "0 EU/t"
         );
     }
 
@@ -350,60 +314,16 @@ final class MvChemWaferViewSC {
         int a = x + 80;
         int b = y + 25;
         LVMachineViewHelperSC.drawCard(g, a, b, 103, 47);
-        g.fill(a + 2, b + 2, a + 101, b + 45, DARK);
+        Gui25DSceneSC.draw(g, "wire_saw", 176, 96,
+                a + 1, b + 1, 101, 45, working, menu.isSyncedPowerOn());
 
-        for (int i = 8; i < 100; i += 9) {
-            g.fill(a + i, b + 3, a + i + 1, b + 44, GRID);
-        }
-
-        g.fill(a + 6, b + 5, a + 97, b + 9, STEEL);
-        g.fill(a + 6, b + 5, a + 97, b + 6, LIGHT);
-        g.fill(a + 6, b + 9, a + 11, b + 40, SHADOW);
-        g.fill(a + 92, b + 9, a + 97, b + 40, SHADOW);
-        g.fill(a + 5, b + 39, a + 98, b + 43, STEEL);
-
-        g.fill(a + 27, b + 16, a + 75, b + 38, SHADOW);
-        g.fill(a + 24, b + 19, a + 78, b + 35, STEEL);
-        g.fill(a + 27, b + 17, a + 75, b + 22, LIGHT);
-        g.fill(a + 27, b + 23, a + 75, b + 30, 0xFF8A97A7);
-        g.fill(a + 27, b + 32, a + 75, b + 37, 0xFF526071);
-
-        int cut = Math.round(progress * 19.0F);
-        for (int i = 0; i < 8; i++) {
-            int px = a + 30 + i * 6;
-            if (cut > 0) {
-                g.fill(px, b + 17, px + 1, b + 17 + cut, DARK);
-            }
-        }
-
-        int wireY = b + 13 + cut;
-        int offset = working ? (int) Math.round(Math.sin(time * 0.7) * 3) : 0;
-        for (int i = 0; i < 3; i++) {
-            int wy = wireY + i * 2;
-            g.fill(a + 10, wy, a + 93, wy + 1, working ? WHITE : STEEL);
-            for (int j = 0; j < 10; j++) {
-                int px = a + 15 + j * 8 + offset;
-                g.fill(px, wy, px + 2, wy + 1, working ? CYAN : LIGHT);
-            }
-        }
-
-        for (int side = 0; side < 2; side++) {
-            int cx = a + (side == 0 ? 14 : 89);
-            g.fill(cx - 4, wireY - 2, cx + 5, wireY + 7, SHADOW);
-            g.fill(cx - 3, wireY - 1, cx + 4, wireY + 6, STEEL);
-            g.fill(cx - 1, wireY + 1, cx + 2, wireY + 4, DARK);
-            g.fill(cx - 2 + offset / 2, wireY, cx + offset / 2, wireY + 2, LIGHT);
-        }
-
-        for (int i = 0; i < 4; i++) {
-            int px = a + 29 + i * 15;
-            g.fill(px - 2, b + 8, px + 3, b + 12, STEEL);
-            if (working) {
-                int py = b + 12 + (int) ((time * 1.4F + i * 5.3F) % 22);
-                g.fill(px, py, px + 1, py + 3, CYAN);
-                g.fill(px - 1, py + 2, px + 2, py + 4, CYAN);
-                g.fill(px, py + 2, px + 1, py + 3, WHITE);
-            }
+        if (working) {
+            int wireY = b + 25;
+            int sx = a + 51 + (int) Math.round(Math.sin(time * 0.42F) * 17);
+            Gui25DSceneSC.drawSparks(g, sx, wireY, 5, 3, time, AMBER, 5);
+            Gui25DSceneSC.drawSparks(g, a + 102 - (sx - a), wireY,
+                    3, 2, time + 6, CYAN, 3);
+            Gui25DSceneSC.drawFlowPackets(g, a + 24, a + 79, wireY, time, CYAN, 4);
         }
 
         int lit = Math.clamp((int) (progress * 8.0F), 0, 8);

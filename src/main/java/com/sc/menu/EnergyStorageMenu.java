@@ -42,7 +42,7 @@ public class EnergyStorageMenu extends AbstractContainerMenu
     private static final int HOTBAR_START = 33;
     private static final int PLAYER_END = 42;
 
-    private static final int STATE_SIZE = 12;
+    private static final int STATE_SIZE = 13;
     private static final double MAX_DISTANCE_SQR = 64.0D;
     private static final Tier[] TIERS = Tier.values();
 
@@ -184,6 +184,7 @@ public class EnergyStorageMenu extends AbstractContainerMenu
             return;
         }
 
+        Tier line = storage.strongestAdjacentLineTier();
         long[] state = {
                 storage.getEnergyStored(),
                 storage.getMaxEnergyStored(),
@@ -196,7 +197,8 @@ public class EnergyStorageMenu extends AbstractContainerMenu
                 storage.getExtraOutputMask(),
                 Math.max(1, storage.getPacketsPerTick()),
                 storage.isChargePad() ? 1L : 0L,
-                storage.isPadOwnerOnly() ? 1L : 0L
+                storage.isPadOwnerOnly() ? 1L : 0L,
+                line == null ? -1L : line.ordinal()
         };
 
         if (!Arrays.equals(lastSentState, state)) {
@@ -254,6 +256,11 @@ public class EnergyStorageMenu extends AbstractContainerMenu
 
     public boolean isSyncedAcceptsAnyVoltage() {
         return syncedState[6] == 1L;
+    }
+
+    public Tier getSyncedLineTier() {
+        long ord = syncedState[12];
+        return ord >= 0L && ord < TIERS.length ? TIERS[(int) ord] : null;
     }
 
     public long getSyncedFlowPerTick() {

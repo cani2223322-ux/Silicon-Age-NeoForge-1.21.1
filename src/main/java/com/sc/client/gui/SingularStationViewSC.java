@@ -37,10 +37,11 @@ public class SingularStationViewSC
     private static final int CARD_X = 54, CARD_W = 80;
     private static final int BAR_Y = 59, BAR_H = 13;
     private static final int BUTTON_H = 12;
-    private static final int TANK_Y = 26, TANK_W = 14, TANK_H = 70;
+    private static final int TANK_Y = 26, TANK_W = 16, TANK_H = 70;
     private static final int TANK_CAPACITY = 32_000;
+    private static final int VIEW_X = 55, VIEW_Y = 25, VIEW_W = 34, VIEW_H = 32;
 
-    private static final int[] TANK_X = {139, 156, 173, 190};
+    private static final int[] TANK_X = {138, 155, 172, 189};
     private static final String[] GAS_LABELS = {"СМ", "He", "D2", "Kr"};
     private static final String[] GAS_NAMES = {
             "Сингулярная материя", "Гелий", "Дейтерий", "Криптон"
@@ -62,6 +63,12 @@ public class SingularStationViewSC
     };
 
     private final GuiPowerSC powerWidget;
+    private final Gui3DShowcaseSC.Rotation arsenal3D =
+            new Gui3DShowcaseSC.Rotation(30F, 12F, 1.05F, -32F, 32F);
+
+    private boolean overArsenal(double mx, double my) {
+        return GuiBigSC.isOver(VIEW_X, VIEW_Y, VIEW_W, VIEW_H, mx, my);
+    }
 
     public SingularStationViewSC(Phase7MenusSC.SingularStationMenu menu,
                                  Inventory inv, Component title) {
@@ -73,9 +80,9 @@ public class SingularStationViewSC
             @Override public int getRedstoneMode() {
                 return (int) Math.clamp(menu.value(3), 0L, 2L);
             }
-            @Override public Tier inputTier() { return Tier.SV; }
-            @Override public Tier lineTier() { return null; }
-            @Override public boolean acceptsAnyVoltage() { return false; }
+            @Override public Tier inputTier() { return menu.getSyncedInputTier(); }
+            @Override public Tier lineTier() { return menu.getSyncedLineTier(); }
+            @Override public boolean acceptsAnyVoltage() { return menu.isSyncedAcceptsAnyVoltage(); }
         });
     }
 
@@ -140,23 +147,33 @@ public class SingularStationViewSC
     private void drawArsenal(GuiGraphics g, float anim) {
         g.fill(CARD_X, 24, CARD_X + CARD_W, 58, FRAME);
         g.fillGradient(55, 25, 133, 57, 0xFF1E1838, DARK);
-        g.fill(57, 25, 131, 26, 0xFF7656AD);
 
-        drawSingularity(g, 63, 31, anim, resonance());
-        TextFitSC.drawCentered(g, font, "Арсенал SV", 101, 28, 60, WHITE);
+        var stack = menu.getSlot(0).getItem();
+        g.pose().pushPose();
+        try {
+            g.pose().translate(-leftPos, -topPos, 0);
+            int vx = leftPos + VIEW_X, vy = topPos + VIEW_Y;
+            Gui3DShowcaseSC.renderSingularShowcase3D(
+                    g, vx, vy, VIEW_W, VIEW_H,
+                    arsenal3D.yaw(), arsenal3D.pitch(), anim,
+                    busy() || resonance(), stack
+            );
+        } finally {
+            g.pose().popPose();
+        }
 
+        TextFitSC.drawCentered(g, font, "Арсенал SV", 111, 27, 41, WHITE);
         int n = stabilisers();
-        drawPill(g, 37, "Стаб: " + n + "/4", n >= 4 ? GREEN : GOLD,
+        drawPill(g, 37, "Стаб " + n + "/4", n >= 4 ? GREEN : GOLD,
                 n >= 4 ? 0xFF10372E : 0xFF382D1C);
-        drawPill(g, 47, resonance() ? "Резонанс: ВКЛ" : "Резонанс: НЕТ",
+        drawPill(g, 47, resonance() ? "Рез. ВКЛ" : "Рез. НЕТ",
                 resonance() ? GREEN : RED, resonance() ? 0xFF10372E : 0xFF391C30);
     }
 
     private void drawPill(GuiGraphics g, int y, String label, int color, int bg) {
-        g.fill(58, y, 130, y + 9, bg);
-        g.fill(57, y + 1, 131, y + 8, bg);
-        g.fill(57, y + 2, 59, y + 7, color);
-        TextFitSC.drawCentered(g, font, label, 95, y + 1, 69, color);
+        g.fill(90, y, 132, y + 9, bg);
+        g.fill(90, y + 1, 92, y + 8, color);
+        TextFitSC.drawCentered(g, font, label, 112, y + 1, 38, color);
     }
 
     private static void drawSingularity(GuiGraphics g, int cx, int cy,
@@ -215,7 +232,7 @@ public class SingularStationViewSC
             FluidStack fluid = menu.fluidAt(i).copy();
             GuiTankGaugeSC.drawCompact(g, x, TANK_Y, TANK_W, TANK_H,
                     fluid, TANK_CAPACITY, false);
-            TextFitSC.drawCentered(g, font, GAS_LABELS[i], x + 7, 100, 16,
+            TextFitSC.drawCentered(g, font, GAS_LABELS[i], x + TANK_W / 2, 100, TANK_W,
                     i == 0 ? VIOLET : CYAN);
         }
     }
@@ -238,6 +255,12 @@ public class SingularStationViewSC
             return;
         }
         double mx = mouseX - leftPos, my = mouseY - topPos;
+        if (!arsenal3D.dragging() && overArsenal(mx, my)) {
+            var stack = menu.getSlot(0).getItem();
+            Gui3DShowcaseSC.tooltip3D(g, font, mouseX, mouseY,
+                    stack.isEmpty() ? "3D — Арсенал SV" : "3D — " + stack.getHoverName().getString());
+            return;
+        }
         List<Component> lines = new ArrayList<>(powerWidget.tooltip(mx, my));
         if (lines.isEmpty() && GuiBigSC.isOver(SCMenuLayout.GAUGE_X,
                 SCMenuLayout.POWER_GAUGE_Y, SCMenuLayout.GAUGE_W,
@@ -254,9 +277,9 @@ public class SingularStationViewSC
                     : fluid.getHoverName());
             lines.add(Component.literal(number(fluid.getAmount()) + " mB / 32 000 mB"));
         }
-        if (lines.isEmpty() && GuiBigSC.isOver(57, 37, 74, 9, mx, my)) {
+        if (lines.isEmpty() && GuiBigSC.isOver(90, 37, 42, 9, mx, my)) {
             lines.add(Component.literal("Стабилизаторы рядом: " + stabilisers() + " из 4"));
-        } else if (lines.isEmpty() && GuiBigSC.isOver(57, 47, 74, 9, mx, my)) {
+        } else if (lines.isEmpty() && GuiBigSC.isOver(90, 47, 42, 9, mx, my)) {
             lines.add(Component.literal(resonance() ? "Резонанс реактора активен" : "Нет резонанса реактора"));
         } else if (lines.isEmpty() && GuiBigSC.isOver(CARD_X, BAR_Y, CARD_W, BAR_H, mx, my)) {
             lines.add(Component.literal("Прогресс: " + number(menu.value(4)) + " / "
@@ -279,16 +302,13 @@ public class SingularStationViewSC
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (overArsenal(mouseX - leftPos, mouseY - topPos) && arsenal3D.click(button)) {
+            return true;
+        }
         if (button == 0) {
             double mx = mouseX - leftPos, my = mouseY - topPos;
-            if (GuiBigSC.isOver(SCMenuLayout.GAUGE_X + 16, SCMenuLayout.GAUGE_Y,
-                    10, SCMenuLayout.POWER_BTN_H, mx, my)) {
-                send(1);
-                return true;
-            }
-            if (GuiBigSC.isOver(SCMenuLayout.GAUGE_X, SCMenuLayout.GAUGE_Y,
-                    SCMenuLayout.POWER_W, SCMenuLayout.POWER_BTN_H, mx, my)) {
-                send(0);
+            if (powerWidget.mouseClicked(mouseX, mouseY, button, leftPos, topPos,
+                    menu.containerId, menu.getMenuBlockPos())) {
                 return true;
             }
             for (Action a : ACTIONS) {
@@ -298,5 +318,17 @@ public class SingularStationViewSC
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return arsenal3D.drag(button, dx, dy)
+                || super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        return arsenal3D.release(button)
+                || super.mouseReleased(mx, my, button);
     }
 }

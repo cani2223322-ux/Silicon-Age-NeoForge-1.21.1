@@ -325,21 +325,10 @@ final class SolarPanelViewSC {
      * Draws the framed live sky & angled photovoltaic solar panel diorama (70x47).
      */
     private static void drawSkyAndSolarWindow(
-            GuiGraphics g,
-            Font font,
-            int x,
-            int y,
-            int w,
-            int h,
-            float t,
-            GeneratorType type,
-            boolean seesSky,
-            boolean day,
-            boolean rain,
-            long dayTime,
-            boolean generating
+            GuiGraphics g, Font font, int x, int y, int w, int h,
+            float t, GeneratorType type, boolean seesSky, boolean day,
+            boolean rain, long dayTime, boolean generating
     ) {
-        // Outer cyan holographic frame.
         g.fill(x, y, x + w, y + h, 0xFF3A7B96);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF0A1620);
 
@@ -347,84 +336,53 @@ final class SolarPanelViewSC {
         int iy = y + 2;
         int iw = w - 4;
         int ih = h - 4;
+        int accent = solarPalette(type)[2];
 
         g.enableScissor(ix, iy, ix + iw, iy + ih);
         try {
+            Gui25DSceneSC.drawStretch(g, "solar_panel", 176, 112,
+                    ix, iy, iw, ih, generating && seesSky, true);
+
             if (!seesSky) {
-                // Dark obstructed roof & shadowed interior.
-                g.fillGradient(ix, iy, ix + iw, iy + ih, 0xFF1A2026, 0xFF0E1318);
-                // Stone blocks forming ceiling at top.
+                g.fill(ix, iy, ix + iw, iy + ih, 0xBB080E16);
                 for (int bx = ix; bx < ix + iw; bx += 11) {
-                    g.fill(bx, iy, Math.min(ix + iw, bx + 10), iy + 9, 0xFF3D434A);
-                    g.fill(bx, iy, Math.min(ix + iw, bx + 10), iy + 1, 0xFF565E68);
-                    g.fill(bx, iy + 8, Math.min(ix + iw, bx + 10), iy + 9, 0xFF252A30);
+                    g.fillGradient(bx, iy, Math.min(bx + 10, ix + iw), iy + 8,
+                            0xFF59636E, 0xFF252D36);
                 }
-                drawCenteredScaled(g, font, "НЕТ НЕБА", ix + iw / 2, iy + 12, iw - 6, 0.72F, 0xFFFF6868);
+                drawCenteredScaled(g, font, "НЕТ НЕБА", ix + iw / 2,
+                        iy + 12, iw - 6, 0.72F, 0xFFFF7878);
             } else {
-                // Sky gradient based on day/night & weather.
-                int skyTop;
-                int skyBot;
-                if (day) {
-                    skyTop = rain ? 0xFF3E566E : 0xFF4794DB;
-                    skyBot = rain ? 0xFF6B8096 : 0xFFAEE0FF;
-                } else {
-                    skyTop = rain ? 0xFF0A111D : 0xFF09142B;
-                    skyBot = rain ? 0xFF1A2434 : 0xFF1D335E;
-                }
-                g.fillGradient(ix, iy, ix + iw, iy + ih, skyTop, skyBot);
-
-                // Stars at night when clear.
-                if (!day && !rain) {
-                    int[][] stars = {{8, 5}, {19, 9}, {31, 4}, {44, 11}, {56, 6}, {61, 14}, {13, 16}};
-                    for (int i = 0; i < stars.length; i++) {
-                        int twinkle = (((int) (t * 0.25F) + i * 3) % 8 == 0) ? 0x88FFFFFF : 0xEEFFFFFF;
-                        g.fill(ix + stars[i][0], iy + stars[i][1], ix + stars[i][0] + 1, iy + stars[i][1] + 1, twinkle);
-                    }
-                }
-
-                // Drifting pixel clouds (darker in rain/night).
-                int cloudCol = day ? (rain ? 0xAA8E9EAB : 0xDDFFFFFF) : (rain ? 0x66404F62 : 0x446884AA);
-                int drift1 = Math.floorMod((int) (t * 0.14F), iw + 24) - 18;
-                int drift2 = Math.floorMod((int) (t * 0.09F) + 38, iw + 24) - 18;
-                drawCloud(g, ix + drift1, iy + 5, 16, cloudCol);
-                drawCloud(g, ix + drift2, iy + 13, 12, cloudCol);
-
-                // Sun (day) or Moon (night) travelling along an arc across the sky!
-                float arc = day ? (dayTime / 12_000.0F) : ((dayTime - 12_000L) / 12_000.0F);
-                int bodyX = ix + 8 + Math.round(arc * (iw - 16));
-                int bodyY = iy + 17 - (int) Math.round(Math.sin(arc * Math.PI) * 12.0D);
-
-                if (day) {
-                    int sunHalo = rain ? 0x33F0E6AA : 0x55FFF4A8;
-                    int sunCore = rain ? 0xFFD9CFA0 : 0xFFFFF8B8;
-                    int sunRim = rain ? 0xFFB8AE82 : 0xFFFFD84D;
-                    // Diagonal warm sunbeams toward the solar panel when clear.
+                if (!day) {
+                    g.fillGradient(ix, iy, ix + iw, iy + ih, 0xC009173B, 0x77122449);
                     if (!rain) {
-                        for (int r = -1; r <= 1; r++) {
-                            drawSunRay(g, bodyX, bodyY + 2, ix + 24 + r * 9, iy + ih - 10, 0x26FFF29E);
-                        }
+                        int mx = ix + 5 + Math.round((iw - 10)
+                                * ((dayTime - 12_000L) / 12_000.0F));
+                        int my = iy + 7;
+                        g.fill(mx - 3, my - 3, mx + 4, my + 4, 0x44A8C8FF);
+                        g.fill(mx - 2, my - 2, mx + 3, my + 3, 0xFFDCEBFF);
+                        g.fill(mx, my - 2, mx + 3, my + 1, 0xFF829ABB);
                     }
-                    g.fill(bodyX - 5, bodyY - 5, bodyX + 6, bodyY + 6, sunHalo);
-                    g.fill(bodyX - 4, bodyY - 4, bodyX + 5, bodyY + 5, sunRim);
-                    g.fill(bodyX - 3, bodyY - 3, bodyX + 4, bodyY + 4, sunCore);
-                } else {
-                    g.fill(bodyX - 4, bodyY - 4, bodyX + 5, bodyY + 5, 0x33A8C8FF);
-                    g.fill(bodyX - 3, bodyY - 3, bodyX + 4, bodyY + 4, 0xFFDCEBFF);
-                    g.fill(bodyX - 2, bodyY - 2, bodyX + 1, bodyY + 1, 0xFFB8CCE6);
                 }
-
-                // Animated falling rain streaks when raining.
                 if (rain) {
-                    for (int k = 0; k < 10; k++) {
-                        int rx = ix + ((k * 9 + (int) (t * 0.6F)) % iw);
-                        int ry = iy + ((k * 7 + (int) (t * 1.9F)) % ih);
-                        g.fill(rx, ry, rx + 1, Math.min(iy + ih, ry + 4), 0x779CD0FF);
+                    g.fill(ix, iy, ix + iw, iy + ih, 0x66405A72);
+                    for (int i = 0; i < 14; i++) {
+                        int rx = ix + Math.floorMod(i * 13 + (int) (t * 0.5F), iw);
+                        int ry = iy + Math.floorMod(i * 7 + (int) (t * 1.8F), ih);
+                        g.fill(rx, ry, rx + 1, ry + 4, 0x889CD0FF);
+                    }
+                }
+                if (generating && day && !rain) {
+                    int gx = ix + Math.floorMod((int) (t * 0.8F), iw + 12) - 6;
+                    for (int row = 0; row < 12; row++) {
+                        int px = gx - row / 2;
+                        g.fill(px, iy + ih - 17 + row, px + 2, iy + ih - 16 + row,
+                                0x44FFFFFF);
                     }
                 }
             }
 
-            // Tilted riveted photovoltaic solar panel on steel pedestal in lower foreground!
-            drawTiltedSolarPanel(g, ix + 7, iy + ih - 21, 44, 19, t, type, seesSky && generating);
+            g.fill(ix, iy + ih - 3, ix + iw, iy + ih, 0xCC08121C);
+            g.fill(ix + 1, iy + ih - 2, ix + iw - 1, iy + ih - 1, accent);
         } finally {
             g.disableScissor();
         }
@@ -594,63 +552,16 @@ final class SolarPanelViewSC {
      * vertical heatsink radiator fins, and live green electric sparks while generating.
      */
     private static void drawInverterBox(
-            GuiGraphics g,
-            int x,
-            int y,
-            int w,
-            int h,
-            float t,
-            boolean powerOn,
-            boolean generating
+            GuiGraphics g, int x, int y, int w, int h,
+            float t, boolean powerOn, boolean generating
     ) {
-        // Outer dark steel outline & beveled metallic frame.
-        g.fill(x, y, x + w, y + h, 0xFF1A2028);
-        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF6E7C8A, 0xFF3E4854);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0xFFA4B3C2);
-        g.fill(x + 1, y + 1, x + 2, y + h - 1, 0xFF8C9BA8);
+        Gui25DSceneSC.draw(g, "solar_inverter", 144, 80,
+                x, y, w, h, generating, powerOn);
 
-        // Corner bolts.
-        int[][] bolts = {{3, 3}, {w - 5, 3}, {3, h - 5}, {w - 5, h - 5}};
-        for (int[] b : bolts) {
-            g.fill(x + b[0], y + b[1], x + b[0] + 2, y + b[1] + 2, 0xFF28303A);
-            g.fill(x + b[0], y + b[1], x + b[0] + 1, y + b[1] + 1, 0xFFD0DCE8);
-        }
-
-        // Inner recessed faceplate.
-        g.fill(x + 5, y + 5, x + w - 5, y + h - 5, 0xFF252E38);
-
-        // Left side: status LED + ventilation louvers.
-        int ledCol = !powerOn ? 0xFFC43B3B : (generating ? 0xFF5AE66E : 0xFFE6B442);
-        g.fill(x + 7, y + 7, x + 13, y + 13, 0xFF131920);
-        g.fill(x + 8, y + 8, x + 12, y + 12, ledCol);
-        g.fill(x + 9, y + 8, x + 11, y + 10, 0xBBFFFFFF);
-
-        for (int ly = y + 15; ly <= y + 19; ly += 2) {
-            g.fill(x + 7, ly, x + 14, ly + 1, 0xFF121820);
-        }
-
-        // Center copper bus divider.
-        g.fill(x + 16, y + 6, x + 19, y + h - 6, 0xFF9C5E2E);
-        g.fill(x + 17, y + 6, x + 18, y + h - 6, 0xFFE3A45A);
-
-        // Right side: vertical steel heatsink radiator fins.
-        int finL = x + 21;
-        int finR = x + w - 6;
-        g.fill(finL - 1, y + 6, finR + 1, y + h - 6, 0xFF141A22);
-        for (int fx = finL; fx < finR; fx += 3) {
-            g.fill(fx, y + 7, fx + 2, y + h - 7, 0xFF7B8B9A);
-            g.fill(fx + 1, y + 7, fx + 2, y + h - 7, 0xFF47525E);
-        }
-
-        // Live neon-green electric sparks around inverter edges when generating.
         if (generating) {
-            int phase = (int) (t * 0.85F);
-            drawSpark(g, x + 10 + (phase * 5) % (w - 18), y - 2, -1, phase);
-            drawSpark(g, x + 8 + ((phase * 7 + 5) % (w - 16)), y + h, 1, phase + 2);
-            if (phase % 2 == 0) {
-                g.fill(x - 2, y + 6 + (phase % 12), x, y + 8 + (phase % 12), 0xAA7BFF9A);
-                g.fill(x + w, y + 8 + ((phase * 3) % 10), x + w + 2, y + 10 + ((phase * 3) % 10), 0xAA7BFF9A);
-            }
+            Gui25DSceneSC.drawFlowPackets(g, x - 35, x, y + 13, t, 0xFFFFCA46, 3);
+            Gui25DSceneSC.drawSparks(g, x + w / 2, y + h / 2,
+                    w / 2 - 3, h / 2 - 1, t, SCOPE_GREEN, 5);
         }
     }
 

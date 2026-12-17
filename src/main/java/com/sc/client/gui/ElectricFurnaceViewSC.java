@@ -466,121 +466,22 @@ final class ElectricFurnaceViewSC {
             boolean powerOn,
             boolean showIngot
     ) {
-        // Slanted top hood of the steel muffle furnace (rows 0..4).
-        for (int r = 0; r < 5; r++) {
-            int inset = 4 - r;
-            int col = r == 0 ? STEEL_LIGHT : (r == 4 ? STEEL_SHADOW : STEEL_MID);
-            g.fill(fx + inset, fy + r, fx + fw - inset, fy + r + 1, col);
-            if (r > 0 && r < 4) {
-                g.fill(fx + inset + 1, fy + r, fx + fw - inset - 1, fy + r + 1, STEEL_FACE);
-            }
-        }
+        Gui25DSceneSC.draw(g, "electric_furnace", 160, 128,
+                fx, fy, fw, fh, working, powerOn);
 
-        // Main riveted steel body frame (rows 5..fh).
-        int bodyT = fy + 5;
-        int bodyB = fy + fh;
-        g.fill(fx, bodyT, fx + fw, bodyB, STEEL_DARK);
-        g.fill(fx + 1, bodyT + 1, fx + fw - 1, bodyB - 1, STEEL_FACE);
-        g.fill(fx + 1, bodyT + 1, fx + fw - 1, bodyT + 2, STEEL_LIGHT);
-        g.fill(fx + 1, bodyT + 1, fx + 2, bodyB - 1, STEEL_LIGHT);
-        g.fill(fx + 1, bodyB - 2, fx + fw - 1, bodyB - 1, STEEL_SHADOW);
-        g.fill(fx + fw - 2, bodyT + 1, fx + fw - 1, bodyB - 1, STEEL_SHADOW);
+        if (!working) return;
 
-        // Rivets around the furnace casing.
-        drawRivet(g, fx + 3, bodyT + 2);
-        drawRivet(g, fx + fw - 5, bodyT + 2);
-        drawRivet(g, fx + fw / 2 - 1, bodyT + 2);
-        drawRivet(g, fx + 3, bodyB - 4);
-        drawRivet(g, fx + fw - 5, bodyB - 4);
-        drawRivet(g, fx + 3, (bodyT + bodyB) / 2);
-        drawRivet(g, fx + fw - 5, (bodyT + bodyB) / 2);
+        int cx = fx + fw / 2;
+        int cy = fy + fh * 3 / 5;
+        Gui25DSceneSC.drawPulseAura(g, cx, cy, 10, animTime, 0xFFFF7818);
 
-        // Recessed firebrick muffle chamber interior.
-        int ix = fx + 6;
-        int iy = bodyT + 4;
-        int iw = fw - 12;
-        int ih = (bodyB - 4) - iy;
-        g.fill(ix - 1, iy - 1, ix + iw + 1, iy + ih + 1, 0xFF14181E);
-
-        int brickBase = working ? 0xFF421C14 : (powerOn ? 0xFF2B1814 : 0xFF1B1618);
-        int brickLight = working ? 0xFF5A271B : (powerOn ? 0xFF39211B : 0xFF251F22);
-        int mortar = working ? 0xFF28100B : 0xFF130D0E;
-        g.fill(ix, iy, ix + iw, iy + ih, mortar);
-
-        // Firebrick masonry courses.
-        int brickH = 4;
-        int brickW = 9;
-        for (int row = 0, by = iy + 1; by < iy + ih - 1; row++, by += brickH + 1) {
-            int rowEnd = Math.min(iy + ih - 1, by + brickH);
-            int offset = (row & 1) == 0 ? 0 : brickW / 2;
-            for (int bx = ix + 1 - offset; bx < ix + iw - 1; bx += brickW + 1) {
-                int x0 = Math.max(ix + 1, bx);
-                int x1 = Math.min(ix + iw - 1, bx + brickW);
-                if (x1 <= x0) continue;
-                g.fill(x0, by, x1, rowEnd, brickBase);
-                g.fill(x0, by, x1, by + 1, brickLight);
-            }
-        }
-
-        // Warm interior thermal glow wash when actively smelting.
-        if (working) {
-            float pulse = 0.08F * (float) Math.sin(animTime * 0.45D);
-            int alpha = Math.clamp(Math.round((0.28F + pulse) * 255.0F), 40, 95);
-            g.fill(ix + 1, iy + 1, ix + iw - 1, iy + ih - 1, (alpha << 24) | 0xFF5E14);
-        }
-
-        // ---- Four helical heating coils (top, bottom, left, right) ----
-        float baseHeat = working ? 0.86F : (powerOn ? 0.18F : 0.0F);
-        drawHorizontalCoil(g, ix + 8, iy + 2, iw - 16, animTime, baseHeat, working);
-        drawHorizontalCoil(g, ix + 8, iy + ih - 6, iw - 16, animTime + 2.0F, baseHeat, working);
-        drawVerticalCoil(g, ix + 2, iy + 7, ih - 14, animTime + 1.0F, baseHeat, working);
-        drawVerticalCoil(g, ix + iw - 6, iy + 7, ih - 14, animTime + 3.0F, baseHeat, working);
-
-        // ---- Ceramic hearth plate inside the chamber ----
-        int hearthL = ix + 12;
-        int hearthR = ix + iw - 12;
-        int hearthY = iy + ih - 12;
-        g.fill(hearthL, hearthY, hearthR, hearthY + 5, working ? 0xFF74422C : 0xFF3E3A3C);
-        g.fill(hearthL + 1, hearthY, hearthR - 1, hearthY + 2, working ? 0xFFB87854 : 0xFF625E62);
-        g.fill(hearthL + 2, hearthY, hearthR - 2, hearthY + 1, working ? 0xFFE2A678 : 0xFF7A767C);
-
-        // ---- Glowing metal ingot resting on the ceramic hearth ----
-        if (working || showIngot) {
-            int cx = ix + iw / 2;
-            int ingW = 24;
-            int ingH = 9;
-            int ingX = cx - ingW / 2;
-            int ingY = hearthY - ingH + 1;
-
-            if (working) {
-                // Soft warm halo around the red-hot ingot
-                g.fill(ingX - 4, ingY - 3, ingX + ingW + 4, ingY + ingH + 2, 0x34FF9A28);
-                g.fill(ingX - 2, ingY - 1, ingX + ingW + 2, ingY + ingH + 1, 0x38FFD060);
-
-                // Ingot body (white-hot top -> golden-orange front -> deep orange base)
-                g.fill(ingX, ingY + 3, ingX + ingW, ingY + ingH, 0xFFD94A10);
-                g.fill(ingX + 1, ingY + 2, ingX + ingW - 1, ingY + ingH - 1, 0xFFFF8820);
-                g.fill(ingX + 2, ingY + 1, ingX + ingW - 2, ingY + 4, 0xFFFFD054);
-                g.fill(ingX + 4, ingY, ingX + ingW - 4, ingY + 2, 0xFFFFF4B2);
-                g.fill(ingX + 6, ingY + 1, ingX + ingW - 8, ingY + 2, 0xFFFFFFFF);
-
-                // Rising heat shimmer wisps & tiny embers above the hot ingot
-                for (int i = 0; i < 4; i++) {
-                    int rise = (int) ((animTime * 0.9F + i * 3.7F) % 11.0F);
-                    int sx = ingX + 4 + i * 5 + (int) Math.round(Math.sin(animTime * 0.35D + i) * 1.2D);
-                    int sy = ingY - 1 - rise;
-                    if (sy > iy + 5) {
-                        int col = rise < 5 ? 0xCCFFDA76 : 0x80FF9A3C;
-                        g.fill(sx, sy, sx + 1, sy + 2, col);
-                    }
-                }
-            } else {
-                // Cool silver-steel ingot resting on the hearth
-                g.fill(ingX, ingY + 3, ingX + ingW, ingY + ingH, 0xFF4C5560);
-                g.fill(ingX + 1, ingY + 2, ingX + ingW - 1, ingY + ingH - 1, 0xFF7B8592);
-                g.fill(ingX + 2, ingY + 1, ingX + ingW - 2, ingY + 4, 0xFFAAB4C0);
-                g.fill(ingX + 4, ingY, ingX + ingW - 4, ingY + 2, 0xFFD2DCE6);
-            }
+        for (int i = 0; i < 6; i++) {
+            int rise = (int) (animTime * 0.65F + i * 3.5F) % 14;
+            int ex = cx - 10 + i * 4
+                    + (int) Math.round(Math.sin(animTime * 0.3D + i) * 1.5D);
+            int ey = cy - 2 - rise;
+            int alpha = 230 - rise * 13;
+            g.fill(ex, ey, ex + 1, ey + 2, (alpha << 24) | 0xFFB438);
         }
     }
 

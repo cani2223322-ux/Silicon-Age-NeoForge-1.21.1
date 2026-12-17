@@ -29,8 +29,8 @@ import org.jetbrains.annotations.Nullable;
 final class TurbineGeneratorViewSC {
 
     private static final int TANK_X = 12, TANK_Y = 25;
-    private static final int TANK_W = 16, TANK_H = 66;
-    private static final int CLEAR_X = 14, CLEAR_Y = 95;
+    private static final int TANK_W = 18, TANK_H = 66;
+    private static final int CLEAR_X = 15, CLEAR_Y = 95;
     private static final int CARD_X = 33, CARD_Y = 77;
     private static final int CARD_W = 77, CARD_H = 36;
     private static final int SCOPE_X = 113, SCOPE_W = 92;
@@ -96,15 +96,7 @@ final class TurbineGeneratorViewSC {
                 : fuel.isEmpty() && !(capacity > 0L && energy >= capacity) ? AMBER : LABEL;
         text(g, font, status, x + 157, y + 26, 94, 0.82F, statusColor);
 
-        drawPipe(g, x + 28, y + 51, x + 49, t, running, !fuel.isEmpty(), steam);
-        if (steam) {
-            drawSteamTurbine(g, x + 46, y + 36, t, running);
-        } else {
-            drawGasTurbine(g, x + 46, y + 36, t, running);
-        }
-        drawShaft(g, x + 117, y + 51, t, running);
-        drawDynamo(g, x + 143, y + 41, t, running);
-        drawBus(g, x + 181, y + 51, x + 207, t, running);
+        drawTurbineScene(g, x + 32, y + 34, t, !steam, running, power);
 
         drawTelemetry(g, font, x + CARD_X, y + CARD_Y, steam,
                 fuel, fuelRate(menu), running);
@@ -126,6 +118,39 @@ final class TurbineGeneratorViewSC {
                 SCMenuLayout.POWER_GAUGE_H, fraction);
         powerWidget.drawButtons(g, x, y, mouseX, mouseY);
         powerWidget.drawGaugeOffOverlay(g, font, x, y);
+    }
+
+    private static void drawTurbineScene(GuiGraphics g, int x, int y, float t,
+                                         boolean gas, boolean working, boolean powerOn) {
+        Gui25DSceneSC.draw(g, gas ? "gas_turbine" : "steam_turbine",
+                240, 96, x, y, 173, 42, working, powerOn);
+        if (!working) return;
+
+        int left = x + 34;
+        if (gas) {
+            for (int i = 0; i < 22; i++) {
+                float f = i / 22.0F;
+                int px = left + 10 + i;
+                int cy = y + 21 + Math.round((float) Math.sin(t * 0.6F - i * 0.4F) * f * 2);
+                int h = Math.max(1, Math.round((1 - f) * 5
+                        + (float) Math.sin(t * 0.8F - i * 0.5F)));
+                g.fill(px, cy - h, px + 1, cy + h + 1, 0xCC147EFF);
+                g.fill(px, cy - h / 2, px + 1, cy + h / 2 + 1, 0xEE65DCFF);
+                if (i < 13) g.fill(px, cy, px + 1, cy + 1, WHITE);
+            }
+        } else {
+            for (int i = 0; i < 9; i++) {
+                int rise = (int) (t * 0.65F + i * 3) % 10;
+                int px = left + 15 + i % 3 * 13
+                        + Math.round((float) Math.sin(t * 0.22F + i) * 2);
+                int py = y + 10 - rise;
+                int alpha = 190 - rise * 18;
+                g.fill(px - 1, py, px + 2, py + 2, (alpha << 24) | 0xD5F5FF);
+                g.fill(px, py, px + 1, py + 1, (alpha << 24) | 0xFFFFFF);
+            }
+        }
+        Gui25DSceneSC.drawSparks(g, left + 82, y + 21, 12, 10, t, GREEN, 5);
+        Gui25DSceneSC.drawFlowPackets(g, left + 96, x + 173, y + 20, t, GREEN, 3);
     }
 
     private static void drawPipe(GuiGraphics g, int x, int y, int end,

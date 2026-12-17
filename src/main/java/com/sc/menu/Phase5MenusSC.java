@@ -4,6 +4,7 @@ import com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity;
 import com.sc.block.BlockReplicatorSC.ReplicatorBlockEntity;
 import com.sc.block.BlockFarmSC.FarmBlockEntity;
 import com.sc.block.BlockQuarrySC.QuarryBlockEntity;
+import com.sc.energy.Tier;
 import com.sc.network.ISyncedMenuSC;
 import com.sc.network.SCNetwork;
 import java.util.*;
@@ -87,6 +88,24 @@ public final class Phase5MenusSC {
             return index >= 0 && index < state.length ? state[index] : 0L;
         }
 
+        public final Tier getSyncedInputTier() {
+            if (state.length < 3) return Tier.LV;
+            int ord = (int) state[state.length - 3];
+            Tier[] vals = Tier.values();
+            return ord >= 0 && ord < vals.length ? vals[ord] : Tier.LV;
+        }
+
+        public final Tier getSyncedLineTier() {
+            if (state.length < 2) return null;
+            int ord = (int) state[state.length - 2];
+            Tier[] vals = Tier.values();
+            return ord >= 0 && ord < vals.length ? vals[ord] : null;
+        }
+
+        public final boolean isSyncedAcceptsAnyVoltage() {
+            return state.length >= 1 && state[state.length - 1] != 0L;
+        }
+
         public final SimpleFluidContent fluidAt(int index) {
             return index >= 0 && index < fluids.size()
                     ? fluids.get(index) : SimpleFluidContent.EMPTY;
@@ -105,7 +124,18 @@ public final class Phase5MenusSC {
         @Override public final void broadcastChanges() {
             super.broadcastChanges();
             if (!(owner instanceof ServerPlayer sp) || sp.containerMenu != this) return;
-            long[] next = snapshot();
+            long[] raw = snapshot();
+            long[] next = Arrays.copyOf(raw, raw.length + 3);
+            if (be instanceof com.sc.blockentity.BlockEntityEnergyBase ebe) {
+                Tier line = ebe.strongestAdjacentLineTier();
+                next[raw.length] = ebe.inputTier().ordinal();
+                next[raw.length + 1] = line == null ? -1L : line.ordinal();
+                next[raw.length + 2] = ebe.acceptsAnyVoltage() ? 1L : 0L;
+            } else {
+                next[raw.length] = Tier.LV.ordinal();
+                next[raw.length + 1] = -1L;
+                next[raw.length + 2] = 0L;
+            }
             List<SimpleFluidContent> contents = tanks();
             if (!Arrays.equals(state, next) || !fluids.equals(contents)) {
                 state = next;

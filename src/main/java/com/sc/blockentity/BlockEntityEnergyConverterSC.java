@@ -372,11 +372,10 @@ public class BlockEntityEnergyConverterSC extends BlockEntityEnergyBase {
     }
 
     @Override public void applyPlacedFromItem(ItemStack stack) {
-        var data = stack.get(SCDataComponents.SAVED_MACHINE.get());
         restoring = true;
         try { super.applyPlacedFromItem(stack); }
         finally { restoring = false; }
-        powerOn = data == null || data.powerOn();
+        powerOn = false;
         onUpgradesChanged();
     }
 }

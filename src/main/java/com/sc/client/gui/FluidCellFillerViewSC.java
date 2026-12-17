@@ -24,8 +24,8 @@ import org.jetbrains.annotations.Nullable;
  */
 final class FluidCellFillerViewSC {
 
-    private static final int TANK_X = 184, TANK_Y = 27, TANK_W = 16, TANK_H = 66;
-    private static final int CLEAR_X = 186, CLEAR_Y = 96;
+    private static final int TANK_X = 185, TANK_Y = 27, TANK_W = 18, TANK_H = 66;
+    private static final int CLEAR_X = 189, CLEAR_Y = 96;
 
     private FluidCellFillerViewSC() {
     }
@@ -35,16 +35,9 @@ final class FluidCellFillerViewSC {
     }
 
     static void renderBg(
-            GuiGraphics g,
-            Font font,
-            MachineMenu menu,
-            GuiPowerSC powerWidget,
-            GuiBigSC.ClearArmState clearArm,
-            Component title,
-            int x,
-            int y,
-            int mouseX,
-            int mouseY
+            GuiGraphics g, Font font, MachineMenu menu,
+            GuiPowerSC powerWidget, GuiBigSC.ClearArmState clearArm,
+            Component title, int x, int y, int mouseX, int mouseY
     ) {
         LVMachineViewHelperSC.drawWindowAndEnergy(g, font, menu, powerWidget, title, x, y, mouseX, mouseY);
         LVMachineViewHelperSC.draw3x3Slots(g, menu, x, y);
@@ -56,51 +49,35 @@ final class FluidCellFillerViewSC {
         FluidStack fluid = menu.getSyncedFluid(0);
         int fluidCol = fluidColor(fluid);
 
-        double mx = mouseX - x;
-        double my = mouseY - y;
-
-        // Left middle: "Налив N%" + cyan bar
         String label = working
                 ? "Налив " + Math.round(progress * 100.0F) + "%"
                 : (powerOn ? "Налив 0%" : "Выкл");
-        TextFitSC.drawCentered(g, font, label, x + 42, y + 56, 62, working ? 0xFF66EEFF : GuiHoloSC.LABEL);
-        GuiHoloSC.bar(g, x + 13, y + 68, 58, 7, working ? progress : 0.0F, 12, 0xFF42DCFF);
-
-        // Vertical cyan divider
+        TextFitSC.drawCentered(g, font, label, x + 42, y + 56, 62,
+                working ? 0xFF66EEFF : GuiHoloSC.LABEL);
+        GuiHoloSC.bar(g, x + 13, y + 68, 58, 7,
+                working ? progress : 0.0F, 12, 0xFF42DCFF);
         g.fill(x + 76, y + 25, x + 77, y + 112, 0xFF1F4D60);
 
-        // Far-right Canon 1.7.10 tank + 2-click clear button
-        LVMachineViewHelperSC.drawCompactTankWithClear(
-                g, menu, clearArm, 0, x, y,
-                TANK_X, TANK_Y, TANK_W, TANK_H, CLEAR_X, CLEAR_Y, mx, my
-        );
+        Gui25DSceneSC.draw(g, "cell_filler", 128, 144,
+                x + 81, y + 24, 100, 59, working, powerOn);
 
-        // Steel feed pipe from right tank to brass top valve + analog manometer
-        int pipeY = y + 32;
-        g.fill(x + 126, pipeY, x + TANK_X, pipeY + 4, LVMachineViewHelperSC.STEEL_MID);
-        g.fill(x + 126, pipeY, x + TANK_X, pipeY + 1, LVMachineViewHelperSC.STEEL_LIGHT);
-        g.fill(x + 126, pipeY + 3, x + TANK_X, pipeY + 4, LVMachineViewHelperSC.STEEL_DARK);
+        if (working) {
+            Gui25DSceneSC.drawBubbles(g, x + 126, y + 48,
+                    10, 20, anim, fluidCol, 5);
+        }
 
-        // Brass valve & neck at x+122..130, y+27..41
-        g.fill(x + 120, y + 27, x + 132, y + 29, LVMachineViewHelperSC.BRASS_BRIGHT);
-        g.fill(x + 124, y + 29, x + 128, y + 41, LVMachineViewHelperSC.BRASS_MID);
-        g.fill(x + 122, y + 37, x + 130, y + 41, LVMachineViewHelperSC.BRASS_DARK);
+        drawMiniCapsules(g, font, x + 81, y + 89,
+                countOutputCapsules(menu), fluid.getAmount() / 1000, fluidCol);
 
-        // Analog circular manometer gauge at x+134..148, y+23..37
-        drawManometer(g, x + 141, y + 29, anim, working, !fluid.isEmpty());
-
-        // Cylindrical steel-and-glass pressure filling chamber at x+104..148, y+41..83
-        drawPressureChamber(g, x + 104, y + 41, 44, 42, anim, working, progress, fluid, fluidCol);
-
-        // Bottom-center-left: 4 miniature capsules + count ("N капс.")
-        int readyCaps = countOutputCapsules(menu);
-        int tankCaps = fluid.getAmount() / 1000;
-        drawMiniCapsules(g, font, x + 81, y + 89, readyCaps, tankCaps, fluidCol);
-
-        // Bottom-center-right: live green load oscilloscope
         LVMachineViewHelperSC.drawOscilloscope(
                 g, font, x + 127, y + 85, 53, 27,
                 anim, working, powerOn, menu.getSyncedEffectiveEuPerTick(), null
+        );
+
+        LVMachineViewHelperSC.drawCompactTankWithClear(
+                g, menu, clearArm, 0, x, y,
+                TANK_X, TANK_Y, TANK_W, TANK_H, CLEAR_X, CLEAR_Y,
+                mouseX - x, mouseY - y
         );
     }
 

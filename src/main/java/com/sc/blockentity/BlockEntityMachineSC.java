@@ -694,9 +694,8 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
     }
 
     @Override public void applyPlacedFromItem(ItemStack stack) {
-        var saved = stack.get(SCDataComponents.SAVED_MACHINE.get());
         super.applyPlacedFromItem(stack);
-        setPowerOn(saved == null || saved.powerOn());
+        setPowerOn(false);
         markDirtyAndSync();
     }
 

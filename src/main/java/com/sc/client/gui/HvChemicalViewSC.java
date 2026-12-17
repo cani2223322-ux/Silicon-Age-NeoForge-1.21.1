@@ -259,54 +259,15 @@ final class HvChemicalViewSC {
                     DOPANTS[i], i == active, DOPANT_COLORS[i]);
         }
 
-        int beam = active >= 0 ? DOPANT_COLORS[active] : CYAN;
+        boolean power = menu.isSyncedPowerOn();
+        boolean running = working && !menu.isSyncedCoolingDown();
         LVMachineViewHelperSC.drawCard(g, x + 80, y + 37, 102, 42);
+        Gui25DSceneSC.draw(g, "ion_implanter", 144, 112,
+                x + 81, y + 38, 100, 28, running, power);
 
-        int cy = y + 52;
-        g.fill(x + 84, cy - 6, x + 96, cy + 7, STEEL);
-        g.fill(x + 85, cy - 5, x + 95, cy + 6, DARK);
-        g.fill(x + 87, cy - 3, x + 94, cy + 4, working ? beam : FRAME);
-        g.fill(x + 94, cy - 2, x + 100, cy + 3, LIGHT);
-
-        for (int i = 0; i < 4; i++) {
-            int px = x + 102 + i * 13;
-            for (int side : new int[]{-1, 1}) {
-                int py = side < 0 ? cy - 10 : cy + 4;
-                g.fill(px, py, px + 8, py + 7, STEEL);
-                g.fill(px + 1, py + 1, px + 7, py + 6, DARK);
-                for (int k = 0; k < 3; k++) {
-                    int cx = px + 1 + k * 2;
-                    g.fill(cx, py + 1, cx + 1, py + 6,
-                            working ? AMBER : 0xFF805A31);
-                }
-            }
-        }
-
-        g.fill(x + 99, cy, x + 166, cy + 1, working ? beam : FRAME);
-        if (working) {
-            int glow = 0x40000000 | (beam & 0xFFFFFF);
-            g.fill(x + 99, cy - 2, x + 166, cy + 3, glow);
-            for (int i = 0; i < 8; i++) {
-                int px = x + 99 + (int) ((time * 2.8F + i * 8.2F) % 65);
-                int py = cy + (int) Math.round(Math.sin(time * 0.6F + i));
-                g.fill(px - 2, py - 1, px + 3, py + 2, glow);
-                g.fill(px, py, px + 2, py + 1, WHITE);
-            }
-        }
-
-        for (int row = -10; row <= 10; row++) {
-            int px = x + 166 + Math.floorDiv(row, 3);
-            int half = Math.abs(row) > 8 ? 2 : 4;
-            int py = cy + row;
-            g.fill(px - half, py, px + half + 2, py + 1, LIGHT);
-            g.fill(px - half + 1, py, px + half, py + 1,
-                    row % 4 == 0 ? VIOLET : 0xFF536BA9);
-        }
-
-        if (working) {
-            int pulse = 2 + (int) (Math.sin(time * 0.7F) + 1);
-            g.fill(x + 162, cy - pulse, x + 166, cy + pulse + 1, beam);
-            g.fill(x + 163, cy - 1, x + 165, cy + 2, WHITE);
+        if (running) {
+            Gui25DSceneSC.drawVerticalBeam(g, x + 131, y + 45, y + 59, time, CYAN);
+            Gui25DSceneSC.drawSparks(g, x + 131, y + 59, 7, 2, time, CYAN, 6);
         }
 
         int heat = Math.clamp(menu.getSyncedHeat(), 0, 100);
@@ -318,8 +279,7 @@ final class HvChemicalViewSC {
 
         LVMachineViewHelperSC.drawOscilloscope(
                 g, font, x + 80, y + 82, 102, 29, time,
-                working, menu.isSyncedPowerOn(),
-                menu.getSyncedEffectiveEuPerTick(), null
+                running, power, menu.getSyncedEffectiveEuPerTick(), null
         );
     }
 
@@ -337,30 +297,14 @@ final class HvChemicalViewSC {
         badge(g, font, x + 143, y + 24, 61, 11, AIR_MODES[1], rare, VIOLET);
 
         LVMachineViewHelperSC.drawCard(g, x + 98, y + 38, 66, 70);
-        drawColumn(g, x + 131, y + 48, 53, 5, time, working, true);
-
-        g.fill(x + 101, y + 75, x + 115, y + 79, STEEL);
-        g.fill(x + 101, y + 76, x + 115, y + 78, BLUE);
-        g.fill(x + 147, y + 54, x + 161, y + 58, STEEL);
-        g.fill(x + 147, y + 55, x + 161, y + 57, ICE);
-        g.fill(x + 147, y + 88, x + 161, y + 92, STEEL);
-        g.fill(x + 147, y + 89, x + 161, y + 91, CYAN);
-
-        for (int i = 0; i < 6; i++) {
-            int px = x + 117 + i * 5;
-            int len = 2 + (i * 3) % 5;
-            g.fill(px, y + 50, px + 2, y + 50 + len, ICE);
-        }
+        Gui25DSceneSC.draw(g, "air_separator", 96, 144,
+                x + 99, y + 39, 64, 68, working, menu.isSyncedPowerOn());
 
         if (working) {
-            for (int i = 0; i < 7; i++) {
-                float phase = (time * 0.32F + i * 1.7F) % 8.0F;
-                int px = x + 117 + i * 4
-                        + (int) (Math.sin(time * 0.16F + i) * 2);
-                int py = y + 47 - (int) phase;
-                g.fill(px, py, px + 4, py + 2, 0x669DEAFF);
-                g.fill(px + 1, py - 1, px + 3, py, 0x44D9F9FF);
-            }
+            Gui25DSceneSC.drawBubbles(g, x + 123, y + 53, 16, 40,
+                    time * 0.55F, CYAN, 9);
+            Gui25DSceneSC.drawBubbles(g, x + 125, y + 45, 12, 15,
+                    time * 0.35F, ICE, 4);
         }
     }
 
@@ -377,31 +321,12 @@ final class HvChemicalViewSC {
         }
 
         LVMachineViewHelperSC.drawCard(g, x + 98, y + 38, 82, 56);
-        drawColumn(g, x + 139, y + 41, 39, 4, time, working, false);
+        Gui25DSceneSC.draw(g, "refinery", 112, 128,
+                x + 99, y + 39, 80, 54, working, menu.isSyncedPowerOn());
 
-        g.fill(x + 102, y + 69, x + 123, y + 74, STEEL);
-        g.fill(x + 102, y + 70, x + 123, y + 73, 0xFF80532A);
-
-        for (int i = 0; i < 4; i++) {
-            int py = y + 46 + i * 9;
-            g.fill(x + 155, py, x + 175, py + 4, STEEL);
-            g.fill(x + 155, py + 1, x + 174, py + 3,
-                    working ? PRODUCT_COLORS[i] : DARK);
-            g.fill(x + 172, py - 1, x + 175, py + 5, LIGHT);
-        }
-
-        g.fill(x + 118, y + 79, x + 160, y + 92, STEEL);
-        g.fill(x + 120, y + 81, x + 158, y + 90, 0xFF321D14);
-        for (int i = 0; i < 9; i++) {
-            int px = x + 121 + i * 4;
-            int height = working
-                    ? 4 + (int) ((Math.sin(time * 0.5F + i * 2.3F) + 1) * 2)
-                    : 2;
-            g.fill(px, y + 89 - height, px + 3, y + 89,
-                    working ? ORANGE : 0xFF774023);
-            if (working) {
-                g.fill(px + 1, y + 91 - height, px + 2, y + 89, AMBER);
-            }
+        if (working) {
+            Gui25DSceneSC.drawBubbles(g, x + 132, y + 48, 14, 34,
+                    time * 0.65F, AMBER, 8);
         }
 
         badge(g, font, x + 98, y + 97, 82, 14,

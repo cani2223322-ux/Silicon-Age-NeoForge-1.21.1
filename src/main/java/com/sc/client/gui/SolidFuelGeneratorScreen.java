@@ -252,179 +252,31 @@ public class SolidFuelGeneratorScreen
      * with a transparent iron-bar grate so live pixel flames blaze behind the bars when burning
      * and the chamber goes dark/cold when the generator is off or out of fuel.
      */
-    private static void drawCombustionChamber(
-            GuiGraphics g,
-            int x,
-            int y,
-            int w,
-            int h,
-            float t,
-            boolean burning,
-            float fuelFrac
+    private void drawCombustionChamber(
+            GuiGraphics g, int x, int y, int w, int h,
+            float t, boolean burning, float fuelFrac
     ) {
-        int cx = x + w / 2;
+        boolean powerOn = menu.isSyncedPowerOn();
+        boolean lit = powerOn && burning;
+        int size = Math.min(w, h);
+        int dx = x + (w - size) / 2;
+        int dy = y + (h - size) / 2;
 
-        // Flue chimney pipe on top (12x8).
-        int chimX = cx - 6;
-        g.fill(chimX, y, chimX + 12, y + 8, 0xFF1A1E24);
-        g.fill(chimX + 1, y + 1, chimX + 11, y + 8, 0xFF474E58);
-        g.fill(chimX + 2, y + 1, chimX + 5, y + 8, 0xFF6B7482);
-        g.fill(chimX + 8, y + 1, chimX + 11, y + 8, 0xFF313740);
-        g.fill(chimX + 1, y + 1, chimX + 11, y + 2, 0xFF8A94A3);
-        g.fill(chimX + 2, y + 2, chimX + 10, y + 3, 0xFF1F242B);
+        int fx = dx + Math.round(size * 0.28F);
+        int fy = dy + Math.round(size * 0.58F);
+        int fw = Math.round(size * 0.48F);
+        int fh = Math.round(size * 0.42F);
 
-        // Subtle chimney heat wisps when burning.
-        if (burning) {
-            for (int k = 0; k < 2; k++) {
-                float phase = ((t * 0.14F + k * 0.5F) % 1.0F);
-                int sy = y - 1 - (int) (phase * 2.0F);
-                int sx = cx - 2 + (int) Math.round(Math.sin(t * 0.2F + k * 2.1F) * 2.0D);
-                g.fill(sx, Math.max(y - 2, sy), sx + 2, Math.max(y - 1, sy + 1), 0x44C8D8E4);
-            }
+        Gui25DSceneSC.drawLiveFire(g, fx, fy, fw, fh, t, lit, powerOn);
+
+        if (lit) {
+            Gui25DSceneSC.drawSparks(
+                    g, fx + fw / 2, fy + fh / 3,
+                    fw / 3, fh / 5, t, 0xFFFFA032, 4
+            );
         }
 
-        // Cylindrical steel dome & upper drum (y+7 .. y+35).
-        int bodyL = x + 2;
-        int bodyR = x + w - 2;
-        int topY = y + 7;
-        int midY = y + 35;
-        int botY = y + h - 1;
-
-        // Top rounded cap silhouette.
-        g.fill(bodyL + 4, topY, bodyR - 4, topY + 2, 0xFF1A1E24);
-        g.fill(bodyL + 2, topY + 1, bodyR - 2, topY + 3, 0xFF5D6673);
-        g.fill(bodyL + 5, topY + 1, bodyR - 5, topY + 2, 0xFF8C96A5);
-        g.fill(bodyL + 1, topY + 3, bodyR - 1, midY, 0xFF1A1E24);
-
-        // Cylindrical metallic horizontal shading across drum.
-        for (int px = bodyL + 2; px < bodyR - 2; px++) {
-            float u = (px - (bodyL + 2)) / (float) Math.max(1, (bodyR - bodyL - 4));
-            int shade;
-            if (u < 0.14F) shade = 0xFF3E454F;
-            else if (u < 0.34F) shade = 0xFF66707E;
-            else if (u < 0.52F) shade = 0xFF56606D;
-            else if (u < 0.78F) shade = 0xFF424A56;
-            else shade = 0xFF2E343D;
-            g.fill(px, topY + 3, px + 1, midY, shade);
-        }
-
-        // Steel collar bands & rivets.
-        g.fill(bodyL + 1, topY + 4, bodyR - 1, topY + 5, 0xFF282E37);
-        g.fill(bodyL + 1, topY + 5, bodyR - 1, topY + 6, 0xFF7D8898);
-        g.fill(bodyL + 1, midY - 2, bodyR - 1, midY, 0xFF252A32);
-        for (int rx = bodyL + 4; rx <= bodyR - 6; rx += 8) {
-            g.fill(rx, topY + 7, rx + 2, topY + 9, 0xFF252A32);
-            g.fill(rx, topY + 7, rx + 1, topY + 8, 0xFFA2AEBE);
-        }
-
-        // Lower firebrick foundation (midY .. botY).
-        g.fill(bodyL + 1, midY, bodyR - 1, botY, 0xFF1A1E24);
-        for (int by = midY + 1; by < botY - 1; by += 4) {
-            int rowIdx = (by - midY) / 4;
-            int offset = (rowIdx % 2) * 4;
-            g.fill(bodyL + 2, by, bodyR - 2, Math.min(botY - 1, by + 3), 0xFF7D3A2A);
-            g.fill(bodyL + 2, by, bodyR - 2, by + 1, 0xFF984B37);
-            for (int bx = bodyL + 2 + offset; bx < bodyR - 2; bx += 8) {
-                g.fill(bx, by, bx + 1, Math.min(botY - 1, by + 3), 0xFF471F17);
-            }
-            if (by + 3 < botY - 1) {
-                g.fill(bodyL + 2, by + 3, bodyR - 2, by + 4, 0xFF471F17);
-            }
-        }
-        // Bottom rim shadow.
-        g.fill(bodyL + 3, botY - 1, bodyR - 3, botY, 0xFF2C1612);
-
-        // Arched firebox opening inside the chamber (x+10 .. x+w-10, y+20 .. y+h-4).
-        int fL = x + 10;
-        int fR = x + w - 10;
-        int fT = y + 20;
-        int fB = y + h - 4;
-        int fW = fR - fL;
-        int fH = fB - fT;
-
-        // Arch iron bezel around firebox.
-        g.fill(fL - 2, fT + 2, fR + 2, fB + 1, 0xFF1E2228);
-        g.fill(fL, fT, fR, fT + 2, 0xFF1E2228);
-        g.fill(fL - 1, fT + 2, fR + 1, fB, 0xFF4D5560);
-        g.fill(fL + 1, fT + 1, fR - 1, fT + 2, 0xFF6B7482);
-
-        // Dark interior cavity.
-        g.fill(fL + 1, fT + 3, fR - 1, fB - 1, 0xFF0A0808);
-        g.fill(fL + 3, fT + 2, fR - 3, fT + 3, 0xFF0A0808);
-
-        if (burning) {
-            float intensity = 0.65F + 0.35F * Math.max(0.15F, fuelFrac);
-            // Warm flickering glow inside arch.
-            int glowAlpha = (int) (0x44 + 0x1E * Math.sin(t * 0.45F));
-            g.fill(fL + 1, fT + 3, fR - 1, fB - 1, (glowAlpha << 24) | 0xFF5A10);
-
-            // Glowing coal & ember bed along bottom.
-            int bedY = fB - 5;
-            g.fill(fL + 1, bedY, fR - 1, fB - 1, 0xFF4D1508);
-            for (int px = fL + 2; px < fR - 2; px += 2) {
-                double pulse = Math.sin(t * 0.35F + px * 0.85D);
-                int col = pulse > 0.3D ? 0xFFFFB238 : pulse > -0.25D ? 0xFFE84A14 : 0xFF8C1E0B;
-                g.fill(px, bedY + 1, px + 2, fB - 1, col);
-            }
-
-            // Multi-layered roaring animated pixel flames!
-            int innerL = fL + 2;
-            int innerR = fR - 2;
-            int innerW = innerR - innerL;
-            int baseLine = fB - 3;
-            int maxFlameH = Math.max(8, fH - 7);
-
-            for (int i = 0; i < innerW; i += 2) {
-                float edgeFactor = 1.0F - Math.abs((i + 1) / (float) innerW - 0.5F) * 1.45F;
-                edgeFactor = Math.max(0.25F, edgeFactor);
-                double wave1 = Math.sin(t * 0.42D + i * 0.55D);
-                double wave2 = Math.cos(t * 0.68D - i * 0.37D);
-                int flameH = (int) Math.round(maxFlameH * edgeFactor * intensity * (0.58D + 0.24D * wave1 + 0.18D * wave2));
-                flameH = Math.clamp(flameH, 3, maxFlameH);
-
-                int fx = innerL + i;
-                int topFlame = baseLine - flameH;
-                // Outer red-orange flame
-                g.fill(fx, topFlame, fx + 2, baseLine, 0xFFE84812);
-                // Mid bright orange
-                if (flameH > 4) {
-                    g.fill(fx, topFlame + 2, fx + 2, baseLine, 0xFFFF8A1E);
-                }
-                // Inner yellow-white hot core
-                if (flameH > 7) {
-                    g.fill(fx, topFlame + 5, fx + 2, baseLine, 0xFFFFDC55);
-                }
-                if (flameH > 10 && Math.abs(i - innerW / 2) < 8) {
-                    g.fill(fx, topFlame + 8, fx + 2, baseLine, 0xFFFFF6B8);
-                }
-            }
-
-            // Rising bright pixel sparks inside upper arch.
-            for (int s = 0; s < 4; s++) {
-                float p = ((t * 0.18F + s * 0.27F) % 1.0F);
-                int sx = innerL + 3 + ((s * 9 + (int) (Math.sin(t * 0.3D + s) * 3)) % Math.max(1, innerW - 6));
-                int sy = baseLine - 5 - (int) (p * (maxFlameH - 3));
-                if (sy > fT + 3 && sy < baseLine - 2) {
-                    g.fill(sx, sy, sx + 1, sy + 1, p < 0.5F ? 0xFFFFE47A : 0xFFFF7A24);
-                }
-            }
-        } else {
-            // Cold unlit charcoal bed when OFF or no fuel.
-            int bedY = fB - 4;
-            g.fill(fL + 1, bedY, fR - 1, fB - 1, 0xFF181A1F);
-            for (int px = fL + 2; px < fR - 2; px += 3) {
-                g.fill(px, bedY + 1, px + 2, fB - 2, 0xFF262A32);
-            }
-        }
-
-        // Transparent iron-bar grate OVER the fire (so flames clearly blaze behind bars!).
-        int grateTop = fB - 10;
-        g.fill(fL + 1, grateTop, fR - 1, grateTop + 1, 0xFF565E6B);
-        g.fill(fL + 1, fB - 2, fR - 1, fB - 1, 0xFF424954);
-        for (int gx = fL + 3; gx < fR - 2; gx += 4) {
-            g.fill(gx, grateTop, gx + 1, fB - 1, 0xFF262B33);
-            g.fill(gx + 1, grateTop + 1, gx + 2, fB - 2, burning ? 0xFF6B5349 : 0xFF4B5360);
-        }
+        Gui25DSceneSC.drawShell(g, "solid_fuel", 128, 128, x, y, w, h, powerOn);
     }
 
     private void drawFuelTable(

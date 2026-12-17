@@ -36,7 +36,7 @@ public class WirelessMenu extends AbstractContainerMenu implements ISyncedMenuSC
     private static final int PLAYER_START = 4;
     private static final int HOTBAR_START = 31;
     private static final int PLAYER_END = 40;
-    private static final int STATE_SIZE = 16;
+    private static final int STATE_SIZE = 19;
     private static final double MAX_DISTANCE_SQR = 64.0D;
 
     private static final Tier[] TIERS = Tier.values();
@@ -158,6 +158,7 @@ public class WirelessMenu extends AbstractContainerMenu implements ISyncedMenuSC
             return;
         }
 
+        Tier line = be.strongestAdjacentLineTier();
         long[] state = {
                 be.getEnergyStored(),
                 be.getMaxEnergyStored(),
@@ -174,7 +175,10 @@ public class WirelessMenu extends AbstractContainerMenu implements ISyncedMenuSC
                 be.isGiving() ? 1L : 0L,
                 be.isChunkForced() ? 1L : 0L,
                 be.getPartnerId() != 0L ? 1L : 0L,
-                be.getPartnerTierOrdinal()
+                be.getPartnerTierOrdinal(),
+                be.inputTier().ordinal(),
+                line == null ? -1L : line.ordinal(),
+                be.acceptsAnyVoltage() ? 1L : 0L
         };
 
         if (!Arrays.equals(lastSentState, state)) {
@@ -209,6 +213,22 @@ public class WirelessMenu extends AbstractContainerMenu implements ISyncedMenuSC
 
     public boolean isSyncedPowerOn() {
         return syncedState[2] == 1L;
+    }
+
+    public Tier getSyncedInputTier() {
+        long ord = syncedState[16];
+        Tier[] vals = Tier.values();
+        return ord >= 0L && ord < vals.length ? vals[(int) ord] : Tier.LV;
+    }
+
+    public Tier getSyncedLineTier() {
+        long ord = syncedState[17];
+        Tier[] vals = Tier.values();
+        return ord >= 0L && ord < vals.length ? vals[(int) ord] : null;
+    }
+
+    public boolean isSyncedAcceptsAnyVoltage() {
+        return syncedState[18] == 1L;
     }
 
     public int getSyncedRedstoneMode() {

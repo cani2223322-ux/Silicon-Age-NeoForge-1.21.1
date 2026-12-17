@@ -204,8 +204,8 @@ public final class GuiTankGaugeSC {
         int hdrH = h >= 44 ? 6 : 5;
         drawHeaderBar(g, x + 2, y + 2, w - 4, hdrH, shown, has, unused, ledCol);
 
-        // Reserve recessed % LCD window at bottom whenever the tank has room (w >= 16, h >= 34).
-        boolean showPct = !unused && w >= 16 && h >= 34;
+        // Reserve recessed % LCD window at bottom whenever the tank has room (w >= 15, h >= 34).
+        boolean showPct = !unused && w >= 15 && h >= 34;
         int lcdH = showPct ? 7 : 0;
 
         // Recessed dark glass chamber.

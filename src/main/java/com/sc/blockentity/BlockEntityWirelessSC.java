@@ -424,8 +424,7 @@ public class BlockEntityWirelessSC extends BlockEntityEnergyBase {
     @Override
     public void applyPlacedFromItem(ItemStack stack) {
         super.applyPlacedFromItem(stack);
-        var data = stack.get(SCDataComponents.SAVED_MACHINE.get());
-        powerOn = data == null || data.powerOn();
+        powerOn = false;
         markDirtyAndSync();
     }
 

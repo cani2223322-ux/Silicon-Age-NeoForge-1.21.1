@@ -29,6 +29,7 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
         );
 
         this.lowTier = resolveLowTier(state);
+        this.powerOn = true;
     }
 
     private static Tier resolveLowTier(BlockState state) {

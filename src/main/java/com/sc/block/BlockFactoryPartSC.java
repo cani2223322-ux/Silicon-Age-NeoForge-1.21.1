@@ -272,6 +272,7 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
         @Nullable private BlockPos controllerPos;
         public SocketBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
             super(type, pos, state, ((BlockFactoryPartSC) state.getBlock()).getPlantKind().baseTier(), 0);
+            this.powerOn = true;
         }
 
         public @Nullable BlockPos getControllerPos() { return controllerPos; }

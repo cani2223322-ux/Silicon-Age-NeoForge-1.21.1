@@ -39,6 +39,7 @@ public class BlockEntityEnergyBankPortSC extends BlockEntityEnergyBase
                         : Tier.LV,
                 0
         );
+        this.powerOn = true;
     }
 
     @Override

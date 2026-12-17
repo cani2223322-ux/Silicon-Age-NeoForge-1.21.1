@@ -83,13 +83,13 @@ final class WindRtgGeneratorViewSC {
 
         if (wind) {
             drawRotor(g, font, menu.getSlot(0).getItem(), x, y);
-            drawCompass(g, font, x + 67, y + 25, t, running);
+            drawWindScene(g, x + 67, y + 25, t, running, power);
             drawWeather(g, font, menu, x + 139, y + 25);
         } else {
             ItemStack upper = menu.getSlot(0).getItem();
             ItemStack lower = menu.getSlot(1).getItem();
             drawCapsules(g, font, x, y, upper, lower);
-            drawDrum(g, x + 53, y + 25, t, !upper.isEmpty(), !lower.isEmpty(), running);
+            drawRtgScene(g, x + 53, y + 25, t, running, power);
         }
 
         int start = wind ? 67 : 53;
@@ -112,6 +112,40 @@ final class WindRtgGeneratorViewSC {
                 SCMenuLayout.GAUGE_W, SCMenuLayout.POWER_GAUGE_H, fraction(energy, capacity));
         powerWidget.drawButtons(g, x, y, mouseX, mouseY);
         powerWidget.drawGaugeOffOverlay(g, font, x, y);
+    }
+
+    private static void drawWindScene(GuiGraphics g, int x, int y, float t,
+                                      boolean working, boolean powerOn) {
+        card(g, x, y, 69, 49);
+        Gui25DSceneSC.draw(g, "wind_turbine", 112, 144,
+                x + 1, y + 1, 67, 47, working, powerOn);
+        if (!working) return;
+
+        for (int i = 0; i < 7; i++) {
+            int px = x + 3 + (int) (t * (1.1F + i * 0.09F) + i * 13) % 51;
+            int py = y + 5 + i * 6;
+            int len = 6 + i % 3 * 3;
+            g.fill(px, py, px + len, py + 1, 0x7765D9FF);
+            g.fill(px + len - 3, py, px + len, py + 1, 0xBBDAF8FF);
+        }
+        for (int i = 0; i < 3; i++) {
+            double a = t * 0.28D + i * TAU / 3.0D;
+            int px = x + 34 + (int) Math.round(Math.cos(a) * 13);
+            int py = y + 16 + (int) Math.round(Math.sin(a) * 13);
+            g.fill(px - 1, py - 1, px + 2, py + 2, 0x5565D9FF);
+            g.fill(px, py, px + 1, py + 1, WHITE);
+        }
+    }
+
+    private static void drawRtgScene(GuiGraphics g, int x, int y, float t,
+                                     boolean working, boolean powerOn) {
+        card(g, x, y, 152, 49);
+        Gui25DSceneSC.draw(g, "rtg", 208, 112,
+                x + 1, y + 1, 150, 47, working, powerOn);
+        if (!working) return;
+
+        Gui25DSceneSC.drawPulseAura(g, x + 76, y + 24, 13, t, GREEN);
+        Gui25DSceneSC.drawSparks(g, x + 76, y + 24, 27, 11, t, GREEN, 6);
     }
 
     private static void card(GuiGraphics g, int x, int y, int w, int h) {

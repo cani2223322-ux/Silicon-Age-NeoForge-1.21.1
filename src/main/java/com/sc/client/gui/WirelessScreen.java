@@ -111,18 +111,18 @@ public final class WirelessScreen
 
             @Override
             public Tier inputTier() {
-                return menu.getSyncedTier();
+                return menu.getSyncedInputTier();
             }
 
             @Override
             @Nullable
             public Tier lineTier() {
-                return null;
+                return menu.getSyncedLineTier();
             }
 
             @Override
             public boolean acceptsAnyVoltage() {
-                return false;
+                return menu.isSyncedAcceptsAnyVoltage();
             }
         });
     }
@@ -332,89 +332,71 @@ public final class WirelessScreen
      * dish tower (right), glowing cyan wave arcs, and shimmering energy beam across the sky.
      */
     private static void drawRadioBridgeScene(
-            GuiGraphics g,
-            int x,
-            int y,
-            int w,
-            int h,
-            float t,
-            boolean isReceiver,
-            boolean linked,
-            boolean linkAlive,
-            boolean transmitting,
-            boolean beamOn
+            GuiGraphics g, int x, int y, int w, int h,
+            float t, boolean isReceiver, boolean linked,
+            boolean linkAlive, boolean transmitting, boolean beamOn
     ) {
-        // Starry twilight gradient sky.
-        g.fillGradient(x, y, x + w, y + h - 5, 0xFF0A1529, 0xFF202F54);
-        int[][] stars = {
-                {11, 5}, {28, 12}, {52, 6}, {77, 14}, {98, 4},
-                {122, 10}, {145, 5}, {168, 12}, {182, 6}, {64, 20}, {133, 18}
-        };
-        for (int i = 0; i < stars.length; i++) {
-            int col = (((int) (t * 0.2F) + i * 3) % 9 == 0) ? 0x66FFFFFF : 0xCCFFFFFF;
-            g.fill(x + stars[i][0], y + stars[i][1], x + stars[i][0] + 1, y + stars[i][1] + 1, col);
-        }
+        boolean active = linked && linkAlive && transmitting;
+        boolean beam = active && (beamOn || isReceiver);
 
-        // Grass ground strip along bottom.
-        int groundY = y + h - 5;
-        g.fill(x, groundY, x + w, y + h, 0xFF294A2A);
-        g.fill(x, groundY, x + w, groundY + 1, 0xFF569E47);
-        for (int gx = x + 6; gx < x + w - 4; gx += 17) {
-            g.fill(gx, groundY - 1, gx + 1, groundY, 0xFF4B8E3E);
-            g.fill(gx + 2, groundY - 1, gx + 3, groundY, 0xFF3E7834);
-        }
+        Gui25DSceneSC.drawStretch(
+                g, "wireless", 256, 80,
+                x, y, w, h, beam, linkAlive
+        );
 
-        // Left tower (Transmitter dish mast aiming right) & Right tower (Receiver dish tower aiming left).
-        int txTipX = x + 31;
-        int txTipY = y + 12;
-        int rxTipX = x + w - 28;
-        int rxTipY = y + 14;
+        int tx = x + Math.round(w * 49.0F / 256);
+        int rx = x + Math.round(w * 220.0F / 256);
+        int ty = y + Math.round(h * 27.0F / 80);
+        int ry = y + Math.round(h * 39.0F / 80);
+        int span = rx - tx;
 
-        drawDishTower(g, x + 15, groundY, true, linkAlive, !isReceiver);
-        drawDishTower(g, x + w - 25, groundY, false, linkAlive && linked, isReceiver);
-
-        if (linkAlive) {
-            // Animated curved cyan radio wave arcs travelling left -> right from transmitter to receiver!
-            int waveCount = transmitting ? 5 : 2;
-            float speed = transmitting ? 0.036F : 0.015F;
-            for (int k = 0; k < waveCount; k++) {
-                float u = ((t * speed) + k / (float) waveCount) % 1.0F;
-                int wx = txTipX + 4 + (int) (u * (rxTipX - txTipX - 10));
-                int alpha = (int) (230.0F * (1.0F - Math.abs(u - 0.5F) * 1.55F));
-                alpha = Math.clamp(alpha, 30, 235);
-                int col = (alpha << 24) | 0x56E4FF;
-                int halfH = 6 + (int) (Math.sin(u * Math.PI) * 5.0D);
-                for (int dy = -halfH; dy <= halfH; dy++) {
-                    double norm = dy / (double) Math.max(1, halfH);
-                    int bend = (int) Math.round(3.0D * (1.0D - norm * norm));
-                    g.fill(wx + bend, txTipY + dy, wx + bend + 1, txTipY + dy + 1, col);
+        if (!linkAlive || span <= 0) {
+            if (linked) {
+                int mx = x + w / 2;
+                int my = y + h / 2;
+                for (int d = -3; d <= 3; d++) {
+                    g.fill(mx + d, my + d, mx + d + 2, my + d + 1, 0xFFFF6060);
+                    g.fill(mx + d, my - d, mx + d + 2, my - d + 1, 0xFFFF6060);
                 }
             }
+            return;
+        }
 
-            // Shimmering horizontal cyan energy beam connecting both dish tips when transmitting & beam ON!
-            if (transmitting && (beamOn || isReceiver)) {
-                int len = Math.max(1, rxTipX - txTipX);
-                for (int px = 0; px <= len; px++) {
-                    float u = px / (float) len;
-                    double baseLine = txTipY + (rxTipY - txTipY) * u;
-                    double jitter = Math.sin(px * 0.16D - t * 0.65D) * 1.3D * Math.sin(u * Math.PI);
-                    int by = (int) Math.round(baseLine + jitter);
-                    g.fill(txTipX + px, by - 1, txTipX + px + 1, by + 2, 0x4442D8FF);
-                    g.fill(txTipX + px, by, txTipX + px + 1, by + 1, 0xEEB8F8FF);
-                }
+        if (beam) {
+            for (int i = 0; i <= span; i++) {
+                double u = i / (double) span;
+                int py = ty + (int) Math.round(
+                        (ry - ty) * u
+                        + Math.sin(i * 0.18D - t * 0.65D)
+                        * Math.sin(u * Math.PI)
+                );
+                g.fill(tx + i, py - 1, tx + i + 1, py + 2, 0x5542D8FF);
+                g.fill(tx + i, py, tx + i + 1, py + 1, 0xEEF0FFFF);
             }
-        } else if (!linked) {
-            // Subtle dashed offline indicator in center.
-            for (int px = txTipX + 16; px < rxTipX - 16; px += 8) {
-                g.fill(px, y + 15, px + 4, y + 16, 0x554A6A80);
+
+            for (int i = 0; i < 3; i++) {
+                float u = (t * 0.045F + i / 3.0F) % 1.0F;
+                int px = tx + Math.round(span * u);
+                int py = ty + Math.round((ry - ty) * u);
+                g.fill(px - 2, py - 1, px + 3, py + 2, 0x886EEDFF);
+                g.fill(px - 1, py, px + 2, py + 1, 0xFFFFFFFF);
             }
-        } else {
-            // Link broken / out of range: red X mark between towers.
-            int mx = (txTipX + rxTipX) / 2;
-            int my = y + 15;
-            for (int d = -4; d <= 4; d++) {
-                g.fill(mx + d, my + d, mx + d + 2, my + d + 1, 0xFFFF5A5A);
-                g.fill(mx + d, my - d, mx + d + 2, my - d + 1, 0xFFFF5A5A);
+        }
+
+        int count = active ? 5 : 2;
+        for (int i = 0; i < count; i++) {
+            float u = (t * (active ? 0.032F : 0.012F) + i / (float) count) % 1.0F;
+            int wx = tx + Math.round(u * (span - 4));
+            int wy = ty + Math.round(u * (ry - ty));
+            double envelope = Math.sin(u * Math.PI);
+            int radius = 4 + (int) Math.round(envelope * 6);
+            int alpha = (int) ((active ? 210 : 90) * envelope);
+            int color = (alpha << 24) | 0x65EAFF;
+
+            for (int d = -radius; d <= radius; d++) {
+                double v = d / (double) radius;
+                int px = wx + (int) Math.round(3.0D * (1.0D - v * v));
+                g.fill(px, wy + d, px + 1, wy + d + 1, color);
             }
         }
     }

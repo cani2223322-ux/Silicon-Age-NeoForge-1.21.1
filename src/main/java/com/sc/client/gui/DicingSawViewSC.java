@@ -23,8 +23,8 @@ import org.jetbrains.annotations.Nullable;
  */
 final class DicingSawViewSC {
 
-    private static final int TANK_X = 184, TANK_Y = 27, TANK_W = 16, TANK_H = 66;
-    private static final int CLEAR_X = 186, CLEAR_Y = 96;
+    private static final int TANK_X = 185, TANK_Y = 27, TANK_W = 18, TANK_H = 66;
+    private static final int CLEAR_X = 189, CLEAR_Y = 96;
 
     private DicingSawViewSC() {
     }
@@ -34,16 +34,9 @@ final class DicingSawViewSC {
     }
 
     static void renderBg(
-            GuiGraphics g,
-            Font font,
-            MachineMenu menu,
-            GuiPowerSC powerWidget,
-            GuiBigSC.ClearArmState clearArm,
-            Component title,
-            int x,
-            int y,
-            int mouseX,
-            int mouseY
+            GuiGraphics g, Font font, MachineMenu menu,
+            GuiPowerSC powerWidget, GuiBigSC.ClearArmState clearArm,
+            Component title, int x, int y, int mouseX, int mouseY
     ) {
         LVMachineViewHelperSC.drawWindowAndEnergy(g, font, menu, powerWidget, title, x, y, mouseX, mouseY);
         LVMachineViewHelperSC.draw3x3Slots(g, menu, x, y);
@@ -55,35 +48,47 @@ final class DicingSawViewSC {
         boolean hasWater = !menu.getSyncedFluid(0).isEmpty();
         ItemStack blade = findBlade(menu);
 
-        double mx = mouseX - x;
-        double my = mouseY - y;
-
-        // Left middle: "Резка N%" + cyan bar
         String label = working
                 ? "Резка " + Math.round(progress * 100.0F) + "%"
                 : (powerOn ? "Резка 0%" : "Выкл");
-        TextFitSC.drawCentered(g, font, label, x + 42, y + 56, 62, working ? 0xFF66EEFF : GuiHoloSC.LABEL);
-        GuiHoloSC.bar(g, x + 13, y + 68, 58, 7, working ? progress : 0.0F, 12, 0xFF42DCFF);
-
-        // Vertical cyan divider
+        TextFitSC.drawCentered(g, font, label, x + 42, y + 56, 62,
+                working ? 0xFF66EEFF : GuiHoloSC.LABEL);
+        GuiHoloSC.bar(g, x + 13, y + 68, 58, 7,
+                working ? progress : 0.0F, 12, 0xFF42DCFF);
         g.fill(x + 76, y + 25, x + 77, y + 112, 0xFF1F4D60);
 
-        // Far-right Canon 1.7.10 coolant water tank + 2-click clear
-        LVMachineViewHelperSC.drawCompactTankWithClear(
-                g, menu, clearArm, 0, x, y,
-                TANK_X, TANK_Y, TANK_W, TANK_H, CLEAR_X, CLEAR_Y, mx, my
-        );
+        Gui25DSceneSC.draw(g, "dicing_saw", 176, 128,
+                x + 81, y + 25, 100, 56, working, powerOn);
 
-        // Center top: CNC gantry & silicon wafer cutting table
-        drawCncDicingScene(g, x + 81, y + 25, 100, 56, anim, working, hasWater, progress, !blade.isEmpty());
+        if (working) {
+            int cx = x + 131;
+            int cy = y + 61;
 
-        // Center bottom-left: Diamond blade durability card
+            Gui25DSceneSC.drawPulseAura(g, cx, cy, 4, anim, 0xFF42E8FF);
+            Gui25DSceneSC.drawSparks(g, cx, cy, 7, 4, anim, 0xFF64F4FF, 6);
+
+            if (hasWater) {
+                for (int i = 0; i < 5; i++) {
+                    float t = (anim * 0.09F + i * 0.2F) % 1.0F;
+                    int px = cx + Math.round(13.0F * (1.0F - t));
+                    int py = cy - 11 + Math.round(11.0F * t);
+                    g.fill(px, py, px + 2, py + 2, 0x8842CFFF);
+                    g.fill(px, py, px + 1, py + 1, 0xEED8FFFF);
+                }
+            }
+        }
+
         drawBladeCard(g, font, x + 81, y + 84, 48, 28, blade);
 
-        // Center bottom-right: Live green load oscilloscope
         LVMachineViewHelperSC.drawOscilloscope(
                 g, font, x + 132, y + 84, 48, 28,
                 anim, working, powerOn, menu.getSyncedEffectiveEuPerTick(), null
+        );
+
+        LVMachineViewHelperSC.drawCompactTankWithClear(
+                g, menu, clearArm, 0, x, y,
+                TANK_X, TANK_Y, TANK_W, TANK_H, CLEAR_X, CLEAR_Y,
+                mouseX - x, mouseY - y
         );
     }
 

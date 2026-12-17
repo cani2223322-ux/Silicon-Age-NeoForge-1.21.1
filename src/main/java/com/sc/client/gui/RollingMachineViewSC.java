@@ -522,127 +522,30 @@ final class RollingMachineViewSC {
             float progress,
             int metalColor
     ) {
-        // Coordinates inside the mill area (mx = x+78, my = y+25, w = 126, h = 51)
-        final int frameL = mx + 18;   // 96
-        final int frameR = mx + 114;  // 192
-        final int frameT = my + 16;   // 41
-        final int baseY = my + 46;    // 71
-        final int midColX = mx + 72;  // 150 (pillar separating rollers & stamping press)
-        final int passY = my + 31;    // 56 (horizontal metal passline)
+        int top = my + BADGE_Y + BADGE_H - MILL_Y + 1;
+        int height = my + MILL_H - top;
 
-        // ---- 1. Top hydraulic press cylinder mounted on the right bay (my+1 .. frameT) ----
-        int cylCx = mx + 93; // 171
-        // Upper steel cap & cylinder barrel
-        g.fill(cylCx - 8, my + 1, cylCx + 8, my + 4, STEEL_DARK);
-        g.fill(cylCx - 7, my + 1, cylCx + 7, my + 3, STEEL_LIGHT);
-        g.fill(cylCx - 6, my + 4, cylCx + 6, frameT, STEEL_DARK);
-        g.fill(cylCx - 5, my + 4, cylCx + 5, frameT, STEEL_MID);
-        g.fill(cylCx - 3, my + 4, cylCx, frameT, STEEL_LIGHT);
+        Gui25DSceneSC.draw(g, "rolling_machine", 192, 112,
+                mx, top, MILL_W, height, working, powerOn);
 
-        // Brass collar right above the press crossbeam
-        drawBrassBand(g, cylCx - 7, frameT - 4, 14, 4, powerOn);
+        if (!working) return;
 
-        // ---- 2. Heavy riveted steel mill frame (roller bay + press bay) ----
-        // Base bedplate
-        g.fill(frameL - 2, baseY, frameR + 2, baseY + 4, STEEL_DARK);
-        g.fill(frameL - 1, baseY + 1, frameR + 1, baseY + 3, STEEL_FACE);
-        g.fill(frameL - 1, baseY + 1, frameR + 1, baseY + 2, STEEL_LIGHT);
+        int cx = mx + MILL_W / 2;
+        int passY = top + height * 3 / 5;
+        int pressX = cx + 15;
+        int hotColor = mixColor(metalColor, 0xFFFF9228, 0.75F);
 
-        // Top beam (left roller bay slightly lower than press bay, matching Variant 3)
-        g.fill(frameL, frameT + 2, midColX + 2, frameT + 6, STEEL_DARK);
-        g.fill(frameL + 1, frameT + 3, midColX + 1, frameT + 5, STEEL_FACE);
-        g.fill(frameL + 1, frameT + 3, midColX + 1, frameT + 4, STEEL_LIGHT);
+        Gui25DSceneSC.drawFlowPackets(
+                g, cx - 24, pressX + 5, passY, animTime, hotColor, 4
+        );
 
-        g.fill(midColX, frameT, frameR, frameT + 5, STEEL_DARK);
-        g.fill(midColX + 1, frameT + 1, frameR - 1, frameT + 4, STEEL_FACE);
-        g.fill(midColX + 1, frameT + 1, frameR - 1, frameT + 2, STEEL_LIGHT);
-
-        // Three vertical steel pillars (left, center divider, right)
-        drawPillar(g, frameL, frameT + 2, baseY + 1);
-        drawPillar(g, midColX, frameT, baseY + 1);
-        drawPillar(g, frameR - 5, frameT, baseY + 1);
-
-        // ---- 3. Metal ingot entering left & rolled thin sheet passing through the rollers ----
-        int rollCx = mx + 41; // 119
-        int metalHi = mixColor(metalColor, 0xFFFFFFFF, 0.45F);
-        int metalDark = mixColor(metalColor, 0xFF000000, 0.38F);
-
-        if (hasMetal || working) {
-            // Thick ingot bar entering from the conveyor into the rollers (left side)
-            g.fill(mx + 2, passY - 4, rollCx - 3, passY + 4, metalDark);
-            g.fill(mx + 3, passY - 3, rollCx - 3, passY + 3, metalColor);
-            g.fill(mx + 3, passY - 3, rollCx - 3, passY - 1, metalHi);
-
-            // Thin flattened strip emerging rightward from the rollers into the stamping die
-            int maxStripLen = (frameR - 8) - (rollCx + 4);
-            int stripLen = working
-                    ? Math.max(18, Math.round(maxStripLen * Math.max(0.35F, progress)))
-                    : (progress > 0.0F ? Math.round(maxStripLen * progress) : maxStripLen);
-            int sx0 = rollCx + 4;
-            int sx1 = Math.min(frameR - 8, sx0 + stripLen);
-            if (sx1 > sx0) {
-                g.fill(sx0, passY - 1, sx1, passY + 3, metalDark);
-                g.fill(sx0, passY - 1, sx1, passY + 2, metalColor);
-                g.fill(sx0, passY - 1, sx1, passY, metalHi);
-            }
-        }
-
-        // ---- 4. Twin counter-rotating steel rollers (upper & lower) ----
-        int rollR = 8;
-        int upperCy = passY - 8;
-        int lowerCy = passY + 9;
-        // Roller steel drum shadows behind the circular faces
-        g.fill(rollCx, upperCy - rollR + 1, rollCx + 15, upperCy + rollR, STEEL_SHADOW);
-        g.fill(rollCx, upperCy - rollR + 2, rollCx + 14, upperCy - rollR + 5, STEEL_MID);
-        g.fill(rollCx, lowerCy - rollR + 1, rollCx + 15, lowerCy + rollR, STEEL_SHADOW);
-        g.fill(rollCx, lowerCy - rollR + 2, rollCx + 14, lowerCy - rollR + 5, STEEL_MID);
-
-        double angle = working ? animTime * 0.42D : 0.3D;
-        drawRollerDisc(g, rollCx, upperCy, rollR, angle);
-        drawRollerDisc(g, rollCx, lowerCy, rollR, -angle);
-
-        // ---- 5. Right bay: hydraulic press plunger, purple-steel mold die & anvil ----
-        // Lower fixed anvil pedestal + bottom mold cushion
-        g.fill(cylCx - 11, baseY - 6, cylCx + 11, baseY, STEEL_DARK);
-        g.fill(cylCx - 10, baseY - 5, cylCx + 10, baseY, STEEL_FACE);
-        g.fill(cylCx - 10, baseY - 5, cylCx + 10, baseY - 4, STEEL_LIGHT);
-        if (hasMold) {
-            g.fill(cylCx - 8, passY + 3, cylCx + 8, baseY - 5, MOLD_DARK);
-            g.fill(cylCx - 7, passY + 3, cylCx + 7, baseY - 6, MOLD_MID);
-            g.fill(cylCx - 6, passY + 3, cylCx + 6, passY + 4, MOLD_BRIGHT);
-        }
-
-        // Animated vertical hydraulic ram stroke (0 = retracted, 4 = full stamp impact)
-        float stampWave = working ? (float) Math.max(0.0D, Math.sin(animTime * 0.38D)) : 0.0F;
-        int stroke = working ? Math.round(stampWave * 4.0F) : 0;
-
-        // Brass gland under the top beam + moving steel piston shaft
-        drawBrassBand(g, cylCx - 5, frameT + 5, 10, 3, powerOn);
-        int ramBottom = frameT + 11 + stroke;
-        g.fill(cylCx - 3, frameT + 8, cylCx + 3, ramBottom, STEEL_SHADOW);
-        g.fill(cylCx - 2, frameT + 8, cylCx + 2, ramBottom, STEEL_LIGHT);
-        g.fill(cylCx - 1, frameT + 8, cylCx, ramBottom, STEEL_HIGHLIGHT);
-
-        // Upper steel stamp block + glowing purple mold die
-        g.fill(cylCx - 9, ramBottom, cylCx + 9, ramBottom + 4, STEEL_DARK);
-        g.fill(cylCx - 8, ramBottom + 1, cylCx + 8, ramBottom + 3, STEEL_FACE);
-        if (hasMold) {
-            int dieY = ramBottom + 4;
-            g.fill(cylCx - 8, dieY, cylCx + 8, dieY + 3, MOLD_DARK);
-            g.fill(cylCx - 7, dieY, cylCx + 7, dieY + 2, MOLD_MID);
-            g.fill(cylCx - 6, dieY + 1, cylCx + 6, dieY + 2, working ? MOLD_GLOW : MOLD_BRIGHT);
-        }
-
-        // Bright golden stamping sparks & hot flash on impact!
-        if (working && stroke >= 3) {
-            g.fill(cylCx - 11, passY - 1, cylCx + 11, passY + 2, 0x48FFE070);
-            g.fill(cylCx - 13, passY - 4, cylCx - 11, passY - 2, 0xFFFFE270);
-            g.fill(cylCx + 11, passY - 5, cylCx + 13, passY - 3, 0xFFFFB038);
-            g.fill(cylCx - 14, passY + 2, cylCx - 12, passY + 4, 0xFFFF9828);
-            g.fill(cylCx + 12, passY + 1, cylCx + 14, passY + 3, 0xFFFFF2A0);
-        } else if (working) {
-            g.fill(cylCx - 11, passY - 2, cylCx - 10, passY - 1, 0x99FFD060);
-            g.fill(cylCx + 10, passY - 1, cylCx + 11, passY, 0x99FFA038);
+        if (Math.sin(animTime * 0.38D) > 0.55D) {
+            Gui25DSceneSC.drawPulseAura(
+                    g, pressX, passY, 5, animTime, 0xFFFFA030
+            );
+            Gui25DSceneSC.drawSparks(
+                    g, pressX, passY, 8, 4, animTime, 0xFFFFB838, 6
+            );
         }
     }
 

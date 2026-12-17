@@ -664,7 +664,7 @@ public class BlockEntityEnergyStorageSC extends BlockEntityEnergyBase {
         SCDataComponents.SavedMachineData data =
                 stack.get(SCDataComponents.SAVED_MACHINE.get());
 
-        powerOn = data == null || data.powerOn();
+        powerOn = false;
 
         trimExtraOutputMask();
 

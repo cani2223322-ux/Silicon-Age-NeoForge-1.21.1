@@ -172,71 +172,14 @@ final class MvProcessingViewSC {
             boolean working, boolean power, int heat
     ) {
         LVMachineViewHelperSC.drawCard(g, x, y, 125, 54);
-        int cx = x + 62;
-        int cy = y + 27;
-
-        g.fill(x + 4, y + 4, x + 121, y + 50, 0xFF091A25);
-
-        for (int i = 0; i < 4; i++) {
-            int rx = x + 5 + (i % 2) * 112;
-            int ry = y + 5 + (i / 2) * 41;
-            g.fill(rx, ry, rx + 3, ry + 3, 0xFF293844);
-            g.fill(rx, ry, rx + 2, ry + 2, 0xFF8293A0);
-        }
+        Gui25DSceneSC.draw(g, "induction_furnace", 160, 128,
+                x + 2, y + 2, 121, 50, working, power);
 
         if (working) {
-            for (int i = 0; i < 3; i++) {
-                float pulse = (float) Math.sin(time * 0.18F + i * 1.8F);
-                int alpha = 115 + Math.round(55 * pulse);
-                ellipse(g, cx, cy, 40 + i * 6, 14 + i * 3,
-                        (alpha << 24) | 0x38DCFF);
-            }
-        }
-
-        g.fill(cx - 29, y + 44, cx + 30, y + 48, 0xFF394954);
-        g.fill(cx - 26, y + 44, cx + 27, y + 45, 0xFF9AABB5);
-
-        int hot = working ? 0xFFFF8825 : heat > 0 ? 0xFFAE4B1D : 0xFF48505A;
-        if (working) {
-            g.fill(cx - 22, y + 9, cx + 23, y + 44, 0x35FF691A);
-        }
-
-        for (int row = 0; row < 31; row++) {
-            int inset = row / 7;
-            int left = cx - 18 + inset;
-            int right = cx + 19 - inset;
-            int sy = y + 12 + row;
-            g.fill(left, sy, right, sy + 1, 0xFF69717A);
-            g.fill(left + 3, sy, right - 3, sy + 1, hot);
-            if (working && row < 25) {
-                g.fill(left + 6, sy, right - 6, sy + 1,
-                        row < 6 ? 0xFFFFE38A : 0xFFFFAD32);
-            }
-        }
-
-        g.fill(cx - 20, y + 10, cx + 21, y + 13, 0xFF9EADB5);
-        g.fill(cx - 16, y + 11, cx + 17, y + 13,
-                working ? 0xFFFFF1AD : 0xFF303A43);
-
-        for (int i = 0; i < 5; i++) {
-            int sy = y + 15 + i * 6;
-            int copper = working ? 0xFFE47732 : power ? 0xFFAD5C2E : 0xFF654332;
-            g.fill(cx - 27, sy, cx - 17, sy + 4, 0xFF63301C);
-            g.fill(cx + 18, sy, cx + 28, sy + 4, 0xFF63301C);
-            g.fill(cx - 26, sy, cx - 16, sy + 3, copper);
-            g.fill(cx + 17, sy, cx + 27, sy + 3, copper);
-            g.fill(cx - 25, sy, cx - 17, sy + 1, 0xFFFFB46A);
-            g.fill(cx + 18, sy, cx + 26, sy + 1, 0xFFFFB46A);
-            g.fill(cx - 22, sy + 3, cx + 23, sy + 4,
-                    working ? 0xBFFF9845 : 0xAA8B4827);
-        }
-
-        if (working) {
-            for (int i = 0; i < 5; i++) {
-                int rise = (int) ((time * 0.7F + i * 2.3F) % 8.0F);
-                int sx = cx - 12 + i * 6;
-                g.fill(sx, y + 10 - rise, sx + 1, y + 12 - rise, 0xCCFFD56A);
-            }
+            Gui25DSceneSC.drawPulseAura(g, x + 62, y + 29,
+                    7 + Math.clamp(heat, 0, 100) / 25, time, ORANGE);
+            Gui25DSceneSC.drawSparks(g, x + 62, y + 26,
+                    19, 13, time, CYAN, 6);
         }
     }
 
@@ -276,48 +219,23 @@ final class MvProcessingViewSC {
         int left = x + 78;
         int width = fluidOutput ? 102 : 125;
         int cx = left + width / 2;
-        int cy = y + 51;
-        int tint = productColor(menu);
-        double angle = working ? time * 0.34D : Math.PI / 4.0D;
+        int cy = y + 50;
 
         LVMachineViewHelperSC.drawCard(g, left, y + 25, width, 54);
-        disc(g, cx, cy, 24, 0xFF354854);
-        disc(g, cx, cy, 22, 0xFF152A35);
-        disc(g, cx, cy, 20, 0xFF07151E);
-        ellipse(g, cx, cy, 18, 18, working ? 0xFF328BA3 : CYAN_DIM);
+        Gui25DSceneSC.draw(g, "centrifuge", 160, 96,
+                left + 2, y + 27, width - 4, 50, working, power);
 
-        for (int i = 0; i < 4; i++) {
-            double a = angle + i * Math.PI / 2.0D;
-            double cos = Math.cos(a);
-            double sin = Math.sin(a);
-
-            for (int r = 3; r <= 15; r++) {
-                int px = cx + (int) Math.round(cos * r);
-                int py = cy + (int) Math.round(sin * r);
-                g.fill(px - 1, py - 1, px + 2, py + 2, 0xFF7E919F);
-                g.fill(px, py, px + 1, py + 1, 0xFFD4E3E9);
+        if (working) {
+            int tint = productColor(menu);
+            for (int i = 0; i < 3; i++) {
+                double a = time * 0.42D + i * Math.PI * 2.0D / 3.0D;
+                int px = cx + (int) Math.round(Math.cos(a) * 17);
+                int py = cy + (int) Math.round(Math.sin(a) * 8);
+                g.fill(px - 2, py - 1, px + 3, py + 2, 0x6652DEFF);
+                g.fill(px - 1, py, px + 2, py + 1, 0xEEFFFFFF);
             }
-
-            int tx = cx + (int) Math.round(cos * 16);
-            int ty = cy + (int) Math.round(sin * 16);
-            disc(g, tx, ty, 4, 0xFF354550);
-            disc(g, tx, ty, 3, power ? tint : 0xFF46535B);
-            g.fill(tx - 1, ty - 2, tx + 1, ty - 1, 0xAAFFFFFF);
-
-            if (working) {
-                for (int j = 1; j <= 5; j++) {
-                    double trail = a - j * 0.085D;
-                    int px = cx + (int) Math.round(Math.cos(trail) * 16);
-                    int py = cy + (int) Math.round(Math.sin(trail) * 16);
-                    g.fill(px, py, px + 2, py + 2,
-                            ((125 - j * 18) << 24) | (tint & 0xFFFFFF));
-                }
-            }
+            Gui25DSceneSC.drawSparks(g, cx, cy, 21, 11, time, tint, 5);
         }
-
-        disc(g, cx, cy, 6, 0xFF344651);
-        disc(g, cx, cy, 4, 0xFFA8B7C0);
-        disc(g, cx, cy, 2, working ? CYAN : 0xFF445865);
 
         LVMachineViewHelperSC.drawCard(g, left, y + 81, width, 30);
         ItemStack product = firstStack(menu, 3, 6);
@@ -335,57 +253,15 @@ final class MvProcessingViewSC {
     ) {
         int left = x + 114;
         int top = y + 26;
-        int cx = left + 26;
-        int color = reactionColor(menu);
 
-        LVMachineViewHelperSC.drawCard(g, left, top, 52, 54);
-        g.fill(left + 5, top + 5, left + 47, top + 49, 0xFF426374);
-        g.fill(left + 7, top + 6, left + 45, top + 48, 0xFF102631);
-
-        boolean liquid = !menu.getSyncedFluid(0).isEmpty()
-                || !menu.getSyncedFluid(1).isEmpty()
-                || !menu.getSyncedFluid(2).isEmpty();
-
-        if (liquid || working) {
-            for (int i = 0; i < 36; i++) {
-                int wave = working ? (int) Math.round(Math.sin(time * 0.22D + i * 0.4D)) : 0;
-                int sx = left + 8 + i;
-                int sy = top + 18 + wave;
-                g.fill(sx, sy, sx + 1, top + 47, 0xA0000000 | (color & 0xFFFFFF));
-                g.fill(sx, sy, sx + 1, sy + 1, color);
-            }
-        }
+        LVMachineViewHelperSC.drawCard(g, left, top, 66, 54);
+        Gui25DSceneSC.draw(g, "chem_reactor", 96, 160,
+                left + 2, top + 2, 62, 50, working, power);
 
         if (working) {
-            for (int i = 0; i < 13; i++) {
-                int rise = (int) ((time * (0.32F + i % 4 * 0.08F) + i * 7) % 26);
-                int bx = left + 11 + (i * 11) % 29;
-                bx += (int) Math.round(Math.sin(time * 0.16D + i) * 1.5D);
-                int by = top + 45 - rise;
-                int size = 1 + i % 2;
-                g.fill(bx, by, bx + size, by + size, 0xCCB7F8FF);
-                g.fill(bx, by, bx + 1, by + 1, 0xEEFFFFFF);
-            }
+            Gui25DSceneSC.drawBubbles(g, left + 27, top + 15,
+                    12, 25, time, reactionColor(menu), 8);
         }
-
-        g.fill(cx - 7, top + 2, cx + 8, top + 8, 0xFF657D8D);
-        g.fill(cx - 5, top + 3, cx + 6, top + 5, power ? CYAN : CYAN_DIM);
-        g.fill(cx - 1, top + 7, cx + 2, top + 40, 0xFF8AABB9);
-        g.fill(cx, top + 8, cx + 1, top + 39, 0xFFDBEDF3);
-
-        double a = working ? time * 0.32D : 0.0D;
-        for (int i = 0; i < 2; i++) {
-            int sy = top + 29 + i * 10;
-            int span = 3 + (int) Math.round(Math.abs(Math.cos(a + i * 1.57D)) * 11);
-            g.fill(cx - span, sy, cx + span + 1, sy + 3, 0xFF536D7D);
-            g.fill(cx - span, sy, cx + span + 1, sy + 1, 0xFFB5D9E5);
-        }
-
-        g.fill(left + 8, top + 8, left + 10, top + 46, 0x4099EFFF);
-        g.fill(left + 42, top + 8, left + 44, top + 46, 0x3099EFFF);
-        g.fill(left + 4, top + 48, left + 48, top + 51, 0xFF738997);
-        g.fill(left + 52, top + 27, left + 68, top + 30, 0xFF365568);
-        g.fill(left + 52, top + 28, left + 68, top + 29, working ? color : CYAN_DIM);
     }
 
     private static void drawScope(
@@ -405,7 +281,7 @@ final class MvProcessingViewSC {
     ) {
         LVMachineViewHelperSC.drawCompactTankWithClear(
                 g, menu, arm, tank.index(), x, y, tank.x(), TANK_Y,
-                tank.w(), TANK_H, tank.clearX(), CLEAR_Y, mx, my
+                Math.max(15, tank.w()), TANK_H, tank.clearX(), CLEAR_Y, mx, my
         );
     }
 

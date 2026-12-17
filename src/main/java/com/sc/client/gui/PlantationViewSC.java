@@ -20,6 +20,13 @@ import org.jetbrains.annotations.Nullable;
  */
 final class PlantationViewSC {
 
+    private static final int VIEW_X = 81, VIEW_Y = 25, VIEW_W = 56, VIEW_H = 58;
+    private static final Gui3DShowcaseSC.Rotation hevea3D =
+            new Gui3DShowcaseSC.Rotation(35F, 18F, 0.75F, 5F, 55F);
+    private static java.lang.ref.WeakReference<MachineMenu> currentMenu =
+            new java.lang.ref.WeakReference<>(null);
+    private static double lastMouseX, lastMouseY;
+
     // Interactive button hitboxes (relative to GUI origin)
     private static final int BTN_Y1 = 87, BTN_Y2 = 100, BTN_H = 11;
     private static final int XM_X = 91, XP_X = 123;
@@ -67,8 +74,12 @@ final class PlantationViewSC {
         // Vertical cyan divider
         g.fill(x + 76, y + 25, x + 77, y + 112, 0xFF1F4D60);
 
-        // Right upper-left: close-up Hevea tapping diorama
-        drawHeveaTapperDiorama(g, x + 81, y + 25, 56, 58, anim, working);
+        // Right upper-left: real interactive 3D Hevea rubber tree diorama
+        updateRotation(menu, mouseX, mouseY);
+        Gui3DShowcaseSC.renderHeveaDiorama3D(
+                g, x + VIEW_X, y + VIEW_Y, VIEW_W, VIEW_H,
+                hevea3D.yaw(), hevea3D.pitch(), anim, working
+        );
 
         // Right upper-right: green oscilloscope + zone tree count
         LVMachineViewHelperSC.drawOscilloscope(
@@ -173,6 +184,22 @@ final class PlantationViewSC {
         return v > 0 ? "+" + v : Integer.toString(v);
     }
 
+    private static void updateRotation(MachineMenu menu, int mouseX, int mouseY) {
+        if (currentMenu.get() != menu) {
+            currentMenu = new java.lang.ref.WeakReference<>(menu);
+            hevea3D.reset();
+        }
+        if (hevea3D.dragging()) {
+            if (net.minecraft.client.Minecraft.getInstance().mouseHandler.isLeftPressed()) {
+                hevea3D.drag(0, mouseX - lastMouseX, mouseY - lastMouseY);
+            } else {
+                hevea3D.release(0);
+            }
+        }
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
+    }
+
     static boolean mouseClicked(
             MachineMenu menu,
             double mouseX,
@@ -181,6 +208,11 @@ final class PlantationViewSC {
             int x,
             int y
     ) {
+        if (GuiBigSC.isOver(VIEW_X, VIEW_Y, VIEW_W, VIEW_H, mouseX - x, mouseY - y)) {
+            lastMouseX = mouseX;
+            lastMouseY = mouseY;
+            return hevea3D.click(button);
+        }
         if (button != 0) {
             return false;
         }
@@ -224,6 +256,11 @@ final class PlantationViewSC {
             int mouseX,
             int mouseY
     ) {
+        if (hoveredSlot == null && !hevea3D.dragging()
+                && GuiBigSC.isOver(VIEW_X, VIEW_Y, VIEW_W, VIEW_H, mouseX - x, mouseY - y)) {
+            Gui3DShowcaseSC.tooltip3D(g, font, mouseX, mouseY, "3D — Гевея (подсочка латекса)");
+            return true;
+        }
         return LVMachineViewHelperSC.renderCommonTooltips(
                 g, font, menu, powerWidget, hoveredSlot, x, y, mouseX, mouseY
         );

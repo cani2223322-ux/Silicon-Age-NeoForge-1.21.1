@@ -36,7 +36,7 @@ public class EnergyConverterMenu extends AbstractContainerMenu
     private static final int PLAYER_END = 43;
     private static final int SIDE_MODE_START = 11;
     private static final int SIDE_BUFFER_START = 17;
-    private static final int STATE_SIZE = 23;
+    private static final int STATE_SIZE = 24;
     private static final double MAX_DISTANCE_SQR = 64.0D;
 
     private static final Tier[] TIERS = Tier.values();
@@ -165,6 +165,8 @@ public class EnergyConverterMenu extends AbstractContainerMenu
             state[SIDE_MODE_START + i] = be.getSideMode(direction);
             state[SIDE_BUFFER_START + i] = be.getSideBuffer(direction);
         }
+        Tier line = be.strongestAdjacentLineTier();
+        state[23] = line == null ? -1L : line.ordinal();
 
         if (!Arrays.equals(lastSentState, state)) {
             SCNetwork.sendMenuState(sp, containerId, state, List.of());
@@ -198,6 +200,12 @@ public class EnergyConverterMenu extends AbstractContainerMenu
 
     public long getSyncedFe() {
         return syncedState[2];
+    }
+
+    public Tier getSyncedLineTier() {
+        long ord = syncedState[23];
+        Tier[] vals = Tier.values();
+        return ord >= 0L && ord < vals.length ? vals[(int) ord] : null;
     }
 
     public long getSyncedMaxFe() {

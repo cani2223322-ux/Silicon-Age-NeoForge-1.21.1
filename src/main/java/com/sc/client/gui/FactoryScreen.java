@@ -81,12 +81,12 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
 
             @Override
             public Tier inputTier() {
-                return Tier.LV;
+                return menu.getSyncedInputTier();
             }
 
             @Override
             public Tier lineTier() {
-                return null;
+                return menu.getSyncedLineTier();
             }
 
             @Override

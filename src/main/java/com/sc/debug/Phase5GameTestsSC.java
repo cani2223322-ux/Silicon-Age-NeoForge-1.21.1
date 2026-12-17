@@ -150,6 +150,7 @@ public final class Phase5GameTestsSC {
                 SCContent1.component(SimpleComponentId.DEUTERIUM_CELL).get()));
         put(h, tok.getItemInventory(), 1, new ItemStack(
                 SCContent1.component(SimpleComponentId.LI_BLANKET_MODULE).get()));
+        tok.setPowerOn(true);
         tok.setIgnitedForTest(true);
         var c = new BlockPos(3, 3, 3);
         for (int y = -2; y <= 2; y++) for (int x = -3; x <= 3; x++)
@@ -169,6 +170,7 @@ public final class Phase5GameTestsSC {
         check(h, com.sc.blockentity.MultiblockReactorsSC.validate(gen), "Invalid singular shell");
         put(h, port.getItemHandler(), 0, new ItemStack(
                 SCContent1.component(SimpleComponentId.MATTER_CAPSULE).get()));
+        gen.setPowerOn(true);
         gen.setIgnitedForTest(true);
         h.runAfterDelay(25, () -> {
             check(h, tok.isStructureValid(), "Invalid tokamak");
@@ -221,6 +223,8 @@ public final class Phase5GameTestsSC {
         var a = place(h, new BlockPos(1, 1, 1), SCContent5.FIELD_GENERATOR.get(), FieldGeneratorBlockEntity.class);
         var b = place(h, new BlockPos(5, 1, 1), SCContent5.FIELD_GENERATOR.get(), FieldGeneratorBlockEntity.class);
         check(h, FieldGeneratorBlockEntity.linkNodes(l, a.getBlockPos(), b.getBlockPos(), null) == LinkResult.LINKED, "Link");
+        a.setPowerOn(true);
+        b.setPowerOn(true);
         a.setEnergyStoredDirect(100_000L);
         tick(l, a, 2);
         check(h, a.isFieldActive() && a.getActiveClusterNodes().size() == 2, "Inactive cluster");
@@ -239,6 +243,7 @@ public final class Phase5GameTestsSC {
         put(h, inv, SLOT_CHIP, new ItemStack(SCContent5.REPLICATOR_CHIP.get()));
         var blank = inv.getStackInSlot(SLOT_CHIP).copy();
         r.getMatterTank().fill(new FluidStack(SCFluids.source(SCFluidId.SINGULAR_MATTER).get(), 3000), FluidAction.EXECUTE);
+        r.setPowerOn(true);
         r.setEnergyStoredDirect(50_000_000L);
         check(h, r.startScan(), "Scan rejected");
         tick(l, r, r.getTotalTicks());
@@ -258,6 +263,7 @@ public final class Phase5GameTestsSC {
     public static void autofarmQuarryToMinYAndExoRigOreLens(GameTestHelper h) {
         var l = h.getLevel();
         var f = place(h, new BlockPos(1, 2, 1), SCContent5.AUTOFARM.get(), FarmBlockEntity.class);
+        f.setPowerOn(true);
         f.setEnergyStoredDirect(10_000L);
         f.getWaterTank().fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE);
         h.setBlock(new BlockPos(1, 1, 1), Blocks.WATER);
@@ -273,10 +279,12 @@ public final class Phase5GameTestsSC {
         h.setBlock(lo.above(), SCContent0.CHALCOPYRITE_ORE.get());
         put(h, inv, 47, (ItemStack) invoke(ItemAreaCardSC.class, "createWithArea",
                 SCContent5.AREA_CARD.get(), l.dimension(), h.absolutePos(lo), h.absolutePos(hi)));
+        q.setPowerOn(true);
         q.setEnergyStoredDirect(100_000L);
         var exo = place(h, new BlockPos(4, 6, 4), SCContent5.QUARRY_XV.get(), QuarryBlockEntity.class);
         put(h, exo.getItemInventory(), 48, ItemOreLensSC.ofBlock(SCContent5.ORE_LENS.get(),
                 SCContent1.stoneOre(OreEntry.ILMENITE).get()));
+        exo.setPowerOn(true);
         exo.setEnergyStoredDirect(20_000_000L);
         h.runAfterDelay(25, () -> {
             check(h, contains(f.getItemInventory(), 6, 15, "wheat"), "No wheat");

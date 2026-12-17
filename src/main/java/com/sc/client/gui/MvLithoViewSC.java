@@ -185,62 +185,22 @@ final class MvLithoViewSC {
             GuiGraphics g, int x, int y, float progress,
             float time, boolean working
     ) {
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        boolean powerOn = player != null
+                && player.containerMenu instanceof MachineMenu menu
+                && menu.isSyncedPowerOn();
+
         LVMachineViewHelperSC.drawCard(g, x, y, 102, 41);
-        g.fill(x + 2, y + 2, x + 100, y + 39, DARK);
-
-        int pulse = working ? (int) (18.0F + 12.0F * Math.sin(time * 0.28F)) : 0;
-        int glow = ((45 + pulse) << 24) | 0x00FF761A;
-        int heater = working ? ORANGE : 0xFF70452C;
-
-        for (int i = 0; i < 3; i++) {
-            int hx = x + 15 + i * 25;
-            g.fill(hx, y + 4, hx + 22, y + 8, STEEL_DARK);
-            g.fill(hx, y + 33, hx + 22, y + 37, STEEL_DARK);
-            for (int j = 0; j < 5; j++) {
-                int px = hx + 2 + j * 4;
-                g.fill(px, y + 5, px + 2, y + 8, heater);
-                g.fill(px, y + 33, px + 2, y + 36, heater);
-            }
-        }
+        Gui25DSceneSC.draw(g, "oxidation_furnace", 192, 80,
+                x + 1, y + 1, 100, 39, working, powerOn);
 
         if (working) {
-            g.fill(x + 10, y + 7, x + 92, y + 34, glow);
-            g.fill(x + 17, y + 10, x + 85, y + 31, glow);
-        }
-
-        g.fill(x + 3, y + 17, x + 99, y + 24, STEEL_DARK);
-        g.fill(x + 3, y + 18, x + 99, y + 20, STEEL_LIGHT);
-        g.fill(x + 9, y + 10, x + 93, y + 31, STEEL_LIGHT);
-        g.fill(x + 10, y + 11, x + 92, y + 30,
-                working ? 0xFF582710 : 0xFF1E2B34);
-        g.fill(x + 12, y + 12, x + 90, y + 13, 0x99D7F6FF);
-        g.fill(x + 12, y + 28, x + 90, y + 29, 0x668AC9DA);
-
-        for (int i = 0; i < 2; i++) {
-            int fx = x + 7 + i * 82;
-            g.fill(fx, y + 8, fx + 6, y + 33, STEEL_DARK);
-            g.fill(fx + 1, y + 9, fx + 5, y + 32, STEEL);
-            g.fill(fx + 1, y + 10, fx + 2, y + 31, STEEL_HI);
-            g.fill(fx + 2, y + 13, fx + 4, y + 15, DARK);
-            g.fill(fx + 2, y + 26, fx + 4, y + 28, DARK);
-        }
-
-        g.fill(x + 20, y + 25, x + 82, y + 28, STEEL_DARK);
-        g.fill(x + 20, y + 25, x + 82, y + 26, STEEL_HI);
-        int completed = Math.min(6, (int) (progress * 6.0F));
-
-        for (int i = 0; i < 6; i++) {
-            int wx = x + 24 + i * 10;
-            boolean lit = i < completed;
-            boolean current = working && i == completed;
-            int face = lit ? HOT : current ? ORANGE : STEEL;
-            if (lit || current) {
-                g.fill(wx - 2, y + 13, wx + 6, y + 25, glow);
+            for (int i = 0; i < 3; i++) {
+                Gui25DSceneSC.drawPulseAura(g, x + 31 + i * 20,
+                        y + 20, 8, time + i * 2.5F, ORANGE);
             }
-            g.fill(wx, y + 14, wx + 4, y + 25, STEEL_DARK);
-            g.fill(wx, y + 15, wx + 3, y + 24, face);
-            g.fill(wx + 1, y + 14, wx + 3, y + 15, face);
-            g.fill(wx, y + 16, wx + 1, y + 22, lit ? WHITE : STEEL_HI);
+            Gui25DSceneSC.drawFlowPackets(g, x + 15, x + 87,
+                    y + 17, time * 0.65F, CYAN, 5);
         }
     }
 
@@ -248,65 +208,33 @@ final class MvLithoViewSC {
             GuiGraphics g, int x, int y, float progress,
             float time, boolean working
     ) {
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        boolean powerOn = player != null
+                && player.containerMenu instanceof MachineMenu menu
+                && menu.isSyncedPowerOn();
+
         LVMachineViewHelperSC.drawCard(g, x, y, 102, 42);
-        g.fill(x + 2, y + 2, x + 100, y + 40, DARK);
+        Gui25DSceneSC.draw(g, "photoresist_coater", 160, 112,
+                x + 1, y + 1, 100, 40, working, powerOn);
 
-        int cx = x + 51;
-        int cy = y + 24;
-        float spread = Math.clamp((progress - 0.08F) / 0.67F, 0.0F, 1.0F);
-        float speed = Math.clamp(progress * 3.0F, 0.15F, 1.0F);
-        float angle = time * 0.48F * speed;
+        if (working) {
+            int cx = x + 51;
+            int cy = y + 26;
+            if (progress < 0.25F) {
+                int dy = y + 14 + (int) (time * 0.85F) % 11;
+                g.fill(cx, dy - 1, cx + 1, dy + 2, 0xFFFF9A24);
+                g.fill(cx - 1, dy + 1, cx + 2, dy + 3, 0xFFFFBC42);
+                g.fill(cx, dy + 1, cx + 1, dy + 2, 0xFFFFF0B0);
+            }
 
-        for (int i = 0; i < 4; i++) {
-            int py = y + 10 + i * 6;
-            g.fill(x + 5, py, x + 12, py + 2, GRID);
-            g.fill(x + 90, py, x + 97, py + 2, GRID);
-        }
-
-        ellipse(g, cx, cy + 2, 35, 12, STEEL_DARK);
-        ellipse(g, cx, cy, 35, 12, STEEL);
-        ellipse(g, cx, cy, 33, 11, DARK);
-        ellipse(g, cx, cy + 2, 25, 9, STEEL_DARK);
-        ellipse(g, cx, cy, 26, 10, STEEL_HI);
-        ellipse(g, cx, cy, 25, 9, 0xFF496783);
-        ellipse(g, cx, cy, 23, 8, 0xFF718BA7);
-
-        if (spread > 0.0F) {
-            int rx = Math.max(1, Math.round(24.0F * spread));
-            int ry = Math.max(1, Math.round(9.0F * spread));
-            ellipse(g, cx, cy, rx, ry, PURPLE);
-            ellipse(g, cx, cy, Math.max(1, rx - 2),
-                    Math.max(1, ry - 1), 0xFFAC65E0);
-            ellipse(g, cx, cy, Math.max(1, rx / 2),
-                    Math.max(1, ry / 2), 0xFFC785F2);
-        }
-
-        for (int i = 0; i < 3; i++) {
-            double a = angle + i * Math.PI * 2.0D / 3.0D;
-            int px = cx + (int) Math.round(Math.cos(a) * 29.0D);
-            int py = cy + (int) Math.round(Math.sin(a) * 10.0D);
-            g.fill(px - 1, py - 1, px + 2, py + 2, STEEL_LIGHT);
-            g.fill(px, py - 1, px + 1, py, WHITE);
-        }
-
-        for (int i = 4; i < 23; i++) {
-            int px = cx + (int) Math.round(Math.cos(angle) * i);
-            int py = cy + (int) Math.round(Math.sin(angle) * i * 0.35D);
-            g.fill(px, py, px + 1, py + 1, 0x88E6DCFF);
-        }
-
-        int nozzleX = cx + Math.round(28.0F
-                * Math.clamp((progress - 0.25F) * 5.0F, 0.0F, 1.0F));
-        g.fill(nozzleX - 3, y + 4, x + 93, y + 9, STEEL_DARK);
-        g.fill(nozzleX - 2, y + 4, x + 92, y + 6, STEEL_LIGHT);
-        g.fill(nozzleX - 3, y + 6, nozzleX + 4, y + 12, STEEL);
-        g.fill(nozzleX - 1, y + 12, nozzleX + 2, y + 16, STEEL_HI);
-        g.fill(nozzleX, y + 15, nozzleX + 1, y + 17, VIOLET);
-
-        if (working && progress < 0.25F) {
-            int dropY = y + 17 + (int) (time * 0.8F) % 7;
-            g.fill(nozzleX - 1, dropY, nozzleX + 2, dropY + 2, VIOLET);
-            g.fill(nozzleX, dropY, nozzleX + 1, dropY + 1, WHITE);
+            float speed = Math.clamp(progress * 4.0F, 0.2F, 1.0F);
+            for (int i = 0; i < 4; i++) {
+                double angle = time * 0.38F * speed + i * Math.PI * 0.5D;
+                int px = cx + (int) Math.round(Math.cos(angle) * 15);
+                int py = cy + (int) Math.round(Math.sin(angle) * 5);
+                g.fill(px - 1, py - 1, px + 2, py + 2, 0x66D28AFF);
+                g.fill(px, py, px + 1, py + 1, WHITE);
+            }
         }
     }
 
@@ -324,68 +252,23 @@ final class MvLithoViewSC {
             GuiGraphics g, Font font, int x, int y,
             float progress, float time, boolean working
     ) {
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        boolean powerOn = player != null
+                && player.containerMenu instanceof MachineMenu menu
+                && menu.isSyncedPowerOn();
+
         LVMachineViewHelperSC.drawCard(g, x, y, 88, 86);
-        g.fill(x + 2, y + 2, x + 86, y + 70, DARK);
+        Gui25DSceneSC.draw(g, "etching_bath", 160, 128,
+                x + 2, y + 2, 84, 65, working, powerOn);
 
-        for (int i = 0; i < 8; i++) {
-            int gx = x + 8 + i * 10;
-            g.fill(gx, y + 13, gx + 1, y + 64, GRID);
-        }
-
-        g.fill(x + 5, y + 6, x + 83, y + 11, STEEL_DARK);
-        g.fill(x + 5, y + 6, x + 83, y + 7, STEEL_HI);
-        g.fill(x + 5, y + 9, x + 83, y + 10, STEEL);
-        for (int i = 0; i < 13; i++) {
-            int px = x + 7 + i * 6;
-            g.fill(px, y + 7, px + 2, y + 9, STEEL_LIGHT);
-        }
-
-        drawBath(g, x + 5, y + 37, CYAN, 0xFF10566B, time, working);
-        drawBath(g, x + 46, y + 37, LIME, 0xFF39691C, time + 7.0F, working);
-
-        float travel = smooth((progress - 0.32F) / 0.14F);
-        float dipA = smooth(progress / 0.09F)
-                * (1.0F - smooth((progress - 0.23F) / 0.09F));
-        float dipB = smooth((progress - 0.46F) / 0.09F)
-                * (1.0F - smooth((progress - 0.72F) / 0.10F));
-
-        int cx = x + 23 + Math.round(41.0F * travel);
-        int basketY = y + 22 + Math.round(22.0F * Math.max(dipA, dipB));
-
-        g.fill(cx - 8, y + 4, cx + 9, y + 15, STEEL_DARK);
-        g.fill(cx - 7, y + 5, cx + 8, y + 13, STEEL);
-        g.fill(cx - 6, y + 5, cx + 7, y + 7, STEEL_HI);
-        g.fill(cx - 4, y + 9, cx + 5, y + 12, DARK);
-        g.fill(cx - 3, y + 10, cx + 4, y + 11, working ? GREEN : MUTED);
-        g.fill(cx - 2, y + 15, cx + 3, basketY, STEEL_DARK);
-        g.fill(cx - 1, y + 15, cx + 1, basketY, STEEL_LIGHT);
-
-        g.fill(cx - 11, basketY, cx + 12, basketY + 2, STEEL_HI);
-        g.fill(cx - 11, basketY + 2, cx - 9, basketY + 13, STEEL);
-        g.fill(cx + 10, basketY + 2, cx + 12, basketY + 13, STEEL);
-        g.fill(cx - 11, basketY + 12, cx + 12, basketY + 14, STEEL_LIGHT);
-
-        for (int i = 0; i < 4; i++) {
-            int wx = cx - 7 + i * 4;
-            g.fill(wx, basketY + 3, wx + 3, basketY + 12, 0xFF53728C);
-            g.fill(wx, basketY + 3, wx + 1, basketY + 11, WHITE);
-        }
-
-        if (basketY + 14 > y + 43) {
-            int tint = travel < 0.5F ? 0x6642E8F7 : 0x66AAFA42;
-            g.fill(cx - 11, Math.max(y + 43, basketY),
-                    cx + 12, basketY + 14, tint);
+        if (working) {
+            Gui25DSceneSC.drawBubbles(g, x + 13, y + 35,
+                    25, 19, time * 0.65F, CYAN, 8);
+            Gui25DSceneSC.drawBubbles(g, x + 50, y + 35,
+                    25, 19, time * 0.78F + 7, LIME, 9);
         }
 
         int stage = progress < 0.39F ? 0 : progress < 0.82F ? 1 : 2;
-        if (working && stage == 2) {
-            for (int i = 0; i < 5; i++) {
-                int px = cx - 8 + i * 4;
-                int py = basketY + 3 + (int) (time * 1.3F + i * 5) % 16;
-                g.fill(px, py, px + 1, py + 3, CYAN);
-            }
-        }
-
         int accent = stage == 1 ? LIME : CYAN;
         for (int i = 0; i < 3; i++) {
             int px = x + 5 + i * 27;

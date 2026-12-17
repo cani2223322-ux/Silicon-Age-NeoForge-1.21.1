@@ -32,7 +32,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     private static final int PLAYER_START = 24;
     private static final int HOTBAR_START = PLAYER_START + 27;
     private static final int PLAYER_END = PLAYER_START + 36;
-    private static final int STATE_SIZE = 14;
+    private static final int STATE_SIZE = 16;
     private static final int MAX_FLUIDS = 16;
 
     private final BlockEntityFactoryControllerSC controller;
@@ -135,7 +135,9 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                 controller.getBoundSocketCount(),
                 controller.getLastStage(),
                 controller.getProcessedCount(),
-                controller.getTankCapacityMb()
+                controller.getTankCapacityMb(),
+                controller.inputTier().ordinal(),
+                controller.strongestAdjacentLineTier() == null ? -1L : controller.strongestAdjacentLineTier().ordinal()
         };
 
         List<SimpleFluidContent> nextFluids = controller.getFluidSnapshot()
@@ -248,5 +250,15 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public int getLastStage() { return (int) state[11]; }
     public long getProcessedCount() { return state[12]; }
     public int getTankCapacityMb() { return (int) state[13]; }
+    public com.sc.energy.Tier getSyncedInputTier() {
+        int ord = (int) state[14];
+        com.sc.energy.Tier[] vals = com.sc.energy.Tier.values();
+        return ord >= 0 && ord < vals.length ? vals[ord] : getPlantKind().baseTier();
+    }
+    public com.sc.energy.Tier getSyncedLineTier() {
+        int ord = (int) state[15];
+        com.sc.energy.Tier[] vals = com.sc.energy.Tier.values();
+        return ord >= 0 && ord < vals.length ? vals[ord] : null;
+    }
     public List<SimpleFluidContent> getFluidSnapshot() { return fluids; }
 }

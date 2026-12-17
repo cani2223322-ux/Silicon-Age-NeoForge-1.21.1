@@ -24,11 +24,11 @@ import org.jetbrains.annotations.Nullable;
  */
 final class MvAssemblyViewSC {
 
-    private static final int TANK_X = 186;
+    private static final int TANK_X = 185;
     private static final int TANK_Y = 27;
-    private static final int TANK_W = 15;
+    private static final int TANK_W = 18;
     private static final int TANK_H = 66;
-    private static final int CLEAR_X = 188;
+    private static final int CLEAR_X = 189;
     private static final int CLEAR_Y = 96;
 
     private static final int BG = 0xFF07131C;
@@ -257,142 +257,48 @@ final class MvAssemblyViewSC {
             GuiGraphics g, Font font, MachineMenu menu,
             int x, int y, float time, boolean working
     ) {
+        boolean powerOn = menu.isSyncedPowerOn();
         ItemStack target = findTarget(menu);
-        int active = metalIndex(itemId(target));
-        int metal = active >= 0 ? METALS[active] : STEEL;
-
-        for (int i = 0; i < 3; i++) {
-            badge(g, font, x + i * 34, y + 24, 33, 11,
-                    TARGETS[i], METALS[i], active == i);
-        }
-
-        int top = y + 37;
         int cx = x + 51;
-        card(g, x, top, 102, 43);
-        rect(g, x + 3, top + 2, 96, 39, DARK);
 
-        for (int side : new int[]{x + 4, x + 91}) {
-            rect(g, side, top + 4, 7, 34, SHADOW);
-            rect(g, side + 1, top + 5, 2, 32, STEEL);
-            for (int j = 0; j < 5; j++) {
-                rect(g, side, top + 6 + j * 7, 7, 2, FRAME);
-            }
-        }
-
-        rect(g, cx - 31, top + 2, 62, 4, SHADOW);
-        rect(g, cx - 27, top + 3, 54, 2, STEEL);
-        rect(g, cx - 21, top + 6, 42, 4, metal);
-        rect(g, cx - 20, top + 6, 40, 1, mix(metal, LIGHT, 0.6F));
-        rect(g, cx - 13, top + 2, 26, 3, 0xFF45596D);
+        Gui25DSceneSC.draw(g, "sputterer", 160, 112,
+                x, y + 23, 102, 59, working, powerOn);
 
         if (working) {
-            for (int i = -29; i <= 29; i++) {
-                float a = i / 29.0F;
-                int py = top + 11 + Math.round(5 * (1 - a * a)
-                        + 1.4F * (float) Math.sin(i * 0.38 + time * 0.6));
-                rect(g, cx + i, py - 2, 1, 6, 0x553D118C);
-                rect(g, cx + i, py - 1, 1, 3, 0xFF8038CB);
-                rect(g, cx + i, py, 1, 1, 0xFFE8B9FF);
-            }
-            for (int i = 0; i < 24; i++) {
-                float t = (time * 0.045F + i * 0.618F) % 1;
-                int px = cx + (i * 17 % 41) - 20
-                        + Math.round((float) Math.sin(i + time * 0.2) * t * 7);
-                int py = top + 16 + Math.round(t * 15);
-                rect(g, px, py - 2, 1, 2, 0x665F38AF);
-                rect(g, px, py, 1, 1, i % 3 == 0 ? metal : PURPLE);
-            }
-        } else {
-            rect(g, cx - 20, top + 11, 40, 1, 0xFF34274B);
-        }
-
-        rect(g, cx - 12, top + 36, 24, 4, SHADOW);
-        rect(g, cx - 29, top + 34, 58, 3, STEEL);
-        rect(g, cx - 25, top + 32, 50, 2, 0xFF527A9A);
-        rect(g, cx - 22, top + 31, 44, 1, working ? metal : LIGHT);
-        for (int i = -18; i <= 18; i += 6) {
-            rect(g, cx + i, top + 32, 1, 2, FRAME);
+            Gui25DSceneSC.drawPulseAura(g, cx, y + 51, 10, time, PURPLE);
+            Gui25DSceneSC.drawSparks(g, cx, y + 51, 17, 7,
+                    time, 0xFFB456FF, 8);
+            Gui25DSceneSC.drawSparks(g, cx, y + 57, 14, 5,
+                    time * 1.3F, 0xFFFFAB42, 4);
         }
 
         card(g, x, y + 83, 102, 28);
         int max = target.isDamageableItem() ? target.getMaxDamage() : 0;
         int left = Math.clamp(max - target.getDamageValue(), 0, max);
         float remaining = LVMachineViewHelperSC.fraction(left, max);
-        int wearColor = remaining > 0.5F ? GREEN
+        int color = remaining > 0.5F ? GREEN
                 : remaining > 0.2F ? GOLD : 0xFFFF6659;
         String durability = max > 0 ? left + "/" + max : "-/-";
         text(g, font, "Мишень " + durability,
                 cx, y + 87, 96, target.isEmpty() ? DIM : TEXT);
-        bar(g, x + 6, y + 100, 90, 10, remaining, wearColor);
+        bar(g, x + 6, y + 100, 90, 10, remaining, color);
     }
 
     private static void drawPackager(
             GuiGraphics g, Font font, MachineMenu menu, int x, int y,
             float time, float progress, boolean working, boolean powered
     ) {
-        int active = packageIndex(menu);
-        for (int i = 0; i < 3; i++) {
-            int start = i * 124 / 3;
-            int end = (i + 1) * 124 / 3;
-            badge(g, font, x + start, y + 24, end - start - 1, 12,
-                    PACKAGES[i], GOLD, active == i);
-        }
-
-        int top = y + 39;
         int cx = x + 62;
-        card(g, x, top, 124, 43);
-        rect(g, x + 2, top + 2, 120, 27, DARK);
-        rect(g, x + 9, top + 3, 106, 3, SHADOW);
-        rect(g, x + 9, top + 3, 106, 1, STEEL);
-        rect(g, x + 12, top + 6, 4, 21, STEEL);
-        rect(g, x + 108, top + 6, 4, 21, STEEL);
-        rect(g, x + 5, top + 27, 114, 2, FRAME);
 
-        int stage = Math.min(3, (int) (progress * 4));
-        int pins = active == 0 ? 3 : active == 2 ? 10 : 8;
-        for (int i = 0; i < pins; i++) {
-            int px = cx - 22 + i * 44 / (pins - 1);
-            rect(g, px, top + 14, 3, 13, STEEL);
-            rect(g, px, top + 14, 1, 13, LIGHT);
-        }
+        Gui25DSceneSC.draw(g, "packager", 144, 144,
+                x, y + 23, 124, 60, working, powered);
 
-        rect(g, cx - 26, top + 16, 54, 9, 0xFF384451);
-        rect(g, cx - 25, top + 17, 52, 7, 0xFF151B24);
-        rect(g, cx - 23, top + 18, 2, 2, LIGHT);
-        rect(g, cx - 8, top + 17, 16, 7, 0xFF596D85);
-        rect(g, cx - 6, top + 18, 12, 5, 0xFF293D66);
-
-        if (working || progress > 0) {
-            int wires = Math.min(8, Math.round(progress * 12));
-            for (int i = 0; i < wires; i++) {
-                int sign = i % 2 == 0 ? -1 : 1;
-                int px = cx + sign * (10 + i / 2 * 4);
-                line(g, cx + sign * 5, top + 20, px, top + 16, GOLD);
-            }
-            if (stage == 3) {
-                int width = Math.round(50 * (progress - 0.75F) * 4);
-                rect(g, cx - 24, top + 17, width, 7, 0xFF202633);
-                rect(g, cx - 24, top + 17, width, 1, STEEL);
-            }
-        }
-
-        int arm = cx + Math.round((float) Math.sin(time * 0.16) * 17);
-        int drop = working ? Math.round(3 + 3 * (float) Math.sin(time * 0.55)) : 0;
-        rect(g, arm - 8, top + 3, 16, 5, STEEL);
-        rect(g, arm - 6, top + 4, 12, 3, SHADOW);
-        rect(g, arm - 3, top + 8, 6, 3 + drop, LIGHT);
-        rect(g, arm - 1, top + 11 + drop, 2, 3, GOLD);
         if (working) {
-            line(g, arm, top + 13 + drop, cx, top + 20, GOLD);
-            rect(g, arm - 1, top + 13 + drop, 3, 1, 0xFFFFF3BB);
-        }
-
-        for (int i = 0; i < 4; i++) {
-            int px = x + 2 + i * 30;
-            int color = i < stage ? GREEN
-                    : i == stage && working ? GOLD : DIM;
-            rect(g, px + 2, top + 30, 26, 2, color);
-            text(g, font, STAGES[i], px + 15, top + 33, 29, color);
+            int tipX = cx + Math.round(7 * (float) Math.sin(time * 0.22F));
+            int tipY = y + 56 + Math.round(2 * (float) Math.cos(time * 0.38F));
+            Gui25DSceneSC.drawPulseAura(g, tipX, tipY, 3, time, GOLD);
+            Gui25DSceneSC.drawSparks(g, tipX, tipY, 5, 3,
+                    time * 1.6F, 0xFFFFBA42, 5);
         }
 
         LVMachineViewHelperSC.drawOscilloscope(
@@ -413,89 +319,29 @@ final class MvAssemblyViewSC {
         };
         int w = tier == 3 ? 102 : 124;
         int cx = x + w / 2;
-        int from = TIER_COLORS[tier - 1];
-        int to = TIER_COLORS[tier];
 
-        card(g, x, y + 24, w, 13);
-        for (int i = 0; i < 5; i++) {
-            int px = x + (2 * i + 1) * w / 10;
-            int col = i == tier ? to : i == tier - 1 ? from : DIM;
-            text(g, font, TIERS[i], px, y + 26, 14, col);
-            if (i < 4) {
-                int ax = x + (i + 1) * w / 5;
-                int ac = i == tier - 1 ? to : FRAME;
-                rect(g, ax - 3, y + 30, 6, 1, ac);
-                rect(g, ax + 1, y + 29, 1, 3, ac);
-                rect(g, ax, y + 28, 1, 5, ac);
-            }
-        }
+        Gui25DSceneSC.draw(g, "upgrade_station", 192, 112,
+                x, y + 23, w, 60, working, powered);
 
-        int top = y + 39;
-        card(g, x, top, w, 43);
-        rect(g, x + 2, top + 2, w - 4, 39, DARK);
-        for (int i = 6; i < w - 3; i += 8) {
-            rect(g, x + i, top + 3, 1, 36, 0xFF102634);
-        }
-        for (int i = 6; i < 40; i += 7) {
-            rect(g, x + 3, top + i, w - 6, 1, 0xFF102634);
-        }
-
-        rect(g, cx - 38, top + 36, 76, 4, SHADOW);
-        rect(g, cx - 35, top + 36, 70, 1, STEEL);
-        rect(g, cx - 31, top + 4, 62, 3, STEEL);
-        for (int side : new int[]{cx - 33, cx + 28}) {
-            rect(g, side, top + 6, 5, 30, SHADOW);
-            rect(g, side + 1, top + 7, 2, 28, STEEL);
-            for (int i = 0; i < 4; i++) {
-                rect(g, side, top + 9 + i * 7, 5, 2, FRAME);
-            }
-        }
-
-        int scan = Math.round(progress * 40);
-        for (int i = 0; i < 40; i++) {
-            int tint = i < scan ? to : from;
-            int px = cx - 20 + i;
-            rect(g, px, top + 10, 1, 25, mix(SHADOW, tint, 0.25F));
-            rect(g, px, top + 10, 1, 2, mix(STEEL, tint, 0.55F));
-            rect(g, px, top + 32, 1, 3, mix(DARK, tint, 0.22F));
-        }
-
-        rect(g, cx - 14, top + 14, 28, 16, SHADOW);
-        rect(g, cx - 12, top + 16, 24, 12, BG);
-        for (int i = 0; i < 5; i++) {
-            int px = cx - 10 + i * 5;
-            rect(g, px, top + 17, 2, 10, px < cx - 20 + scan ? to : from);
-        }
-
-        for (int dx : new int[]{-18, 16}) {
-            rect(g, cx + dx, top + 13, 2, 2, LIGHT);
-            rect(g, cx + dx, top + 30, 2, 2, LIGHT);
-        }
-
-        int beam = mix(from, to, progress);
         if (working) {
-            int px = cx - 20 + scan;
-            int pulse = Math.round(2 + 2 * (float) Math.sin(time * 0.5));
-            rect(g, px - 3, top + 8, 7, 28, 0x3354DEFF);
-            rect(g, px - 1, top + 8, 3, 28, beam);
-            rect(g, px, top + 8, 1, 28, LIGHT);
-            rect(g, px - 4, top + 5, 9, 3, beam);
-            rect(g, px - pulse, top + 35, pulse * 2 + 1, 1, LIGHT);
-        }
+            int laserX = cx - 13 + Math.round(
+                    26 * Math.clamp(progress, 0.0F, 1.0F));
+            int laserY = y + 59;
+            int color = mix(CYAN, PURPLE,
+                    0.5F + 0.5F * (float) Math.sin(time * 0.35F));
 
-        int blueprint = powered ? 0xFF428FA8 : FRAME;
-        for (int sign : new int[]{-1, 1}) {
-            int px = cx + sign * 23;
-            line(g, px, top + 16, px + sign * 4, top + 12, blueprint);
-            line(g, px + sign * 4, top + 12, cx + sign * 41, top + 12, blueprint);
-            rect(g, cx + sign * 41 - 1, top + 11, 3, 3, blueprint);
-            line(g, px, top + 26, px + sign * 5, top + 31, blueprint);
-            line(g, px + sign * 5, top + 31, cx + sign * 43, top + 31, blueprint);
-            rect(g, cx + sign * 43 - 1, top + 30, 3, 3, blueprint);
+            Gui25DSceneSC.drawVerticalBeam(g, laserX, y + 43,
+                    laserY, time, color);
+            Gui25DSceneSC.drawPulseAura(g, laserX, laserY, 5, time, color);
+            Gui25DSceneSC.drawSparks(g, laserX, laserY, 7, 4,
+                    time * 1.4F, CYAN, 5);
+            Gui25DSceneSC.drawSparks(g, laserX, laserY, 5, 6,
+                    time * 1.8F, PURPLE, 4);
         }
 
         card(g, x, y + 85, w, 26);
-        text(g, font, "Уровень: " + TIERS[tier], cx, y + 88, w - 6, to);
+        text(g, font, "Уровень: " + TIERS[tier],
+                cx, y + 88, w - 6, TIER_COLORS[tier]);
         long eu = working ? menu.getSyncedEffectiveEuPerTick() : 0L;
         text(g, font, (eu > 0 ? "-" : "") + eu + " EU/t",
                 cx, y + 99, w - 6, working ? GREEN : DIM);
