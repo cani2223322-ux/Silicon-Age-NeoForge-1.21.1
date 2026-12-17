@@ -225,17 +225,9 @@ public final class Phase5ScreensSC {
         }
     }
 
-    public static final class FarmScreen extends Base<FarmMenu> {
+    public static final class FarmScreen extends FarmViewSC {
         public FarmScreen(FarmMenu menu, Inventory inv, Component title) {
-            super(menu, inv, title, false);
-        }
-        @Override void panel(GuiGraphics g) {
-            text(g, 15, 25, 108, "Тип " + v(0) + " · " + v(4), CYAN);
-            tank(g, 126, 28, 14, 56, 0, "Вода");
-            button(72, 38, 50, "Мод " + v(1), "Режим фермы",
-                    BTN_MODE, (int) ((v(1) + 1) % 3), true, true);
-            adjust(g, 72, 54, 50, 2, BTN_LIMIT);
-            toggle(72, 70, 50, "Откорм", BTN_FATTEN, 3);
+            super(menu, inv, title);
         }
     }
 

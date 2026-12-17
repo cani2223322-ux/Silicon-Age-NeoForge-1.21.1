@@ -53,6 +53,10 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
     private int progress, total = 1, heat, matterMass, heatTicks;
     private float storedXp;
     private boolean activeTick;
+    private int plantOffX;
+    private int plantOffZ;
+    private boolean plantShowing;
+    private int plantTreeCount;
     private final int[] smeltProgress = new int[2];
     private final String[] smeltIds = {"", ""};
     private String recipeId = "";
@@ -161,6 +165,48 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
     public boolean isLiquidMatterMode() { return liquidMatterMode; }
     public float getStoredXp() { return storedXp; }
     public boolean isWorkingNow() { return activeTick; }
+    public int getPlantOffX() { return plantOffX; }
+    public int getPlantOffZ() { return plantOffZ; }
+    public boolean isPlantShowing() { return plantShowing; }
+    public int getPlantTreeCount() { return plantTreeCount; }
+
+    public int getPumpFacesMask() {
+        if (level == null || !machineType.isPump()) return 0;
+        int mask = 0;
+        Direction[] dirs = {Direction.UP, Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
+        for (int i = 0; i < dirs.length; i++) {
+            BlockPos neighbor = worldPosition.relative(dirs[i]);
+            if (!level.hasChunkAt(neighbor)) continue;
+            var fluid = level.getFluidState(neighbor);
+            if (fluid.isSource() && fluid.is(Fluids.WATER)) {
+                mask |= (1 << i);
+            }
+        }
+        return mask;
+    }
+
+    public void changePlantOffset(int axis, int delta) {
+        if (!machineType.isPlantation()) return;
+        if (axis == 0) {
+            plantOffX = Math.clamp(plantOffX + delta, -4, 4);
+        } else {
+            plantOffZ = Math.clamp(plantOffZ + delta, -4, 4);
+        }
+        markDirtyAndSync();
+    }
+
+    public void centrePlant() {
+        if (!machineType.isPlantation()) return;
+        plantOffX = 0;
+        plantOffZ = 0;
+        markDirtyAndSync();
+    }
+
+    public void togglePlantShow() {
+        if (!machineType.isPlantation()) return;
+        plantShowing = !plantShowing;
+        markDirtyAndSync();
+    }
 
     public void takeXp(ServerPlayer player) {
         if (!machineType.isSmelter() || player == null) return;
@@ -478,17 +524,24 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         if (!spend()) return false;
         if (++progress < total) return true;
         progress = 0;
+        BlockPos center = pos.offset(plantOffX, 0, plantOffZ);
+        int heveaLogs = 0;
         ItemStack latex = new ItemStack(SCContent1.component(SimpleComponentId.LATEX).get());
-        for (BlockPos p : BlockPos.betweenClosed(pos.offset(-4, -1, -4), pos.offset(4, 6, 4))) {
+        for (BlockPos p : BlockPos.betweenClosed(center.offset(-4, -1, -4), center.offset(4, 6, 4))) {
             if (!level.hasChunkAt(p)) continue;
             BlockState state = level.getBlockState(p);
-            if (state.getBlock() instanceof BlockHeveaCutSC && insertOutputs(List.of(latex), true)) {
-                BlockState before = state;
-                BlockHeveaCutSC.harvest(level, p, level.random);
-                if (!level.getBlockState(p).equals(before)) insertOutputs(List.of(latex), false);
+            if (state.getBlock() instanceof BlockHeveaCutSC) {
+                heveaLogs++;
+                if (insertOutputs(List.of(latex), true)) {
+                    BlockState before = state;
+                    BlockHeveaCutSC.harvest(level, p, level.random);
+                    if (!level.getBlockState(p).equals(before)) insertOutputs(List.of(latex), false);
+                }
+            } else if (state.is(SCContent1.HEVEA_LOG.get())) {
+                heveaLogs++;
             }
-            if (!state.isAir() || (p.getX() - pos.getX()) % 3 != 0
-                    || (p.getZ() - pos.getZ()) % 3 != 0) continue;
+            if (!state.isAir() || (p.getX() - center.getX()) % 3 != 0
+                    || (p.getZ() - center.getZ()) % 3 != 0) continue;
             BlockState soil = level.getBlockState(p.below());
             if (!soil.is(Blocks.GRASS_BLOCK) && !soil.is(Blocks.DIRT)) continue;
             BlockState sapling = SCContent1.HEVEA_SAPLING.get().defaultBlockState();
@@ -500,9 +553,10 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
                 }
             }
         }
+        plantTreeCount = Math.min(99, (heveaLogs + 3) / 4);
         AABB area = new AABB(
-                pos.getX() - 4, pos.getY() - 1, pos.getZ() - 4,
-                pos.getX() + 5, pos.getY() + 7, pos.getZ() + 5);
+                center.getX() - 4, center.getY() - 1, center.getZ() - 4,
+                center.getX() + 5, center.getY() + 7, center.getZ() + 5);
         for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, area)) {
             if (entity.isAlive() && insertOutputs(List.of(entity.getItem()), false)) entity.discard();
         }
@@ -660,6 +714,10 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         tag.putBoolean("Cooling", coolingDown);
         tag.putBoolean("Overheated", overheatedThisRun);
         tag.putFloat("StoredXp", storedXp);
+        tag.putInt("PlantOffX", plantOffX);
+        tag.putInt("PlantOffZ", plantOffZ);
+        tag.putBoolean("PlantShowing", plantShowing);
+        tag.putInt("PlantTrees", plantTreeCount);
         tag.putString("Recipe", recipeId);
         for (int i = 0; i < 2; i++) {
             tag.putInt("Smelt" + i, smeltProgress[i]);
@@ -682,6 +740,10 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         coolingDown = tag.getBoolean("Cooling") && heat > 70;
         overheatedThisRun = tag.getBoolean("Overheated");
         storedXp = Math.max(0.0F, tag.getFloat("StoredXp"));
+        plantOffX = Math.clamp(tag.getInt("PlantOffX"), -4, 4);
+        plantOffZ = Math.clamp(tag.getInt("PlantOffZ"), -4, 4);
+        plantShowing = tag.getBoolean("PlantShowing");
+        plantTreeCount = Math.clamp(tag.getInt("PlantTrees"), 0, 99);
         recipeId = tag.getString("Recipe");
         for (int i = 0; i < 2; i++) {
             smeltProgress[i] = Math.max(0, tag.getInt("Smelt" + i));

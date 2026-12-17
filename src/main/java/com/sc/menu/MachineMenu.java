@@ -32,6 +32,12 @@ public class MachineMenu extends AbstractContainerMenu
     public static final int BTN_CLEAR_TANK_BASE = 10;
     public static final int BTN_TOGGLE_MATTER_MODE = 14;
     public static final int BTN_TAKE_XP = 15;
+    public static final int BTN_PLANT_X_MINUS = 20;
+    public static final int BTN_PLANT_X_PLUS = 21;
+    public static final int BTN_PLANT_Z_MINUS = 22;
+    public static final int BTN_PLANT_Z_PLUS = 23;
+    public static final int BTN_PLANT_CENTRE = 24;
+    public static final int BTN_PLANT_SHOW = 25;
 
     private static final int INPUT_START = 0;
     private static final int OUTPUT_START = 3;
@@ -41,7 +47,7 @@ public class MachineMenu extends AbstractContainerMenu
     private static final int HOTBAR_START = 38;
     private static final int PLAYER_END = 47;
 
-    private static final int STATE_SIZE = 18;
+    private static final int STATE_SIZE = 22;
     private static final int TANK_COUNT = 4;
     private static final double MAX_DISTANCE_SQR = 64.0D;
 
@@ -134,7 +140,16 @@ public class MachineMenu extends AbstractContainerMenu
         }
 
         boolean electricFurnace = initialType == MachineType.ELECTRIC_FURNACE;
-        boolean rollingMachine = initialType == MachineType.ROLLING_MACHINE;
+        boolean oreWasher = initialType == MachineType.ORE_WASHER;
+        boolean waterPump = initialType == MachineType.WATER_PUMP;
+        boolean leftColumn3x3 = initialType == MachineType.ROLLING_MACHINE
+                || initialType == MachineType.KILN
+                || initialType == MachineType.FLUID_CELL_FILLER
+                || initialType == MachineType.BOILER_LV
+                || initialType == MachineType.BOILER_MV
+                || initialType == MachineType.DICING_SAW
+                || initialType == MachineType.PLANTATION;
+        boolean batteryUnderGauge = electricFurnace || oreWasher || waterPump || leftColumn3x3;
 
         for (int i = 0; i < 3; i++) {
             final int slotIndex = i;
@@ -143,7 +158,13 @@ public class MachineMenu extends AbstractContainerMenu
             if (electricFurnace) {
                 sx = i == 0 ? 22 : -2000;
                 sy = i == 0 ? 30 : -2000;
-            } else if (rollingMachine) {
+            } else if (waterPump) {
+                sx = -2000;
+                sy = -2000;
+            } else if (oreWasher) {
+                sx = 46 + i * 20;
+                sy = 40;
+            } else if (leftColumn3x3) {
                 sx = 14 + i * 20;
                 sy = 29;
             } else {
@@ -153,7 +174,7 @@ public class MachineMenu extends AbstractContainerMenu
             addSlot(new SlotItemHandler(items, slotIndex, sx, sy) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
-                    if (electricFurnace && slotIndex > 0) {
+                    if (waterPump || (electricFurnace && slotIndex > 0)) {
                         return false;
                     }
                     return super.mayPlace(stack);
@@ -167,7 +188,13 @@ public class MachineMenu extends AbstractContainerMenu
             if (electricFurnace) {
                 sx = i == 0 ? 22 : -2000;
                 sy = i == 0 ? 89 : -2000;
-            } else if (rollingMachine) {
+            } else if (waterPump) {
+                sx = -2000;
+                sy = -2000;
+            } else if (oreWasher) {
+                sx = 128 + i * 20;
+                sy = 91;
+            } else if (leftColumn3x3) {
                 sx = 14 + i * 20;
                 sy = 89;
             } else {
@@ -184,8 +211,8 @@ public class MachineMenu extends AbstractContainerMenu
             });
         }
 
-        int batX = (electricFurnace || rollingMachine) ? SCMenuLayout.BATTERY_X : 152;
-        int batY = (electricFurnace || rollingMachine) ? SCMenuLayout.BATTERY_Y : 70;
+        int batX = batteryUnderGauge ? SCMenuLayout.BATTERY_X : 152;
+        int batY = batteryUnderGauge ? SCMenuLayout.BATTERY_Y : 70;
         addSlot(new SlotItemHandler(items, BATTERY_SLOT, batX, batY) {
             @Override
             public boolean mayPlace(ItemStack stack) {
@@ -246,7 +273,11 @@ public class MachineMenu extends AbstractContainerMenu
                 machine.isLiquidMatterMode() ? 1L : 0L,
                 Math.round(machine.getStoredXp() * 100.0F),
                 machine.isWorkingNow() ? 1L : 0L,
-                lineTier == null ? -1L : lineTier.ordinal()
+                lineTier == null ? -1L : lineTier.ordinal(),
+                machine.getPumpFacesMask(),
+                machine.getPlantOffX(),
+                machine.getPlantOffZ(),
+                (machine.getPlantTreeCount() << 1) | (machine.isPlantShowing() ? 1L : 0L)
         };
 
         List<SimpleFluidContent> fluids = List.of(
@@ -368,6 +399,26 @@ public class MachineMenu extends AbstractContainerMenu
                 : null;
     }
 
+    public int getSyncedPumpFacesMask() {
+        return (int) (syncedState[18] & 0x3FL);
+    }
+
+    public int getSyncedPlantOffX() {
+        return Math.clamp(syncedState[19], -4, 4);
+    }
+
+    public int getSyncedPlantOffZ() {
+        return Math.clamp(syncedState[20], -4, 4);
+    }
+
+    public boolean isSyncedPlantShowing() {
+        return (syncedState[21] & 1L) != 0L;
+    }
+
+    public int getSyncedPlantTreeCount() {
+        return (int) Math.clamp(syncedState[21] >> 1, 0L, 99L);
+    }
+
     public FluidStack getSyncedFluid(int index) {
         if (index < 0 || index >= syncedFluids.size()) {
             return FluidStack.EMPTY;
@@ -439,6 +490,13 @@ public class MachineMenu extends AbstractContainerMenu
 
                     machine.takeXp(player);
                 }
+
+                case BTN_PLANT_X_MINUS -> machine.changePlantOffset(0, -1);
+                case BTN_PLANT_X_PLUS -> machine.changePlantOffset(0, 1);
+                case BTN_PLANT_Z_MINUS -> machine.changePlantOffset(1, -1);
+                case BTN_PLANT_Z_PLUS -> machine.changePlantOffset(1, 1);
+                case BTN_PLANT_CENTRE -> machine.centrePlant();
+                case BTN_PLANT_SHOW -> machine.togglePlantShow();
 
                 default -> {
                     return;

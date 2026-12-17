@@ -81,16 +81,13 @@ public enum MachineType {
     }
 
     public boolean isSmelter() {
-        return switch (this) {
-            case BLAST_FURNACE, KILN, ELECTRIC_FURNACE, INDUCTION_FURNACE -> true;
-            default -> false;
-        };
+        return this == ELECTRIC_FURNACE || this == INDUCTION_FURNACE;
     }
 
     public int smeltStreams() {
         return switch (this) {
-            case BLAST_FURNACE, INDUCTION_FURNACE -> 2;
-            case KILN, ELECTRIC_FURNACE -> 1;
+            case INDUCTION_FURNACE -> 2;
+            case ELECTRIC_FURNACE -> 1;
             default -> 0;
         };
     }

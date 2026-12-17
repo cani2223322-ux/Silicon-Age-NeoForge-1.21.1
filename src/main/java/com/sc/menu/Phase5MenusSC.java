@@ -26,7 +26,9 @@ public final class Phase5MenusSC {
     public static final int BTN_MODE = 10, BTN_RANGE = 11, BTN_MOB = 12,
             BTN_PROJECTILE = 13, BTN_EXPLOSION = 14, BTN_RADIATION = 15,
             BTN_SCAN = 20, BTN_PREV = 21, BTN_NEXT = 22,
-            BTN_LIMIT = 30, BTN_FATTEN = 31, BTN_RUN = 40;
+            BTN_LIMIT = 30, BTN_FATTEN = 31, BTN_OFF_X_MINUS = 32, BTN_OFF_X_PLUS = 33,
+            BTN_OFF_Z_MINUS = 34, BTN_OFF_Z_PLUS = 35, BTN_CENTRE = 36, BTN_SHOW = 37,
+            BTN_CLEAR_WATER = 38, BTN_RUN = 40;
 
     private static long flag(boolean value) { return value ? 1L : 0L; }
 
@@ -248,26 +250,97 @@ public final class Phase5MenusSC {
     }
 
     public static final class FarmMenu extends Base<FarmBlockEntity> {
+        public static final int SEED_X = 13, SEED_Y = 49, OUT_X = 74, OUT_Y = 49;
+        public static final int EXTRA_X = 13, EXTRA_Y = 96;
+
         public FarmMenu(MenuType<?> type, int id, Inventory inv, FriendlyByteBuf buf) {
             this(type, id, inv, readBE(inv, buf, FarmBlockEntity.class));
         }
+
         public FarmMenu(MenuType<?> type, int id, Inventory inv, FarmBlockEntity be) {
             super(type, id, inv, be);
-            grid(be.getItemInventory(), 0, 6, 3, 15, 40, false);
-            grid(be.getItemInventory(), 6, 9, 3, 145, 32, true);
+            boolean livestock = be.getFarmKind() == com.sc.block.BlockFarmSC.FarmKind.LIVESTOCK;
+            grid(be.getItemInventory(), 0, 6, 3, SEED_X, SEED_Y, false);
+            grid(be.getItemInventory(), 6, 9, 3, OUT_X, OUT_Y, true);
+            if (livestock) {
+                // Slot 15: shears (stack limit 1); Slot 16: hidden
+                addSlot(new SlotItemHandler(be.getItemInventory(), FarmBlockEntity.SLOT_EXTRA_0, EXTRA_X, EXTRA_Y) {
+                    @Override public boolean mayPlace(ItemStack stack) {
+                        return stack.is(net.minecraft.world.item.Items.SHEARS);
+                    }
+                    @Override public int getMaxStackSize() { return 1; }
+                });
+                addSlot(new SlotItemHandler(be.getItemInventory(), FarmBlockEntity.SLOT_EXTRA_1, -2000, -2000) {
+                    @Override public boolean mayPlace(ItemStack stack) { return false; }
+                });
+            } else {
+                // Slots 15..16: 2 fertilizer slots (bone meal)
+                for (int i = 0; i < 2; i++) {
+                    addSlot(new SlotItemHandler(be.getItemInventory(),
+                            FarmBlockEntity.SLOT_EXTRA_0 + i, EXTRA_X + i * 18, EXTRA_Y) {
+                        @Override public boolean mayPlace(ItemStack stack) {
+                            return stack.is(net.minecraft.world.item.Items.BONE_MEAL);
+                        }
+                    });
+                }
+            }
             finish(inv, be.getUpgradeInventory());
         }
-        @Override protected long[] snapshot() {
-            Object kind = be.getFarmKind();
-            long k = kind instanceof Enum<?> e ? e.ordinal() : kind instanceof Number n ? n.longValue() : -1;
-            return new long[]{k, be.getMode(), be.getHerdLimit(), flag(be.isFatten()), be.getDoneOps()};
+
+        public com.sc.block.BlockFarmSC.FarmKind getFarmKind() {
+            return be.getFarmKind();
         }
+
+        @Override protected long[] snapshot() {
+            return new long[]{
+                    be.getEnergyStored(),
+                    be.getMaxEnergyStored(),
+                    flag(be.isPowerOn()),
+                    be.getRedstoneMode(),
+                    be.getFarmKind().ordinal(),
+                    be.getMode(),
+                    be.getHerdLimit(),
+                    flag(be.isFatten()),
+                    be.getDoneOps(),
+                    be.getOffX(),
+                    be.getOffZ(),
+                    flag(be.isShowing()),
+                    be.getInZoneCount(),
+                    ((long) be.halfSize() << 1) | flag(be.isActiveNow())
+            };
+        }
+
         @Override protected List<SimpleFluidContent> tanks() { return List.of(fluid(be.getWaterTank())); }
+
         @Override protected boolean click(int button, int arg) {
-            if (button == BTN_MODE && arg >= 0 && arg <= 2) be.setMode(arg);
-            else if (button == BTN_LIMIT && arg >= 1 && arg <= 128) be.setHerdLimit(arg);
-            else if (button == BTN_FATTEN && arg == 0) be.setFatten(!be.isFatten());
-            else return false;
+            switch (button) {
+                case BTN_POWER -> be.setPowerOn(!be.isPowerOn());
+                case BTN_REDSTONE -> {
+                    if (arg < 0 || arg > 2) return false;
+                    be.setRedstoneMode(arg);
+                }
+                case BTN_MODE -> {
+                    int max = be.getFarmKind() == com.sc.block.BlockFarmSC.FarmKind.LIVESTOCK ? 3 : 2;
+                    if (arg < 0 || arg > max) return false;
+                    be.setMode(arg);
+                }
+                case BTN_LIMIT -> {
+                    if (arg < 2 || arg > 256) return false;
+                    be.setHerdLimit(arg);
+                }
+                case BTN_FATTEN -> {
+                    if (arg != 0) return false;
+                    be.setFatten(!be.isFatten());
+                }
+                case BTN_OFF_X_MINUS -> be.changeOffset(0, -1);
+                case BTN_OFF_X_PLUS -> be.changeOffset(0, 1);
+                case BTN_OFF_Z_MINUS -> be.changeOffset(2, -1);
+                case BTN_OFF_Z_PLUS -> be.changeOffset(2, 1);
+                case BTN_CENTRE -> be.centreOffsets();
+                case BTN_SHOW -> be.toggleShow();
+                case BTN_CLEAR_WATER -> be.clearWaterTank();
+                default -> { return false; }
+            }
             return true;
         }
     }

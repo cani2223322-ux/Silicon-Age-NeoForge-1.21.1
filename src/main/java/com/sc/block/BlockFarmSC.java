@@ -68,7 +68,7 @@ public class BlockFarmSC extends Block implements EntityBlock {
     }
     @Override protected void onRemove(BlockState s, Level l, BlockPos p, BlockState n, boolean moving) {
         if (!s.is(n.getBlock()) && !l.isClientSide && l.getBlockEntity(p) instanceof FarmBlockEntity f)
-            for (int i=0;i<15;i++) popResource(l,p,f.items.extractItem(i,Integer.MAX_VALUE,false));
+            for (int i=0;i<f.items.getSlots();i++) popResource(l,p,f.items.extractItem(i,Integer.MAX_VALUE,false));
         super.onRemove(s,l,p,n,moving);
     }
     @Override protected ItemInteractionResult useItemOn(ItemStack stack, BlockState s, Level l, BlockPos p, Player a, InteractionHand h, BlockHitResult hit) {
@@ -83,16 +83,26 @@ public class BlockFarmSC extends Block implements EntityBlock {
     }
 
     public static class FarmBlockEntity extends BlockEntityEnergyBase {
-        private int mode, herdLimit=10, offX, offY, offZ, doneOps, cursor;
-        private boolean fatten;
-        private final ItemStackHandler items = new ItemStackHandler(15) {
+        public static final int TOTAL_SLOTS = 17;
+        public static final int SLOT_EXTRA_0 = 15;
+        public static final int SLOT_EXTRA_1 = 16;
+
+        private int mode, herdLimit=10, offX, offY, offZ, doneOps, cursor, inZoneCount;
+        private boolean fatten, showing, activeTick;
+        private final ItemStackHandler items = new ItemStackHandler(TOTAL_SLOTS) {
             @Override protected void onContentsChanged(int slot) { setChanged(); }
         };
         private final IItemHandler automationItems = new IItemHandler() {
-            public int getSlots() { return 15; }
+            public int getSlots() { return TOTAL_SLOTS; }
             public ItemStack getStackInSlot(int i) { return items.getStackInSlot(i); }
-            public int getSlotLimit(int i) { return items.getSlotLimit(i); }
-            public boolean isItemValid(int i, ItemStack s) { return i>=0 && i<6; }
+            public int getSlotLimit(int i) {
+                return (getFarmKind() == FarmKind.LIVESTOCK && i == SLOT_EXTRA_0) ? 1 : items.getSlotLimit(i);
+            }
+            public boolean isItemValid(int i, ItemStack s) {
+                if (i >= 0 && i < 6) return true;
+                if (getFarmKind() == FarmKind.LIVESTOCK) return i == SLOT_EXTRA_0 && s.is(Items.SHEARS);
+                return (i == SLOT_EXTRA_0 || i == SLOT_EXTRA_1) && s.is(Items.BONE_MEAL);
+            }
             public ItemStack insertItem(int i, ItemStack s, boolean sim) { return isItemValid(i,s) ? items.insertItem(i,s,sim) : s; }
             public ItemStack extractItem(int i,int n,boolean sim) { return i>=6 && i<15 ? items.extractItem(i,n,sim) : ItemStack.EMPTY; }
         };
@@ -105,15 +115,40 @@ public class BlockFarmSC extends Block implements EntityBlock {
         public ItemStackHandler getItemInventory() { return items; }
         public IItemHandler getAutomationItemHandler() { return automationItems; }
         public int getMode() { return mode; }
-        public void setMode(int v) { mode=Math.clamp(v,0,3); markDirtyAndSync(); }
+        public void setMode(int v) {
+            int maxMode = getFarmKind() == FarmKind.LIVESTOCK ? 3 : 2;
+            mode = Math.clamp(v, 0, maxMode);
+            markDirtyAndSync();
+        }
         public int getHerdLimit() { return herdLimit; }
         public void setHerdLimit(int v) { herdLimit=Math.clamp(v,2,256); markDirtyAndSync(); }
         public boolean isFatten() { return fatten; }
         public void setFatten(boolean v) { fatten=v; markDirtyAndSync(); }
+        public boolean isShowing() { return showing; }
+        public void toggleShow() { showing = !showing; markDirtyAndSync(); }
+        public boolean isActiveNow() { return activeTick; }
+        public int getInZoneCount() { return inZoneCount; }
         public int getOffX() { return offX; }
         public int getOffY() { return offY; }
         public int getOffZ() { return offZ; }
-        public void setOffsets(int x,int y,int z) { offX=x; offY=y; offZ=z; markDirtyAndSync(); }
+        public void setOffsets(int x,int y,int z) {
+            offX = Math.clamp(x, -4, 4);
+            offY = Math.clamp(y, -4, 4);
+            offZ = Math.clamp(z, -4, 4);
+            markDirtyAndSync();
+        }
+        public void changeOffset(int axis, int delta) {
+            if (axis == 0) offX = Math.clamp(offX + delta, -4, 4);
+            else if (axis == 1) offY = Math.clamp(offY + delta, -4, 4);
+            else offZ = Math.clamp(offZ + delta, -4, 4);
+            markDirtyAndSync();
+        }
+        public void centreOffsets() { offX = 0; offY = 0; offZ = 0; markDirtyAndSync(); }
+        public void clearWaterTank() {
+            if (water.isEmpty()) return;
+            water.setFluid(FluidStack.EMPTY);
+            markDirtyAndSync();
+        }
         public int getDoneOps() { return doneOps; }
         public int halfSize() { return 4+2*Math.min(2,upgradeCount(UpgradeType.FARM_RANGE)); }
         @Override public boolean isEnergySink(@Nullable Direction side) { return true; }
@@ -167,10 +202,15 @@ public class BlockFarmSC extends Block implements EntityBlock {
                     }
                 }
             }
+            activeTick = active;
             if(getBlockState().getValue(LIT)!=active) l.setBlock(worldPosition,getBlockState().setValue(LIT,active),Block.UPDATE_CLIENTS);
         }
         private boolean meal(ServerLevel l,BlockPos p) {
-            int i=find(s->s.is(Items.BONE_MEAL));
+            int i = -1;
+            for (int s = SLOT_EXTRA_0; s <= SLOT_EXTRA_1; s++) {
+                if (items.getStackInSlot(s).is(Items.BONE_MEAL)) { i = s; break; }
+            }
+            if (i < 0) i = find(s->s.is(Items.BONE_MEAL));
             if(i<0 || energyStored<100 || !BoneMealItem.growCrop(items.getStackInSlot(i),l,p)) return false;
             return paid(100);
         }
@@ -243,10 +283,11 @@ public class BlockFarmSC extends Block implements EntityBlock {
             List<Animal> herd=l.getEntitiesOfClass(Animal.class,box,a->a.isAlive() && switch(mode) {
                 case 0 -> a instanceof Sheep; case 1 -> a instanceof Cow; case 2 -> a instanceof Pig; default -> a instanceof Chicken;
             });
+            inZoneCount = herd.size();
             List<Animal> adults=herd.stream().filter(a->!a.isBaby()).toList();
             for(Animal a:adults) if(a instanceof Sheep sheep && sheep.readyForShearing() && energyStored>=200) {
                 sheep.shear(SoundSource.BLOCKS);
-                int i=find(s->s.is(Items.SHEARS));
+                int i = items.getStackInSlot(SLOT_EXTRA_0).is(Items.SHEARS) ? SLOT_EXTRA_0 : find(s->s.is(Items.SHEARS));
                 if(i>=0) items.getStackInSlot(i).hurtAndBreak(1,l,fake,item->{});
                 collect(l,box); return paid(200);
             }
@@ -265,17 +306,28 @@ public class BlockFarmSC extends Block implements EntityBlock {
         @Override protected void importSavedTanks(FluidStack a,FluidStack b) { water.setFluid(FluidStack.EMPTY); water.fill(a,FluidAction.EXECUTE); }
         @Override protected void writeSavedExtra(CompoundTag t) {
             t.putInt("Mode",mode); t.putInt("HerdLimit",herdLimit); t.putBoolean("Fatten",fatten);
+            t.putBoolean("Showing",showing); t.putInt("InZone",inZoneCount);
             t.putInt("OffX",offX); t.putInt("OffY",offY); t.putInt("OffZ",offZ); t.putInt("DoneOps",doneOps);
         }
         @Override protected void readSavedExtra(CompoundTag t) {
             mode=Math.clamp(t.getInt("Mode"),0,3); herdLimit=t.contains("HerdLimit")?Math.clamp(t.getInt("HerdLimit"),2,256):10;
-            fatten=t.getBoolean("Fatten"); offX=t.getInt("OffX"); offY=t.getInt("OffY"); offZ=t.getInt("OffZ"); doneOps=Math.max(0,t.getInt("DoneOps"));
+            fatten=t.getBoolean("Fatten"); showing=t.getBoolean("Showing"); inZoneCount=Math.max(0,t.getInt("InZone"));
+            offX=Math.clamp(t.getInt("OffX"),-4,4); offY=Math.clamp(t.getInt("OffY"),-4,4); offZ=Math.clamp(t.getInt("OffZ"),-4,4);
+            doneOps=Math.max(0,t.getInt("DoneOps"));
         }
         @Override protected void saveAdditional(CompoundTag t,HolderLookup.Provider r) {
             super.saveAdditional(t,r); writeSavedExtra(t); t.put("FarmItems",items.serializeNBT(r)); t.put("Water",water.writeToNBT(r,new CompoundTag()));
         }
         @Override protected void loadAdditional(CompoundTag t,HolderLookup.Provider r) {
-            super.loadAdditional(t,r); readSavedExtra(t); items.deserializeNBT(r,t.getCompound("FarmItems")); water.readFromNBT(r,t.getCompound("Water"));
+            super.loadAdditional(t,r); readSavedExtra(t);
+            if (t.contains("FarmItems")) {
+                ItemStackHandler legacy = new ItemStackHandler();
+                legacy.deserializeNBT(r, t.getCompound("FarmItems"));
+                for (int i = 0; i < TOTAL_SLOTS; i++) {
+                    items.setStackInSlot(i, i < legacy.getSlots() ? legacy.getStackInSlot(i) : ItemStack.EMPTY);
+                }
+            }
+            water.readFromNBT(r,t.getCompound("Water"));
         }
     }
 }

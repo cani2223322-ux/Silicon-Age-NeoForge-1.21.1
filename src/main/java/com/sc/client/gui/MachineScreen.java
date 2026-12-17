@@ -111,6 +111,48 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             );
             return;
         }
+        if (OreWasherViewSC.handles(type)) {
+            OreWasherViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (KilnViewSC.handles(type)) {
+            KilnViewSC.renderBg(
+                    g, font, menu, powerWidget, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (FluidCellFillerViewSC.handles(type)) {
+            FluidCellFillerViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (BoilerViewSC.handles(type)) {
+            BoilerViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (WaterPumpViewSC.handles(type)) {
+            WaterPumpViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (DicingSawViewSC.handles(type)) {
+            DicingSawViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (PlantationViewSC.handles(type)) {
+            PlantationViewSC.renderBg(
+                    g, font, menu, powerWidget, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
 
         long energy = menu.getSyncedEnergy();
         long capacity = menu.getSyncedMaxEnergy();
@@ -391,7 +433,8 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     ) {
         super.render(g, mouseX, mouseY, partialTick);
 
-        if (ElectricFurnaceViewSC.handles(menu.getSyncedMachineType())) {
+        MachineType viewType = menu.getSyncedMachineType();
+        if (ElectricFurnaceViewSC.handles(viewType)) {
             if (!ElectricFurnaceViewSC.renderTooltip(
                     g, font, menu, powerWidget, hoveredSlot,
                     leftPos, topPos, mouseX, mouseY
@@ -400,8 +443,71 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             }
             return;
         }
-        if (RollingMachineViewSC.handles(menu.getSyncedMachineType())) {
+        if (RollingMachineViewSC.handles(viewType)) {
             if (!RollingMachineViewSC.renderTooltip(
+                    g, font, menu, powerWidget, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (OreWasherViewSC.handles(viewType)) {
+            if (!OreWasherViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (KilnViewSC.handles(viewType)) {
+            if (!KilnViewSC.renderTooltip(
+                    g, font, menu, powerWidget, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (FluidCellFillerViewSC.handles(viewType)) {
+            if (!FluidCellFillerViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (BoilerViewSC.handles(viewType)) {
+            if (!BoilerViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (WaterPumpViewSC.handles(viewType)) {
+            if (!WaterPumpViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (DicingSawViewSC.handles(viewType)) {
+            if (!DicingSawViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (PlantationViewSC.handles(viewType)) {
+            if (!PlantationViewSC.renderTooltip(
                     g, font, menu, powerWidget, hoveredSlot,
                     leftPos, topPos, mouseX, mouseY
             )) {
@@ -577,34 +683,53 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             double mouseY,
             int button
     ) {
-        if (ElectricFurnaceViewSC.handles(menu.getSyncedMachineType())) {
+        MachineType clickType = menu.getSyncedMachineType();
+        if (ElectricFurnaceViewSC.handles(clickType)) {
             if (ElectricFurnaceViewSC.mouseClicked(
                     menu, mouseX, mouseY, button, leftPos, topPos
             )) {
                 return true;
             }
             if (powerWidget.mouseClicked(
-                    mouseX,
-                    mouseY,
-                    button,
-                    leftPos,
-                    topPos,
-                    menu.containerId,
-                    menu.getBlockPos()
+                    mouseX, mouseY, button, leftPos, topPos, menu.containerId, menu.getBlockPos()
             )) {
                 return true;
             }
             return super.mouseClicked(mouseX, mouseY, button);
         }
-        if (RollingMachineViewSC.handles(menu.getSyncedMachineType())) {
+        if (RollingMachineViewSC.handles(clickType) || KilnViewSC.handles(clickType)) {
             if (powerWidget.mouseClicked(
-                    mouseX,
-                    mouseY,
-                    button,
-                    leftPos,
-                    topPos,
-                    menu.containerId,
-                    menu.getBlockPos()
+                    mouseX, mouseY, button, leftPos, topPos, menu.containerId, menu.getBlockPos()
+            )) {
+                return true;
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
+        if (OreWasherViewSC.handles(clickType)
+                || FluidCellFillerViewSC.handles(clickType)
+                || BoilerViewSC.handles(clickType)
+                || WaterPumpViewSC.handles(clickType)
+                || DicingSawViewSC.handles(clickType)
+                || PlantationViewSC.handles(clickType)) {
+            boolean handled = false;
+            if (OreWasherViewSC.handles(clickType)) {
+                handled = OreWasherViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (FluidCellFillerViewSC.handles(clickType)) {
+                handled = FluidCellFillerViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (BoilerViewSC.handles(clickType)) {
+                handled = BoilerViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (WaterPumpViewSC.handles(clickType)) {
+                handled = WaterPumpViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (DicingSawViewSC.handles(clickType)) {
+                handled = DicingSawViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (PlantationViewSC.handles(clickType)) {
+                handled = PlantationViewSC.mouseClicked(menu, mouseX, mouseY, button, leftPos, topPos);
+            }
+            if (handled) {
+                return true;
+            }
+            if (powerWidget.mouseClicked(
+                    mouseX, mouseY, button, leftPos, topPos, menu.containerId, menu.getBlockPos()
             )) {
                 return true;
             }
