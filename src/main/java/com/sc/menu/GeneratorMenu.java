@@ -130,8 +130,9 @@ public class GeneratorMenu extends AbstractContainerMenu
                 : GeneratorType.COMBUSTION;
 
         if (initialType == GeneratorType.COMBUSTION
-                || initialType.kind() == GeneratorType.Kind.PASSIVE) {
-            // Combustion and Solar generators have no on-screen item slots; battery slot sits in the bottom bar.
+                || initialType.kind() == GeneratorType.Kind.PASSIVE
+                || initialType.kind() == GeneratorType.Kind.WATER) {
+            // Combustion, Solar and Water Wheel generators have no on-screen item slots; battery slot sits in the bottom bar.
             addMachineSlot(items, 0, -2000, -2000);
             addMachineSlot(items, 1, -2000, -2000);
             addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);

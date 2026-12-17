@@ -104,6 +104,12 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             );
             return;
         }
+        if (WaterWheelViewSC.handles(type)) {
+            WaterWheelViewSC.renderBg(
+                    g, font, menu, powerWidget, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
         long energy = menu.getSyncedEnergy();
         long capacity = menu.getSyncedMaxEnergy();
         long output = menu.getSyncedLastOutputEu();
@@ -353,6 +359,10 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             SolarPanelViewSC.renderLabels(g, font, menu, playerInventoryTitle);
             return;
         }
+        if (WaterWheelViewSC.handles(menu.getSyncedGeneratorType())) {
+            WaterWheelViewSC.renderLabels(g, font, menu, playerInventoryTitle);
+            return;
+        }
         GuiBigSC.labels(
                 g,
                 font,
@@ -388,6 +398,12 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         }
         if (SolarPanelViewSC.handles(type)) {
             SolarPanelViewSC.renderCustomTooltips(
+                    g, font, menu, powerWidget, mouseX, mouseY, mx, my
+            );
+            return;
+        }
+        if (WaterWheelViewSC.handles(type)) {
+            WaterWheelViewSC.renderCustomTooltips(
                     g, font, menu, powerWidget, mouseX, mouseY, mx, my
             );
             return;
@@ -567,7 +583,8 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             return super.mouseClicked(mouseX, mouseY, button);
         }
 
-        if (SolarPanelViewSC.handles(menu.getSyncedGeneratorType())) {
+        if (SolarPanelViewSC.handles(menu.getSyncedGeneratorType())
+                || WaterWheelViewSC.handles(menu.getSyncedGeneratorType())) {
             if (powerWidget.mouseClicked(
                     mouseX, mouseY, button, leftPos, topPos, menu.containerId, menu.getBlockPos()
             )) {
