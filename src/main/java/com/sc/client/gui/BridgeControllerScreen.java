@@ -48,10 +48,8 @@ public final class BridgeControllerScreen extends AbstractContainerScreen<Bridge
         }
         int gx = SCMenuLayout.GAUGE_X, gy = SCMenuLayout.POWER_GAUGE_Y;
         int gw = SCMenuLayout.GAUGE_W, gh = SCMenuLayout.POWER_GAUGE_H;
-        GuiBigSC.frame(g, gx, gy, gw, gh);
-        double frac = menu.value(1) > 0 ? Math.clamp((double) menu.value(0) / menu.value(1), 0.0, 1.0) : 0.0;
-        int fill = (int) Math.round((gh - 2) * frac);
-        if (fill > 0) g.fillGradient(gx + 2, gy + gh - 1 - fill, gx + gw - 2, gy + gh - 1, 0xFF61EDFF, 0xFF167DAB);
+        float frac = menu.value(1) > 0 ? (float) Math.clamp((double) menu.value(0) / menu.value(1), 0.0, 1.0) : 0.0F;
+        GuiEnergyGaugeSC.draw(g, gx, gy, gw, gh, frac);
         power.drawButtons(g, 0, 0, mx, my);
         power.drawGaugeOffOverlay(g, font, 0, 0);
 

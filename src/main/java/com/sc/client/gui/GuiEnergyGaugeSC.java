@@ -44,24 +44,25 @@ public final class GuiEnergyGaugeSC {
         int cx = x + w / 2;
         int bloom = (col & 0xFFFFFF) | 0x30000000;
 
-        // Steel housing.
-        g.fill(x, y, r, b, 0xFF303640);
+        // Steel housing (Variant 1 — Classic 1.7.10).
+        g.fill(x, y, r, b, 0xFF1E2024);
         g.fillGradient(x + 1, y + 1, r - 1, b - 1, 0xFFAAB0BA, 0xFF747A84);
-        g.fill(x + 1, y + 1, r - 1, y + 2, 0xFFDCE2EA);
-        g.fill(x + 1, y + 2, x + 2, b - 2, 0xFFBCC4CE);
-        g.fill(r - 2, y + 2, r - 1, b - 1, 0xFF535A64);
-        g.fill(x + 2, b - 2, r - 2, b - 1, 0xFF505660);
+        g.fill(x + 1, y + 1, r - 1, y + 2, 0xFFD0D6E0);
+        g.fill(x + 1, y + 2, x + 2, b - 2, 0xFFC4CAD4);
+        g.fill(r - 2, y + 2, r - 1, b - 1, 0xFF5C6068);
+        g.fill(x + 2, b - 2, r - 2, b - 1, 0xFF565A62);
 
-        // Brass nameplate and status lamp.
-        g.fill(x + 2, y + 2, r - 2, y + 10, 0xFF594320);
-        g.fillGradient(x + 3, y + 3, r - 3, y + 9, 0xFFEAC875, 0xFF9C702E);
-        g.fill(x + 3, y + 3, r - 3, y + 4, 0xFFFFE7A0);
+        // Brass nameplate with centered status LED and rivets.
+        g.fill(x + 2, y + 2, r - 2, y + 10, 0xFF5A4014);
+        g.fillGradient(x + 3, y + 3, r - 3, y + 9, 0xFFE6B84C, 0xFF9E6E24);
+        g.fill(x + 3, y + 3, r - 3, y + 4, 0xFFFFDF84);
+        g.fill(x + 3, y + 8, r - 3, y + 9, 0xFF7A5218);
 
-        g.fill(cx - 3, y + 3, cx + 3, y + 9, 0xFF433824);
-        g.fill(cx - 2, y + 4, cx + 2, y + 8, 0xFF101820);
+        g.fill(cx - 3, y + 3, cx + 3, y + 9, 0xFF2A241A);
+        g.fill(cx - 2, y + 4, cx + 2, y + 8, 0xFF12161C);
         g.fill(cx - 3, y + 3, cx + 3, y + 9, bloom);
         g.fill(cx - 1, y + 4, cx + 1, y + 7, col);
-        g.fill(cx - 1, y + 4, cx + 1, y + 5, 0x99FFFFFF);
+        g.fill(cx - 1, y + 4, cx + 1, y + 5, 0xAAFFFFFF);
 
         if (w >= 20) {
             rivet(g, x + 3, y + 5);

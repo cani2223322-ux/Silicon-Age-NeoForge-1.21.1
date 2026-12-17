@@ -40,6 +40,7 @@ public class BlockEntitySolidFuelGeneratorSC extends BlockEntityEnergyBase {
 
     private double burnTicksRemaining;
     private int burnTicksTotal;
+    private int burningFuelKind = -1;
     private long lastOutputEu;
 
     public BlockEntitySolidFuelGeneratorSC(
@@ -66,6 +67,33 @@ public class BlockEntitySolidFuelGeneratorSC extends BlockEntityEnergyBase {
 
     public int getBurnTicksRemainingInt() {
         return (int) Math.ceil(burnTicksRemaining);
+    }
+
+    public static int classifyFuelKind(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return -1;
+        }
+        if (stack.is(net.minecraft.world.item.Items.COAL)
+                || stack.is(net.minecraft.world.item.Items.CHARCOAL)
+                || stack.is(net.minecraft.world.item.Items.COAL_BLOCK)) {
+            return 0;
+        }
+        if (stack.is(net.minecraft.tags.ItemTags.PLANKS)
+                || stack.is(net.minecraft.tags.ItemTags.LOGS)
+                || stack.is(net.minecraft.world.item.Items.STICK)) {
+            return 1;
+        }
+        if (stack.is(net.minecraft.world.item.Items.BLAZE_ROD)) {
+            return 2;
+        }
+        if (stack.is(net.minecraft.world.item.Items.LAVA_BUCKET)) {
+            return 3;
+        }
+        return -1;
+    }
+
+    public int getBurningFuelKind() {
+        return burnTicksRemaining > 0.0D ? burningFuelKind : -1;
     }
 
     public int getBurnTicksTotal() {
@@ -152,6 +180,7 @@ public class BlockEntitySolidFuelGeneratorSC extends BlockEntityEnergyBase {
 
         burnTicksTotal = fuelTicks;
         burnTicksRemaining = fuelTicks;
+        burningFuelKind = classifyFuelKind(consumed);
         setChanged();
     }
 
@@ -195,6 +224,7 @@ public class BlockEntitySolidFuelGeneratorSC extends BlockEntityEnergyBase {
 
                 if (be.burnTicksRemaining <= 0.0D) {
                     be.burnTicksTotal = 0;
+                    be.burningFuelKind = -1;
                 }
 
                 be.setChanged();
@@ -249,6 +279,7 @@ public class BlockEntitySolidFuelGeneratorSC extends BlockEntityEnergyBase {
         tag.put("Fuel", fuelInventory.serializeNBT(registries));
         tag.putDouble("BurnRemaining", burnTicksRemaining);
         tag.putInt("BurnTotal", burnTicksTotal);
+        tag.putInt("BurnFuelKind", burningFuelKind);
     }
 
     @Override
@@ -268,6 +299,7 @@ public class BlockEntitySolidFuelGeneratorSC extends BlockEntityEnergyBase {
         }
 
         burnTicksTotal = Math.max(0, tag.getInt("BurnTotal"));
+        burningFuelKind = tag.contains("BurnFuelKind") ? tag.getInt("BurnFuelKind") : -1;
 
         double remaining = tag.getDouble("BurnRemaining");
 
@@ -277,6 +309,7 @@ public class BlockEntitySolidFuelGeneratorSC extends BlockEntityEnergyBase {
 
         if (burnTicksRemaining <= 0.0D) {
             burnTicksTotal = 0;
+            burningFuelKind = -1;
         }
 
         lastOutputEu = 0L;

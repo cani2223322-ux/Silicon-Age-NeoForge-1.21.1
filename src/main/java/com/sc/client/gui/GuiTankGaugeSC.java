@@ -6,28 +6,45 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
+import org.jetbrains.annotations.Nullable;
 
+/**
+ * 1:1 port of legacy 1.7.10 GuiTankGaugeSC (canonical fluid & gas tank standard):
+ * - Full gauge (31 x 70): bolted steel frame (24 x 62), nameplate in the fluid's own
+ *   texture + status LED, 10 fluid segments beside the green->yellow->orange level column,
+ *   gold 0/50/100% ticks on the right frame edge, side track with double-chevron pointer <<,
+ *   recessed % window below, plus pinned-fluid striping and locked padlock support.
+ * - Compact gauge (11..16 px wide): bolted steel frame with glowing top status lamp,
+ *   fluid segments beside the 1 px level column, gold 0/50/100% right-edge ticks,
+ *   and hatched unused state.
+ */
 public final class GuiTankGaugeSC {
 
     public static final int WIDTH = 31, HEIGHT = 70;
+    private static final int FW = 24, FH = 62;
 
-    public static final int GREEN = 0xFF5AE66E,
-            ORANGE = 0xFFFF9628,
-            RED = 0xFFE63C3C,
-            BLUE = 0xFF78A0FF,
-            YELLOW = 0xFFF0DC46;
+    private static final int STEEL = 0xFF787E88;
+    private static final int STEEL_HI = 0xFFBEC4CE;
+    private static final int STEEL_SH = 0xFF464A52;
+    private static final int BOLT = 0xFFC8CED8;
+    private static final int DARK = 0xFF12141A;
+    private static final int OFF = 0xFF242A34;
+    private static final int SLOT = 0xFF3C4048;
+    private static final int SLOT_TOP = 0xFF282C34;
 
-    private static final int BORDER = 0xFF22282F;
-    private static final int STEEL_LIGHT = 0xFFB8C2CC;
-    private static final int STEEL_MID = 0xFF788591;
-    private static final int STEEL_DARK = 0xFF414D59;
-    private static final int RECESS = 0xFF11191F;
-    private static final int GLASS = 0xFF203039;
-    private static final int GOLD = 0xFFE4BF68;
-    private static final int TICK_DARK = 0xFF303A43;
-    private static final int HATCH = 0xFF48535D;
+    public static final int GREEN = 0xFF5AE66E;
+    public static final int ORANGE = 0xFFFF9628;
+    public static final int RED = 0xFFE63C3C;
+    public static final int BLUE = 0xFF78A0FF;
+    public static final int YELLOW = 0xFFF0DC46;
+
+    private static final int[] LEVEL_COLS = {
+            GREEN, GREEN, GREEN, GREEN, GREEN, GREEN, YELLOW, YELLOW, ORANGE, ORANGE
+    };
 
     // Five rows of three bits per glyph, most significant row first.
     private static final int[] DIGITS = {
@@ -44,219 +61,273 @@ public final class GuiTankGaugeSC {
     };
 
     private static final int PERCENT = 0b101_001_010_100_101;
+    private static final int DASH = 0b000_000_111_000_000;
 
     private GuiTankGaugeSC() {
     }
 
     public static int statusColor(FluidStack stack, int capacity) {
-        if (stack == null || stack.isEmpty()) {
-            return RED;
-        }
-        return stack.getAmount() >= capacity ? ORANGE : GREEN;
+        return statusColor(stack, capacity, null);
     }
 
-    public static void draw(GuiGraphics g, int x, int y,
-                            FluidStack stack, int capacity) {
-        int color = statusColor(stack, capacity);
-        double level = level(stack, capacity);
+    public static int statusColor(FluidStack stack, int capacity, @Nullable Fluid pinned) {
+        int amount = stack == null || stack.isEmpty() ? 0 : stack.getAmount();
+        if (amount <= 0) {
+            return pinned != null && pinned != Fluids.EMPTY ? BLUE : RED;
+        }
+        return amount >= capacity ? ORANGE : GREEN;
+    }
 
-        // Bolted steel housing, 24 x 62.
-        drawFrame(g, x, y, 24, 62);
+    public static void draw(GuiGraphics g, int x, int y, FluidStack stack, int capacity) {
+        draw(g, x, y, stack, capacity, null, false);
+    }
 
-        drawBolt(g, x + 1, y + 1);
-        drawBolt(g, x + 20, y + 1);
-        drawBolt(g, x + 1, y + 58);
-        drawBolt(g, x + 20, y + 58);
+    public static void draw(
+            GuiGraphics g,
+            int x,
+            int y,
+            FluidStack stack,
+            int capacity,
+            @Nullable Fluid pinned,
+            boolean locked
+    ) {
+        boolean has = stack != null && !stack.isEmpty() && stack.getAmount() > 0;
+        Fluid shown = has ? stack.getFluid() : (pinned != null && pinned != Fluids.EMPTY ? pinned : null);
+        float level = !has || capacity <= 0 ? 0F : Math.min(1F, (float) stack.getAmount() / capacity);
+        int col = statusColor(stack, capacity, pinned);
 
-        // Recessed nameplate and status lamp.
-        g.fill(x + 5, y + 2, x + 19, y + 7, BORDER);
-        g.fillGradient(x + 6, y + 3, x + 18, y + 6,
-                STEEL_DARK, RECESS);
-        g.fill(x + 7, y + 4, x + 12, y + 5, GOLD);
-        drawLamp(g, x + 14, y + 3, 3, 3, color);
+        // Steel frame (24 x 62) with 4 corner bolts.
+        rect(g, x, y, FW, FH, STEEL);
+        rect(g, x, y, FW, 1, STEEL_HI);
+        rect(g, x, y, 1, FH, STEEL_HI);
+        rect(g, x + FW - 1, y, 1, FH, STEEL_SH);
+        rect(g, x, y + FH - 1, FW, 1, STEEL_SH);
 
-        // Ten segments, each four pixels high with a one-pixel gap.
-        int tankY = y + 8;
-        int tankH = 49;
+        int[][] bolts = {{2, 2}, {FW - 4, 2}, {2, FH - 4}, {FW - 4, FH - 4}};
+        for (int[] b : bolts) {
+            rect(g, x + b[0], y + b[1], 2, 2, STEEL_SH);
+            rect(g, x + b[0], y + b[1], 1, 1, BOLT);
+        }
 
-        g.fill(x + 3, tankY - 1, x + 21, tankY + tankH + 1, RECESS);
+        // Top fluid nameplate recess, status lamp socket, bottom % window, main well.
+        rect(g, x + 3, y + 2, FW - 11, 6, 0xFF282C34);
+        rect(g, x + FW - 7, y + 3, 3, 3, 0xFF141414);
+        rect(g, x + 3, y + FH + 1, FW - 4, 7, DARK);
+        rect(g, x + 4, y + 10, FW - 8, FH - 15, DARK);
 
-        drawSegments(g, x + 5, tankY, 11, tankH,
-                stack, level, 10);
+        if (locked) {
+            rect(g, x + FW - 6, y + 4, 1, 1, 0xFF3C3C3C);
+            drawPadlock(g, x + FW / 2, y + FH / 2 + 2);
+            drawGlyph(g, x + 5, y + FH + 2, DASH, 0xFF787E88);
+            drawGlyph(g, x + 9, y + FH + 2, DASH, 0xFF787E88);
+            drawGlyph(g, x + 13, y + FH + 2, DASH, 0xFF787E88);
+            return;
+        }
 
-        drawLevelColumn(g, x + 17, tankY, 2, tankH, level, color);
+        // Status LED.
+        rect(g, x + FW - 6, y + 4, 2, 2, col);
 
-        // Alternating gold and dark graduation marks.
+        // Side chevron slot (6 px wide).
+        rect(g, x + FW, y + 10, 6, FH - 15, SLOT);
+        rect(g, x + FW, y + 10, 6, 1, SLOT_TOP);
+
+        // 10 fluid segments + 3 px green->yellow->orange level column.
+        int top = y + 11;
+        int bottom = y + FH - 6;
+        float seg = (bottom - top) / 10F;
+        float filled = level * 10F;
+
+        for (int i = 0; i < 10; i++) {
+            int b = Math.round(bottom - i * seg);
+            int t = Math.round(bottom - (i + 1) * seg) + 1;
+            int sh = b - t;
+            rect(g, x + 5, t, 9, sh, OFF);
+            if (has && i < filled) {
+                float part = Math.min(1F, filled - i);
+                int hh = Math.max(1, Math.round(sh * part));
+                drawFluid(g, x + 5, b - hh, 9, hh, stack);
+            } else if (!has && shown != null) {
+                drawStripes(g, shown, x + 5, t, 9, sh);
+            }
+            rect(g, x + 15, t, 3, sh, has && i < filled ? LEVEL_COLS[i] : OFF);
+        }
+
+        // Ticks on the right edge of the steel frame: gold at 0 / 50 / 100%.
         for (int i = 0; i <= 10; i++) {
-            int ty = tankY + (int) Math.round(i * (tankH - 1) / 10.0);
-            boolean major = i % 2 == 0;
-            int tickColor = major ? GOLD : TICK_DARK;
-
-            g.fill(x + (major ? 1 : 2), ty, x + 5, ty + 1, tickColor);
-            g.fill(x + 19, ty, x + (major ? 23 : 22), ty + 1, tickColor);
+            int ty = Math.round(bottom - (bottom - top) * i / 10F);
+            rect(g, x + FW - 3, ty, 2, 1, i % 5 == 0 ? 0xFFD9A834 : 0xFF282C34);
         }
 
-        // Vertical pointer track.
-        g.fill(x + 25, tankY - 1, x + 30, tankY + tankH + 1, BORDER);
-        g.fillGradient(x + 26, tankY, x + 29, tankY + tankH,
-                RECESS, STEEL_DARK);
-        g.fill(x + 27, tankY, x + 28, tankY + tankH, RECESS);
-
-        int pointerY = tankY + tankH - 1
-                - (int) Math.round(level * (tankH - 1));
-
-        drawChevron(g, x + 24, pointerY, color);
-        drawChevron(g, x + 27, pointerY, color);
-
-        // Percentage readout aligned with the steel housing.
-        int percent = (int) Math.floor(level * 100.0);
-        if (capacity > 0 && stack != null && !stack.isEmpty()) {
-            percent = (int) Math.min(100L,
-                    (long) stack.getAmount() * 100L / capacity);
+        // Nameplate filled with the fluid's own texture (or pinned fluid).
+        if (shown != null) {
+            FluidStack plateStack = has ? stack : new FluidStack(shown, 1000);
+            drawFluid(g, x + 4, y + 3, FW - 13, 4, plateStack);
         }
 
-        drawPercentage(g, x + 12, y + 64, percent, color);
+        // Double chevron pointer << in side track.
+        if (has || shown != null) {
+            int py = Math.round(bottom - (bottom - top) * level);
+            drawDoubleChevron(g, x + FW, py, col);
+        }
+
+        // Bottom pixel percentage digits.
+        int pct = Math.clamp(Math.round(level * 100F), 0, 100);
+        drawPercentage(g, x + FW / 2, y + FH + 2, pct, col);
     }
 
-    public static void drawCompact(GuiGraphics g, int x, int y,
-                                   int w, int h, FluidStack stack,
-                                   int capacity, boolean unused) {
+    public static void drawCompact(
+            GuiGraphics g,
+            int x,
+            int y,
+            int w,
+            int h,
+            FluidStack stack,
+            int capacity,
+            boolean unused
+    ) {
         if (w <= 0 || h <= 0) {
             return;
         }
-
-        if (w < 7 || h < 10) {
-            g.fill(x, y, x + w, y + h, BORDER);
+        if (w < 7 || h < 12) {
+            rect(g, x, y, w, h, 0xFF1E2024);
             return;
         }
 
-        drawFrame(g, x, y, w, h);
+        boolean has = stack != null && !stack.isEmpty() && stack.getAmount() > 0;
+        float level = !has || capacity <= 0 ? 0F : Math.min(1F, (float) stack.getAmount() / capacity);
+        int col = statusColor(stack, capacity, null);
 
-        int color = unused ? STEEL_MID : statusColor(stack, capacity);
-        int lampW = Math.min(7, w - 4);
-        int lampX = x + (w - lampW) / 2;
+        // Bolted steel beveled frame matching GuiEnergyGaugeSC.
+        g.fillGradient(x, y, x + w, y + h, 0xFFAAB0BA, 0xFF747A84);
+        rect(g, x + 1, y + 1, w - 2, 1, 0xFFD0D6E0);
+        rect(g, x + 1, y + 1, 1, h - 2, 0xFFC4CAD4);
+        rect(g, x + 1, y + h - 2, w - 2, 1, 0xFF565A62);
+        rect(g, x + w - 2, y + 1, 1, h - 2, 0xFF5C6068);
+        rect(g, x, y, w, 1, 0xFF1E2024);
+        rect(g, x, y + h - 1, w, 1, 0xFF1E2024);
+        rect(g, x, y, 1, h, 0xFF1E2024);
+        rect(g, x + w - 1, y, 1, h, 0xFF1E2024);
 
-        g.fill(lampX - 1, y + 1, lampX + lampW + 1, y + 5, BORDER);
-        drawLamp(g, lampX, y + 2, lampW, 2, color);
+        // Top status lamp with subtle glow.
+        int lx = x + (w - 4) / 2;
+        int ly = y + 2;
+        if (!unused) {
+            rect(g, lx - 1, ly - 1, 6, 6, (col & 0xFFFFFF) | 0x48000000);
+        }
+        rect(g, lx, ly, 4, 4, 0xFF121214);
+        rect(g, lx + 1, ly + 1, 2, 2, unused ? 0xFF3C3C3C : col);
+        if (!unused) {
+            rect(g, lx + 1, ly + 1, 1, 1, 0xFF000000 | ((col & 0xFFFFFF) | 0x808080));
+        }
 
-        int fx = x + 2;
-        int fy = y + 6;
-        int fw = w - 4;
-        int fh = h - 8;
+        // Recessed well.
+        int sx = x + 2;
+        int sy = y + 8;
+        int sw = w - 4;
+        int sh = h - 10;
+        rect(g, sx, sy, sw, sh, DARK);
+        rect(g, sx, sy, sw, 1, 0xFF3A3E46);
+        rect(g, sx, sy, 1, sh, 0xFF3A3E46);
+        rect(g, sx, sy + sh - 1, sw, 1, 0xFFDCE2EA);
+        rect(g, sx + sw - 1, sy, 1, sh, 0xFFC8CED8);
 
-        g.fill(fx - 1, fy - 1, fx + fw + 1, fy + fh + 1, RECESS);
-        g.fill(fx, fy, fx + fw, fy + fh, GLASS);
+        int left = sx + 1;
+        int fw = Math.max(1, sw - 4);
+        int colX = sx + sw - 2;
+        int top = sy + 1;
+        int bottom = sy + sh - 1;
 
         if (unused) {
-            drawHatch(g, fx, fy, fw, fh);
+            for (int j = top; j < bottom; j++) {
+                for (int i = left; i < sx + sw - 1; i++) {
+                    if ((i + j) % 3 == 0) {
+                        rect(g, i, j, 1, 1, 0xFF30343C);
+                    }
+                }
+            }
             return;
         }
 
-        double level = level(stack, capacity);
-        int columnW = fw >= 8 ? 2 : 1;
-        int fluidW = fw - columnW - 1;
-        int segments = Math.min(10, Math.max(1, (fh + 1) / 3));
+        int n = Math.max(3, (bottom - top + 1) / 4);
+        float seg = (bottom - top) / (float) n;
+        float filled = level * n;
 
-        drawSegments(g, fx, fy, fluidW, fh, stack, level, segments);
-        drawLevelColumn(g, fx + fw - columnW, fy,
-                columnW, fh, level, color);
-    }
-
-    private static double level(FluidStack stack, int capacity) {
-        if (stack == null || stack.isEmpty() || capacity <= 0) {
-            return 0.0;
-        }
-        return Math.clamp((double) stack.getAmount() / capacity, 0.0, 1.0);
-    }
-
-    private static void drawFrame(GuiGraphics g, int x, int y, int w, int h) {
-        g.fill(x, y, x + w, y + h, BORDER);
-
-        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1,
-                STEEL_LIGHT, STEEL_DARK);
-
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0xFFD8E0E7);
-        g.fill(x + 1, y + 2, x + 2, y + h - 2, STEEL_LIGHT);
-        g.fill(x + w - 2, y + 2, x + w - 1, y + h - 1, STEEL_DARK);
-        g.fill(x + 2, y + h - 2, x + w - 2, y + h - 1, TICK_DARK);
-    }
-
-    private static void drawBolt(GuiGraphics g, int x, int y) {
-        g.fill(x, y, x + 3, y + 3, BORDER);
-        g.fill(x, y, x + 2, y + 2, STEEL_LIGHT);
-        g.fill(x + 1, y + 1, x + 3, y + 2, STEEL_DARK);
-    }
-
-    private static void drawLamp(GuiGraphics g, int x, int y,
-                                 int w, int h, int color) {
-        g.fill(x, y, x + w, y + h, color);
-        g.fill(x, y, x + w, y + 1, 0x55FFFFFF);
-        g.fill(x, y + h - 1, x + w, y + h, 0x44000000);
-    }
-
-    private static void drawSegments(GuiGraphics g, int x, int y,
-                                     int w, int h, FluidStack stack,
-                                     double level, int segments) {
-        if (w <= 0 || h <= 0 || segments <= 0) {
-            return;
+        for (int i = 0; i < n; i++) {
+            int b = Math.round(bottom - i * seg);
+            int t = Math.round(bottom - (i + 1) * seg) + 1;
+            int segH = b - t;
+            boolean on = has && i < filled;
+            rect(g, left, t, fw, segH, OFF);
+            if (on) {
+                float part = Math.min(1F, filled - i);
+                int hh = Math.max(1, Math.round(segH * part));
+                drawFluid(g, left, b - hh, fw, hh, stack);
+            }
+            int li = Math.min(LEVEL_COLS.length - 1, i * LEVEL_COLS.length / n);
+            rect(g, colX, t, 1, segH, on ? LEVEL_COLS[li] : OFF);
         }
 
-        g.fill(x, y, x + w, y + h, GLASS);
-
-        int filled = level > 0.0
-                ? Math.max(1, (int) Math.ceil(level * h))
-                : 0;
-
-        if (filled > 0 && stack != null && !stack.isEmpty()) {
-            drawFluid(g, x, y + h - filled, w, filled, stack);
+        // Gold ticks at 0 / 50 / 100% along the right edge of the frame.
+        for (int i = 0; i <= 10; i++) {
+            int ty = Math.round(bottom - 1 - (bottom - 1 - top) * i / 10F);
+            rect(g, x + w - 2, ty, 1, 1, i % 5 == 0 ? 0xFFF0C450 : 0xFF3C4048);
         }
+    }
 
-        // Glass reflections.
-        g.fill(x, y, x + 1, y + h, 0x38FFFFFF);
-
-        if (w >= 4) {
-            g.fill(x + w - 1, y, x + w, y + h, 0x46000000);
+    public static int colourOf(@Nullable Fluid fluid) {
+        if (fluid == null || fluid == Fluids.EMPTY) {
+            return 0xFF9098A8;
         }
+        if (fluid == Fluids.WATER) {
+            return 0xFF3F76E4;
+        }
+        if (fluid == Fluids.LAVA) {
+            return 0xFFFF6010;
+        }
+        int tint = IClientFluidTypeExtensions.of(fluid).getTintColor();
+        return (tint & 0xFFFFFF) == 0xFFFFFF ? 0xFF9098A8 : (0xFF000000 | (tint & 0xFFFFFF));
+    }
 
-        // Separators preserve a continuous bottom-up fluid level.
-        for (int i = 1; i < segments; i++) {
-            int sy = y + i * (h + 1) / segments - 1;
-            if (sy >= y && sy < y + h) {
-                g.fill(x, sy, x + w, sy + 1, RECESS);
+    private static void rect(GuiGraphics g, int x, int y, int w, int h, int c) {
+        if (w > 0 && h > 0) {
+            g.fill(x, y, x + w, y + h, c);
+        }
+    }
+
+    private static void drawPadlock(GuiGraphics g, int cx, int cy) {
+        rect(g, cx - 2, cy - 5, 5, 1, 0xFFB8C0CB);
+        rect(g, cx - 2, cy - 5, 1, 4, 0xFFB8C0CB);
+        rect(g, cx + 2, cy - 5, 1, 4, 0xFFB8C0CB);
+        rect(g, cx - 3, cy - 1, 7, 5, 0xFFD9A834);
+        rect(g, cx, cy + 1, 1, 2, 0xFF3A2A08);
+    }
+
+    private static void drawStripes(GuiGraphics g, Fluid f, int x, int y, int w, int h) {
+        int c = 0x70000000 | (colourOf(f) & 0xFFFFFF);
+        for (int j = 0; j < h; j++) {
+            for (int i = 0; i < w; i++) {
+                if ((x + i + y + j) % 4 == 0) {
+                    rect(g, x + i, y + j, 1, 1, c);
+                }
             }
         }
     }
 
-    private static void drawLevelColumn(GuiGraphics g, int x, int y,
-                                        int w, int h, double level,
-                                        int color) {
-        if (w <= 0 || h <= 0) {
-            return;
-        }
-
-        g.fill(x, y, x + w, y + h, RECESS);
-
-        int filled = level > 0.0
-                ? Math.max(1, (int) Math.ceil(level * h))
-                : 0;
-
-        if (filled > 0) {
-            int top = y + h - filled;
-            g.fill(x, top, x + w, y + h, color);
-            g.fill(x, top, x + w, top + 1, 0x66FFFFFF);
-        } else {
-            g.fill(x, y + h - 1, x + w, y + h, color);
+    private static void drawDoubleChevron(GuiGraphics g, int x, int py, int col) {
+        for (int k = 0; k <= 3; k += 3) {
+            rect(g, x + k, py, 1, 1, col);
+            rect(g, x + k + 1, py - 1, 1, 1, col);
+            rect(g, x + k + 2, py - 2, 1, 1, col);
+            rect(g, x + k + 1, py + 1, 1, 1, col);
+            rect(g, x + k + 2, py + 2, 1, 1, col);
         }
     }
 
-    private static void drawFluid(GuiGraphics g, int fx, int fy,
-                                  int fw, int fh, FluidStack stack) {
+    private static void drawFluid(GuiGraphics g, int fx, int fy, int fw, int fh, FluidStack stack) {
         if (fw <= 0 || fh <= 0 || stack.isEmpty()) {
             return;
         }
-
-        IClientFluidTypeExtensions ext =
-                IClientFluidTypeExtensions.of(stack.getFluid());
+        IClientFluidTypeExtensions ext = IClientFluidTypeExtensions.of(stack.getFluid());
         ResourceLocation still = ext.getStillTexture(stack);
         int tint = ext.getTintColor(stack);
 
@@ -271,69 +342,40 @@ public final class GuiTankGaugeSC {
                     (tint & 255) / 255F,
                     ((tint >>> 24) == 0 ? 255 : (tint >>> 24)) / 255F
             );
-
             try {
                 g.blit(fx, fy, 0, fw, fh, sprite);
             } finally {
                 RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
             }
         } else {
-            g.fill(fx, fy, fx + fw, fy + fh,
-                    0xFF000000 | (tint & 0xFFFFFF));
+            rect(g, fx, fy, fw, fh, 0xFF000000 | (tint & 0xFFFFFF));
         }
     }
 
-    private static void drawChevron(GuiGraphics g, int x, int y, int color) {
-        for (int dy = -2; dy <= 2; dy++) {
-            int px = x + Math.abs(dy);
-            g.fill(px, y + dy, px + 2, y + dy + 1, color);
-        }
-    }
-
-    private static void drawHatch(GuiGraphics g, int x, int y, int w, int h) {
-        g.fill(x, y, x + w, y + h, RECESS);
-
-        for (int row = 0; row < h; row++) {
-            int start = Math.floorMod(-row, 6);
-
-            for (int col = start; col < w; col += 6) {
-                int end = Math.min(w, col + 2);
-                g.fill(x + col, y + row, x + end, y + row + 1, HATCH);
-            }
-        }
-    }
-
-    private static void drawPercentage(GuiGraphics g, int centerX, int y,
-                                       int percent, int color) {
+    private static void drawPercentage(GuiGraphics g, int centerX, int y, int percent, int color) {
         percent = Math.clamp(percent, 0, 100);
-
         int digits = percent >= 100 ? 3 : percent >= 10 ? 2 : 1;
-        int width = (digits + 1) * 4 - 1;
+        int width = digits * 4 + 3;
         int x = centerX - width / 2;
 
         if (digits == 3) {
             drawGlyph(g, x, y, DIGITS[percent / 100], color);
             x += 4;
         }
-
         if (digits >= 2) {
             drawGlyph(g, x, y, DIGITS[(percent / 10) % 10], color);
             x += 4;
         }
-
         drawGlyph(g, x, y, DIGITS[percent % 10], color);
         drawGlyph(g, x + 4, y, PERCENT, color);
     }
 
-    private static void drawGlyph(GuiGraphics g, int x, int y,
-                                  int glyph, int color) {
+    private static void drawGlyph(GuiGraphics g, int x, int y, int glyph, int color) {
         for (int row = 0; row < 5; row++) {
             for (int col = 0; col < 3; col++) {
                 int bit = 14 - row * 3 - col;
-
                 if ((glyph & (1 << bit)) != 0) {
-                    g.fill(x + col, y + row,
-                            x + col + 1, y + row + 1, color);
+                    g.fill(x + col, y + row, x + col + 1, y + row + 1, color);
                 }
             }
         }

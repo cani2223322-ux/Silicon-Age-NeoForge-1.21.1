@@ -430,47 +430,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         long stored = menu.getEnergyStored();
         long max = menu.getMaxEnergyStored();
 
-        double ratio = max > 0L
-                ? Math.clamp((double) stored / max, 0D, 1D)
-                : 0D;
+        float ratio = max > 0L
+                ? (float) Math.clamp((double) stored / max, 0D, 1D)
+                : 0.0F;
 
-        GuiBigSC.frame(g, gx, gy, w, h);
-
-        int innerHeight = h - 4;
-        int fill = (int) Math.round(innerHeight * ratio);
-
-        if (fill > 0) {
-            int fillTop = gy + h - 2 - fill;
-
-            g.fillGradient(
-                    gx + 2,
-                    fillTop,
-                    gx + w - 2,
-                    gy + h - 2,
-                    GuiHoloSC.CYAN,
-                    GuiHoloSC.CYAN_DIM
-            );
-
-            g.fill(
-                    gx + 2,
-                    fillTop,
-                    gx + w - 2,
-                    fillTop + 1,
-                    0x99FFFFFF
-            );
-        }
-
-        for (int i = 1; i < 10; i++) {
-            int tickY = gy + 2 + innerHeight * i / 10;
-
-            g.fill(
-                    gx + 2,
-                    tickY,
-                    gx + w - 2,
-                    tickY + 1,
-                    0x44020C14
-            );
-        }
+        GuiEnergyGaugeSC.draw(g, gx, gy, w, h, ratio);
     }
 
     private void drawFluids(GuiGraphics g, int x, int y) {

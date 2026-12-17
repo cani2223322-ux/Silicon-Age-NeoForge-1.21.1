@@ -95,16 +95,8 @@ public final class Phase7ScreensSC {
         private void drawPower(GuiGraphics g) {
             int x = SCMenuLayout.GAUGE_X, y = SCMenuLayout.POWER_GAUGE_Y;
             int w = SCMenuLayout.GAUGE_W, h = SCMenuLayout.POWER_GAUGE_H;
-            GuiBigSC.frame(g, x, y, w, h);
-            g.fill(x + 1, y + 1, x + w - 1, y + h - 1, DARK);
-            double f = v(1) > 0 ? Math.clamp((double) v(0) / v(1), 0.0, 1.0) : 0;
-            int fill = (int) Math.round((h - 2) * f);
-            if (fill > 0) g.fillGradient(x + 2, y + h - 1 - fill,
-                    x + w - 2, y + h - 1, CYAN, 0xFF167DAB);
-            for (int i = 1; i < 10; i++) {
-                int sy = y + i * h / 10;
-                g.fill(x + 1, sy, x + w - 1, sy + 1, 0x88081923);
-            }
+            float f = v(1) > 0 ? (float) Math.clamp((double) v(0) / v(1), 0.0, 1.0) : 0.0F;
+            GuiEnergyGaugeSC.draw(g, x, y, w, h, f);
             power.drawButtons(g, 0, 0, mx, my);
             power.drawGaugeOffOverlay(g, font, 0, 0);
             if (GuiBigSC.isOver(x, y, w, h, mx, my)) tip(v(0) + " / " + v(1) + " EU");

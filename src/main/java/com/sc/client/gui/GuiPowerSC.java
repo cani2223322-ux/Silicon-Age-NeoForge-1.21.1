@@ -29,6 +29,10 @@ public final class GuiPowerSC {
 
         boolean acceptsAnyVoltage();
 
+        default boolean hasRedstoneControl() {
+            return true;
+        }
+
         default boolean isLineTooStrong() {
             Tier l = lineTier();
             return !acceptsAnyVoltage()
@@ -47,12 +51,14 @@ public final class GuiPowerSC {
     private static final int REDSTONE_X = POWER_X + 16;
     private static final int REDSTONE_W = 10;
 
-    private static final int GREEN = 0xFF65FF91;
-    private static final int RED = 0xFFFF4949;
+    private static final int GREEN = 0xFF5AE66E;
+    private static final int RED = 0xFFE63C3C;
+    private static final int OFF_RED = 0xFFC44242;
     private static final int GREY = 0xFFB0BDC7;
     private static final int AMBER = 0xFFFFC34D;
 
     private final PowerView view;
+    private final boolean hasRedstone;
 
     private long armedUntil;
     private @Nullable Tier armedLine;
@@ -61,7 +67,16 @@ public final class GuiPowerSC {
     private int armedContainerId = -1;
 
     public GuiPowerSC(PowerView view) {
+        this(view, view.hasRedstoneControl());
+    }
+
+    public GuiPowerSC(PowerView view, boolean hasRedstone) {
         this.view = Objects.requireNonNull(view, "view");
+        this.hasRedstone = hasRedstone;
+    }
+
+    private int powerButtonWidth() {
+        return hasRedstone ? POWER_W : SCMenuLayout.GAUGE_W;
     }
 
     public void drawButtons(
@@ -73,29 +88,32 @@ public final class GuiPowerSC {
     ) {
         int px = leftPos + POWER_X;
         int py = topPos + POWER_Y;
-        int rx = leftPos + REDSTONE_X;
+        int pw = powerButtonWidth();
 
         boolean powerHover = GuiBigSC.isOver(
-                px, py, POWER_W, BUTTON_H, mouseX, mouseY
-        );
-
-        boolean redstoneHover = GuiBigSC.isOver(
-                rx, py, REDSTONE_W, BUTTON_H, mouseX, mouseY
+                px, py, pw, BUTTON_H, mouseX, mouseY
         );
 
         boolean on = view.isPowerOn();
         boolean danger = !on && view.isLineTooStrong();
         boolean armed = isArmed();
 
-        drawButton(g, px, py, POWER_W, powerHover, armed);
-        drawButton(g, rx, py, REDSTONE_W, redstoneHover, false);
+        drawButton(g, px, py, pw, powerHover, armed);
+        int powerCol = on ? GREEN : (danger ? RED : (hasRedstone ? OFF_RED : GREY));
+        drawPowerIcon(g, px, py, pw, powerCol);
 
-        drawPowerIcon(g, px, py, on ? GREEN : danger ? RED : GREY);
-        drawRedstoneIcon(g, rx, py, view.getRedstoneMode());
+        if (hasRedstone) {
+            int rx = leftPos + REDSTONE_X;
+            boolean redstoneHover = GuiBigSC.isOver(
+                    rx, py, REDSTONE_W, BUTTON_H, mouseX, mouseY
+            );
+            drawButton(g, rx, py, REDSTONE_W, redstoneHover, false);
+            drawRedstoneIcon(g, rx, py, view.getRedstoneMode());
+        }
 
         if (armed) {
             long remaining = Math.max(0L, armedUntil - Util.getMillis());
-            int width = (int) (remaining * (POWER_W - 2) / ARM_DURATION_MS);
+            int width = (int) (remaining * (pw - 2) / ARM_DURATION_MS);
 
             if (width > 0) {
                 g.fill(
@@ -217,7 +235,7 @@ public final class GuiPowerSC {
         double my = mouseY - topPos;
 
         if (GuiBigSC.isOver(
-                POWER_X, POWER_Y, POWER_W, BUTTON_H, mx, my
+                POWER_X, POWER_Y, powerButtonWidth(), BUTTON_H, mx, my
         )) {
             if (!view.isPowerOn() && view.isLineTooStrong()) {
                 if (!isArmed()
@@ -244,7 +262,7 @@ public final class GuiPowerSC {
             return true;
         }
 
-        if (GuiBigSC.isOver(
+        if (hasRedstone && GuiBigSC.isOver(
                 REDSTONE_X, POWER_Y, REDSTONE_W, BUTTON_H, mx, my
         )) {
             disarm();
@@ -265,7 +283,7 @@ public final class GuiPowerSC {
 
     public List<Component> tooltip(double relMouseX, double relMouseY) {
         if (GuiBigSC.isOver(
-                POWER_X, POWER_Y, POWER_W, BUTTON_H,
+                POWER_X, POWER_Y, powerButtonWidth(), BUTTON_H,
                 relMouseX, relMouseY
         )) {
             List<Component> lines = new ArrayList<>();
@@ -338,7 +356,7 @@ public final class GuiPowerSC {
             return List.copyOf(lines);
         }
 
-        if (GuiBigSC.isOver(
+        if (hasRedstone && GuiBigSC.isOver(
                 REDSTONE_X, POWER_Y, REDSTONE_W, BUTTON_H,
                 relMouseX, relMouseY
         )) {
@@ -404,40 +422,46 @@ public final class GuiPowerSC {
             boolean hovered,
             boolean armed
     ) {
+        // Variant 1 (Classic 1.7.10) beveled dark steel button housing.
         int border = armed
                 ? AMBER
-                : hovered ? 0xFF91DFFF : 0xFF202B34;
+                : hovered ? 0xFF7AD8F5 : 0xFF1A2028;
 
         g.fill(x, y, x + w, y + BUTTON_H, border);
-
         g.fillGradient(
                 x + 1, y + 1,
                 x + w - 1, y + BUTTON_H - 1,
-                hovered ? 0xFF526C80 : 0xFF3B4D5C,
-                hovered ? 0xFF304756 : 0xFF202D38
+                hovered ? 0xFF4C5F70 : 0xFF3E4956,
+                hovered ? 0xFF2D3C49 : 0xFF252D36
         );
+        // Subtle pixel top-left highlight & bottom-right shadow bevel.
+        g.fill(x + 1, y + 1, x + w - 1, y + 2, hovered ? 0xFF6B859C : 0xFF566373);
+        g.fill(x + 1, y + BUTTON_H - 2, x + w - 1, y + BUTTON_H - 1, 0xFF1B2229);
     }
 
     private static void drawPowerIcon(
             GuiGraphics g,
             int x,
             int y,
+            int btnW,
             int color
     ) {
+        int ox = x + (btnW - 15) / 2;
+
         // Central vertical stroke.
-        g.fill(x + 7, y + 2, x + 8, y + 6, color);
+        g.fill(ox + 7, y + 2, ox + 8, y + 6, color);
 
         // Broken circular outline.
-        g.fill(x + 5, y + 3, x + 6, y + 4, color);
-        g.fill(x + 9, y + 3, x + 10, y + 4, color);
+        g.fill(ox + 5, y + 3, ox + 6, y + 4, color);
+        g.fill(ox + 9, y + 3, ox + 10, y + 4, color);
 
-        g.fill(x + 4, y + 4, x + 5, y + 7, color);
-        g.fill(x + 10, y + 4, x + 11, y + 7, color);
+        g.fill(ox + 4, y + 4, ox + 5, y + 7, color);
+        g.fill(ox + 10, y + 4, ox + 11, y + 7, color);
 
-        g.fill(x + 5, y + 7, x + 6, y + 8, color);
-        g.fill(x + 9, y + 7, x + 10, y + 8, color);
+        g.fill(ox + 5, y + 7, ox + 6, y + 8, color);
+        g.fill(ox + 9, y + 7, ox + 10, y + 8, color);
 
-        g.fill(x + 6, y + 8, x + 9, y + 9, color);
+        g.fill(ox + 6, y + 8, ox + 9, y + 9, color);
     }
 
     private static void drawRedstoneIcon(

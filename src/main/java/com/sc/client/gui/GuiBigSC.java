@@ -296,50 +296,41 @@ public final class GuiBigSC {
             boolean hovered
     ) {
         int border;
-        int background;
+        int topCol;
+        int botCol;
+        int hiBevel;
+        int shBevel;
         int glyph;
 
         if (armed) {
-            border = hovered ? 0xFFFFB0A0 : 0xFFFF6458;
-            background = hovered ? 0xFF9E3029 : 0xFF72241F;
-            glyph = 0xFFFFFFFF;
+            // Approved Variant 1 armed state: glowing orange-red beveled X.
+            border = hovered ? 0xFFFFC49A : 0xFFFF6E38;
+            topCol = hovered ? 0xFFFF7D3B : 0xFFE85224;
+            botCol = hovered ? 0xFFD03B1A : 0xFFB82914;
+            hiBevel = 0xFFFFA86C;
+            shBevel = 0xFF7D180C;
+            glyph = 0xFF280B06;
         } else {
-            border = hovered ? 0xFFFFA06E : 0xFF526B7C;
-            background = hovered ? 0xFF56352D : 0xFF142532;
-            glyph = hovered ? 0xFFFFB38A : 0xFFB5CAD8;
+            // Approved Variant 1 idle state: riveted steel beveled X.
+            border = hovered ? 0xFF8BD4F0 : 0xFF1E242C;
+            topCol = hovered ? 0xFF7E8A98 : 0xFF6B737E;
+            botCol = hovered ? 0xFF545E6A : 0xFF474E58;
+            hiBevel = hovered ? 0xFFB4C2D0 : 0xFF9AA3AE;
+            shBevel = 0xFF31373F;
+            glyph = hovered ? 0xFF10161C : 0xFF1E242C;
         }
 
-        g.fill(
-                x, y,
-                x + CLEAR_W, y + CLEAR_H,
-                border
-        );
+        g.fill(x, y, x + CLEAR_W, y + CLEAR_H, border);
+        g.fillGradient(x + 1, y + 1, x + CLEAR_W - 1, y + CLEAR_H - 1, topCol, botCol);
+        g.fill(x + 1, y + 1, x + CLEAR_W - 1, y + 2, hiBevel);
+        g.fill(x + 1, y + 1, x + 2, y + CLEAR_H - 1, hiBevel);
+        g.fill(x + 1, y + CLEAR_H - 2, x + CLEAR_W - 1, y + CLEAR_H - 1, shBevel);
+        g.fill(x + CLEAR_W - 2, y + 1, x + CLEAR_W - 1, y + CLEAR_H - 1, shBevel);
 
-        g.fill(
-                x + 1, y + 1,
-                x + CLEAR_W - 1, y + CLEAR_H - 1,
-                background
-        );
-
-        if (armed) {
-            // Exclamation mark.
-            g.fill(x + 5, y + 2, x + 6, y + 6, glyph);
-            g.fill(x + 5, y + 7, x + 6, y + 9, glyph);
-        } else {
-            // Pixel-perfect cross.
-            for (int i = 0; i < 5; i++) {
-                g.fill(
-                        x + 3 + i, y + 3 + i,
-                        x + 4 + i, y + 4 + i,
-                        glyph
-                );
-
-                g.fill(
-                        x + 7 - i, y + 3 + i,
-                        x + 8 - i, y + 4 + i,
-                        glyph
-                );
-            }
+        // Pixel-perfect cross (X).
+        for (int i = 0; i < 5; i++) {
+            g.fill(x + 3 + i, y + 3 + i, x + 4 + i, y + 4 + i, glyph);
+            g.fill(x + 7 - i, y + 3 + i, x + 8 - i, y + 4 + i, glyph);
         }
     }
 

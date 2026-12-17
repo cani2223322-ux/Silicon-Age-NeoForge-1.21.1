@@ -34,7 +34,7 @@ public class SolidFuelGeneratorMenu extends AbstractContainerMenu
     private static final int HOTBAR_START = 32;
     private static final int PLAYER_END = 41;
 
-    private static final int STATE_SIZE = 8;
+    private static final int STATE_SIZE = 11;
     private static final double MAX_DISTANCE_SQR = 64.0D;
 
     private static final Tier[] TIERS = Tier.values();
@@ -117,7 +117,8 @@ public class SolidFuelGeneratorMenu extends AbstractContainerMenu
                     }
                 };
 
-        addSlot(new SlotItemHandler(fuelInv, 0, 26, 56) {
+        // Variant C fuel slot coordinate beside the cylindrical combustion chamber.
+        addSlot(new SlotItemHandler(fuelInv, 0, 72, 36) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return BlockEntitySolidFuelGeneratorSC.getFuelTicks(stack) > 0
@@ -167,7 +168,10 @@ public class SolidFuelGeneratorMenu extends AbstractContainerMenu
                 generator.outputTier().ordinal(),
                 generator.getBurnTicksRemainingInt(),
                 generator.getBurnTicksTotal(),
-                generator.getLastOutputEu()
+                generator.getLastOutputEu(),
+                generator.effectiveOutputEuPerTick(),
+                Math.round(generator.fuelConsumptionPerTick() * 1000.0D),
+                generator.getBurningFuelKind()
         };
 
         if (!Arrays.equals(lastSentState, state)) {
@@ -233,6 +237,18 @@ public class SolidFuelGeneratorMenu extends AbstractContainerMenu
 
     public long getSyncedLastOutputEu() {
         return syncedState[7];
+    }
+
+    public long getSyncedRatedOutput() {
+        return syncedState[8] > 0L ? syncedState[8] : BlockEntitySolidFuelGeneratorSC.BASE_EU_PER_TICK;
+    }
+
+    public double getSyncedFuelMultiplier() {
+        return syncedState[9] > 0L ? syncedState[9] / 1000.0D : 1.0D;
+    }
+
+    public int getSyncedBurningFuelKind() {
+        return (int) syncedState[10];
     }
 
     public BlockPos getBlockPos() {
