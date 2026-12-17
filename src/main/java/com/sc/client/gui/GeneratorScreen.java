@@ -24,9 +24,9 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
     private static final int TANK_H = 38;
 
     private static final int TIER_X = 70;
-    private static final int TIER_Y = 48;
+    private static final int TIER_Y = 62;
     private static final int TIER_W = 73;
-    private static final int TIER_H = 17;
+    private static final int TIER_H = 16;
 
     private static final int IGNITION_X = 69;
     private static final int IGNITION_Y = 52;
@@ -40,6 +40,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
     private static final int BUTTON_EDGE = 0xFF52CBDD;
 
     private final GuiPowerSC powerWidget;
+    private final GuiBigSC.ClearArmState clearArm = new GuiBigSC.ClearArmState();
 
     public GeneratorScreen(
             GeneratorMenu menu,
@@ -141,11 +142,46 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
                     menu.getSyncedTankCapacity(),
                     fluid.isEmpty() && isUnusedTank(type, i)
             );
+            if (!fluid.isEmpty()) {
+                int bx = TANK_X[i];
+                int by = TANK_Y + TANK_H + 2;
+                GuiBigSC.drawClearButton(
+                        g,
+                        x + bx,
+                        y + by,
+                        clearArm.isArmed(i),
+                        GuiBigSC.isOverClear(bx, by, mouseX - x, mouseY - y)
+                );
+            }
         }
 
+        float animTime = (System.currentTimeMillis() % 1_000_000L) / 50.0F;
+        boolean active = menu.isSyncedPowerOn() && (output > 0L || menu.isSyncedIgnited());
+        net.minecraft.client.multiplayer.ClientLevel cl = net.minecraft.client.Minecraft.getInstance().level;
+        boolean day = cl == null || cl.isDay();
+        boolean rain = cl != null && cl.isRaining();
+        float sunArc = cl != null ? (float) ((cl.getDayTime() % 24000L) / 12000.0) : 0.5F;
+        int cap = menu.getSyncedTankCapacity();
+        float fuelFrac = cap > 0 ? fraction(menu.getSyncedFuelTankA().getAmount(), cap) : (active ? 1.0F : 0.0F);
+        float heatFrac = fraction(menu.getSyncedHeat(), 100L);
+        float rampFrac = fraction(menu.getSyncedRamp(), 100L);
+
         if (type.needsIgnition()) {
+            GeneratorSceneRendererSC.render(
+                    g, type, x + 69, y + 38, 77, 28,
+                    animTime, active, menu.isSyncedIgnited(), menu.isSyncedStructureValid(),
+                    heatFrac, rampFrac, fuelFrac,
+                    menu.getSlot(0).hasItem(), menu.getSlot(1).hasItem(),
+                    day, rain, sunArc, 0xFF52E8D8
+            );
             drawReactor(g, x, y, type);
         } else if (type == GeneratorType.CREATIVE) {
+            GeneratorSceneRendererSC.render(
+                    g, type, x + 69, y + 38, 77, 22,
+                    animTime, active, false, true,
+                    0.0F, 1.0F, 1.0F,
+                    false, false, day, rain, sunArc, 0xFFE199FF
+            );
             drawTierButton(
                     g,
                     x,
@@ -154,24 +190,12 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
                     mouseY - y
             );
         } else {
-            drawReadout(
-                    g,
-                    x + 69,
-                    y + 45,
-                    "Tier",
-                    menu.getSyncedOutputTier().name(),
-                    77,
-                    GuiHoloSC.VALUE
-            );
-
-            drawReadout(
-                    g,
-                    x + 69,
-                    y + 62,
-                    "EU/t",
-                    formatNumber(type.euPerTick()),
-                    77,
-                    GuiHoloSC.LABEL
+            GeneratorSceneRendererSC.render(
+                    g, type, x + 69, y + 38, 77, 40,
+                    animTime, active, false, true,
+                    heatFrac, rampFrac, fuelFrac,
+                    menu.getSlot(0).hasItem(), menu.getSlot(1).hasItem(),
+                    day, rain, sunArc, 0xFF52E8D8
             );
         }
 
@@ -227,20 +251,10 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
 
         int color = ignited ? GuiHoloSC.OK : IGNITION_COLOR;
 
-        drawReadout(
-                g,
-                x + 69,
-                y + 40,
-                "IGN",
-                ignited ? "ON" : Math.round(progress * 100.0F) + "%",
-                77,
-                color
-        );
-
         GuiHoloSC.bar(
                 g,
                 x + IGNITION_X,
-                y + IGNITION_Y,
+                y + 68,
                 IGNITION_W,
                 IGNITION_H,
                 progress,
@@ -248,23 +262,15 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
                 color
         );
 
-        drawReadout(
+        TextFitSC.drawPair(
                 g,
+                font,
+                ignited ? "IGN ON" : ("IGN " + Math.round(progress * 100.0F) + "%"),
+                "H:" + menu.getSyncedHeat() + " R:" + menu.getSyncedRamp(),
                 x + 69,
-                y + 59,
-                "Heat",
-                formatNumber(menu.getSyncedHeat()),
-                77,
-                IGNITION_COLOR
-        );
-
-        drawReadout(
-                g,
-                x + 69,
-                y + 70,
-                "Ramp",
-                formatNumber(menu.getSyncedRamp()),
-                77,
+                x + 146,
+                y + 74,
+                color,
                 GuiHoloSC.VALUE
         );
     }
@@ -330,9 +336,13 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         GuiBigSC.labels(
                 g,
                 font,
-                Component.translatable("gui.siliconage.upgrades"),
+                Component.translatable("sc.gui.upgrades"),
                 playerInventoryTitle
         );
+        String[] upg = MachineSceneRendererSC.upgradeSummaryLines(menu, 3, 4);
+        if (!upg[0].isEmpty()) {
+            GuiBigSC.drawUpgradeSummary(g, font, upg[0], upg[1]);
+        }
     }
 
     @Override
@@ -512,6 +522,16 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         double my = mouseY - topPos;
 
         if (button == 0) {
+            for (int i = 0; i < TANK_X.length; i++) {
+                if (!menu.getSyncedTank(i).isEmpty()
+                        && GuiBigSC.isOverClear(TANK_X[i], TANK_Y + TANK_H + 2, mx, my)) {
+                    if (clearArm.click(i)) {
+                        sendButton(GeneratorMenu.BTN_CLEAR_TANK_BASE + i);
+                    }
+                    return true;
+                }
+            }
+
             int tank = hoveredTank(mx, my);
 
             if (tank >= 0) {

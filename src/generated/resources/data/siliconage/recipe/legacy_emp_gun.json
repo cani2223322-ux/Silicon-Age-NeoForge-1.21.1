@@ -1,0 +1,37 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:pulse_emitter"
+    },
+    {
+      "item": "siliconage:copper_coil"
+    },
+    {
+      "item": "siliconage:copper_coil"
+    },
+    {
+      "item": "siliconage:capacitor"
+    },
+    {
+      "item": "siliconage:capacitor"
+    },
+    {
+      "item": "siliconage:focus_lens"
+    },
+    {
+      "item": "siliconage:sensor"
+    },
+    {
+      "item": "siliconage:silicon_material_controller"
+    },
+    {
+      "item": "siliconage:energy_cell_hv"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:emp_gun"
+  }
+}

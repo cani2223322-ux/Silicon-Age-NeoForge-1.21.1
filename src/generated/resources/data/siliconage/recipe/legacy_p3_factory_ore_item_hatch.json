@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:factory_casing"
+    },
+    {
+      "item": "minecraft:chest"
+    },
+    {
+      "item": "minecraft:hopper"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:factory_item_hatch"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "minecraft:iron_axe"
+    },
+    "C": {
+      "item": "siliconage:copper_coil"
+    },
+    "I": {
+      "tag": "c:ingots/iron"
+    }
+  },
+  "pattern": [
+    " A ",
+    "ICI",
+    " I "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_farm_felling"
+  }
+}

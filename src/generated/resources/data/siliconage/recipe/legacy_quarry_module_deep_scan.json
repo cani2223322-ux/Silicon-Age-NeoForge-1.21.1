@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:hfo2_die"
+    },
+    "M": {
+      "item": "siliconage:ore_scanner"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "W": {
+      "item": "siliconage:cable_copper_insulated"
+    }
+  },
+  "pattern": [
+    " A ",
+    "WMW",
+    " T "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quarry_module_deep_scan"
+  }
+}

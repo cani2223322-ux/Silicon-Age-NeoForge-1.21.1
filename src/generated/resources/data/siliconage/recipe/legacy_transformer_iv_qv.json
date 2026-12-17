@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_niobium_titanium"
+    },
+    "E": {
+      "item": "siliconage:nb3_sn_coil"
+    },
+    "S": {
+      "item": "siliconage:cable_quantum"
+    },
+    "X": {
+      "item": "siliconage:transformer_ev"
+    }
+  },
+  "pattern": [
+    " C ",
+    "EXE",
+    " S "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:transformer_iv"
+  }
+}

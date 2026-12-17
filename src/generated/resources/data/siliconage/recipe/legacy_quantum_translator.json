@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_exo"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "S": {
+      "item": "siliconage:energy_storage_xv"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "HCH",
+    "XSX",
+    "HCH"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quantum_translator"
+  }
+}

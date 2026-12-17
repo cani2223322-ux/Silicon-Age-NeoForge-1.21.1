@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "minecraft:bucket"
+    },
+    "C": {
+      "item": "siliconage:copper_coil"
+    },
+    "I": {
+      "tag": "c:ingots/iron"
+    }
+  },
+  "pattern": [
+    " B ",
+    "ICI",
+    " I "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_tree_tap"
+  }
+}

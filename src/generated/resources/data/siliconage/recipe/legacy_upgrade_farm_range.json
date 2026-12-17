@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "minecraft:bone_meal"
+    },
+    "C": {
+      "item": "siliconage:copper_coil"
+    },
+    "S": {
+      "item": "siliconage:hevea_sapling"
+    }
+  },
+  "pattern": [
+    "SBS",
+    "BCB",
+    "SBS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_farm_range"
+  }
+}

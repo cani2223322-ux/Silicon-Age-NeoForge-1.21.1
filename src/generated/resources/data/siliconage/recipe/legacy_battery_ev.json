@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "siliconage:battery_hv"
+    },
+    "C": {
+      "item": "siliconage:cable_superconductor"
+    },
+    "Q": {
+      "item": "minecraft:quartz"
+    },
+    "T": {
+      "item": "siliconage:tantalum_capacitor"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    " C ",
+    "BXB",
+    "QTQ"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:battery_ev"
+  }
+}

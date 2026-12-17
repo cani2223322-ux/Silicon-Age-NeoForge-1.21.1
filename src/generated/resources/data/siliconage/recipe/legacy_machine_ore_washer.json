@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "minecraft:iron_ingot"
+    },
+    "C": {
+      "item": "siliconage:cable_copper_bare"
+    },
+    "P": {
+      "item": "minecraft:glass"
+    },
+    "X": {
+      "item": "minecraft:cauldron"
+    }
+  },
+  "pattern": [
+    "ACA",
+    "PXP",
+    "ACA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:ore_washer"
+  }
+}

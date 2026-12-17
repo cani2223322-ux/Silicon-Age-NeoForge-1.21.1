@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "item": "siliconage:lead_glass"
+    },
+    "K": {
+      "item": "minecraft:leather"
+    },
+    "L": {
+      "tag": "c:ingots/lead"
+    }
+  },
+  "pattern": [
+    "LKL",
+    "LGL"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:lead_helmet"
+  }
+}

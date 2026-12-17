@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "tag": "c:ingots/niobium"
+    },
+    {
+      "tag": "c:ingots/tin"
+    },
+    {
+      "item": "siliconage:liquid_he_cell"
+    }
+  ],
+  "result": {
+    "count": 8,
+    "id": "siliconage:cable_superconductor"
+  }
+}

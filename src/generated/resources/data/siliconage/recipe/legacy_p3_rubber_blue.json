@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:rubber"
+    },
+    {
+      "item": "siliconage:dust_tiny_silver"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:rubber_blue"
+  }
+}

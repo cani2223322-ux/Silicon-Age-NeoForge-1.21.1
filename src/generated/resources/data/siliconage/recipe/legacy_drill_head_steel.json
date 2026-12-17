@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": {
+      "tag": "c:ingots/steel"
+    },
+    "X": {
+      "item": "siliconage:steel_casing"
+    }
+  },
+  "pattern": [
+    "S S",
+    "SXS",
+    " S "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:drill_head_steel"
+  }
+}

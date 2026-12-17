@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:polymer_plate"
+    },
+    {
+      "item": "siliconage:polymer_plate"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:polymer_handle"
+  }
+}

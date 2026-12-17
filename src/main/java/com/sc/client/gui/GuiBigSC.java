@@ -2,6 +2,7 @@ package com.sc.client.gui;
 
 import com.sc.energy.Tier;
 import com.sc.menu.SCMenuLayout;
+import net.minecraft.Util;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -17,6 +18,13 @@ public final class GuiBigSC {
     private static final int INSET = 0xFF35434E;
     private static final int TITLE_TEXT = 0xFFEAF8FF;
     private static final int LABEL_TEXT = 0xFF24313B;
+    private static final int SUMMARY_TEXT = 0xFF172E3C;
+    private static final int SUMMARY_SECONDARY = 0xFF304B5B;
+
+    public static final int CLEAR_W = 11;
+    public static final int CLEAR_H = 11;
+
+    private static final long CLEAR_TIMEOUT_MS = 3000L;
 
     private GuiBigSC() {}
 
@@ -31,6 +39,7 @@ public final class GuiBigSC {
         int h = SCMenuLayout.H;
 
         g.fill(x, y, x + w, y + h, BORDER);
+
         g.fillGradient(
                 x + 1, y + 1, x + w - 1, y + h - 1,
                 STEEL_TOP, STEEL_BOTTOM
@@ -43,19 +52,29 @@ public final class GuiBigSC {
 
         // Dark inset title bar.
         frame(g, x + 4, y + 4, w - 8, 14);
+
         g.fillGradient(
                 x + 5, y + 5, x + w - 5, y + 17,
                 0xFF202C36, 0xFF394C59
         );
 
         // Divider above player inventory.
-        int dividerY = y + SCMenuLayout.INV_Y - 14;
-        g.fill(x + 7, dividerY, x + w - 7, dividerY + 1, SHADOW);
-        g.fill(x + 7, dividerY + 1, x + w - 7, dividerY + 2, LIGHT);
+        int dividerY = y + SCMenuLayout.SEPARATOR_Y;
+
+        g.fill(
+                x + 7, dividerY,
+                x + w - 7, dividerY + 1,
+                SHADOW
+        );
+
+        g.fill(
+                x + 7, dividerY + 1,
+                x + w - 7, dividerY + 2,
+                LIGHT
+        );
 
         if (hasUpgrades) {
-            int maxSlots = (w - 4 - SCMenuLayout.UPG_X + 1) / 18;
-            int count = Math.clamp(upgradeSlots, 0, maxSlots);
+            int count = upgradeSlotCount(upgradeSlots);
 
             for (int col = 0; col < count; col++) {
                 pocket(
@@ -88,7 +107,9 @@ public final class GuiBigSC {
     /**
      * Draws a recessed frame using outer rectangle coordinates.
      */
-    public static void frame(GuiGraphics g, int x, int y, int w, int h) {
+    public static void frame(
+            GuiGraphics g, int x, int y, int w, int h
+    ) {
         if (w < 2 || h < 2) {
             return;
         }
@@ -105,9 +126,22 @@ public final class GuiBigSC {
      */
     public static void pocket(GuiGraphics g, int x, int y) {
         frame(g, x - 1, y - 1, 18, 18);
+
         g.fillGradient(
                 x, y, x + 16, y + 16,
                 0xFF53616D, 0xFF687884
+        );
+    }
+
+    /**
+     * Available title width excluding tier badge and margins.
+     */
+    public static int titleRoom(Font font, Tier tier) {
+        int badgeWidth = font.width(tier.name()) + 10;
+
+        return Math.max(
+                0,
+                SCMenuLayout.W - 7 - badgeWidth - 7 - 4
         );
     }
 
@@ -138,17 +172,17 @@ public final class GuiBigSC {
                 color
         );
 
-        g.drawString(font, badge, badgeX + 6, y + 6, color, false);
-
-        int availableWidth = badgeX - (x + 7) - 4;
-
         g.drawString(
-                font,
-                net.minecraft.locale.Language.getInstance().getVisualOrder(
-                        font.substrByWidth(title, Math.max(0, availableWidth))
-                ),
+                font, badge,
+                badgeX + 6, y + 6,
+                color, false
+        );
+
+        TextFitSC.draw(
+                g, font, title.getString(),
                 x + 7, y + 6,
-                TITLE_TEXT, false
+                titleRoom(font, tier),
+                TITLE_TEXT
         );
     }
 
@@ -162,12 +196,14 @@ public final class GuiBigSC {
             Component inventoryLabel
     ) {
         if (upgradesLabel != null) {
-            g.drawString(
+            TextFitSC.draw(
+                    g,
                     font,
-                    upgradesLabel,
+                    upgradesLabel.getString(),
                     SCMenuLayout.UPG_LABEL_X,
                     SCMenuLayout.UPG_Y + 4,
-                    LABEL_TEXT, false
+                    SCMenuLayout.UPG_X - SCMenuLayout.UPG_LABEL_X - 3,
+                    LABEL_TEXT
             );
         }
 
@@ -176,8 +212,64 @@ public final class GuiBigSC {
                 inventoryLabel,
                 SCMenuLayout.INV_X,
                 SCMenuLayout.INV_Y - 10,
-                LABEL_TEXT, false
+                LABEL_TEXT,
+                false
         );
+    }
+
+    /**
+     * Checks upgrade pockets using menu-local mouse coordinates.
+     */
+    public static boolean overUpgradeSlot(
+            int mx, int my, int slots
+    ) {
+        int count = upgradeSlotCount(slots);
+
+        return count > 0 && isOver(
+                SCMenuLayout.UPG_X - 1,
+                SCMenuLayout.UPG_Y - 1,
+                count * 18,
+                18,
+                mx,
+                my
+        );
+    }
+
+    private static int upgradeSlotCount(int slots) {
+        int maxSlots = (
+                SCMenuLayout.W - 4 - SCMenuLayout.UPG_X + 1
+        ) / 18;
+
+        return Math.clamp(slots, 0, maxSlots);
+    }
+
+    /**
+     * Upgrade summary in menu-local coordinates.
+     * The reserved summary region starts after four upgrade slots.
+     */
+    public static void drawUpgradeSummary(
+            GuiGraphics g,
+            Font font,
+            String line1,
+            @Nullable String line2
+    ) {
+        int x = SCMenuLayout.UPG_TEXT_X;
+        int y = SCMenuLayout.UPG_Y;
+        int w = SCMenuLayout.UPG_TEXT_W;
+
+        TextFitSC.draw(
+                g, font, line1,
+                x, y, w,
+                SUMMARY_TEXT
+        );
+
+        if (line2 != null && !line2.isEmpty()) {
+            TextFitSC.draw(
+                    g, font, line2,
+                    x, y + 9, w,
+                    SUMMARY_SECONDARY
+            );
+        }
     }
 
     public static boolean isOver(
@@ -190,6 +282,140 @@ public final class GuiBigSC {
     ) {
         return mx >= rx && mx < rx + rw
                 && my >= ry && my < ry + rh;
+    }
+
+    /**
+     * Draws an 11x11 tank-clear button.
+     * Coordinates refer to its outer top-left corner.
+     */
+    public static void drawClearButton(
+            GuiGraphics g,
+            int x,
+            int y,
+            boolean armed,
+            boolean hovered
+    ) {
+        int border;
+        int background;
+        int glyph;
+
+        if (armed) {
+            border = hovered ? 0xFFFFB0A0 : 0xFFFF6458;
+            background = hovered ? 0xFF9E3029 : 0xFF72241F;
+            glyph = 0xFFFFFFFF;
+        } else {
+            border = hovered ? 0xFFFFA06E : 0xFF526B7C;
+            background = hovered ? 0xFF56352D : 0xFF142532;
+            glyph = hovered ? 0xFFFFB38A : 0xFFB5CAD8;
+        }
+
+        g.fill(
+                x, y,
+                x + CLEAR_W, y + CLEAR_H,
+                border
+        );
+
+        g.fill(
+                x + 1, y + 1,
+                x + CLEAR_W - 1, y + CLEAR_H - 1,
+                background
+        );
+
+        if (armed) {
+            // Exclamation mark.
+            g.fill(x + 5, y + 2, x + 6, y + 6, glyph);
+            g.fill(x + 5, y + 7, x + 6, y + 9, glyph);
+        } else {
+            // Pixel-perfect cross.
+            for (int i = 0; i < 5; i++) {
+                g.fill(
+                        x + 3 + i, y + 3 + i,
+                        x + 4 + i, y + 4 + i,
+                        glyph
+                );
+
+                g.fill(
+                        x + 7 - i, y + 3 + i,
+                        x + 8 - i, y + 4 + i,
+                        glyph
+                );
+            }
+        }
+    }
+
+    public static boolean isOverClear(
+            int bx, int by, double mx, double my
+    ) {
+        return isOver(bx, by, CLEAR_W, CLEAR_H, mx, my);
+    }
+
+    /**
+     * Per-screen confirmation state.
+     * First click arms a tank for three seconds.
+     * Second click on the same tank confirms clearing.
+     */
+    public static final class ClearArmState {
+
+        private int armedIndex = -1;
+        private long armedAt;
+
+        public ClearArmState() {}
+
+        public boolean isArmed(int idx) {
+            if (armedIndex < 0) {
+                return false;
+            }
+
+            long elapsed = Util.getMillis() - armedAt;
+
+            if (elapsed < 0L || elapsed >= CLEAR_TIMEOUT_MS) {
+                reset();
+                return false;
+            }
+
+            return armedIndex == idx;
+        }
+
+        /**
+         * Returns true only on confirmed second click.
+         */
+        public boolean click(int idx) {
+            if (idx < 0) {
+                reset();
+                return false;
+            }
+
+            if (isArmed(idx)) {
+                reset();
+                return true;
+            }
+
+            armedIndex = idx;
+            armedAt = Util.getMillis();
+
+            return false;
+        }
+
+        public void reset() {
+            armedIndex = -1;
+            armedAt = 0L;
+        }
+
+        public static void drawClearButton(
+                GuiGraphics g,
+                int x,
+                int y,
+                boolean armed,
+                boolean hovered
+        ) {
+            GuiBigSC.drawClearButton(g, x, y, armed, hovered);
+        }
+
+        public static boolean isOverClear(
+                int bx, int by, double mx, double my
+        ) {
+            return GuiBigSC.isOverClear(bx, by, mx, my);
+        }
     }
 
     private static int tierColor(Tier tier) {

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": {
+      "tag": "c:ingots/copper"
+    }
+  },
+  "pattern": [
+    "II"
+  ],
+  "result": {
+    "count": 8,
+    "id": "siliconage:cable_copper_bare"
+  }
+}

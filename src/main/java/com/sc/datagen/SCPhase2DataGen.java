@@ -623,6 +623,24 @@ public final class SCPhase2DataGen {
                     .allFaces((direction, face) -> face.texture("#all"))
                 .end();
 
+        // 1.7.10 ConduitRenderer.renderInventoryBlock 3D segment (arm + central core cube)
+        BlockModelBuilder inv = p.models()
+                .withExistingParent(name + "_inventory", p.mcLoc("block/block"))
+                .texture("particle", coreTex)
+                .texture("arm", armTex)
+                .texture("core", coreTex)
+                .element()
+                    .from(0.0F, 4.8F, 4.8F)
+                    .to(16.0F, 11.2F, 11.2F)
+                    .allFaces((direction, face) -> face.texture("#arm"))
+                .end()
+                .element()
+                    .from(3.6F, 3.6F, 3.6F)
+                    .to(12.4F, 12.4F, 12.4F)
+                    .allFaces((direction, face) -> face.texture("#core"))
+                .end();
+        p.simpleBlockItem(block, inv);
+
         MultiPartBlockStateBuilder mp = p.getMultipartBuilder(block);
         mp.part().modelFile(core).addModel().end();
         mp.part().modelFile(arm).addModel().condition(BlockCableSC.NORTH, true).end();
@@ -634,10 +652,7 @@ public final class SCPhase2DataGen {
     }
 
     public static void registerItemModels(ItemModelProvider p) {
-        // 1. Extra 7 cable items
-        for (var b : SCContent2.EXTRA_CABLES.values()) {
-            p.basicItem(b.asItem());
-        }
+        // 1. Extra 7 cable items use 3D *_inventory block models generated in registerConduitCable
 
         // 2. Link card & Entangled crystals
         p.basicItem(SCContent2.LINK_CARD.get());

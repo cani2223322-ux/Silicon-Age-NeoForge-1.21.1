@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_quantum"
+    },
+    "F": {
+      "item": "siliconage:fusion_reactor"
+    },
+    "N": {
+      "item": "siliconage:nb3_sn_coil"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "NCN",
+    "XFX",
+    "NCN"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tokamak"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:polymer_handle"
+    },
+    {
+      "item": "siliconage:focus_lens"
+    },
+    {
+      "item": "siliconage:silicon_material_controller"
+    },
+    {
+      "item": "siliconage:energy_cell_lv"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:ion_cutter"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "tag": "c:ingots/steel"
+    },
+    {
+      "tag": "c:ingots/steel"
+    },
+    {
+      "tag": "c:ingots/steel"
+    },
+    {
+      "tag": "c:ingots/steel"
+    },
+    {
+      "tag": "c:ingots/steel"
+    },
+    {
+      "tag": "c:ingots/steel"
+    },
+    {
+      "item": "siliconage:turbine_blade_titanium"
+    },
+    {
+      "item": "siliconage:cable_silver"
+    },
+    {
+      "item": "siliconage:cable_silver"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:gas_turbine"
+  }
+}

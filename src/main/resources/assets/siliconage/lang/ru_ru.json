@@ -10691,5 +10691,17 @@
   "entity.siliconage.caravan_master": "Караванщик",
   "entity.siliconage.caravan_guard": "Страж каравана",
   "entity.siliconage.wanted_renegade": "Отступник в розыске",
-  "entity.siliconage.gatherer": "Собиратель"
+  "entity.siliconage.gatherer": "Собиратель",
+  "gui.siliconage.upgrades": "Улучшения",
+  "sc.converter.module.amplifier": "Усилитель: повышает пропускную способность",
+  "sc.converter.module.efficiency": "Модуль КПД: снижает потери преобразования",
+  "sc.converter.module.card_mekanism": "Карта Mekanism: обмен энергией (J / FE)",
+  "sc.converter.module.card_galacticraft": "Карта совместимости: космическая энергия (FE)",
+  "sc.converter.module.max_effective": "Эффективно до %d шт.",
+  "sc.crystal.split": "Shift + ПКМ: разломить на две половинки",
+  "sc.crystal.pair": "Пара №%s",
+  "sc.crystal.half": "Половинка %d из 2",
+  "sc.crystal.life": "Ресурс: %d / %d",
+  "sc.tooltip.wl.empty": "ПКМ по передатчику - привязать",
+  "sc.tooltip.wl.clear": "Shift + ПКМ в воздух - очистить"
 }

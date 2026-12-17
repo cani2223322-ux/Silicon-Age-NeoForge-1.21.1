@@ -233,7 +233,7 @@ public final class WirelessScreen
         GuiBigSC.labels(
                 g,
                 font,
-                Component.translatable("gui.siliconage.upgrades"),
+                Component.translatable("sc.gui.upgrades"),
                 playerInventoryTitle
         );
     }

@@ -1,0 +1,34 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:solar_quantum"
+    },
+    {
+      "item": "siliconage:solar_quantum"
+    },
+    {
+      "item": "siliconage:solar_quantum"
+    },
+    {
+      "item": "siliconage:ingot_hafnium"
+    },
+    {
+      "item": "siliconage:ingot_hafnium"
+    },
+    {
+      "item": "siliconage:cable_exo"
+    },
+    {
+      "item": "siliconage:cable_exo"
+    },
+    {
+      "item": "siliconage:silicon_material_exo_processor"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:solar_exo"
+  }
+}

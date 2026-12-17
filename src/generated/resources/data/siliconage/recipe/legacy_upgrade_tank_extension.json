@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "I": {
+      "tag": "c:ingots/tin"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "W": {
+      "item": "siliconage:cable_copper_insulated"
+    },
+    "X": {
+      "item": "siliconage:tank_steel"
+    }
+  },
+  "pattern": [
+    "IGI",
+    "WXW",
+    " T "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_tank_extension"
+  }
+}

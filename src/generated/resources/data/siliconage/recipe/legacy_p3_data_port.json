@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "K": {
+      "item": "minecraft:comparator"
+    },
+    "L": {
+      "item": "siliconage:lead_block"
+    },
+    "P": {
+      "item": "siliconage:ti_plate"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    }
+  },
+  "pattern": [
+    "RKR",
+    "CLP"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:data_port"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": {
+      "item": "siliconage:crusher"
+    },
+    "E": {
+      "item": "siliconage:energy_cell_mv"
+    },
+    "F": {
+      "item": "siliconage:factory_casing"
+    },
+    "K": {
+      "item": "siliconage:copper_coil"
+    },
+    "R": {
+      "tag": "c:dusts/redstone"
+    }
+  },
+  "pattern": [
+    "FRF",
+    "KDK",
+    "FEF"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:factory_controller"
+  }
+}

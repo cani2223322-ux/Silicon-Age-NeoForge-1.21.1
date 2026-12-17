@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "W": {
+      "item": "siliconage:cable_copper_insulated"
+    },
+    "X": {
+      "item": "siliconage:transformer_lv"
+    }
+  },
+  "pattern": [
+    "GGG",
+    "WXW",
+    "GTG"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_transformer"
+  }
+}

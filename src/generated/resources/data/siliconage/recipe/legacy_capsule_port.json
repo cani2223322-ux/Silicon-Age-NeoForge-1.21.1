@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "H": {
+      "item": "minecraft:hopper"
+    },
+    "L": {
+      "item": "siliconage:lead_block"
+    }
+  },
+  "pattern": [
+    " L ",
+    "LHL",
+    " L "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:capsule_port"
+  }
+}

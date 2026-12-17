@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:armor_station"
+    },
+    "C": {
+      "item": "siliconage:cable_singular"
+    },
+    "F": {
+      "item": "siliconage:fusion_core"
+    },
+    "G": {
+      "item": "siliconage:gravity_coil"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "X": {
+      "item": "siliconage:battery_xv"
+    }
+  },
+  "pattern": [
+    "GXG",
+    "CAC",
+    "HFH"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:singular_station"
+  }
+}

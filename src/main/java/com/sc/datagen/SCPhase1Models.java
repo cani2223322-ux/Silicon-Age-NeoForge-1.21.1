@@ -143,7 +143,25 @@ public final class SCPhase1Models {
                 if (m == Material.COPPER && k == MaterialItemKind.CRUSHED_ORE) {
                     continue;
                 }
-                p.basicItem(SCContent1.MATERIAL_ITEMS.get(m).get(k).get());
+                var item = SCContent1.MATERIAL_ITEMS.get(m).get(k);
+                switch (k) {
+                    case INGOT -> p.withExistingParent(
+                                    item.getId().getPath(),
+                                    p.mcLoc("item/generated")
+                            )
+                            .texture("layer0", p.mcLoc("item/iron_ingot"));
+                    case DUST -> p.withExistingParent(
+                                    item.getId().getPath(),
+                                    p.mcLoc("item/generated")
+                            )
+                            .texture("layer0", p.modLoc("item/dust_ic2_base"));
+                    case DUST_TINY -> p.withExistingParent(
+                                    item.getId().getPath(),
+                                    p.mcLoc("item/generated")
+                            )
+                            .texture("layer0", p.modLoc("item/tiny_dust_ic2_base"));
+                    default -> p.basicItem(item.get());
+                }
             }
         }
 
@@ -153,7 +171,17 @@ public final class SCPhase1Models {
         }
 
         for (SimpleComponentId c : SimpleComponentId.values()) {
-            p.basicItem(SCContent1.SIMPLE_COMPONENTS.get(c).get());
+            var item = SCContent1.SIMPLE_COMPONENTS.get(c);
+            if (c == SimpleComponentId.NB3_SN_INGOT) {
+                // Nb3Sn ingot borrows the (greyscale) vanilla iron ingot shape and is tinted.
+                p.withExistingParent(
+                                item.getId().getPath(),
+                                p.mcLoc("item/generated")
+                        )
+                        .texture("layer0", p.mcLoc("item/iron_ingot"));
+            } else {
+                p.basicItem(item.get());
+            }
         }
 
         p.handheldItem(SCContent1.HEVEA_TAP.get());

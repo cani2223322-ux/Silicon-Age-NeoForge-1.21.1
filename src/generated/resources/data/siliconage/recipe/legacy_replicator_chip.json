@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "K": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "M": {
+      "item": "siliconage:silicon_material_processor"
+    },
+    "P": {
+      "item": "siliconage:polymer_plate"
+    }
+  },
+  "pattern": [
+    " P ",
+    "KMK",
+    " H "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:replicator_chip"
+  }
+}

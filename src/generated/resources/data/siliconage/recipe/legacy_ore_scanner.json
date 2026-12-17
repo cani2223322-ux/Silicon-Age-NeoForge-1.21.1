@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": {
+      "item": "siliconage:energy_cell_lv"
+    },
+    "L": {
+      "item": "siliconage:lens"
+    },
+    "S": {
+      "item": "siliconage:sensor"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    " L ",
+    "SXS",
+    " E "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:ore_scanner"
+  }
+}

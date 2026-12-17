@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": {
+      "item": "siliconage:energy_cell_hv"
+    },
+    "F": {
+      "item": "siliconage:factory_chem_controller"
+    },
+    "P": {
+      "item": "siliconage:silicon_material_processor"
+    },
+    "T": {
+      "tag": "c:ingots/titanium"
+    }
+  },
+  "pattern": [
+    "PTP",
+    "EFE",
+    "PTP"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:factory_chem_adv_controller"
+  }
+}

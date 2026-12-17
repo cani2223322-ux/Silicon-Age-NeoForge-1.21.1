@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": {
+      "item": "siliconage:dielectric"
+    },
+    "K": {
+      "item": "siliconage:copper_coil"
+    },
+    "M": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    " K ",
+    "MXM",
+    " D "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:converter_module_card_mekanism"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:nb3_sn_coil"
+    },
+    "M": {
+      "item": "siliconage:drill_head_tungsten"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "W": {
+      "item": "siliconage:cable_copper_insulated"
+    }
+  },
+  "pattern": [
+    " A ",
+    "WMW",
+    " T "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quarry_module_double"
+  }
+}

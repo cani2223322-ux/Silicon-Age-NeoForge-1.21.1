@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_exo"
+    },
+    "F": {
+      "item": "siliconage:fusion_core"
+    },
+    "N": {
+      "item": "siliconage:nb3_sn_coil"
+    },
+    "T": {
+      "item": "siliconage:tokamak"
+    }
+  },
+  "pattern": [
+    "NCN",
+    "FTF",
+    "NCN"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tokamak_xv"
+  }
+}

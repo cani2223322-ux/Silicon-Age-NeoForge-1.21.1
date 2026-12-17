@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:relic_breakdown_matrix"
+    },
+    {
+      "item": "siliconage:combat_loot_singular_scrap"
+    },
+    {
+      "item": "siliconage:combat_loot_singular_scrap"
+    },
+    {
+      "item": "minecraft:ender_eye"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:breach_protocol_eclipse_shadow"
+  }
+}

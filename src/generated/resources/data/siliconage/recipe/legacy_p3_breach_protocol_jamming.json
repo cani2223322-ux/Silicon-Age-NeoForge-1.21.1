@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:relic_breakdown_matrix"
+    },
+    {
+      "item": "siliconage:combat_loot_induction_thread"
+    },
+    {
+      "item": "siliconage:combat_loot_induction_thread"
+    },
+    {
+      "item": "siliconage:combat_loot_induction_thread"
+    },
+    {
+      "item": "siliconage:combat_loot_induction_thread"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:breach_protocol_jamming"
+  }
+}

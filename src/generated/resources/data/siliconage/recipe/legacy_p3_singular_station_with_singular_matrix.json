@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:armor_station"
+    },
+    "C": {
+      "item": "siliconage:cable_singular"
+    },
+    "G": {
+      "item": "siliconage:gravity_coil"
+    },
+    "M": {
+      "item": "siliconage:silicon_material_singular_matrix"
+    },
+    "X": {
+      "item": "siliconage:battery_xv"
+    }
+  },
+  "pattern": [
+    "GXG",
+    "CAC",
+    " M "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:singular_station"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:tantalum_capacitor"
+    },
+    {
+      "item": "siliconage:tantalum_capacitor"
+    },
+    {
+      "item": "siliconage:silicon_material_controller"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:emp_module_efficient"
+  }
+}

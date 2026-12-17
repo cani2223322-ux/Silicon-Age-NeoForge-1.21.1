@@ -1,0 +1,34 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:solar_nano"
+    },
+    {
+      "item": "siliconage:solar_nano"
+    },
+    {
+      "item": "siliconage:solar_nano"
+    },
+    {
+      "item": "siliconage:he_loop_module"
+    },
+    {
+      "item": "siliconage:he_loop_module"
+    },
+    {
+      "item": "siliconage:cable_quantum"
+    },
+    {
+      "item": "siliconage:cable_quantum"
+    },
+    {
+      "item": "siliconage:silicon_material_processor"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:solar_quantum"
+  }
+}

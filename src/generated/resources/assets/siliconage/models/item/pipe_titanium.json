@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "siliconage:item/pipe_titanium"
-  }
+  "parent": "siliconage:block/pipe_titanium_inventory"
 }

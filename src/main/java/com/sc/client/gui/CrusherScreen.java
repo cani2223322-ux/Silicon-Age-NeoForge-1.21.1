@@ -1,37 +1,31 @@
 package com.sc.client.gui;
 
+import com.sc.client.scene.GuiSceneSC;
 import com.sc.energy.Tier;
+import com.sc.item.ItemUpgradeSC;
+import com.sc.machine.UpgradeType;
 import com.sc.menu.CrusherMenu;
 import com.sc.menu.SCMenuLayout;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
 
-    private static final int TELEMETRY_X = 84;
-    private static final int TELEMETRY_W = 120;
+    private static final int UPGRADE_START = 3;
+    private static final int UPGRADE_COUNT = 4;
 
-    private static final Component PROGRESS_LABEL =
-            Component.translatableWithFallback(
-                    "gui.siliconage.crusher.progress", "Прогресс"
-            );
-
-    private static final Component EU_T_LABEL =
-            Component.translatableWithFallback(
-                    "gui.siliconage.crusher.eu_per_tick", "EU/t"
-            );
-
-    private static final Component INPUT_TIER_LABEL =
-            Component.translatableWithFallback(
-                    "gui.siliconage.crusher.input_tier", "Вход"
-            );
+    private static final int DATA_X = 68;
+    private static final int RIGHT_PADDING = 6;
 
     private final GuiPowerSC powerWidget;
 
@@ -81,17 +75,34 @@ public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
             int mouseX,
             int mouseY
     ) {
-        int x = leftPos;
-        int y = topPos;
+        final int x = leftPos;
+        final int y = topPos;
 
-        GuiBigSC.window(g, x, y, true, 4);
+        final int screenX = x + SCMenuLayout.SCREEN_X;
+        final int screenY = y + SCMenuLayout.SCREEN_Y;
+        final int screenRight = screenX + SCMenuLayout.SCREEN_W;
+        final int screenBottom = screenY + SCMenuLayout.SCREEN_H;
+
+        final float progress = progressFraction();
+
+        final boolean running =
+                menu.isSyncedPowerOn()
+                && menu.getSyncedTotalTicks() > 0
+                && menu.getSyncedEuPerTick() > 0L;
+
+        final float animTime =
+                (System.currentTimeMillis() % 1_000_000L) / 50.0F;
+
+        GuiBigSC.window(g, x, y, true, UPGRADE_COUNT);
 
         GuiBigSC.titleBar(
-                g, font, x, y, title, menu.getSyncedInputTier()
+                g,
+                font,
+                x,
+                y,
+                title,
+                menu.getSyncedInputTier()
         );
-
-        int screenX = x + SCMenuLayout.SCREEN_X;
-        int screenY = y + SCMenuLayout.SCREEN_Y;
 
         GuiHoloSC.screen(
                 g,
@@ -101,7 +112,19 @@ public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
                 SCMenuLayout.SCREEN_H
         );
 
-        for (int i = 0; i < 3; i++) {
+        GuiHoloSC.glint(
+                g,
+                screenX + 2,
+                screenY + 2,
+                SCMenuLayout.SCREEN_W - 4,
+                SCMenuLayout.SCREEN_H - 4
+        );
+
+        // CrusherMenu:
+        // input     (22, 34)
+        // primary   (22, 86)
+        // secondary (44, 86)
+        for (int i = 0; i < UPGRADE_START; i++) {
             Slot slot = menu.getSlot(i);
 
             GuiHoloSC.slot(
@@ -112,60 +135,140 @@ public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
             );
         }
 
-        float progressFrac = progressFraction();
+        // Processing column ends at relative X=61,
+        // including the secondary output frame.
+        final int dataX = x + DATA_X;
+        final int dataW = screenRight - RIGHT_PADDING - dataX;
 
-        GuiHoloSC.bar(
-                g,
-                leftPos + 18,
-                topPos + 63,
-                56,
-                6,
-                progressFrac,
-                12,
-                GuiHoloSC.CYAN
-        );
-
-        // Separator between processing slots and telemetry.
         g.fill(
-                x + 79, y + 29,
-                x + 80, y + 107,
+                dataX - 4,
+                screenY + 5,
+                dataX - 3,
+                screenBottom - 5,
                 0x803CAADC
         );
 
-        drawTelemetryRow(
+        final int sceneX = dataX;
+        final int sceneY = screenY + 5;
+        final int sceneW = dataW;
+
+        // Reserve space for the progress bar, two telemetry
+        // rows and the existing overvoltage warning.
+        final int warningY = screenBottom - 16;
+        final int metricsY = warningY - 13;
+        final int statusY = metricsY - 12;
+        final int barY = statusY - 9;
+        final int sceneH = barY - sceneY - 3;
+
+        if (sceneW > 0 && sceneH > 0) {
+            g.enableScissor(
+                    sceneX,
+                    sceneY,
+                    sceneX + sceneW,
+                    sceneY + sceneH
+            );
+
+            try {
+                GuiSceneSC.withGraphics(g, () ->
+                        GuiSceneSC.crusher(
+                                sceneX,
+                                sceneY,
+                                sceneW,
+                                sceneH,
+                                animTime,
+                                running,
+                                progress
+                        )
+                );
+            } finally {
+                g.disableScissor();
+            }
+        }
+
+        GuiHoloSC.bar(
                 g,
-                32,
-                PROGRESS_LABEL,
-                Math.round(progressFrac * 100.0F) + "%",
+                dataX,
+                barY,
+                dataW,
+                5,
+                progress,
+                20,
+                running ? GuiHoloSC.CYAN : GuiHoloSC.CYAN_DIM
+        );
+
+        final String status;
+
+        if (!menu.isSyncedPowerOn()) {
+            status = MachineScreenSupportSC.tr(
+                    "sc.gui.status.off",
+                    "Выключено"
+            );
+        } else if (running) {
+            status = MachineScreenSupportSC.tr(
+                    "sc.gui.status.crushing",
+                    "Дробление"
+            );
+        } else if (menu.getSyncedTotalTicks() > 0
+                && menu.getSyncedEnergy() <= 0L) {
+            status = MachineScreenSupportSC.tr(
+                    "sc.gui.status.no_energy",
+                    "Нет энергии"
+            );
+        } else {
+            status = MachineScreenSupportSC.tr(
+                    "sc.gui.status.idle",
+                    "Ожидание"
+            );
+        }
+
+        TextFitSC.drawPair(
+                g,
+                font,
+                status,
+                Math.round(progress * 100.0F) + "%",
+                dataX,
+                statusY,
+                dataW,
+                running ? GuiHoloSC.OK : GuiHoloSC.IDLE,
                 GuiHoloSC.CYAN
         );
 
-        drawTelemetryRow(
+        final int tierW = Math.min(51, dataW / 2);
+        final int euW = dataW - tierW - 5;
+
+        TextFitSC.drawPair(
                 g,
-                51,
-                EU_T_LABEL,
+                font,
+                "EU/t",
                 Long.toString(menu.getSyncedEuPerTick()),
+                dataX,
+                metricsY,
+                euW,
+                GuiHoloSC.LABEL,
                 GuiHoloSC.VALUE
         );
 
-        drawTelemetryRow(
+        TextFitSC.drawPair(
                 g,
-                70,
-                INPUT_TIER_LABEL,
+                font,
+                MachineScreenSupportSC.tr(
+                        "sc.gui.tier",
+                        "Tier"
+                ),
                 menu.getSyncedInputTier().name(),
+                dataX + euW + 5,
+                metricsY,
+                tierW,
+                GuiHoloSC.LABEL,
                 GuiHoloSC.CYAN
         );
 
         powerWidget.drawOvervoltageWarning(
-                g, font, leftPos + 84, topPos + 92, 120
-        );
-
-        GuiHoloSC.glint(
                 g,
-                screenX + 2,
-                screenY + 2,
-                SCMenuLayout.SCREEN_W - 4,
-                SCMenuLayout.SCREEN_H - 4
+                font,
+                dataX,
+                warningY,
+                dataW
         );
 
         GuiEnergyGaugeSC.draw(
@@ -178,98 +281,32 @@ public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
         );
 
         powerWidget.drawButtons(
-                g, leftPos, topPos, mouseX, mouseY
+                g,
+                x,
+                y,
+                mouseX,
+                mouseY
         );
 
         powerWidget.drawGaugeOffOverlay(
-                g, font, leftPos, topPos
-        );
-    }
-
-    private void drawTelemetryRow(
-            GuiGraphics g,
-            int relativeY,
-            Component label,
-            String value,
-            int valueColor
-    ) {
-        int x = leftPos + TELEMETRY_X;
-        int y = topPos + relativeY;
-        int right = x + TELEMETRY_W;
-        int valueWidth = font.width(value);
-
-        int labelWidth = Math.max(
-                0, TELEMETRY_W - valueWidth - 5
-        );
-
-        if (labelWidth > 0) {
-            g.drawString(
-                    font,
-                    Language.getInstance().getVisualOrder(
-                            font.substrByWidth(label, labelWidth)
-                    ),
-                    x,
-                    y,
-                    GuiHoloSC.LABEL,
-                    false
-            );
-        }
-
-        if (valueWidth <= TELEMETRY_W) {
-            g.drawString(
-                    font,
-                    value,
-                    right - valueWidth,
-                    y,
-                    valueColor,
-                    false
-            );
-        } else {
-            float scale = (float) TELEMETRY_W / valueWidth;
-
-            g.pose().pushPose();
-
-            try {
-                g.pose().translate(x, y, 0.0F);
-                g.pose().scale(scale, scale, 1.0F);
-                g.drawString(font, value, 0, 0, valueColor, false);
-            } finally {
-                g.pose().popPose();
-            }
-        }
-
-        g.fill(
-                x, y + 12,
-                right, y + 13,
-                0x40246E96
+                g,
+                font,
+                x,
+                y
         );
     }
 
     private float progressFraction() {
-        int total = menu.getSyncedTotalTicks();
-
-        if (total <= 0) {
-            return 0.0F;
-        }
-
-        return Math.clamp(
-                (float) menu.getSyncedProgress() / total,
-                0.0F,
-                1.0F
+        return MachineScreenSupportSC.fraction(
+                menu.getSyncedProgress(),
+                menu.getSyncedTotalTicks()
         );
     }
 
     private float energyFraction() {
-        long capacity = menu.getSyncedMaxEnergy();
-
-        if (capacity <= 0L) {
-            return 0.0F;
-        }
-
-        return (float) Math.clamp(
-                (double) menu.getSyncedEnergy() / capacity,
-                0.0D,
-                1.0D
+        return MachineScreenSupportSC.fraction(
+                menu.getSyncedEnergy(),
+                menu.getSyncedMaxEnergy()
         );
     }
 
@@ -282,8 +319,17 @@ public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
         GuiBigSC.labels(
                 g,
                 font,
-                Component.translatable("gui.siliconage.upgrades"),
+                Component.translatable("sc.gui.upgrades"),
                 playerInventoryTitle
+        );
+
+        // renderLabels already uses container-relative coordinates.
+        MachineScreenSupportSC.drawUpgradeSummary(
+                g,
+                font,
+                menu,
+                UPGRADE_START,
+                UPGRADE_COUNT
         );
     }
 
@@ -300,12 +346,16 @@ public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
         double relMouseY = mouseY - topPos;
 
         List<Component> powerTooltip = powerWidget.tooltip(
-                relMouseX, relMouseY
+                relMouseX,
+                relMouseY
         );
 
         if (!powerTooltip.isEmpty()) {
             g.renderComponentTooltip(
-                    font, powerTooltip, mouseX, mouseY
+                    font,
+                    powerTooltip,
+                    mouseX,
+                    mouseY
             );
             return;
         }
@@ -334,8 +384,9 @@ public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
                             ).withStyle(ChatFormatting.WHITE),
 
                             Component.literal(
-                                    Math.round(energyFraction() * 100.0F)
-                                            + "%"
+                                    Math.round(
+                                            energyFraction() * 100.0F
+                                    ) + "%"
                             ).withStyle(ChatFormatting.GRAY)
                     ),
                     mouseX,
@@ -366,5 +417,129 @@ public class CrusherScreen extends AbstractContainerScreen<CrusherMenu> {
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+}
+
+/**
+ * Shared client-side helpers for machine screens.
+ * Package-private to keep the replacement limited to two files.
+ */
+final class MachineScreenSupportSC {
+
+    private MachineScreenSupportSC() {
+    }
+
+    static String tr(String key, String fallback) {
+        return Component.translatableWithFallback(
+                key,
+                fallback
+        ).getString();
+    }
+
+    static float fraction(long value, long maximum) {
+        if (maximum <= 0L || value <= 0L) {
+            return 0.0F;
+        }
+
+        if (value >= maximum) {
+            return 1.0F;
+        }
+
+        return (float) ((double) value / maximum);
+    }
+
+    static void drawUpgradeSummary(
+            GuiGraphics g,
+            Font font,
+            AbstractContainerMenu menu,
+            int firstSlot,
+            int slotCount
+    ) {
+        int speed = 0;
+        int eu = 0;
+        int ejector = 0;
+        int puller = 0;
+        int transformer = 0;
+
+        int end = Math.min(
+                firstSlot + slotCount,
+                menu.slots.size()
+        );
+
+        for (int i = firstSlot; i < end; i++) {
+            ItemStack stack = menu.slots.get(i).getItem();
+
+            if (stack.isEmpty()) {
+                continue;
+            }
+
+            UpgradeType type = ItemUpgradeSC.typeOf(stack);
+
+            if (type == null) {
+                continue;
+            }
+
+            int count = stack.getCount();
+
+            String name = type.name()
+                    .toUpperCase(Locale.ROOT);
+
+            switch (name) {
+                case "SPEED",
+                     "SPEED_UPGRADE",
+                     "OVERCLOCKER",
+                     "OVERCLOCK",
+                     "OVERCLOCKER_UPGRADE" -> speed += count;
+
+                case "EU",
+                     "ENERGY",
+                     "ENERGY_STORAGE",
+                     "ENERGY_STORAGE_UPGRADE",
+                     "STORAGE",
+                     "EU_STORAGE",
+                     "ENERGY_CAPACITY",
+                     "EFFICIENCY" -> eu += count;
+
+                case "EJECTOR",
+                     "EJECTOR_UPGRADE",
+                     "ITEM_EJECTOR",
+                     "AUTO_EJECTOR" -> ejector += count;
+
+                case "PULLER",
+                     "PULLER_UPGRADE",
+                     "ITEM_PULLER",
+                     "AUTO_PULLER" -> puller += count;
+
+                case "TRANSFORMER",
+                     "TRANSFORMER_UPGRADE",
+                     "VOLTAGE",
+                     "TIER" -> transformer += count;
+
+                default -> {
+                    // Ignore unrelated upgrade types.
+                }
+            }
+        }
+
+        String line1 =
+                tr("sc.gui.upgrade.speed.short", "Скор.")
+                        + " " + speed
+                        + "  EU " + eu;
+
+        String line2 =
+                tr("sc.gui.upgrade.ejector.short", "Вых.")
+                        + " " + ejector
+                        + "  "
+                        + tr("sc.gui.upgrade.puller.short", "Вх.")
+                        + " " + puller
+                        + "  TR " + transformer;
+
+        // GuiBigSC owns UPG_TEXT_X, UPG_TEXT_W and vertical alignment.
+        GuiBigSC.drawUpgradeSummary(
+                g,
+                font,
+                line1,
+                line2
+        );
     }
 }

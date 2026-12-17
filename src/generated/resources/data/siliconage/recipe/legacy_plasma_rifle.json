@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:ti_casing"
+    },
+    {
+      "item": "siliconage:w_barrel"
+    },
+    {
+      "item": "siliconage:w_barrel"
+    },
+    {
+      "item": "siliconage:quartz_chamber"
+    },
+    {
+      "item": "siliconage:silicon_material_controller"
+    },
+    {
+      "item": "siliconage:energy_cell_hv"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:plasma_rifle"
+  }
+}

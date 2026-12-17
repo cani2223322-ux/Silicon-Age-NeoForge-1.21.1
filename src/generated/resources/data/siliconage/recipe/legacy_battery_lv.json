@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_copper_bare"
+    },
+    "E": {
+      "item": "siliconage:energy_cell_lv"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "W": {
+      "item": "siliconage:silicon_material_si_wafer"
+    }
+  },
+  "pattern": [
+    " C ",
+    "IWI",
+    "IEI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:battery_lv"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:factory_elec_casing"
+    },
+    "E": {
+      "item": "siliconage:energy_cell_mv"
+    },
+    "K": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "M": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    }
+  },
+  "pattern": [
+    "TMT",
+    "KCE",
+    "TMT"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:factory_elec_controller"
+  }
+}

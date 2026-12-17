@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "E": {
+      "item": "minecraft:ender_eye"
+    },
+    "M": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "P": {
+      "item": "minecraft:ender_pearl"
+    },
+    "Q": {
+      "item": "siliconage:battery_qv"
+    }
+  },
+  "pattern": [
+    "PDP",
+    "EQE",
+    "PMP"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:entangled_crystal"
+  }
+}

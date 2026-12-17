@@ -109,6 +109,24 @@ public final class SCPhase3DataGen {
         dropSelf.accept(SCContent3.DISPOSAL_TANK.get());
     }
 
+    public static void addTankUpgradeRecipes(RecipeOutput out) {
+        // Exact 1.7.10 ModRecipesCrafting.tanks() (TankUpgradeRecipeSC)
+        registerTankUpgrade(out, TankTier.STEEL, TankTier.TITANIUM,
+                "IGI", "GXG", "IGI",
+                'I', Ingredient.of(ingot(Material.TITANIUM)), 'G', Ingredient.of(Items.GLASS));
+        registerTankUpgrade(out, TankTier.TITANIUM, TankTier.TUNGSTEN,
+                "IGI", "GXG", "IGI",
+                'I', Ingredient.of(ingot(Material.TUNGSTEN)), 'G', Ingredient.of(Items.GLASS));
+        registerTankUpgrade(out, TankTier.TUNGSTEN, TankTier.SUPERCONDUCTOR,
+                "NGN", "GXG", "NGN",
+                'N', Ingredient.of(comp(SimpleComponentId.NB3_SN_PLATE)), 'G', Ingredient.of(Items.GLASS));
+        registerTankUpgrade(out, TankTier.SUPERCONDUCTOR, TankTier.SINGULAR,
+                "HCH", "GXG", "HCH",
+                'H', Ingredient.of(ingot(Material.HAFNIUM)),
+                'C', Ingredient.of(SCContent2.cable(CableType.SINGULAR).asItem()),
+                'G', Ingredient.of(Items.GLASS));
+    }
+
     public static void addRecipes(RecipeOutput out) {
         // 1. 4 Fluid Pipes & Pneumatic Item Tube & Conduit Bundle frame
         ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, SCContent3.PIPES.get(PipeType.COPPER).get(), 6)
@@ -210,6 +228,35 @@ public final class SCPhase3DataGen {
                 .define('P', Items.PISTON)
                 .unlockedBy("has_tube", hasItem(SCContent3.TUBE_ITEM_PNEUMATIC.get()))
                 .save(out, SiliconAgeMod.id("tube_speed_upgrade"));
+    }
+
+    private static void registerTankUpgrade(
+            RecipeOutput out,
+            TankTier prev,
+            TankTier next,
+            String r1,
+            String r2,
+            String r3,
+            Object... defs
+    ) {
+        java.util.Map<Character, Ingredient> keys = new java.util.HashMap<>();
+        keys.put('X', Ingredient.of(SCContent3.tank(prev).get()));
+        for (int i = 0; i + 1 < defs.length; i += 2) {
+            keys.put((Character) defs[i], (Ingredient) defs[i + 1]);
+        }
+        ShapedRecipePattern pattern = ShapedRecipePattern.of(keys, List.of(r1, r2, r3));
+        ShapedRecipe base = new ShapedRecipe(
+                "tanks",
+                CraftingBookCategory.MISC,
+                pattern,
+                new ItemStack(SCContent3.tank(next).get()),
+                true
+        );
+        out.accept(
+                SiliconAgeMod.id(next.id() + "_upgrade"),
+                new TankUpgradeRecipe(base),
+                null
+        );
     }
 
     private static void registerTankUpgrade(
@@ -340,6 +387,24 @@ public final class SCPhase3DataGen {
                     .allFaces((direction, face) -> face.texture("#all"))
                 .end();
 
+        // 1.7.10 ConduitRenderer.renderInventoryBlock 3D segment for fluid pipes & pneumatic tube
+        BlockModelBuilder inv = p.models()
+                .withExistingParent(name + "_inventory", p.mcLoc("block/block"))
+                .texture("particle", coreTex)
+                .texture("arm", armTex)
+                .texture("core", coreTex)
+                .element()
+                    .from(0.0F, 4.8F, 4.8F)
+                    .to(16.0F, 11.2F, 11.2F)
+                    .allFaces((direction, face) -> face.texture("#arm"))
+                .end()
+                .element()
+                    .from(3.6F, 3.6F, 3.6F)
+                    .to(12.4F, 12.4F, 12.4F)
+                    .allFaces((direction, face) -> face.texture("#core"))
+                .end();
+        p.simpleBlockItem(block, inv);
+
         MultiPartBlockStateBuilder mp = p.getMultipartBuilder(block);
         mp.part().modelFile(core).addModel().end();
         mp.part().modelFile(arm).addModel().condition(north, true).end();
@@ -351,10 +416,7 @@ public final class SCPhase3DataGen {
     }
 
     public static void registerItemModels(ItemModelProvider p) {
-        for (var pipe : SCContent3.PIPES.values()) {
-            p.basicItem(pipe.asItem());
-        }
-        p.basicItem(SCContent3.TUBE_ITEM_PNEUMATIC.asItem());
+        // Pipes & pneumatic tube use 3D *_inventory block models generated in registerConduitMultipart
         p.withExistingParent("conduit_bundle", p.mcLoc("item/generated"))
                 .texture("layer0", p.modLoc("item/cable_copper_insulated"))
                 .texture("layer1", p.modLoc("item/pipe_steel"));

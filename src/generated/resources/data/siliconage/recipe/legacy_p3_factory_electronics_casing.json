@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "tag": "c:ingots/aluminium"
+    },
+    "C": {
+      "item": "siliconage:factory_casing"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    }
+  },
+  "pattern": [
+    "AGA",
+    "GCG",
+    "AGA"
+  ],
+  "result": {
+    "count": 8,
+    "id": "siliconage:factory_elec_casing"
+  }
+}

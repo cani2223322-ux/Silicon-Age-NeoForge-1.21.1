@@ -112,7 +112,8 @@ public final class Phase3GameTestsSC {
 
         List<ItemStack> grid = new ArrayList<>(9);
         for (int i = 0; i < 9; i++) {
-            grid.add(i == 4 ? steel : new ItemStack(i % 2 == 0 ? Items.GLASS : titanium));
+            // Canonical 1.7.10 pattern: "IGI" / "GXG" / "IGI" (metal in corners, glass on edges)
+            grid.add(i == 4 ? steel : new ItemStack(i % 2 == 0 ? titanium : Items.GLASS));
         }
 
         CraftingInput input = CraftingInput.of(3, 3, grid);

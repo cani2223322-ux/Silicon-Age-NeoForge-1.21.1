@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "R": {
+      "item": "siliconage:resistor"
+    },
+    "S": {
+      "item": "siliconage:sensor"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "W": {
+      "item": "siliconage:cable_silver"
+    }
+  },
+  "pattern": [
+    "RRR",
+    "WTW",
+    "WSW"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_economizer"
+  }
+}

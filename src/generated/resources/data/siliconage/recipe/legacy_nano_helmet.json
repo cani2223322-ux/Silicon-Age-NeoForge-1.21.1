@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:polymer_plate"
+    },
+    {
+      "item": "siliconage:polymer_plate"
+    },
+    {
+      "item": "siliconage:ti_plate"
+    },
+    {
+      "item": "siliconage:power_core_frame"
+    },
+    {
+      "item": "siliconage:silicon_material_controller"
+    },
+    {
+      "item": "siliconage:focus_lens"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:armor_nano_helmet"
+  }
+}

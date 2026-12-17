@@ -4,19 +4,22 @@
   "group": "tanks",
   "key": {
     "C": {
-      "item": "siliconage:matter_capsule"
+      "item": "siliconage:cable_singular"
     },
-    "P": {
-      "item": "siliconage:w_ti_plate"
+    "G": {
+      "item": "minecraft:glass"
     },
-    "T": {
+    "H": {
+      "item": "siliconage:ingot_hafnium"
+    },
+    "X": {
       "item": "siliconage:tank_superconductor"
     }
   },
   "pattern": [
-    "CPC",
-    "PTP",
-    "CPC"
+    "HCH",
+    "GXG",
+    "HCH"
   ],
   "result": {
     "count": 1,

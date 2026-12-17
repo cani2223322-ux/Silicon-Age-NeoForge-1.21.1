@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:copper_coil"
+    },
+    "H": {
+      "item": "siliconage:he_loop_module"
+    },
+    "L": {
+      "item": "siliconage:ptfe_sheet"
+    }
+  },
+  "pattern": [
+    "CLC",
+    "LHL",
+    "CLC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_ring_cooler"
+  }
+}

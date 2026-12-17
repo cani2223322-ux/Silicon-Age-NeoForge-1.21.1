@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "D": {
+      "item": "siliconage:silicon_material_die"
+    },
+    "P": {
+      "item": "siliconage:ti_plate"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "PDP",
+    "DXD",
+    "CDC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:thermoelectric"
+  }
+}

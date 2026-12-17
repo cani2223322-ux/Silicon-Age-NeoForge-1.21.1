@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_singular"
+    },
+    "E": {
+      "item": "siliconage:exo_reactor"
+    },
+    "F": {
+      "item": "siliconage:fusion_core"
+    },
+    "N": {
+      "item": "minecraft:nether_star"
+    },
+    "T": {
+      "item": "siliconage:tokamak_xv"
+    }
+  },
+  "pattern": [
+    "CNC",
+    "EFT",
+    "CCC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:singular_reactor"
+  }
+}

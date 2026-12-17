@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:tantalum_capacitor"
+    },
+    "E": {
+      "item": "siliconage:cable_superconductor"
+    },
+    "K": {
+      "item": "siliconage:copper_coil"
+    }
+  },
+  "pattern": [
+    "KEK",
+    "ECE",
+    "KEK"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:converter_module_amplifier"
+  }
+}

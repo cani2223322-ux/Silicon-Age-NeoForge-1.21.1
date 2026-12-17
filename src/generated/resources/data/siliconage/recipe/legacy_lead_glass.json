@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "L": {
+      "tag": "c:ingots/lead"
+    }
+  },
+  "pattern": [
+    "GLG",
+    "LGL",
+    "GLG"
+  ],
+  "result": {
+    "count": 5,
+    "id": "siliconage:lead_glass"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "minecraft:compass"
+    },
+    "D": {
+      "item": "siliconage:sensor"
+    },
+    "P": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "T": {
+      "item": "siliconage:ti_plate"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "PCP",
+    "DXD",
+    "TTT"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_nav_computer"
+  }
+}

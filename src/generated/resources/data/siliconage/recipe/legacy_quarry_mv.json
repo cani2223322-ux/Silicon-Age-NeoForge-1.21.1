@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_silver"
+    },
+    "K": {
+      "item": "siliconage:copper_coil"
+    },
+    "P": {
+      "item": "siliconage:ti_plate"
+    },
+    "X": {
+      "item": "siliconage:quarry_lv"
+    }
+  },
+  "pattern": [
+    "PCP",
+    "KXK",
+    "PCP"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quarry_mv"
+  }
+}

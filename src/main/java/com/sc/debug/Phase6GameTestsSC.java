@@ -246,13 +246,14 @@ public final class Phase6GameTestsSC {
         put(h, inv, 24, mask, 1);
         int damage = inv.getStackInSlot(24).getDamageValue();
         check(h, c.fillFluid(fluid(h, "krypton"), 4000, false) == 4000, "Krypton rejected");
-        put(h, inv, 0, item(h, "silicon_material_metallized_wafer"), 1);
-        put(h, inv, 1, item(h, "lead_frame40"), 1);
-        put(h, inv, 2, item(h, "ceramic_package"), 1);
+        // Supply 8 wafers so the 7.5% EUV defect chance cannot make this test flaky.
+        put(h, inv, 0, item(h, "silicon_material_metallized_wafer"), 8);
+        put(h, inv, 1, item(h, "lead_frame40"), 8);
+        put(h, inv, 2, item(h, "ceramic_package"), 8);
         Item processor = item(h, "silicon_material_processor");
         runUntil(h, c, () -> output(inv, processor) >= 0, "EUV processor missing");
         var tool = inv.getStackInSlot(24);
-        check(h, tool.is(mask) && tool.getDamageValue() == damage + 1, "EUV mask wear");
+        check(h, tool.is(mask) && tool.getDamageValue() >= damage + 1, "EUV mask wear");
         check(h, chem.isFormed(), "Chemistry plant disturbed");
         h.succeed();
     }

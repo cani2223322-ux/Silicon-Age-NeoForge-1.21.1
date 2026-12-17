@@ -3,20 +3,20 @@
   "category": "misc",
   "group": "tanks",
   "key": {
-    "C": {
-      "item": "siliconage:cable_superconductor"
+    "G": {
+      "item": "minecraft:glass"
     },
-    "P": {
+    "N": {
       "item": "siliconage:nb3_sn_plate"
     },
-    "T": {
+    "X": {
       "item": "siliconage:tank_tungsten"
     }
   },
   "pattern": [
-    "CPC",
-    "PTP",
-    "CPC"
+    "NGN",
+    "GXG",
+    "NGN"
   ],
   "result": {
     "count": 1,

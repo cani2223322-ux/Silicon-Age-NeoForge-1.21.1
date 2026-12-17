@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:relic_breakdown_matrix"
+    },
+    {
+      "item": "minecraft:tnt"
+    },
+    {
+      "item": "minecraft:tnt"
+    },
+    {
+      "item": "siliconage:combat_loot_plasma_condensate"
+    },
+    {
+      "item": "siliconage:combat_loot_plasma_condensate"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:breach_protocol_short_fuse"
+  }
+}

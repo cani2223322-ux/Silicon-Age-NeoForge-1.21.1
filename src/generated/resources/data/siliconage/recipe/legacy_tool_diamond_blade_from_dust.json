@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:ingot_steel"
+    },
+    {
+      "item": "siliconage:dust_diamond"
+    },
+    {
+      "item": "siliconage:dust_diamond"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:diamond_blade"
+  }
+}

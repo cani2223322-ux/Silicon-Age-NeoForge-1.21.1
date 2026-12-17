@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "tag": "c:ingots/hafnium"
+    },
+    "O": {
+      "item": "minecraft:ender_eye"
+    },
+    "P": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "S": {
+      "item": "siliconage:cable_singular"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "GOG",
+    "PXP",
+    "GSG"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_link_module"
+  }
+}

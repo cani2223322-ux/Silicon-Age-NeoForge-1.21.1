@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:polymer_plate"
+    },
+    {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    {
+      "item": "siliconage:cable_copper_insulated"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:area_card"
+  }
+}

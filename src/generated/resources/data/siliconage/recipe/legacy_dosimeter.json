@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "L": {
+      "tag": "c:ingots/lead"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    }
+  },
+  "pattern": [
+    "IGI",
+    "RTR",
+    "ILI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:dosimeter"
+  }
+}

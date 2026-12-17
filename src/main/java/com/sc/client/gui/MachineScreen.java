@@ -25,17 +25,19 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
 
     private static final int PROCESS_X = 64;
     private static final int PROCESS_W = 48;
-    private static final int PROGRESS_Y = 46;
+    private static final int SCENE_Y = 24;
+    private static final int SCENE_H = 30;
+    private static final int PROGRESS_Y = 58;
 
-    private static final int HEAT_Y = 65;
+    private static final int HEAT_Y = 74;
 
     // Assumes getHeat() uses the 0..100 scale.
     private static final int HEAT_MAX = 100;
 
     private static final int MODE_X = 64;
-    private static final int MODE_Y = 74;
+    private static final int MODE_Y = 82;
     private static final int MODE_W = 48;
-    private static final int MODE_H = 13;
+    private static final int MODE_H = 12;
 
     private static final int PROGRESS_COLOR = 0xFF52E8D8;
     private static final int HEAT_COLOR = 0xFFFF9628;
@@ -45,6 +47,7 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     private static final int MODE_HOVER = 0xFF1B4955;
 
     private final GuiPowerSC powerWidget;
+    private final GuiBigSC.ClearArmState clearArm = new GuiBigSC.ClearArmState();
 
     public MachineScreen(
             MachineMenu menu,
@@ -129,7 +132,7 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                 g, x + 152, y + 70, menu.getSlot(6).hasItem()
         );
 
-        drawTanks(g, x, y);
+        drawTanks(g, x, y, mouseX - x, mouseY - y);
         drawProcess(g, x, y, type);
 
         if (type.isCompressor()) {
@@ -181,20 +184,32 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         powerWidget.drawGaugeOffOverlay(g, font, x, y);
     }
 
-    private void drawTanks(GuiGraphics g, int x, int y) {
+    private void drawTanks(GuiGraphics g, int x, int y, double mx, double my) {
         int capacity = menu.getSyncedTankCapacity();
 
         for (int i = 0; i < TANK_X.length; i++) {
+            FluidStack fluid = menu.getSyncedFluid(i);
             GuiTankGaugeSC.drawCompact(
                     g,
                     x + TANK_X[i],
                     y + TANK_Y,
                     TANK_W,
                     TANK_H,
-                    menu.getSyncedFluid(i),
+                    fluid,
                     capacity,
                     capacity <= 0
             );
+            if (!fluid.isEmpty()) {
+                int bx = TANK_X[i];
+                int by = TANK_Y + TANK_H + 2;
+                GuiBigSC.drawClearButton(
+                        g,
+                        x + bx,
+                        y + by,
+                        clearArm.isArmed(i),
+                        GuiBigSC.isOverClear(bx, by, mx, my)
+                );
+            }
         }
     }
 
@@ -207,14 +222,27 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         int progress = menu.getSyncedProgressTicks();
         int total = menu.getSyncedTotalTicks();
         float fraction = fraction(progress, total);
+        boolean running = menu.isSyncedPowerOn() && progress > 0;
+        float animTime = (System.currentTimeMillis() % 1_000_000L) / 50.0F;
+        int cap = menu.getSyncedTankCapacity();
+        float fluidLevel = cap > 0 ? fraction(menu.getSyncedFluid(0).getAmount(), cap) : 0.0F;
+        float heatFrac = fraction(menu.getSyncedHeat(), HEAT_MAX);
+        float matterFill = fraction(menu.getSyncedMatterMass(), 10000L);
 
-        drawCenteredFit(
+        MachineSceneRendererSC.render(
                 g,
-                Math.round(fraction * 100.0F) + "%",
+                type,
                 x + PROCESS_X,
-                y + 34,
+                y + SCENE_Y,
                 PROCESS_W,
-                progress > 0 ? GuiHoloSC.OK : GuiHoloSC.IDLE
+                SCENE_H,
+                animTime,
+                running,
+                fraction,
+                heatFrac,
+                fluidLevel,
+                matterFill,
+                menu.isSyncedLiquidMatterMode()
         );
 
         GuiHoloSC.bar(
@@ -228,6 +256,16 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                 PROGRESS_COLOR
         );
 
+        TextFitSC.drawCentered(
+                g,
+                font,
+                Math.round(fraction * 100.0F) + "%",
+                x + PROCESS_X + PROCESS_W / 2,
+                y + PROGRESS_Y + 8,
+                PROCESS_W,
+                progress > 0 ? GuiHoloSC.OK : GuiHoloSC.IDLE
+        );
+
         if (!hasHeat(type)) {
             return;
         }
@@ -236,39 +274,28 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         boolean cooling = menu.isSyncedCoolingDown();
         int color = cooling ? COOLING_COLOR : HEAT_COLOR;
 
-        drawCenteredFit(
-                g,
-                heat + "%",
-                x + PROCESS_X,
-                y + 55,
-                PROCESS_W,
-                color
-        );
-
         GuiHoloSC.bar(
                 g,
                 x + PROCESS_X,
                 y + HEAT_Y,
                 PROCESS_W,
                 5,
-                fraction(heat, HEAT_MAX),
+                heatFrac,
                 8,
                 color
         );
 
-        if (cooling) {
-            drawCenteredFit(
-                    g,
-                    Component.translatableWithFallback(
-                            "gui.siliconage.cooling",
-                            "Охлаждение"
-                    ).getString(),
-                    x + PROCESS_X,
-                    y + 75,
-                    PROCESS_W,
-                    COOLING_COLOR
-            );
-        }
+        TextFitSC.drawCentered(
+                g,
+                font,
+                cooling
+                        ? Component.translatableWithFallback("gui.siliconage.cooling", "Охлаждение").getString()
+                        : (heat + "%"),
+                x + PROCESS_X + PROCESS_W / 2,
+                y + HEAT_Y + 7,
+                PROCESS_W,
+                color
+        );
     }
 
     private void drawMatter(
@@ -280,21 +307,9 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     ) {
         drawCenteredFit(
                 g,
-                Component.translatableWithFallback(
-                        "gui.siliconage.matter_mass",
-                        "Масса"
-                ).getString(),
-                x + PROCESS_X,
-                y + 54,
-                PROCESS_W,
-                GuiHoloSC.LABEL
-        );
-
-        drawCenteredFit(
-                g,
                 formatNumber(menu.getSyncedMatterMass()),
                 x + PROCESS_X,
-                y + 64,
+                y + 73,
                 PROCESS_W,
                 GuiHoloSC.VALUE
         );
@@ -345,9 +360,13 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         GuiBigSC.labels(
                 g,
                 font,
-                Component.translatable("gui.siliconage.upgrades"),
+                Component.translatable("sc.gui.upgrades"),
                 playerInventoryTitle
         );
+        String[] upg = MachineSceneRendererSC.upgradeSummaryLines(menu, 7, 4);
+        if (!upg[0].isEmpty()) {
+            GuiBigSC.drawUpgradeSummary(g, font, upg[0], upg[1]);
+        }
     }
 
     @Override
@@ -530,6 +549,16 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         double my = mouseY - topPos;
 
         if (button == 0) {
+            for (int i = 0; i < TANK_X.length; i++) {
+                if (!menu.getSyncedFluid(i).isEmpty()
+                        && GuiBigSC.isOverClear(TANK_X[i], TANK_Y + TANK_H + 2, mx, my)) {
+                    if (clearArm.click(i)) {
+                        sendButton(MachineMenu.BTN_CLEAR_TANK_BASE + i);
+                    }
+                    return true;
+                }
+            }
+
             int tank = tankAt(mx, my);
 
             if (tank >= 0 && hasShiftDown()) {

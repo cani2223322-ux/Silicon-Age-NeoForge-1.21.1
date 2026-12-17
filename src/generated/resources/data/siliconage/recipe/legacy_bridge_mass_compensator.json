@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "tag": "c:ingots/hafnium"
+    },
+    "N": {
+      "item": "siliconage:nb3_sn_plate"
+    },
+    "O": {
+      "item": "siliconage:gravity_coil"
+    }
+  },
+  "pattern": [
+    "NGN",
+    "GOG",
+    "NGN"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_mass_compensator"
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "parent": "minecraft:block/block",
+  "elements": [
+    {
+      "faces": {
+        "down": {
+          "texture": "#arm"
+        },
+        "east": {
+          "texture": "#arm"
+        },
+        "north": {
+          "texture": "#arm"
+        },
+        "south": {
+          "texture": "#arm"
+        },
+        "up": {
+          "texture": "#arm"
+        },
+        "west": {
+          "texture": "#arm"
+        }
+      },
+      "from": [
+        0,
+        4.8,
+        4.8
+      ],
+      "to": [
+        16,
+        11.2,
+        11.2
+      ]
+    },
+    {
+      "faces": {
+        "down": {
+          "texture": "#core"
+        },
+        "east": {
+          "texture": "#core"
+        },
+        "north": {
+          "texture": "#core"
+        },
+        "south": {
+          "texture": "#core"
+        },
+        "up": {
+          "texture": "#core"
+        },
+        "west": {
+          "texture": "#core"
+        }
+      },
+      "from": [
+        3.6,
+        3.6,
+        3.6
+      ],
+      "to": [
+        12.4,
+        12.4,
+        12.4
+      ]
+    }
+  ],
+  "textures": {
+    "arm": "siliconage:block/conduit/cable_tungsten",
+    "core": "siliconage:block/conduit/cable_tungsten_core",
+    "particle": "siliconage:block/conduit/cable_tungsten_core"
+  }
+}

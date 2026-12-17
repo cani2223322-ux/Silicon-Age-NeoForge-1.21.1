@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "K": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "N": {
+      "item": "siliconage:cable_niobium_titanium"
+    },
+    "P": {
+      "item": "minecraft:piston"
+    },
+    "T": {
+      "item": "siliconage:ingot_tungsten"
+    },
+    "W": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "X": {
+      "item": "siliconage:rolling_machine"
+    }
+  },
+  "pattern": [
+    "WNW",
+    "PXP",
+    "TKT"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:matter_compressor"
+  }
+}

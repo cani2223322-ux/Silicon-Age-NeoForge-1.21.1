@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_exo"
+    },
+    "K": {
+      "item": "siliconage:ingot_hafnium"
+    },
+    "P": {
+      "item": "siliconage:silicon_material_exo_processor"
+    },
+    "X": {
+      "item": "siliconage:energy_storage_qv"
+    }
+  },
+  "pattern": [
+    "KCK",
+    "PX ",
+    "KC "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_storage_xv"
+  }
+}

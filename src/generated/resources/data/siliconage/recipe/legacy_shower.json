@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "minecraft:bucket"
+    },
+    "C": {
+      "item": "siliconage:cable_silver"
+    },
+    "G": {
+      "item": "siliconage:lead_glass"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "P": {
+      "item": "siliconage:pipe_copper"
+    }
+  },
+  "pattern": [
+    "IPI",
+    "GBG",
+    "ICI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:shower"
+  }
+}

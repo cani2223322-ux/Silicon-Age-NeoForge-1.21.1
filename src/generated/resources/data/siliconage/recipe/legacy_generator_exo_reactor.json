@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_exo"
+    },
+    "F": {
+      "item": "siliconage:fusion_core"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "T": {
+      "item": "siliconage:tokamak"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "HCH",
+    "XTX",
+    "HFH"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:exo_reactor"
+  }
+}

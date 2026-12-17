@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:cable_copper_bare"
+    },
+    {
+      "item": "siliconage:cable_copper_bare"
+    },
+    {
+      "item": "siliconage:cable_copper_bare"
+    },
+    {
+      "item": "siliconage:cable_copper_bare"
+    },
+    {
+      "item": "minecraft:iron_ingot"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:copper_coil"
+  }
+}

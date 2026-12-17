@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "L": {
+      "tag": "c:ingots/lead"
+    },
+    "P": {
+      "item": "siliconage:ti_plate"
+    },
+    "Y": {
+      "tag": "c:ingots/lithium"
+    },
+    "Z": {
+      "tag": "c:ingots/zirconium"
+    }
+  },
+  "pattern": [
+    "LZL",
+    "YPY",
+    "LZL"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:isotope_capsule"
+  }
+}

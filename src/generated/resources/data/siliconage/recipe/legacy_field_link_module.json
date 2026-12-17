@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:quartz"
+    },
+    {
+      "item": "siliconage:cable_superconductor"
+    },
+    {
+      "item": "siliconage:silicon_material_controller"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:field_link_module"
+  }
+}

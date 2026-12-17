@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": {
+      "item": "siliconage:energy_cell_hv"
+    },
+    "K": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "M": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "R": {
+      "item": "siliconage:chem_reactor"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    }
+  },
+  "pattern": [
+    "TMT",
+    "KRK",
+    "TET"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:factory_chem_controller"
+  }
+}

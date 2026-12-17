@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:quartz_chamber"
+    },
+    {
+      "item": "siliconage:silicon_material_controller"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quartz_emitter"
+  }
+}

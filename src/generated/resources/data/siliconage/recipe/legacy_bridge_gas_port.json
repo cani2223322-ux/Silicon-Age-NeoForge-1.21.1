@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "siliconage:tank_steel"
+    },
+    "P": {
+      "item": "siliconage:pipe_titanium"
+    },
+    "T": {
+      "item": "siliconage:ti_plate"
+    }
+  },
+  "pattern": [
+    "TPT",
+    "PBP",
+    "TPT"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_gas_port"
+  }
+}

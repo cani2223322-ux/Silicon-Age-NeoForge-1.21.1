@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:silicon_material_si_wafer"
+    },
+    {
+      "item": "siliconage:silicon_material_si_wafer"
+    },
+    {
+      "item": "siliconage:silicon_material_si_wafer"
+    },
+    {
+      "item": "siliconage:silicon_material_si_wafer"
+    },
+    {
+      "item": "siliconage:al_frame"
+    },
+    {
+      "item": "siliconage:cable_copper_bare"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:solar_si"
+  }
+}

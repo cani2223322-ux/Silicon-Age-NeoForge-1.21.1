@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "M": {
+      "item": "siliconage:silicon_material_singular_matrix"
+    },
+    "X": {
+      "item": "siliconage:energy_bank_cell4"
+    }
+  },
+  "pattern": [
+    " X ",
+    "XMX",
+    " X "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_bank_cell16"
+  }
+}

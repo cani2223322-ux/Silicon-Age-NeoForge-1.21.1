@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:singular_matter_cell"
+    },
+    "E": {
+      "item": "siliconage:cable_exo"
+    },
+    "F": {
+      "item": "siliconage:fusion_core"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "L": {
+      "item": "siliconage:focus_lens"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_exo_processor"
+    }
+  },
+  "pattern": [
+    "HXH",
+    "LCL",
+    "EFE"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:replicator"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:ti_casing"
+    },
+    {
+      "item": "siliconage:ti_casing"
+    },
+    {
+      "item": "siliconage:ti_casing"
+    },
+    {
+      "item": "siliconage:ti_casing"
+    },
+    {
+      "item": "siliconage:quartz_emitter"
+    },
+    {
+      "item": "siliconage:silicon_material_controller"
+    },
+    {
+      "item": "siliconage:silicon_material_controller"
+    },
+    {
+      "item": "siliconage:cable_tungsten"
+    },
+    {
+      "item": "siliconage:cable_tungsten"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:field_generator_sc"
+  }
+}

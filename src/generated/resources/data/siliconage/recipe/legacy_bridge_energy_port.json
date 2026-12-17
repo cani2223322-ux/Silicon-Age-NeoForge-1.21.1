@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": {
+      "item": "siliconage:cable_exo"
+    },
+    "T": {
+      "item": "siliconage:ti_plate"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "TET",
+    "EXE",
+    "TET"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_energy_port"
+  }
+}

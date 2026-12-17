@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:dust_tantalum"
+    },
+    {
+      "item": "siliconage:dielectric"
+    },
+    {
+      "item": "siliconage:cable_copper_bare"
+    },
+    {
+      "item": "siliconage:cable_copper_bare"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tantalum_capacitor"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_copper_bare"
+    },
+    "H": {
+      "item": "minecraft:shears"
+    },
+    "K": {
+      "item": "siliconage:copper_coil"
+    },
+    "S": {
+      "tag": "c:ingots/steel"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "W": {
+      "item": "minecraft:wheat"
+    }
+  },
+  "pattern": [
+    "HWH",
+    "KSK",
+    "WTC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:livestock"
+  }
+}

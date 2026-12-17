@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:energy_cell_mv"
+    },
+    {
+      "item": "siliconage:energy_cell_mv"
+    },
+    {
+      "item": "siliconage:cable_tungsten"
+    },
+    {
+      "item": "siliconage:cable_tungsten"
+    },
+    {
+      "item": "siliconage:w_ti_plate"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_cell_hv"
+  }
+}

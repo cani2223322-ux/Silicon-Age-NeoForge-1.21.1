@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "siliconage:item/ingot_tin"
+    "layer0": "minecraft:item/iron_ingot"
   }
 }

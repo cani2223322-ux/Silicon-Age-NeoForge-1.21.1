@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": {
+      "item": "siliconage:cable_superconductor"
+    },
+    "K": {
+      "item": "siliconage:copper_coil"
+    },
+    "R": {
+      "item": "minecraft:redstone_block"
+    },
+    "T": {
+      "item": "siliconage:ti_plate"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "TKT",
+    "EXE",
+    "TRT"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_converter"
+  }
+}

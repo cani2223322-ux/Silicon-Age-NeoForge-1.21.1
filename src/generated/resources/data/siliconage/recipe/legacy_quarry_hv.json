@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "K": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "P": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "X": {
+      "item": "siliconage:quarry_mv"
+    }
+  },
+  "pattern": [
+    "PCP",
+    "KXK",
+    "PCP"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quarry_hv"
+  }
+}

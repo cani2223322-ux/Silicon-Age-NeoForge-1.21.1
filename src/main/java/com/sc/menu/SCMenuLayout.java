@@ -17,6 +17,7 @@ public final class SCMenuLayout {
     public static final int SCREEN_Y = 21;
     public static final int SCREEN_W = 202;
     public static final int SCREEN_H = 94;
+    public static final int SCREEN_RIGHT = SCREEN_X + SCREEN_W - 3;
 
     public static final int GAUGE_X = 214;
     public static final int GAUGE_Y = 21;
@@ -31,6 +32,11 @@ public final class SCMenuLayout {
     public static final int UPG_X = 49;
     public static final int UPG_Y = 121;
     public static final int UPG_LABEL_X = 8;
+    public static final int UPG_TEXT_X = 124;
+    public static final int UPG_TEXT_W = GAUGE_X - 4 - UPG_TEXT_X;
+    public static final int SEPARATOR_Y = 141;
+    public static final int BATTERY_X = GAUGE_X + 4;
+    public static final int BATTERY_Y = UPG_Y;
 
     public static final int INV_X = 44;
     public static final int INV_Y = 155;

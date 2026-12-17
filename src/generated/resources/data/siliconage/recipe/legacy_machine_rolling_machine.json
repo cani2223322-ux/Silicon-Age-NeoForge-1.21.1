@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "minecraft:iron_ingot"
+    },
+    "C": {
+      "item": "siliconage:cable_copper_bare"
+    },
+    "P": {
+      "item": "minecraft:piston"
+    },
+    "X": {
+      "item": "minecraft:iron_block"
+    }
+  },
+  "pattern": [
+    "ACA",
+    "PXP",
+    "ACA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:rolling_machine"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "siliconage:battery_xv"
+    },
+    "C": {
+      "item": "siliconage:cable_exo"
+    },
+    "F": {
+      "item": "siliconage:fusion_core"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "X": {
+      "item": "siliconage:energy_storage_xv"
+    }
+  },
+  "pattern": [
+    "CFC",
+    "BXB",
+    "HCH"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_storage_sv"
+  }
+}

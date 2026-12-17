@@ -1,0 +1,37 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:ti_casing"
+    },
+    {
+      "item": "siliconage:ti_casing"
+    },
+    {
+      "item": "siliconage:ti_casing"
+    },
+    {
+      "item": "siliconage:ti_casing"
+    },
+    {
+      "item": "siliconage:ti_casing"
+    },
+    {
+      "item": "siliconage:ti_casing"
+    },
+    {
+      "item": "siliconage:quartz_chamber"
+    },
+    {
+      "item": "siliconage:cable_tungsten"
+    },
+    {
+      "item": "siliconage:cable_tungsten"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:plasma_generator"
+  }
+}

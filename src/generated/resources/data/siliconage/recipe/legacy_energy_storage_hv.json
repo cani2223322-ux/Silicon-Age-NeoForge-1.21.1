@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "E": {
+      "item": "siliconage:energy_cell_hv"
+    },
+    "T": {
+      "item": "siliconage:ingot_titanium"
+    },
+    "X": {
+      "item": "siliconage:energy_storage_mv"
+    }
+  },
+  "pattern": [
+    "TCT",
+    "EXE",
+    "TCT"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_storage_hv"
+  }
+}

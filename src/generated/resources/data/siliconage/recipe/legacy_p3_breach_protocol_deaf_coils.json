@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:relic_breakdown_matrix"
+    },
+    {
+      "item": "siliconage:combat_loot_shield_core"
+    },
+    {
+      "item": "siliconage:combat_loot_shield_core"
+    },
+    {
+      "item": "siliconage:nb3_sn_coil"
+    },
+    {
+      "item": "siliconage:nb3_sn_coil"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:breach_protocol_deaf_coils"
+  }
+}

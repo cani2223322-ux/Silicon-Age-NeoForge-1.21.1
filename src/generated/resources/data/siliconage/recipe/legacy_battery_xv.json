@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "siliconage:battery_qv"
+    },
+    "C": {
+      "item": "siliconage:cable_exo"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "S": {
+      "item": "minecraft:nether_star"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    " C ",
+    "BSB",
+    "HXH"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:battery_xv"
+  }
+}

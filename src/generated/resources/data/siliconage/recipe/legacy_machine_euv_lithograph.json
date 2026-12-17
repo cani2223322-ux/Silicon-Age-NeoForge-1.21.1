@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "K": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "L": {
+      "item": "siliconage:focus_lens"
+    },
+    "Q": {
+      "item": "siliconage:cable_quantum"
+    },
+    "T": {
+      "item": "siliconage:transformer_iv"
+    },
+    "W": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "X": {
+      "item": "siliconage:stepper_ev"
+    }
+  },
+  "pattern": [
+    "QKQ",
+    "LXL",
+    "WTW"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:euv_lithograph"
+  }
+}

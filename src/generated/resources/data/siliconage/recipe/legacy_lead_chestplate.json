@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "K": {
+      "item": "minecraft:leather"
+    },
+    "L": {
+      "tag": "c:ingots/lead"
+    }
+  },
+  "pattern": [
+    "L L",
+    "LKL",
+    "LLL"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:lead_chestplate"
+  }
+}

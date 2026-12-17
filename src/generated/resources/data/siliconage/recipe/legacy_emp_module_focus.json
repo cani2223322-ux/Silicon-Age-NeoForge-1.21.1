@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:focus_lens"
+    },
+    {
+      "item": "siliconage:focus_lens"
+    },
+    {
+      "item": "siliconage:sensor"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:emp_module_focus"
+  }
+}

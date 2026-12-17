@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:silicon_material_gaas_wafer"
+    },
+    {
+      "item": "siliconage:silicon_material_gaas_wafer"
+    },
+    {
+      "item": "siliconage:silicon_material_gaas_wafer"
+    },
+    {
+      "item": "siliconage:silicon_material_gaas_wafer"
+    },
+    {
+      "item": "siliconage:ti_frame"
+    },
+    {
+      "item": "siliconage:cable_tungsten"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:solar_gaas"
+  }
+}

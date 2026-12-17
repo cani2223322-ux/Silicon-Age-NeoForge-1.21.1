@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_singular"
+    },
+    "G": {
+      "item": "siliconage:gravity_coil"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "M": {
+      "item": "siliconage:matter_capsule"
+    }
+  },
+  "pattern": [
+    "HMH",
+    " G ",
+    "HCH"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:grav_stabiliser"
+  }
+}

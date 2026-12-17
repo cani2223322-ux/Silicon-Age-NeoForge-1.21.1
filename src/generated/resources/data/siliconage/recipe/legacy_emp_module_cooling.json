@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:copper_coil"
+    },
+    {
+      "item": "siliconage:copper_coil"
+    },
+    {
+      "item": "minecraft:water_bucket"
+    },
+    {
+      "item": "siliconage:steel_casing"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:emp_module_cooling"
+  }
+}

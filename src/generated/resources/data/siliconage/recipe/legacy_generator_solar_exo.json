@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_exo"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "S": {
+      "item": "siliconage:solar_quantum"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "SHS",
+    "CXC",
+    "SHS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:solar_exo"
+  }
+}

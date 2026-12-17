@@ -1,10 +1,12 @@
 package com.sc.client.gui;
 
+import com.sc.client.scene.GuiSceneSC;
 import com.sc.energy.Tier;
 import com.sc.menu.EnergyStorageMenu;
 import com.sc.menu.SCMenuLayout;
 import java.util.List;
 import java.util.Locale;
+import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -13,6 +15,20 @@ import org.jetbrains.annotations.Nullable;
 
 public class EnergyStorageScreen
         extends AbstractContainerScreen<EnergyStorageMenu> {
+
+    private static final int UPGRADE_SLOTS = 4;
+
+    private static final int SLOT_X = 26;
+    private static final int CHARGE_Y = 38;
+    private static final int DISCHARGE_Y = 62;
+
+    private static final int SCENE_X = 50;
+    private static final int SCENE_Y = 29;
+    private static final int SCENE_W = 54;
+    private static final int SCENE_H = 49;
+
+    private static final int DATA_X = 109;
+    private static final int DATA_RIGHT = 199;
 
     private final GuiPowerSC powerWidget;
 
@@ -69,9 +85,19 @@ public class EnergyStorageScreen
         long capacity = menu.getSyncedMaxEnergy();
         long flow = menu.getSyncedFlowPerTick();
 
+        Tier inputTier = menu.getSyncedInputTier();
+        Tier outputTier = menu.getSyncedOutputTier();
+
         boolean powered = menu.isSyncedPowerOn();
 
-        GuiBigSC.window(g, leftPos, topPos, true, 4);
+        float fillFrac = fraction(energy, capacity);
+        float animTime = (Util.getMillis() % 3_600_000L) / 50.0F;
+
+        int tierTint = tierColor(outputTier);
+        int flowSign = Long.compare(flow, 0L);
+        int flowColor = flowColor(flow);
+
+        GuiBigSC.window(g, x, y, true, UPGRADE_SLOTS);
 
         GuiBigSC.titleBar(
                 g,
@@ -79,7 +105,7 @@ public class EnergyStorageScreen
                 x,
                 y,
                 title,
-                menu.getSyncedOutputTier()
+                outputTier
         );
 
         GuiHoloSC.screen(
@@ -90,64 +116,110 @@ public class EnergyStorageScreen
                 SCMenuLayout.SCREEN_H
         );
 
+        // Isolate the animated cell from both item slots and telemetry.
+        int sx = x + SCENE_X;
+        int sy = y + SCENE_Y;
+        int sw = SCENE_W;
+        int sh = SCENE_H;
+
+        g.enableScissor(sx, sy, sx + sw, sy + sh);
+
+        try {
+            GuiSceneSC.withGraphics(
+                    g,
+                    () -> GuiSceneSC.storageCell(
+                            sx,
+                            sy,
+                            sw,
+                            sh,
+                            animTime,
+                            fillFrac,
+                            tierTint,
+                            flowSign
+                    )
+            );
+        } finally {
+            g.disableScissor();
+        }
+
+        // Preserve the original menu slot origins.
         GuiHoloSC.slot(
                 g,
-                x + 26,
-                y + 38,
+                x + SLOT_X,
+                y + CHARGE_Y,
                 powered && menu.getSlot(0).hasItem()
         );
 
         GuiHoloSC.slot(
                 g,
-                x + 26,
-                y + 62,
+                x + SLOT_X,
+                y + DISCHARGE_Y,
                 powered && menu.getSlot(1).hasItem()
         );
 
-        drawReadout(
-                g,
-                x + 52,
-                y + 30,
-                "In / Out",
-                menu.getSyncedInputTier().name()
-                        + " / "
-                        + menu.getSyncedOutputTier().name(),
-                147,
-                GuiHoloSC.CYAN
+        // Thin etched divider between the cell and its readouts.
+        g.fill(
+                x + 106, y + 30,
+                x + 107, y + 77,
+                0xFF254654
         );
 
-        drawReadout(
+        TextFitSC.drawPair(
                 g,
-                x + 52,
-                y + 46,
+                font,
+                "In / Out",
+                inputTier.name() + " / " + outputTier.name(),
+                x + DATA_X,
+                x + DATA_RIGHT,
+                y + 30,
+                GuiHoloSC.LABEL,
+                tierTint
+        );
+
+        TextFitSC.drawPair(
+                g,
+                font,
                 "Flow",
                 formatFlow(flow),
-                147,
-                flow > 0L
-                        ? GuiHoloSC.OK
-                        : flow < 0L
-                                ? GuiHoloSC.WARN
-                                : GuiHoloSC.IDLE
+                x + DATA_X,
+                x + DATA_RIGHT,
+                y + 43,
+                GuiHoloSC.LABEL,
+                flowColor
+        );
+
+        TextFitSC.drawPair(
+                g,
+                font,
+                "Charge",
+                formatPercent(fillFrac),
+                x + DATA_X,
+                x + DATA_RIGHT,
+                y + 56,
+                GuiHoloSC.LABEL,
+                GuiHoloSC.VALUE
         );
 
         GuiHoloSC.bar(
                 g,
-                x + 52,
-                y + 64,
-                147,
+                x + DATA_X,
+                y + 69,
+                DATA_RIGHT - DATA_X,
                 6,
-                fraction(energy, capacity),
-                24,
+                fillFrac,
+                16,
                 GuiHoloSC.CYAN_MID
         );
 
-        drawReadout(
+        TextFitSC.drawPair(
                 g,
-                x + 15,
-                y + 83,
+                font,
                 "EU",
                 formatNumber(energy) + " / " + formatNumber(capacity),
-                184,
+                x + 15,
+                x + DATA_RIGHT,
+                y + 83,
+                GuiHoloSC.LABEL,
                 GuiHoloSC.VALUE
         );
 
@@ -165,13 +237,13 @@ public class EnergyStorageScreen
                 y + SCMenuLayout.POWER_GAUGE_Y,
                 SCMenuLayout.GAUGE_W,
                 SCMenuLayout.POWER_GAUGE_H,
-                fraction(energy, capacity)
+                fillFrac
         );
 
         powerWidget.drawButtons(
                 g,
-                leftPos,
-                topPos,
+                x,
+                y,
                 mouseX,
                 mouseY
         );
@@ -179,8 +251,8 @@ public class EnergyStorageScreen
         powerWidget.drawGaugeOffOverlay(
                 g,
                 font,
-                leftPos,
-                topPos
+                x,
+                y
         );
     }
 
@@ -193,8 +265,27 @@ public class EnergyStorageScreen
         GuiBigSC.labels(
                 g,
                 font,
-                Component.translatable("gui.siliconage.upgrades"),
+                Component.translatable("sc.gui.upgrades"),
                 playerInventoryTitle
+        );
+
+        int installed = 0;
+
+        for (var slot : menu.slots) {
+            if (slot.y == SCMenuLayout.UPG_Y
+                    && slot.x >= SCMenuLayout.UPG_X
+                    && slot.x < SCMenuLayout.UPG_X + UPGRADE_SLOTS * 18
+                    && (slot.x - SCMenuLayout.UPG_X) % 18 == 0
+                    && slot.hasItem()) {
+                installed++;
+            }
+        }
+
+        GuiBigSC.drawUpgradeSummary(
+                g,
+                font,
+                installed + " / " + UPGRADE_SLOTS,
+                formatCompact(menu.getSyncedMaxEnergy()) + " EU"
         );
     }
 
@@ -217,6 +308,13 @@ public class EnergyStorageScreen
                 SCMenuLayout.POWER_GAUGE_Y,
                 SCMenuLayout.GAUGE_W,
                 SCMenuLayout.POWER_GAUGE_H,
+                relMouseX,
+                relMouseY
+        ) || GuiBigSC.isOver(
+                SCENE_X,
+                SCENE_Y,
+                SCENE_W,
+                SCENE_H,
                 relMouseX,
                 relMouseY
         )) {
@@ -277,72 +375,6 @@ public class EnergyStorageScreen
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    private void drawReadout(
-            GuiGraphics g,
-            int x,
-            int y,
-            String label,
-            String value,
-            int width,
-            int valueColor
-    ) {
-        g.drawString(
-                font,
-                label,
-                x,
-                y,
-                GuiHoloSC.LABEL,
-                false
-        );
-
-        int labelWidth = font.width(label) + 6;
-        int available = width - labelWidth;
-
-        if (available <= 0) {
-            return;
-        }
-
-        int valueWidth = font.width(value);
-
-        if (valueWidth <= available) {
-            g.drawString(
-                    font,
-                    value,
-                    x + width - valueWidth,
-                    y,
-                    valueColor,
-                    false
-            );
-
-            return;
-        }
-
-        float scale = (float) available / valueWidth;
-
-        g.pose().pushPose();
-
-        try {
-            g.pose().translate(
-                    x + labelWidth,
-                    y + font.lineHeight * (1.0F - scale) / 2.0F,
-                    0.0F
-            );
-
-            g.pose().scale(scale, scale, 1.0F);
-
-            g.drawString(
-                    font,
-                    value,
-                    0,
-                    0,
-                    valueColor,
-                    false
-            );
-        } finally {
-            g.pose().popPose();
-        }
-    }
-
     private static float fraction(long value, long maximum) {
         if (maximum <= 0L || value <= 0L) {
             return 0.0F;
@@ -352,7 +384,32 @@ public class EnergyStorageScreen
             return 1.0F;
         }
 
-        return (float) ((double) value / (double) maximum);
+        return (float) ((double) value / maximum);
+    }
+
+    private static int flowColor(long flow) {
+        if (flow > 0L) {
+            return GuiHoloSC.OK;
+        }
+
+        if (flow < 0L) {
+            return GuiHoloSC.WARN;
+        }
+
+        return GuiHoloSC.IDLE;
+    }
+
+    private static int tierColor(Tier tier) {
+        return switch (tier) {
+            case LV -> 0xFF91E6A1;
+            case MV -> 0xFF78D9FF;
+            case HV -> 0xFFFFDD72;
+            case EV -> 0xFFFFA45C;
+            case IV -> 0xFFFF7979;
+            case QV -> 0xFFE199FF;
+            case XV -> 0xFFB3A0FF;
+            case SV -> 0xFFFFF2FF;
+        };
     }
 
     private static String formatNumber(long value) {
@@ -363,5 +420,38 @@ public class EnergyStorageScreen
         return (value > 0L ? "+" : "")
                 + formatNumber(value)
                 + " EU/t";
+    }
+
+    private static String formatPercent(float fraction) {
+        return String.format(
+                Locale.ROOT,
+                "%.1f%%",
+                fraction * 100.0F
+        );
+    }
+
+    private static String formatCompact(long value) {
+        if (value < 1_000L) {
+            return Long.toString(value);
+        }
+
+        double scaled = value;
+        String suffix = "";
+
+        for (String unit : new String[]{"k", "M", "G", "T", "P", "E"}) {
+            scaled /= 1_000.0D;
+            suffix = unit;
+
+            if (scaled < 999.95D) {
+                break;
+            }
+        }
+
+        return String.format(
+                Locale.ROOT,
+                "%.1f%s",
+                scaled,
+                suffix
+        );
     }
 }

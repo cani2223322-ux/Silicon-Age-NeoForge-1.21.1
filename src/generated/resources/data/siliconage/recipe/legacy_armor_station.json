@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_silver"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "K": {
+      "item": "minecraft:piston"
+    },
+    "P": {
+      "item": "siliconage:charge_pad_mv"
+    },
+    "T": {
+      "item": "siliconage:tank_steel"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "KPK",
+    "TXT",
+    "ICI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:armor_station"
+  }
+}

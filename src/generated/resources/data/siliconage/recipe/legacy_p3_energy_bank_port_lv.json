@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:energy_bank_casing"
+    },
+    {
+      "item": "siliconage:cable_copper_insulated"
+    },
+    {
+      "item": "siliconage:silicon_material_controller"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_bank_port_lv"
+  }
+}

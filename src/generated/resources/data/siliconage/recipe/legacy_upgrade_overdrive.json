@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:combustion_chamber"
+    },
+    "K": {
+      "item": "siliconage:capacitor"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "W": {
+      "item": "siliconage:cable_silver"
+    }
+  },
+  "pattern": [
+    "KKK",
+    "WTW",
+    "WCW"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_overdrive"
+  }
+}

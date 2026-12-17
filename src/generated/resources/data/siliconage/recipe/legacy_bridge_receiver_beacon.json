@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": {
+      "item": "siliconage:cable_exo"
+    },
+    "L": {
+      "item": "minecraft:glowstone_dust"
+    },
+    "O": {
+      "item": "minecraft:ender_eye"
+    },
+    "T": {
+      "item": "siliconage:ti_plate"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "LOL",
+    "EXE",
+    "TTT"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_receiver_beacon"
+  }
+}

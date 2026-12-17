@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "W": {
+      "tag": "c:ingots/tungsten"
+    },
+    "X": {
+      "item": "siliconage:drill_head_steel"
+    }
+  },
+  "pattern": [
+    "W W",
+    "WXW",
+    " W "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:drill_head_tungsten"
+  }
+}

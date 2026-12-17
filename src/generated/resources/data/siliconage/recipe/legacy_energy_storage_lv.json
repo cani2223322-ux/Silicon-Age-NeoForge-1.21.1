@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_copper_bare"
+    },
+    "E": {
+      "item": "siliconage:energy_cell_lv"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    }
+  },
+  "pattern": [
+    "ICI",
+    "EEE",
+    "ICI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_storage_lv"
+  }
+}

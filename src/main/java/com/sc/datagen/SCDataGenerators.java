@@ -353,21 +353,19 @@ public final class SCDataGenerators {
 
         @Override
         protected void buildRecipes(RecipeOutput recipeOutput) {
-            buildCraftingRecipes(recipeOutput);
             buildCookingRecipes(recipeOutput);
             buildCrushingRecipes(recipeOutput);
-            SCPhase1RecipesAndLoot.addRecipes(recipeOutput);
-            SCPhase2DataGen.addRecipes(recipeOutput);
-            SCPhase3DataGen.addRecipes(recipeOutput);
-            SCPhase4DataGen.addCraftingRecipes(recipeOutput);
+            SCPhase1RecipesAndLoot.addProcessingRecipes(recipeOutput);
+            SCLegacyRecipesPart1A.register(recipeOutput);
+            SCLegacyRecipesPart1B.register(recipeOutput);
+            SCLegacyRecipesPart2.register(recipeOutput);
+            SCLegacyRecipesPart3.register(recipeOutput);
+            SCLegacyRecipesPart4.register(recipeOutput);
+            SCPhase3DataGen.addTankUpgradeRecipes(recipeOutput);
             SCPhase4ProcessRecipes.addProcessRecipes(recipeOutput);
-            SCPhase5DataGen.addRecipes(recipeOutput);
-            SCPhase6DataGen.addRecipes(recipeOutput);
-            SCPhase7DataGen.addRecipes(recipeOutput);
-            SCPhase8DataGen.addRecipes(recipeOutput);
+            SCPhase7DataGen.addSpecialRecipes(recipeOutput);
             SCPhase9DataGen.addRecipes(recipeOutput);
             SCPhase10DataGen.addRecipes(recipeOutput);
-            SCPhase11DataGen.addRecipes(recipeOutput);
         }
 
         private void buildCraftingRecipes(RecipeOutput recipeOutput) {
@@ -657,6 +655,24 @@ public final class SCDataGenerators {
                         .allFaces((direction, face) -> face.texture("#all"))
                     .end();
 
+            // 1.7.10 ConduitRenderer.renderInventoryBlock 3D segment (arm 0..16 x [4.8..11.2] + core [3.6..12.4])
+            BlockModelBuilder inv = models()
+                    .withExistingParent(name + "_inventory", mcLoc("block/block"))
+                    .texture("particle", coreTex)
+                    .texture("arm", armTex)
+                    .texture("core", coreTex)
+                    .element()
+                        .from(0.0F, 4.8F, 4.8F)
+                        .to(16.0F, 11.2F, 11.2F)
+                        .allFaces((direction, face) -> face.texture("#arm"))
+                    .end()
+                    .element()
+                        .from(3.6F, 3.6F, 3.6F)
+                        .to(12.4F, 12.4F, 12.4F)
+                        .allFaces((direction, face) -> face.texture("#core"))
+                    .end();
+            simpleBlockItem(block, inv);
+
             MultiPartBlockStateBuilder multipart = getMultipartBuilder(block);
 
             multipart.part()
@@ -722,9 +738,6 @@ public final class SCDataGenerators {
         @Override
         protected void registerModels() {
             basicItem(SCContent0.CRUSHED_ORE_COPPER.get());
-
-            basicItem(SCContent0.CABLE_COPPER_INSULATED.asItem());
-            basicItem(SCContent0.CABLE_TUNGSTEN.asItem());
 
             handheldItem(SCContent0.WRENCH.get());
             handheldItem(SCContent0.WRENCH_ELECTRIC.get());

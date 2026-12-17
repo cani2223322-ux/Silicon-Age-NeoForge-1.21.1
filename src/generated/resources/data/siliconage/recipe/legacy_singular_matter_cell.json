@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "T": {
+      "item": "siliconage:ti_plate"
+    }
+  },
+  "pattern": [
+    " T ",
+    "GHG",
+    " T "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:singular_matter_cell"
+  }
+}

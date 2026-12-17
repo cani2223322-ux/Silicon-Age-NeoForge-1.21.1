@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "L": {
+      "item": "siliconage:lens"
+    },
+    "O": {
+      "item": "siliconage:limestone"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    " O ",
+    "OLO",
+    " X "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:ore_lens"
+  }
+}

@@ -179,7 +179,7 @@ public final class EnergyConverterScreen
         GuiBigSC.labels(
                 g,
                 font,
-                Component.translatable("gui.siliconage.upgrades"),
+                Component.translatable("sc.gui.upgrades"),
                 playerInventoryTitle
         );
     }

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:energy_bank_casing"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_exo_processor"
+    },
+    "M": {
+      "item": "siliconage:silicon_material_singular_matrix"
+    },
+    "S": {
+      "item": "siliconage:energy_storage_sv"
+    }
+  },
+  "pattern": [
+    "EME",
+    " C ",
+    " S "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_bank_controller"
+  }
+}

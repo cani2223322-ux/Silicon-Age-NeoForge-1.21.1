@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": {
+      "item": "siliconage:sensor"
+    },
+    "F": {
+      "item": "siliconage:focus_lens"
+    },
+    "O": {
+      "item": "minecraft:obsidian"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "OFO",
+    "DXD",
+    "OOO"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_portal_shield"
+  }
+}

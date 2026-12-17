@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "M": {
+      "item": "siliconage:stepper"
+    },
+    "S": {
+      "item": "siliconage:cable_superconductor"
+    }
+  },
+  "pattern": [
+    "SCS",
+    "CMC",
+    "SCS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:stepper_ev"
+  }
+}

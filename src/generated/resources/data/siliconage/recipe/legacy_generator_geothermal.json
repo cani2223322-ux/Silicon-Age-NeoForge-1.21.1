@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "K": {
+      "item": "siliconage:copper_coil"
+    },
+    "Q": {
+      "item": "siliconage:quartz_chamber"
+    },
+    "T": {
+      "item": "siliconage:ti_casing"
+    }
+  },
+  "pattern": [
+    "TQT",
+    "KTK",
+    "CTC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:geothermal"
+  }
+}

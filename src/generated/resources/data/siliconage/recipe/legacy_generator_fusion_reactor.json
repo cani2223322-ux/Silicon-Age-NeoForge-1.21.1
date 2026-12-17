@@ -1,0 +1,37 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:fusion_core"
+    },
+    {
+      "item": "siliconage:quartz_chamber"
+    },
+    {
+      "item": "siliconage:quartz_chamber"
+    },
+    {
+      "item": "siliconage:quartz_chamber"
+    },
+    {
+      "item": "siliconage:quartz_chamber"
+    },
+    {
+      "item": "siliconage:li_blanket_module"
+    },
+    {
+      "item": "siliconage:li_blanket_module"
+    },
+    {
+      "item": "siliconage:li_blanket_module"
+    },
+    {
+      "item": "siliconage:li_blanket_module"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:fusion_reactor"
+  }
+}

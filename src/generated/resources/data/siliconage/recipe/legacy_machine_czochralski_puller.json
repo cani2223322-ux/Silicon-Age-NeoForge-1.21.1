@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_titanium"
+    },
+    "C": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "P": {
+      "item": "minecraft:quartz"
+    },
+    "X": {
+      "item": "minecraft:furnace"
+    }
+  },
+  "pattern": [
+    "ACA",
+    "PXP",
+    "ACA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:czochralski_puller"
+  }
+}

@@ -59,15 +59,7 @@ public final class SCPhase10DataGen {
         Item crumb = SCContent10.SINGULAR_CRUMB.get();
         Item clot = SCContent10.SINGULAR_CLOT.get();
 
-        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, clot)
-                .pattern("AAA")
-                .pattern("AAA")
-                .pattern("AAA")
-                .define('A', crumb)
-                .unlockedBy("has_singular_crumb",
-                        InventoryChangeTrigger.TriggerInstance.hasItems(crumb))
-                .save(out, SiliconAgeMod.id("phase10/singular_clot"));
-
+        // singular_clot (9 crumbs -> 1 clot) is provided canonically by SCLegacyRecipesPart2 (legacy_singular_clot).
         ShapelessRecipeBuilder.shapeless(RecipeCategory.MISC, crumb, 9)
                 .requires(clot)
                 .unlockedBy("has_singular_clot",

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "M": {
+      "item": "siliconage:nb3_sn_coil"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "W": {
+      "item": "siliconage:cable_copper_insulated"
+    }
+  },
+  "pattern": [
+    " A ",
+    "WMW",
+    " T "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quarry_module_stabilizer"
+  }
+}

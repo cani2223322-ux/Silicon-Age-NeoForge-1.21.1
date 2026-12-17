@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "siliconage:item/cable_silver"
-  }
+  "parent": "siliconage:block/cable_silver_inventory"
 }

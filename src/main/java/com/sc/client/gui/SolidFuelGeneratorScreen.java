@@ -1,5 +1,6 @@
 package com.sc.client.gui;
 
+import com.sc.client.scene.GuiSceneSC;
 import com.sc.energy.Tier;
 import com.sc.menu.SCMenuLayout;
 import com.sc.menu.SolidFuelGeneratorMenu;
@@ -9,12 +10,20 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import org.jetbrains.annotations.Nullable;
 
 public class SolidFuelGeneratorScreen
         extends AbstractContainerScreen<SolidFuelGeneratorMenu> {
 
     private static final int BURN_COLOR = 0xFFFF8C1E;
+
+    private static final int FUEL_SLOT = 0;
+    private static final int UPGRADE_START = 1;
+    private static final int UPGRADE_COUNT = 4;
+
+    private static final int DATA_X = 51;
+    private static final int RIGHT_PADDING = 6;
 
     private final GuiPowerSC powerWidget;
 
@@ -64,113 +73,241 @@ public class SolidFuelGeneratorScreen
             int mouseX,
             int mouseY
     ) {
-        int x = leftPos;
-        int y = topPos;
+        final int x = leftPos;
+        final int y = topPos;
 
-        long energy = menu.getSyncedEnergy();
-        long capacity = menu.getSyncedMaxEnergy();
-        long output = menu.getSyncedLastOutputEu();
+        final int screenX = x + SCMenuLayout.SCREEN_X;
+        final int screenY = y + SCMenuLayout.SCREEN_Y;
+        final int screenRight = screenX + SCMenuLayout.SCREEN_W;
+        final int screenBottom = screenY + SCMenuLayout.SCREEN_H;
 
-        int remaining = menu.getSyncedBurnRemaining();
-        int total = menu.getSyncedBurnTotal();
+        final long energy = menu.getSyncedEnergy();
+        final long capacity = menu.getSyncedMaxEnergy();
+        final long output = menu.getSyncedLastOutputEu();
 
-        float energyFrac = fraction(energy, capacity);
-        float burnFrac = fraction(remaining, total);
+        final int remaining = menu.getSyncedBurnRemaining();
+        final int total = menu.getSyncedBurnTotal();
 
-        GuiBigSC.window(g, leftPos, topPos, true, 4);
+        final float energyFrac =
+                MachineScreenSupportSC.fraction(energy, capacity);
+
+        final float fuelFrac =
+                MachineScreenSupportSC.fraction(remaining, total);
+
+        final boolean burning =
+                menu.isSyncedPowerOn()
+                && remaining > 0
+                && total > 0;
+
+        final float animTime =
+                (System.currentTimeMillis() % 1_000_000L) / 50.0F;
+
+        GuiBigSC.window(g, x, y, true, UPGRADE_COUNT);
 
         GuiBigSC.titleBar(
                 g,
                 font,
-                leftPos,
-                topPos,
+                x,
+                y,
                 title,
                 menu.getSyncedOutputTier()
         );
 
         GuiHoloSC.screen(
                 g,
-                x + SCMenuLayout.SCREEN_X,
-                y + SCMenuLayout.SCREEN_Y,
+                screenX,
+                screenY,
                 SCMenuLayout.SCREEN_W,
                 SCMenuLayout.SCREEN_H
         );
 
+        GuiHoloSC.glint(
+                g,
+                screenX + 2,
+                screenY + 2,
+                SCMenuLayout.SCREEN_W - 4,
+                SCMenuLayout.SCREEN_H - 4
+        );
+
+        // SolidFuelGeneratorMenu fuel slot: (26, 56).
+        final Slot fuelSlot = menu.getSlot(FUEL_SLOT);
+
         GuiHoloSC.slot(
                 g,
-                x + 26,
-                y + 56,
-                remaining > 0
+                x + fuelSlot.x,
+                y + fuelSlot.y,
+                fuelSlot.hasItem() || burning
         );
+
+        final int dataX = x + DATA_X;
+        final int dataW = screenRight - RIGHT_PADDING - dataX;
+
+        g.fill(
+                dataX - 4,
+                screenY + 5,
+                dataX - 3,
+                screenBottom - 5,
+                0x803CAADC
+        );
+
+        final int sceneX = dataX;
+        final int sceneY = screenY + 5;
+        final int sceneW = dataW;
+
+        final int energyY = screenBottom - 15;
+        final int metricsY = energyY - 12;
+        final int statusY = metricsY - 12;
+        final int barY = statusY - 9;
+        final int sceneH = barY - sceneY - 3;
+
+        // Vanilla-style flame above the fuel slot.
+        // Its bottom edge stays clear of the slot frame.
+        final int flameX = x + fuelSlot.x + 1;
+        final int flameY = y + fuelSlot.y - 19;
+
+        if (sceneW > 0 && sceneH > 0) {
+            GuiSceneSC.withGraphics(g, () -> {
+                g.enableScissor(
+                        sceneX,
+                        sceneY,
+                        sceneX + sceneW,
+                        sceneY + sceneH
+                );
+
+                try {
+                    GuiSceneSC.firebox(
+                            sceneX,
+                            sceneY,
+                            sceneW,
+                            sceneH,
+                            animTime,
+                            burning,
+                            fuelFrac
+                    );
+                } finally {
+                    g.disableScissor();
+                }
+
+                // Separate clipping region protects the fuel slot.
+                g.enableScissor(
+                        screenX + 3,
+                        screenY + 3,
+                        dataX - 5,
+                        y + fuelSlot.y - 2
+                );
+
+                try {
+                    GuiSceneSC.furnaceFlame(
+                            flameX,
+                            flameY,
+                            fuelFrac
+                    );
+                } finally {
+                    g.disableScissor();
+                }
+            });
+        }
 
         GuiHoloSC.bar(
                 g,
-                x + 52,
-                y + 61,
-                64,
-                6,
-                burnFrac,
-                12,
+                dataX,
+                barY,
+                dataW,
+                5,
+                fuelFrac,
+                20,
                 BURN_COLOR
         );
 
-        drawReadout(
+        final String status;
+        final int statusColor;
+
+        if (!menu.isSyncedPowerOn()) {
+            status = MachineScreenSupportSC.tr(
+                    "sc.gui.status.off",
+                    "Выключено"
+            );
+            statusColor = GuiHoloSC.IDLE;
+        } else if (burning) {
+            status = MachineScreenSupportSC.tr(
+                    "sc.gui.status.burning",
+                    "Горение"
+            );
+            statusColor = BURN_COLOR;
+        } else if (capacity > 0L && energy >= capacity) {
+            status = MachineScreenSupportSC.tr(
+                    "sc.gui.status.full",
+                    "Накопитель полон"
+            );
+            statusColor = GuiHoloSC.OK;
+        } else if (!fuelSlot.hasItem()) {
+            status = MachineScreenSupportSC.tr(
+                    "sc.gui.status.no_fuel",
+                    "Нет топлива"
+            );
+            statusColor = GuiHoloSC.WARN;
+        } else {
+            status = MachineScreenSupportSC.tr(
+                    "sc.gui.status.idle",
+                    "Ожидание"
+            );
+            statusColor = GuiHoloSC.IDLE;
+        }
+
+        TextFitSC.drawPair(
                 g,
-                x + 15,
-                y + 31,
-                "EU",
-                formatNumber(energy) + " / " + formatNumber(capacity),
-                184,
-                GuiHoloSC.VALUE
-        );
-
-        g.drawString(
                 font,
-                Component.translatableWithFallback(
-                        "gui.siliconage.fuel",
-                        "Топливо"
-                ),
-                x + 52,
-                y + 48,
-                GuiHoloSC.LABEL,
-                false
+                status,
+                Math.round(fuelFrac * 100.0F) + "%",
+                dataX,
+                statusY,
+                dataW,
+                statusColor,
+                burning ? BURN_COLOR : GuiHoloSC.IDLE
         );
 
-        g.drawString(
-                font,
-                Math.round(burnFrac * 100.0F) + "%",
-                x + 123,
-                y + 60,
-                remaining > 0 ? BURN_COLOR : GuiHoloSC.IDLE,
-                false
-        );
+        final int tierW = Math.min(52, dataW / 2);
+        final int euW = dataW - tierW - 5;
 
-        drawReadout(
+        TextFitSC.drawPair(
                 g,
-                x + 15,
-                y + 83,
+                font,
                 "EU/t",
                 formatNumber(output),
-                119,
+                dataX,
+                metricsY,
+                euW,
+                GuiHoloSC.LABEL,
                 output > 0L ? GuiHoloSC.OK : GuiHoloSC.VALUE
         );
 
-        drawReadout(
+        TextFitSC.drawPair(
                 g,
-                x + 141,
-                y + 83,
-                "Tier",
+                font,
+                MachineScreenSupportSC.tr(
+                        "sc.gui.tier",
+                        "Tier"
+                ),
                 menu.getSyncedOutputTier().name(),
-                58,
-                GuiHoloSC.VALUE
+                dataX + euW + 5,
+                metricsY,
+                tierW,
+                GuiHoloSC.LABEL,
+                GuiHoloSC.CYAN
         );
 
-        GuiHoloSC.glint(
+        TextFitSC.drawPair(
                 g,
-                x + SCMenuLayout.SCREEN_X + 2,
-                y + SCMenuLayout.SCREEN_Y + 2,
-                SCMenuLayout.SCREEN_W - 4,
-                SCMenuLayout.SCREEN_H - 4
+                font,
+                "EU",
+                formatNumber(energy)
+                        + " / "
+                        + formatNumber(capacity),
+                dataX,
+                energyY,
+                dataW,
+                GuiHoloSC.LABEL,
+                GuiHoloSC.VALUE
         );
 
         GuiEnergyGaugeSC.draw(
@@ -184,8 +321,8 @@ public class SolidFuelGeneratorScreen
 
         powerWidget.drawButtons(
                 g,
-                leftPos,
-                topPos,
+                x,
+                y,
                 mouseX,
                 mouseY
         );
@@ -193,8 +330,8 @@ public class SolidFuelGeneratorScreen
         powerWidget.drawGaugeOffOverlay(
                 g,
                 font,
-                leftPos,
-                topPos
+                x,
+                y
         );
     }
 
@@ -207,8 +344,16 @@ public class SolidFuelGeneratorScreen
         GuiBigSC.labels(
                 g,
                 font,
-                Component.translatable("gui.siliconage.upgrades"),
+                Component.translatable("sc.gui.upgrades"),
                 playerInventoryTitle
+        );
+
+        MachineScreenSupportSC.drawUpgradeSummary(
+                g,
+                font,
+                menu,
+                UPGRADE_START,
+                UPGRADE_COUNT
         );
     }
 
@@ -221,10 +366,23 @@ public class SolidFuelGeneratorScreen
     ) {
         super.render(g, mouseX, mouseY, partialTick);
 
-        renderTooltip(g, mouseX, mouseY);
-
         double relMouseX = mouseX - leftPos;
         double relMouseY = mouseY - topPos;
+
+        List<Component> powerTooltip = powerWidget.tooltip(
+                relMouseX,
+                relMouseY
+        );
+
+        if (!powerTooltip.isEmpty()) {
+            g.renderComponentTooltip(
+                    font,
+                    powerTooltip,
+                    mouseX,
+                    mouseY
+            );
+            return;
+        }
 
         if (GuiBigSC.isOver(
                 SCMenuLayout.GAUGE_X,
@@ -249,23 +407,10 @@ public class SolidFuelGeneratorScreen
                     mouseX,
                     mouseY
             );
-
             return;
         }
 
-        List<Component> powerTooltip = powerWidget.tooltip(
-                relMouseX,
-                relMouseY
-        );
-
-        if (!powerTooltip.isEmpty()) {
-            g.renderComponentTooltip(
-                    font,
-                    powerTooltip,
-                    mouseX,
-                    mouseY
-            );
-        }
+        renderTooltip(g, mouseX, mouseY);
     }
 
     @Override
@@ -287,85 +432,6 @@ public class SolidFuelGeneratorScreen
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
-    }
-
-    private void drawReadout(
-            GuiGraphics g,
-            int x,
-            int y,
-            String label,
-            String value,
-            int width,
-            int valueColor
-    ) {
-        g.drawString(
-                font,
-                label,
-                x,
-                y,
-                GuiHoloSC.LABEL,
-                false
-        );
-
-        int labelWidth = font.width(label) + 6;
-        int available = width - labelWidth;
-
-        if (available <= 0) {
-            return;
-        }
-
-        int valueWidth = font.width(value);
-
-        if (valueWidth <= available) {
-            g.drawString(
-                    font,
-                    value,
-                    x + width - valueWidth,
-                    y,
-                    valueColor,
-                    false
-            );
-
-            return;
-        }
-
-        // Preserve the complete 64-bit value in constrained layouts.
-        float scale = (float) available / Math.max(1, valueWidth);
-
-        g.pose().pushPose();
-
-        try {
-            g.pose().translate(
-                    x + labelWidth,
-                    y + (font.lineHeight * (1.0F - scale)) / 2.0F,
-                    0.0F
-            );
-
-            g.pose().scale(scale, scale, 1.0F);
-
-            g.drawString(
-                    font,
-                    value,
-                    0,
-                    0,
-                    valueColor,
-                    false
-            );
-        } finally {
-            g.pose().popPose();
-        }
-    }
-
-    private static float fraction(long value, long maximum) {
-        if (maximum <= 0L || value <= 0L) {
-            return 0.0F;
-        }
-
-        if (value >= maximum) {
-            return 1.0F;
-        }
-
-        return (float) ((double) value / (double) maximum);
     }
 
     private static String formatNumber(long value) {

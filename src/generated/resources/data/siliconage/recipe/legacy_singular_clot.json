@@ -1,0 +1,37 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:singular_crumb"
+    },
+    {
+      "item": "siliconage:singular_crumb"
+    },
+    {
+      "item": "siliconage:singular_crumb"
+    },
+    {
+      "item": "siliconage:singular_crumb"
+    },
+    {
+      "item": "siliconage:singular_crumb"
+    },
+    {
+      "item": "siliconage:singular_crumb"
+    },
+    {
+      "item": "siliconage:singular_crumb"
+    },
+    {
+      "item": "siliconage:singular_crumb"
+    },
+    {
+      "item": "siliconage:singular_crumb"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:singular_clot"
+  }
+}

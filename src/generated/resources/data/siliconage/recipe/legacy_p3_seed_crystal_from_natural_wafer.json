@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:combat_loot_natural_wafer"
+    },
+    {
+      "item": "siliconage:combat_loot_natural_wafer"
+    },
+    {
+      "item": "siliconage:silicon_material_electronic_grade_si"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:seed_crystal"
+  }
+}

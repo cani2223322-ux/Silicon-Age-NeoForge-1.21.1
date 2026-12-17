@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": {
+      "item": "siliconage:energy_cell_hv"
+    },
+    "K": {
+      "item": "siliconage:copper_coil"
+    },
+    "L": {
+      "item": "siliconage:field_link_module"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "W": {
+      "item": "siliconage:cable_tungsten"
+    }
+  },
+  "pattern": [
+    " L ",
+    "WTW",
+    "KEK"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_charge_booster"
+  }
+}

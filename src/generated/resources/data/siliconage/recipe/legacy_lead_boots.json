@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "K": {
+      "item": "minecraft:leather"
+    },
+    "L": {
+      "tag": "c:ingots/lead"
+    }
+  },
+  "pattern": [
+    "K K",
+    "L L",
+    "L L"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:lead_boots"
+  }
+}

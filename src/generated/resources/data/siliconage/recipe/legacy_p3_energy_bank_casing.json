@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "T": {
+      "item": "siliconage:ti_casing"
+    },
+    "W": {
+      "item": "siliconage:w_ti_plate"
+    }
+  },
+  "pattern": [
+    "WHW",
+    "HTH",
+    "WHW"
+  ],
+  "result": {
+    "count": 4,
+    "id": "siliconage:energy_bank_casing"
+  }
+}

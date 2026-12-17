@@ -6,5 +6,6 @@
   "result": {
     "count": 2,
     "id": "siliconage:crushed_ore_iron"
-  }
+  },
+  "ticks": 120
 }

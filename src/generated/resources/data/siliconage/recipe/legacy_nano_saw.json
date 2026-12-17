@@ -1,0 +1,34 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:steel_casing"
+    },
+    {
+      "item": "siliconage:copper_coil"
+    },
+    {
+      "item": "siliconage:copper_coil"
+    },
+    {
+      "item": "siliconage:ti_plate"
+    },
+    {
+      "item": "minecraft:shears"
+    },
+    {
+      "item": "siliconage:power_core_frame"
+    },
+    {
+      "item": "siliconage:silicon_material_controller"
+    },
+    {
+      "item": "siliconage:energy_cell_mv"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:saw_nano"
+  }
+}

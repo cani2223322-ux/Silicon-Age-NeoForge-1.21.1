@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:cable_copper_bare"
+    },
+    {
+      "item": "siliconage:rubber"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:cable_copper_insulated"
+  }
+}

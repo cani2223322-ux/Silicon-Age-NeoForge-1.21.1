@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "E": {
+      "item": "siliconage:energy_cell_hv"
+    },
+    "K": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "P": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "W": {
+      "item": "siliconage:wrench_electric"
+    }
+  },
+  "pattern": [
+    "PKP",
+    "CWC",
+    "PEP"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:wrench_quantum"
+  }
+}

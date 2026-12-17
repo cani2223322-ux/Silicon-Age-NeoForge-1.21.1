@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:relic_breakdown_matrix"
+    },
+    {
+      "item": "siliconage:combat_loot_shell_firmware"
+    },
+    {
+      "item": "siliconage:combat_loot_shell_firmware"
+    },
+    {
+      "item": "siliconage:combat_loot_shell_firmware"
+    },
+    {
+      "item": "siliconage:combat_loot_shell_firmware"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:breach_protocol_swarm"
+  }
+}

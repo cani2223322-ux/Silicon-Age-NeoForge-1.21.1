@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:energy_bank_casing"
+    },
+    "P": {
+      "item": "siliconage:silicon_material_processor"
+    },
+    "S": {
+      "item": "siliconage:energy_storage_sv"
+    }
+  },
+  "pattern": [
+    "SCS",
+    "P P"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_bank_cell4"
+  }
+}

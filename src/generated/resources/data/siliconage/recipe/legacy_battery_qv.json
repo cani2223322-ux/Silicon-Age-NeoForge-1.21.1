@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "siliconage:battery_ev"
+    },
+    "C": {
+      "item": "siliconage:cable_quantum"
+    },
+    "M": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "N": {
+      "item": "siliconage:nb3_sn_coil"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    " C ",
+    "BXB",
+    "NMN"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:battery_qv"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "siliconage:battery_mv"
+    },
+    "C": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "E": {
+      "item": "siliconage:energy_cell_hv"
+    },
+    "G": {
+      "item": "minecraft:gold_ingot"
+    }
+  },
+  "pattern": [
+    " C ",
+    "BEB",
+    "GDG"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:battery_hv"
+  }
+}

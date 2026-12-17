@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_singular"
+    },
+    "P": {
+      "item": "minecraft:heavy_weighted_pressure_plate"
+    },
+    "X": {
+      "item": "siliconage:energy_storage_sv"
+    }
+  },
+  "pattern": [
+    "PPP",
+    "CXC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:charge_pad_sv"
+  }
+}

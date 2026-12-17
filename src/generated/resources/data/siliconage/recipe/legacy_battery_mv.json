@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "siliconage:battery_lv"
+    },
+    "C": {
+      "item": "siliconage:cable_copper_insulated"
+    },
+    "E": {
+      "item": "siliconage:energy_cell_mv"
+    },
+    "K": {
+      "item": "siliconage:copper_coil"
+    },
+    "S": {
+      "item": "siliconage:steel_casing"
+    }
+  },
+  "pattern": [
+    " C ",
+    "BEB",
+    "KSK"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:battery_mv"
+  }
+}

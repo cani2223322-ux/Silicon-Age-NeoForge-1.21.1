@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "F": {
+      "item": "siliconage:fusion_core"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "K": {
+      "item": "siliconage:tokamak_coil"
+    },
+    "S": {
+      "item": "siliconage:cable_singular"
+    }
+  },
+  "pattern": [
+    "HSH",
+    "KFK",
+    "HSH"
+  ],
+  "result": {
+    "count": 2,
+    "id": "siliconage:gravity_coil"
+  }
+}

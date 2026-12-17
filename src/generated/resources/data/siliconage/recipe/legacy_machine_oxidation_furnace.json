@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_steel"
+    },
+    "C": {
+      "item": "siliconage:cable_copper_insulated"
+    },
+    "P": {
+      "item": "minecraft:iron_bars"
+    },
+    "X": {
+      "item": "minecraft:furnace"
+    }
+  },
+  "pattern": [
+    "ACA",
+    "PXP",
+    "ACA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:oxidation_furnace"
+  }
+}

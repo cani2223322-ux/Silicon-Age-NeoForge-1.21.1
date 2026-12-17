@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:cable_niobium_titanium"
+    },
+    {
+      "item": "siliconage:cable_niobium_titanium"
+    },
+    {
+      "tag": "c:ingots/platinum"
+    },
+    {
+      "item": "siliconage:nb3_sn_plate"
+    },
+    {
+      "item": "siliconage:liquid_he_cell"
+    }
+  ],
+  "result": {
+    "count": 2,
+    "id": "siliconage:cable_quantum"
+  }
+}

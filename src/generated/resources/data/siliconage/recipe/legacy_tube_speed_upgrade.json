@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "P": {
+      "item": "minecraft:piston"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    }
+  },
+  "pattern": [
+    " I ",
+    "PTP",
+    " I "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tube_speed_upgrade"
+  }
+}

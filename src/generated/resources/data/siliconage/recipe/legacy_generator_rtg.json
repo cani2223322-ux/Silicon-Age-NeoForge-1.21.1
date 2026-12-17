@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_silver"
+    },
+    "K": {
+      "item": "siliconage:copper_coil"
+    },
+    "L": {
+      "tag": "c:ingots/lead"
+    },
+    "X": {
+      "item": "siliconage:steel_casing"
+    }
+  },
+  "pattern": [
+    "LKL",
+    "LXL",
+    "LCL"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:rtg"
+  }
+}

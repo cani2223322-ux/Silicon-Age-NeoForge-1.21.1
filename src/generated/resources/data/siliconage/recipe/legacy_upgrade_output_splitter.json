@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "K": {
+      "item": "minecraft:comparator"
+    },
+    "P": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "T": {
+      "item": "siliconage:transformer_hv"
+    },
+    "X": {
+      "item": "siliconage:upgrade_transformer"
+    }
+  },
+  "pattern": [
+    "PKP",
+    "TXT",
+    "PKP"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_output_splitter"
+  }
+}

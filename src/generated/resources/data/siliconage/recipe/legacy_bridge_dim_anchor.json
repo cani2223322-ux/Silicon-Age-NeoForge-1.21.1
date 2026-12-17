@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "minecraft:obsidian"
+    },
+    "G": {
+      "tag": "c:ingots/hafnium"
+    },
+    "M": {
+      "item": "siliconage:matter_capsule"
+    },
+    "O": {
+      "item": "minecraft:ender_eye"
+    },
+    "S": {
+      "item": "siliconage:cable_singular"
+    }
+  },
+  "pattern": [
+    "BOB",
+    "SMS",
+    "BGB"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_dim_anchor"
+  }
+}

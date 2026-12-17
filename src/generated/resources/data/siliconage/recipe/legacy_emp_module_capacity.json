@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:energy_cell_hv"
+    },
+    {
+      "item": "siliconage:capacitor"
+    },
+    {
+      "item": "siliconage:capacitor"
+    },
+    {
+      "item": "siliconage:copper_coil"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:emp_module_capacity"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": {
+      "item": "siliconage:energy_cell_lv"
+    },
+    "P": {
+      "tag": "minecraft:planks"
+    },
+    "T": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "W": {
+      "item": "siliconage:cable_copper_insulated"
+    }
+  },
+  "pattern": [
+    "PPP",
+    "WEW",
+    "PTP"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_energy_storage"
+  }
+}

@@ -3,20 +3,20 @@
   "category": "misc",
   "group": "tanks",
   "key": {
-    "C": {
-      "item": "siliconage:lead_glass"
+    "G": {
+      "item": "minecraft:glass"
     },
-    "P": {
+    "I": {
       "item": "siliconage:ingot_tungsten"
     },
-    "T": {
+    "X": {
       "item": "siliconage:tank_titanium"
     }
   },
   "pattern": [
-    "CPC",
-    "PTP",
-    "CPC"
+    "IGI",
+    "GXG",
+    "IGI"
   ],
   "result": {
     "count": 1,

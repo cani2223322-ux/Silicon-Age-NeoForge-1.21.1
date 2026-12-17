@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "M": {
+      "item": "siliconage:matter_capsule"
+    },
+    "N": {
+      "item": "siliconage:nb3_sn_plate"
+    },
+    "S": {
+      "item": "siliconage:cable_singular"
+    },
+    "Z": {
+      "item": "minecraft:nether_star"
+    }
+  },
+  "pattern": [
+    "NZN",
+    "SMS",
+    "NZN"
+  ],
+  "result": {
+    "count": 2,
+    "id": "siliconage:bridge_focuser"
+  }
+}

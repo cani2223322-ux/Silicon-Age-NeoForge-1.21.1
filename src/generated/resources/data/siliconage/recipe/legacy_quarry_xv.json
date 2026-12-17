@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_exo"
+    },
+    "E": {
+      "item": "siliconage:drill_head_exo"
+    },
+    "F": {
+      "item": "siliconage:fusion_core"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "Q": {
+      "item": "siliconage:quarry_ev"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "HFH",
+    "XQX",
+    "CEC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:quarry_xv"
+  }
+}

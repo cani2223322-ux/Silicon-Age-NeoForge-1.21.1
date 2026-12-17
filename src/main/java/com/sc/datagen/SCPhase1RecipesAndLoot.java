@@ -90,33 +90,7 @@ public final class SCPhase1RecipesAndLoot {
             }
         }
 
-        // 3. Smelting & Blasting of crushed / purified / dust -> ingot
-        for (Material m : Material.values()) {
-            if (m == Material.ALUMINIUM || m == Material.MAGNESIUM) {
-                continue; // Al2O3 and MgO require electrolysis / Kroll
-            }
-            Item targetIngot = m == Material.IRON ? Items.IRON_INGOT
-                    : m == Material.GOLD ? Items.GOLD_INGOT
-                    : m.hasIngot ? SCContent1.MATERIAL_ITEMS.get(m).get(MaterialItemKind.INGOT).get()
-                    : null;
-            if (targetIngot == null) {
-                continue;
-            }
-            for (MaterialItemKind k : new MaterialItemKind[]{
-                    MaterialItemKind.CRUSHED_ORE,
-                    MaterialItemKind.PURIFIED_CRUSHED_ORE,
-                    MaterialItemKind.DUST
-            }) {
-                if (!m.has(k)) {
-                    continue;
-                }
-                if (m == Material.COPPER && k == MaterialItemKind.CRUSHED_ORE) {
-                    continue; // Already emitted in Phase 0C
-                }
-                Item src = SCContent1.MATERIAL_ITEMS.get(m).get(k).get();
-                cook(out, src, targetIngot, 0.7F, m.itemId(k) + "_to_ingot_" + m.stem());
-            }
-        }
+        addProcessingRecipes(out);
 
         // 4. Hevea, Latex -> Rubber, Lead Glass
         Item latex = SCContent1.SIMPLE_COMPONENTS.get(SimpleComponentId.LATEX).get();
@@ -163,6 +137,40 @@ public final class SCPhase1RecipesAndLoot {
                 .define('L', leadIngot)
                 .unlockedBy("has_lead", hasItem(leadIngot))
                 .save(out, SiliconAgeMod.id("lead_glass"));
+    }
+
+    /**
+     * Non-crafting ore processing recipes: crushed/purified/dust smelting & blasting
+     * (excluding Al/Mg which require electrolysis/Kroll) and all Phase 1 Crusher recipes.
+     */
+    public static void addProcessingRecipes(RecipeOutput out) {
+        // 3. Smelting & Blasting of crushed / purified / dust -> ingot
+        for (Material m : Material.values()) {
+            if (m == Material.ALUMINIUM || m == Material.MAGNESIUM) {
+                continue; // Al2O3 and MgO require electrolysis / Kroll
+            }
+            Item targetIngot = m == Material.IRON ? Items.IRON_INGOT
+                    : m == Material.GOLD ? Items.GOLD_INGOT
+                    : m.hasIngot ? SCContent1.MATERIAL_ITEMS.get(m).get(MaterialItemKind.INGOT).get()
+                    : null;
+            if (targetIngot == null) {
+                continue;
+            }
+            for (MaterialItemKind k : new MaterialItemKind[]{
+                    MaterialItemKind.CRUSHED_ORE,
+                    MaterialItemKind.PURIFIED_CRUSHED_ORE,
+                    MaterialItemKind.DUST
+            }) {
+                if (!m.has(k)) {
+                    continue;
+                }
+                if (m == Material.COPPER && k == MaterialItemKind.CRUSHED_ORE) {
+                    continue; // Already emitted in Phase 0C
+                }
+                Item src = SCContent1.MATERIAL_ITEMS.get(m).get(k).get();
+                cook(out, src, targetIngot, 0.7F, m.itemId(k) + "_to_ingot_" + m.stem());
+            }
+        }
 
         // 5. Phase 1 Crusher Recipes for all ores + coal + diamond + raw vanilla ores
         Map<OreEntry, Material> oreToMat = new EnumMap<>(OreEntry.class);

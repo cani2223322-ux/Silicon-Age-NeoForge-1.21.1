@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": {
+      "item": "siliconage:quartz_emitter"
+    },
+    "L": {
+      "item": "siliconage:polymer_plate"
+    },
+    "T": {
+      "item": "siliconage:ti_plate"
+    },
+    "V": {
+      "item": "siliconage:battery_ev"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "LIL",
+    "TXT",
+    "TVT"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_remote"
+  }
+}

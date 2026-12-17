@@ -187,6 +187,11 @@ public final class SCPhase7DataGen {
                 .save(out, SiliconAgeMod.id("phase7/" + id));
     }
 
+    public static void addSpecialRecipes(RecipeOutput out) {
+        SpecialRecipeBuilder.special(PasteRepairRecipe::new)
+                .save(out, SiliconAgeMod.id("phase7/paste_repair"));
+    }
+
     public static void addRecipes(RecipeOutput out) {
         SpecialRecipeBuilder.special(PasteRepairRecipe::new)
                 .save(out, SiliconAgeMod.id("phase7/paste_repair"));

@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": {
+      "item": "siliconage:diamond_blade"
+    },
+    "X": {
+      "item": "siliconage:drill_head_tungsten"
+    }
+  },
+  "pattern": [
+    "D D",
+    "DXD",
+    " D "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:drill_head_diamond"
+  }
+}

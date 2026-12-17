@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_quantum"
+    },
+    "E": {
+      "item": "siliconage:he_loop_module"
+    },
+    "K": {
+      "item": "siliconage:ingot_platinum"
+    },
+    "X": {
+      "item": "siliconage:energy_storage_iv"
+    }
+  },
+  "pattern": [
+    "KCK",
+    "EXE",
+    "KCK"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_storage_qv"
+  }
+}

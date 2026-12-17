@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:dust_carbon"
+    },
+    "R": {
+      "item": "siliconage:ceramic_rod"
+    },
+    "W": {
+      "item": "siliconage:cable_copper_bare"
+    }
+  },
+  "pattern": [
+    " W ",
+    "RCR",
+    " W "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:resistor"
+  }
+}

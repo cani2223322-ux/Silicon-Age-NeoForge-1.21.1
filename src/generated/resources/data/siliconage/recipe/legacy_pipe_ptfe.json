@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:ptfe_sheet"
+    },
+    {
+      "item": "siliconage:ptfe_sheet"
+    }
+  ],
+  "result": {
+    "count": 4,
+    "id": "siliconage:pipe_ptfe"
+  }
+}

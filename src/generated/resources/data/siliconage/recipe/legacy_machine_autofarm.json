@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "minecraft:water_bucket"
+    },
+    "C": {
+      "item": "siliconage:cable_copper_bare"
+    },
+    "H": {
+      "item": "minecraft:iron_hoe"
+    },
+    "I": {
+      "tag": "c:ingots/iron"
+    },
+    "K": {
+      "item": "siliconage:copper_coil"
+    },
+    "S": {
+      "item": "minecraft:wheat_seeds"
+    }
+  },
+  "pattern": [
+    "SHS",
+    "KBK",
+    "ICI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:autofarm"
+  }
+}

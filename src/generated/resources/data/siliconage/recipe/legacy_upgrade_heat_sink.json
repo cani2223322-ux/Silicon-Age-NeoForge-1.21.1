@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "tag": "c:ingots/aluminium"
+    },
+    "C": {
+      "tag": "c:ingots/copper"
+    }
+  },
+  "pattern": [
+    "AAA",
+    "CCC",
+    "AAA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:upgrade_heat_sink"
+  }
+}

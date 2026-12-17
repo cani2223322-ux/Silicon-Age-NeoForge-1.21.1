@@ -10691,5 +10691,17 @@
   "entity.siliconage.caravan_master": "Caravan Master",
   "entity.siliconage.caravan_guard": "Caravan Guard",
   "entity.siliconage.wanted_renegade": "Wanted Renegade",
-  "entity.siliconage.gatherer": "Gatherer"
+  "entity.siliconage.gatherer": "Gatherer",
+  "gui.siliconage.upgrades": "Upgrades",
+  "sc.converter.module.amplifier": "Amplifier: increases throughput",
+  "sc.converter.module.efficiency": "Efficiency Module: reduces conversion loss",
+  "sc.converter.module.card_mekanism": "Mekanism Card: energy exchange (J / FE)",
+  "sc.converter.module.card_galacticraft": "Compatibility Card: space energy (FE)",
+  "sc.converter.module.max_effective": "Effective up to %d",
+  "sc.crystal.split": "Sneak + right-click: split into two halves",
+  "sc.crystal.pair": "Pair #%s",
+  "sc.crystal.half": "Half %d of 2",
+  "sc.crystal.life": "Life: %d / %d",
+  "sc.tooltip.wl.empty": "Right-click a transmitter to bind",
+  "sc.tooltip.wl.clear": "Sneak + right-click air to clear"
 }

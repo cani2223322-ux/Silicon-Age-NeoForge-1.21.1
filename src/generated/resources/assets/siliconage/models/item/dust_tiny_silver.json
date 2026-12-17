@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "siliconage:item/dust_tiny_silver"
+    "layer0": "siliconage:item/tiny_dust_ic2_base"
   }
 }

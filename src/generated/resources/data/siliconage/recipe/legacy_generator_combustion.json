@@ -1,0 +1,31 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:iron_ingot"
+    },
+    {
+      "item": "minecraft:iron_ingot"
+    },
+    {
+      "item": "minecraft:iron_ingot"
+    },
+    {
+      "item": "minecraft:iron_ingot"
+    },
+    {
+      "item": "siliconage:combustion_chamber"
+    },
+    {
+      "item": "siliconage:cable_copper_bare"
+    },
+    {
+      "item": "siliconage:cable_copper_bare"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:combustion"
+  }
+}

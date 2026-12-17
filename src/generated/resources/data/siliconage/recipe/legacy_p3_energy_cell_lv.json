@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "tag": "c:ingots/steel"
+    },
+    {
+      "item": "siliconage:cable_copper_bare"
+    },
+    {
+      "item": "siliconage:cable_copper_bare"
+    },
+    {
+      "tag": "c:ingots/lead"
+    },
+    {
+      "tag": "c:ingots/lead"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_cell_lv"
+  }
+}

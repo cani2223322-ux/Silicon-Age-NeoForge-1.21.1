@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "H": {
+      "item": "siliconage:he_loop_module"
+    },
+    "M": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "T": {
+      "item": "siliconage:ti_plate"
+    },
+    "X": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    " H ",
+    "MXM",
+    " T "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:converter_module_card_galacticraft"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": {
+      "item": "siliconage:cable_exo"
+    },
+    "H": {
+      "tag": "c:ingots/hafnium"
+    },
+    "L": {
+      "item": "siliconage:he_loop_module"
+    }
+  },
+  "pattern": [
+    "HEH",
+    "ELE",
+    "HEH"
+  ],
+  "result": {
+    "count": 4,
+    "id": "siliconage:cable_singular"
+  }
+}

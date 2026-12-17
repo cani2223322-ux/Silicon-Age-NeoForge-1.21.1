@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "siliconage:cable_exo"
+    },
+    "F": {
+      "item": "siliconage:fusion_core"
+    },
+    "H": {
+      "item": "siliconage:ingot_hafnium"
+    },
+    "M": {
+      "item": "siliconage:silicon_material_singular_matrix"
+    },
+    "X": {
+      "item": "siliconage:energy_storage_xv"
+    }
+  },
+  "pattern": [
+    "CFC",
+    "MX ",
+    "HCH"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:energy_storage_sv"
+  }
+}

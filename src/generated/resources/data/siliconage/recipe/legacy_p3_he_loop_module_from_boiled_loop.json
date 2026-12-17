@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:combat_loot_boiled_loop"
+    },
+    {
+      "item": "siliconage:liquid_he_cell"
+    },
+    {
+      "item": "siliconage:cable_superconductor"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:he_loop_module"
+  }
+}
