@@ -110,7 +110,13 @@ public class EnergyConverterMenu extends AbstractContainerMenu
                 ? be.getModuleInventory()
                 : new ItemStackHandler(6);
 
-        addSlot(new SlotItemHandler(charge, 0, 18, 56));
+        addSlot(new SlotItemHandler(charge, 0, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y));
+
+        if (be != null) {
+            syncedState[6] = be.outputTier().ordinal();
+            syncedState[7] = be.getConversionDir();
+            syncedState[8] = be.effectiveLossPercent();
+        }
 
         for (int i = 0; i < 6; i++) {
             addSlot(new SlotItemHandler(
