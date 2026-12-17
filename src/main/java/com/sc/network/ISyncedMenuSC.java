@@ -3,6 +3,7 @@ package com.sc.network;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.SimpleFluidContent;
 
 public interface ISyncedMenuSC {
@@ -24,4 +25,14 @@ public interface ISyncedMenuSC {
      * допустимость buttonId, диапазон arg и права игрока.
      */
     void handleClientButton(ServerPlayer player, BlockPos pos, int buttonId, int arg);
+
+    default void handleConduitFilterAction(
+            ServerPlayer player,
+            BlockPos pos,
+            int kindOrd,
+            int sideOrd,
+            int action,
+            int slot,
+            ItemStack sample
+    ) {}
 }

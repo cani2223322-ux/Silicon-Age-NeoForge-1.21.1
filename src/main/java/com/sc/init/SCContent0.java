@@ -26,6 +26,7 @@ import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.inventory.MenuType;
+import com.sc.item.ItemConduitSC;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -266,7 +267,11 @@ public final class SCContent0 {
                             .icon(() -> new ItemStack(CRUSHER.get()))
                             .displayItems((parameters, output) -> {
                                 for (var entry : SCRegistries.ITEMS.getEntries()) {
-                                    output.accept(entry.get());
+                                    switch (entry.getId().getPath()) {
+                                        case "item_filter_basic", "item_filter_advanced",
+                                             "fluid_filter", "conduit_bundle" -> {}
+                                        default -> output.accept(entry.get());
+                                    }
                                 }
                             })
                             .build()
@@ -285,7 +290,7 @@ public final class SCContent0 {
 
         registerItem(
                 id,
-                () -> new BlockItem(block.get(), new Item.Properties()),
+                () -> ItemConduitSC.create(block.get()),
                 bookKey
         );
 

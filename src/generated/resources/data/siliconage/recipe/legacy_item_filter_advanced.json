@@ -1,24 +1,29 @@
-{
-  "type": "minecraft:crafting_shaped",
-  "category": "misc",
-  "key": {
-    "C": {
-      "item": "minecraft:comparator"
-    },
-    "F": {
-      "item": "siliconage:item_filter_basic"
-    },
-    "G": {
-      "tag": "c:ingots/gold"
-    }
-  },
-  "pattern": [
-    " G ",
-    "CFC",
-    " G "
-  ],
-  "result": {
-    "count": 1,
-    "id": "siliconage:item_filter_advanced"
-  }
+﻿{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "key":  {
+                "C":  {
+                          "item":  "minecraft:comparator"
+                      },
+                "F":  {
+                          "item":  "siliconage:item_filter_basic"
+                      },
+                "G":  {
+                          "tag":  "c:ingots/gold"
+                      }
+            },
+    "pattern":  [
+                    " G ",
+                    "CFC",
+                    " G "
+                ],
+    "result":  {
+                   "count":  1,
+                   "id":  "siliconage:item_filter_advanced"
+               },
+    "neoforge:conditions":  [
+                                {
+                                    "type":  "neoforge:false"
+                                }
+                            ]
 }

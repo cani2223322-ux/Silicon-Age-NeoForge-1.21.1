@@ -12,6 +12,8 @@ import com.sc.client.gui.SolidFuelGeneratorScreen;
 import com.sc.client.gui.WirelessScreen;
 import com.sc.client.render.ConduitBundleRendererSC;
 import com.sc.client.render.TankRendererSC;
+import com.sc.client.render.WorkZoneRendererSC;
+import com.sc.init.SCContent5;
 import com.sc.init.SCContent0;
 import com.sc.init.SCContent2;
 import com.sc.init.SCContent3;
@@ -123,6 +125,14 @@ public final class SCClientEvents {
         event.registerBlockEntityRenderer(
                 SCContent3.CONDUIT_BUNDLE_BE.get(),
                 ConduitBundleRendererSC::new
+        );
+        event.registerBlockEntityRenderer(
+                SCContent5.FARM_BE.get(),
+                WorkZoneRendererSC::forFarm
+        );
+        event.registerBlockEntityRenderer(
+                SCContent4.MACHINE_BE.get(),
+                WorkZoneRendererSC::forMachine
         );
     }
 

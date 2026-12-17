@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.inventory.MenuType;
+import com.sc.item.ItemConduitSC;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -71,15 +72,18 @@ public final class SCContent3 {
                     "conduit_bundle",
                     () -> new BlockConduitBundleSC(
                             () -> SCContent3.CONDUIT_BUNDLE_BE.get(),
-                            (sp, be) -> sp.openMenu(
+                            (sp, be, hitSide) -> sp.openMenu(
                                     new SimpleMenuProvider(
                                             (id, inv, p) -> new ConduitBundleMenu(
                                                     SCContent3.CONDUIT_BUNDLE_MENU.get(),
-                                                    id, inv, be
+                                                    id, inv, be, hitSide
                                             ),
                                             be.getBlockState().getBlock().getName()
                                     ),
-                                    be.getBlockPos()
+                                    buf -> {
+                                        buf.writeBlockPos(be.getBlockPos());
+                                        buf.writeByte(hitSide.get3DDataValue());
+                                    }
                             ),
                             cableType -> SCContent2.cable(cableType).asItem(),
                             pipeType -> SCContent3.PIPES.get(pipeType).asItem(),
@@ -320,7 +324,7 @@ public final class SCContent3 {
         SCBookLinks.bind(block, bookKey);
         registerItem(
                 id,
-                () -> new BlockItem(block.get(), new Item.Properties()),
+                () -> ItemConduitSC.create(block.get()),
                 bookKey
         );
         return block;

@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.inventory.MenuType;
+import com.sc.item.ItemConduitSC;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -686,7 +687,7 @@ public final class SCContent2 {
         SCBookLinks.bind(block, bookKey);
         registerItem(
                 id,
-                () -> new BlockItem(block.get(), new Item.Properties()),
+                () -> ItemConduitSC.create(block.get()),
                 bookKey
         );
         return block;

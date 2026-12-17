@@ -47,7 +47,8 @@ public final class SiliconAgeJadePlugin implements IWailaPlugin {
                         data,
                         accessor.getLevel(),
                         accessor.getPosition(),
-                        accessor.getBlockEntity()
+                        accessor.getBlockEntity(),
+                        accessor.getSide()
                 );
             }
         }
@@ -56,7 +57,8 @@ public final class SiliconAgeJadePlugin implements IWailaPlugin {
         public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
             if (BuiltInRegistries.BLOCK.getKey(accessor.getBlock())
                     .getNamespace().equals(SiliconAgeMod.MODID)) {
-                SCCompatInspector.buildTooltipLines(accessor.getServerData()).forEach(tooltip::add);
+                SCCompatInspector.buildTooltipLines(accessor.getServerData())
+                        .forEach(tooltip::add);
             }
         }
     }

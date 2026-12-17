@@ -154,6 +154,7 @@ public class BlockFarmSC extends Block implements EntityBlock {
         }
         public int getDoneOps() { return doneOps; }
         public int halfSize() { return 4+2*Math.min(2,upgradeCount(UpgradeType.FARM_RANGE)); }
+        public int getRadius() { return halfSize(); }
         @Override public boolean isEnergySink(@Nullable Direction side) { return true; }
         @Override public boolean isEnergySource(@Nullable Direction side) { return false; }
         @Override public boolean canAcceptUpgrade(UpgradeType t) {

@@ -45,7 +45,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
-import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -66,9 +65,13 @@ public class BlockConduitBundleSC extends Block
     private final Supplier<BlockEntityType<BlockEntityConduitBundleSC>>
             beTypeSupplier;
 
+    @FunctionalInterface
+    public interface MenuOpener {
+        void open(ServerPlayer player, BlockEntityConduitBundleSC be, Direction hitSide);
+    }
+
     @Nullable
-    private final BiConsumer<ServerPlayer, BlockEntityConduitBundleSC>
-            menuOpener;
+    private final MenuOpener menuOpener;
 
     private final Function<CableType, Item> cableItemLookup;
     private final Function<PipeType, Item> pipeItemLookup;
@@ -76,7 +79,7 @@ public class BlockConduitBundleSC extends Block
 
     public BlockConduitBundleSC(
             Supplier<BlockEntityType<BlockEntityConduitBundleSC>> beTypeSupplier,
-            @Nullable BiConsumer<ServerPlayer, BlockEntityConduitBundleSC> menuOpener,
+            @Nullable MenuOpener menuOpener,
             Function<CableType, Item> cableItemLookup,
             Function<PipeType, Item> pipeItemLookup,
             Supplier<Item> tubeItemSupplier,
@@ -369,8 +372,42 @@ public class BlockConduitBundleSC extends Block
             return false;
         }
 
-        if (!level.isClientSide) {
-            StringBuilder status = new StringBuilder(dir.getName());
+        if (level instanceof ServerLevel sl) {
+            if (player != null && player.isShiftKeyDown()) {
+                Item item = null;
+                CableType cable = be.getCable();
+                PipeType pipe = be.getPipeType();
+
+                if (cable != null) {
+                    be.removeCable();
+                    item = cableItemLookup.apply(cable);
+                } else if (pipe != null) {
+                    be.removePipe();
+                    item = pipeItemLookup.apply(pipe);
+                } else if (be.hasChannel(ConduitKind.TUBE)) {
+                    be.removeTube();
+                    item = tubeItemSupplier.get();
+                } else {
+                    return false;
+                }
+
+                dropItem(sl, pos, item);
+                if (be.isEmpty()) {
+                    level.removeBlock(pos, false);
+                } else {
+                    refreshBundle(level, pos, state, be);
+                }
+                return true;
+            }
+
+            StringBuilder status = new StringBuilder("Сторона: ").append(switch (dir) {
+                case DOWN -> "низ";
+                case UP -> "верх";
+                case NORTH -> "север";
+                case SOUTH -> "юг";
+                case WEST -> "запад";
+                case EAST -> "восток";
+            });
 
             for (ConduitKind kind : KINDS) {
                 if (!be.hasChannel(kind)) {
@@ -380,8 +417,12 @@ public class BlockConduitBundleSC extends Block
                 ConduitMode mode = be.cycleMode(kind, dir, true);
 
                 status.append(" | ")
-                        .append(kind.name())
-                        .append(' ')
+                        .append(switch (kind) {
+                            case CABLE -> "Кабель";
+                            case PIPE -> "Труба";
+                            case TUBE -> "Пневмо";
+                        })
+                        .append(": ")
                         .append(mode.shortLabel(kind));
             }
 
@@ -413,7 +454,7 @@ public class BlockConduitBundleSC extends Block
         }
 
         if (player instanceof ServerPlayer serverPlayer) {
-            menuOpener.accept(serverPlayer, be);
+            menuOpener.open(serverPlayer, be, hit.getDirection());
         }
 
         return InteractionResult.sidedSuccess(level.isClientSide);
@@ -488,7 +529,7 @@ public class BlockConduitBundleSC extends Block
                     dropItem(serverLevel, pos, tubeItemSupplier.get());
                 }
 
-                var inventory = be.getAttachmentInventory();
+                var inventory = be.getSpeedUpgrades();
 
                 for (int slot = 0; slot < inventory.getSlots(); slot++) {
                     ItemStack stack = inventory.getStackInSlot(slot);
@@ -558,11 +599,3 @@ public class BlockConduitBundleSC extends Block
         super.stepOn(level, pos, state, entity);
     }
 }
-
-// Read-only. Сборка не запускалась.
-// Предполагаются сигнатуры отсутствующих исходников:
-// BlockEntityConduitBundleSC(BlockEntityType<?>, BlockPos, BlockState),
-// ConduitMode cycleMode(ConduitKind, Direction),
-// PipeType getPipe(), IItemHandler getAttachmentInventory().
-// Предполагается пакет com.sc.item.ItemWrenchSC.
-// Синхронизация каналов и режимов должна поддерживаться самой BlockEntity.

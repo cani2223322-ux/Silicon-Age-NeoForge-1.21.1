@@ -1,6 +1,7 @@
 package com.sc.blockentity;
 
 import com.sc.block.BlockHeveaCutSC;
+import com.sc.block.BlockLatexCupSC;
 import com.sc.block.BlockMachineSC;
 import com.sc.capability.SCCapabilities;
 import com.sc.component.SCDataComponents;
@@ -275,6 +276,8 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         }
     }
 
+    public int getProgress() { return progress; }
+
     private boolean spend() {
         long cost = getEffectiveEuPerTick();
         if (energyStored < cost) return false;
@@ -296,6 +299,9 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
     public static void serverTick(Level level, BlockPos pos, BlockState state,
                                   BlockEntityMachineSC be) {
         if (level.isClientSide) return;
+        if (be.machineType.isPlantation() && level.getGameTime() % 20L == 0L) {
+            be.updatePlantTreeCount(level, pos);
+        }
         boolean active = false;
         if (be.isEffectivePowerOn()) {
             be.dischargeBattery();
@@ -519,46 +525,125 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         return active;
     }
 
+    private void updatePlantTreeCount(Level level, BlockPos pos) {
+        BlockPos center = pos.offset(plantOffX, 0, plantOffZ);
+        java.util.Set<Long> trunks = new java.util.HashSet<>();
+        for (BlockPos p : BlockPos.betweenClosed(center.offset(-4, -1, -4), center.offset(4, 6, 4))) {
+            if (!level.hasChunkAt(p)) continue;
+            BlockState state = level.getBlockState(p);
+            if (state.is(SCContent1.HEVEA_LOG.get()) || state.getBlock() instanceof BlockHeveaCutSC) {
+                trunks.add(BlockPos.asLong(p.getX(), 0, p.getZ()));
+            }
+        }
+        int count = Math.min(99, trunks.size());
+        if (plantTreeCount != count) {
+            plantTreeCount = count;
+            markDirtyAndSync();
+        }
+    }
+
+    private int findHeveaSapling() {
+        for (int i = 0; i < 3; i++) {
+            if (itemInventory.getStackInSlot(i).is(SCContent1.HEVEA_SAPLING.get().asItem())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private boolean canPlantHevea(Level level, BlockPos p, BlockPos center, BlockState state) {
+        if (!state.isAir()) return false;
+        if ((p.getX() - center.getX()) % 3 != 0 || (p.getZ() - center.getZ()) % 3 != 0) return false;
+        BlockState soil = level.getBlockState(p.below());
+        if (!soil.is(Blocks.DIRT) && !soil.is(Blocks.GRASS_BLOCK)) return false;
+        return SCContent1.HEVEA_SAPLING.get().defaultBlockState().canSurvive(level, p);
+    }
+
+    private boolean canOutputLatex(int amount) {
+        return amount > 0 && insertOutputs(
+                List.of(new ItemStack(SCContent1.component(SimpleComponentId.LATEX).get(), amount)), true);
+    }
+
+    private boolean hasPlantationWork(Level level, BlockPos center, AABB area) {
+        boolean hasSapling = findHeveaSapling() >= 0;
+        for (BlockPos p : BlockPos.betweenClosed(center.offset(-4, -1, -4), center.offset(4, 6, 4))) {
+            if (!level.hasChunkAt(p)) continue;
+            BlockState state = level.getBlockState(p);
+            if (state.getBlock() instanceof BlockHeveaCutSC && state.getValue(BlockHeveaCutSC.FRESH)) {
+                int maxYield = state.getValue(BlockHeveaCutSC.BIG) ? 4 : 3;
+                if (canOutputLatex(maxYield)) return true;
+            }
+            if (state.getBlock() instanceof BlockLatexCupSC) {
+                int amount = state.getValue(BlockLatexCupSC.LEVEL);
+                if (amount > 0 && canOutputLatex(amount)) return true;
+            }
+            if (hasSapling && canPlantHevea(level, p, center, state)) {
+                return true;
+            }
+        }
+        for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, area)) {
+            if (entity.isAlive() && !entity.getItem().isEmpty()
+                    && insertOutputs(List.of(entity.getItem()), true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean plantation(Level level, BlockPos pos) {
         total = 20;
+        BlockPos center = pos.offset(plantOffX, 0, plantOffZ);
+        AABB area = new AABB(
+                center.getX() - 4, center.getY() - 1, center.getZ() - 4,
+                center.getX() + 5, center.getY() + 7, center.getZ() + 5);
+
+        if (!hasPlantationWork(level, center, area)) {
+            if (progress != 0) {
+                progress = 0;
+                setChanged();
+            }
+            return false;
+        }
         if (!spend()) return false;
         if (++progress < total) return true;
         progress = 0;
-        BlockPos center = pos.offset(plantOffX, 0, plantOffZ);
-        int heveaLogs = 0;
-        ItemStack latex = new ItemStack(SCContent1.component(SimpleComponentId.LATEX).get());
+
         for (BlockPos p : BlockPos.betweenClosed(center.offset(-4, -1, -4), center.offset(4, 6, 4))) {
             if (!level.hasChunkAt(p)) continue;
             BlockState state = level.getBlockState(p);
             if (state.getBlock() instanceof BlockHeveaCutSC) {
-                heveaLogs++;
-                if (insertOutputs(List.of(latex), true)) {
-                    BlockState before = state;
-                    BlockHeveaCutSC.harvest(level, p, level.random);
-                    if (!level.getBlockState(p).equals(before)) insertOutputs(List.of(latex), false);
+                if (!state.getValue(BlockHeveaCutSC.FRESH)) continue;
+                int maxYield = state.getValue(BlockHeveaCutSC.BIG) ? 4 : 3;
+                if (!canOutputLatex(maxYield)) continue;
+                int amount = BlockHeveaCutSC.harvest(level, p, level.random);
+                if (amount > 0) {
+                    ItemStack latex = new ItemStack(SCContent1.component(SimpleComponentId.LATEX).get(), amount);
+                    if (!insertOutputs(List.of(latex), false)) Block.popResource(level, p, latex);
                 }
-            } else if (state.is(SCContent1.HEVEA_LOG.get())) {
-                heveaLogs++;
+                continue;
             }
-            if (!state.isAir() || (p.getX() - center.getX()) % 3 != 0
-                    || (p.getZ() - center.getZ()) % 3 != 0) continue;
-            BlockState soil = level.getBlockState(p.below());
-            if (!soil.is(Blocks.GRASS_BLOCK) && !soil.is(Blocks.DIRT)) continue;
-            BlockState sapling = SCContent1.HEVEA_SAPLING.get().defaultBlockState();
-            for (int i = 0; i < 3; i++) {
-                if (itemInventory.getStackInSlot(i).is(sapling.getBlock().asItem())
-                        && sapling.canSurvive(level, p) && level.setBlockAndUpdate(p, sapling)) {
-                    itemInventory.extractItem(i, 1, false);
-                    break;
+            if (state.getBlock() instanceof BlockLatexCupSC) {
+                int amount = state.getValue(BlockLatexCupSC.LEVEL);
+                if (amount <= 0 || !canOutputLatex(amount)) continue;
+                if (level.setBlock(p, state.setValue(BlockLatexCupSC.LEVEL, 0), Block.UPDATE_ALL)) {
+                    ItemStack latex = new ItemStack(SCContent1.component(SimpleComponentId.LATEX).get(), amount);
+                    if (!insertOutputs(List.of(latex), false)) Block.popResource(level, p, latex);
                 }
+                continue;
+            }
+            if (!state.isAir()) continue;
+            int slot = findHeveaSapling();
+            if (slot < 0 || !canPlantHevea(level, p, center, state)) continue;
+            BlockState sapling = SCContent1.HEVEA_SAPLING.get().defaultBlockState();
+            if (level.setBlockAndUpdate(p, sapling)) {
+                itemInventory.extractItem(slot, 1, false);
             }
         }
-        plantTreeCount = Math.min(99, (heveaLogs + 3) / 4);
-        AABB area = new AABB(
-                center.getX() - 4, center.getY() - 1, center.getZ() - 4,
-                center.getX() + 5, center.getY() + 7, center.getZ() + 5);
         for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, area)) {
-            if (entity.isAlive() && insertOutputs(List.of(entity.getItem()), false)) entity.discard();
+            if (entity.isAlive() && !entity.getItem().isEmpty()
+                    && insertOutputs(List.of(entity.getItem()), false)) {
+                entity.discard();
+            }
         }
         return true;
     }

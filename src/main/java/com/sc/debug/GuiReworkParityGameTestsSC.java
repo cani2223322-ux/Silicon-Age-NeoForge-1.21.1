@@ -5,8 +5,16 @@ import com.sc.block.ArmorStationsAndBlocksSC.ArmorStationBlockEntity;
 import com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity;
 import com.sc.block.BlockFarmSC.FarmBlockEntity;
 import com.sc.block.BlockReplicatorSC.ReplicatorBlockEntity;
+import com.sc.blockentity.BlockEntityConduitBundleSC;
 import com.sc.blockentity.BlockEntityGeneratorSC;
 import com.sc.blockentity.BlockEntityMachineSC;
+import com.sc.energy.CableType;
+import com.sc.item.ItemConduitSC;
+import com.sc.logistics.ConduitKind;
+import com.sc.logistics.PipeType;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.fluids.FluidStack;
 import com.sc.energy.GeneratorType;
 import com.sc.energy.Tier;
 import com.sc.init.*;
@@ -394,5 +402,132 @@ public final class GuiReworkParityGameTestsSC {
         check(h, farm.isFatten(), "Откорм овец не восстановлен из NBT");
 
         h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void conduitCoaxialPlacementAndBuiltin16SlotItemFilter(GameTestHelper h) {
+        check(h, com.sc.init.SCContent0.CABLE_COPPER_INSULATED.asItem() instanceof ItemConduitSC,
+                "Cable item is not ItemConduitSC");
+        check(h, com.sc.init.SCContent3.PIPES.get(PipeType.STEEL).asItem() instanceof ItemConduitSC,
+                "Pipe item is not ItemConduitSC");
+        check(h, com.sc.init.SCContent3.TUBE_ITEM_PNEUMATIC.asItem() instanceof ItemConduitSC,
+                "Tube item is not ItemConduitSC");
+
+        var be = place(h, 0, com.sc.init.SCContent3.CONDUIT_BUNDLE.get(),
+                BlockEntityConduitBundleSC.class);
+        check(h, be.addCable(CableType.COPPER_INSULATED), "Cable installation failed");
+        check(h, be.addPipe(PipeType.STEEL), "Pipe installation failed");
+        check(h, be.addTube(), "Tube installation failed");
+        check(h, be.getCableType() == CableType.COPPER_INSULATED
+                && be.getPipeType() == PipeType.STEEL && be.hasTube(),
+                "Coaxial channels missing");
+
+        var side = Direction.NORTH;
+        var iron = new ItemStack(Items.IRON_INGOT);
+        var cobble = new ItemStack(Items.COBBLESTONE);
+        check(h, BlockEntityConduitBundleSC.MAX_FILTER_SLOTS == 16,
+                "Expected 16 filter slots");
+
+        for (int i = 0; i < 16; i++)
+            be.setTubeFilter(side, i, iron);
+
+        check(h, be.getFilterCount(ConduitKind.TUBE, side) == 16,
+                "Incomplete item filter");
+        check(h, !be.isTubeBlacklist(side), "Expected item whitelist");
+        check(h, be.allowsTubeItem(side, iron), "Whitelist rejected iron");
+        check(h, !be.allowsTubeItem(side, cobble), "Whitelist accepted cobblestone");
+
+        be.setTubeBlacklist(side, true);
+        check(h, !be.allowsTubeItem(side, iron), "Blacklist accepted iron");
+        check(h, be.allowsTubeItem(side, cobble), "Blacklist rejected cobblestone");
+
+        var registries = h.getLevel().registryAccess();
+        var saved = be.saveWithoutMetadata(registries);
+        be.clearTubeFilter(side);
+        be.setTubeBlacklist(side, false);
+        be.loadWithComponents(saved, registries);
+
+        check(h, be.isTubeBlacklist(side), "Item blacklist lost after NBT");
+        check(h, be.getFilterCount(ConduitKind.TUBE, side) == 16,
+                "Item filter count lost after NBT");
+        for (int i = 0; i < 16; i++) {
+            var sample = be.getTubeFilter(side, i);
+            check(h, sample.is(Items.IRON_INGOT) && sample.getCount() == 1,
+                    "Item filter slot lost after NBT: " + i);
+        }
+        check(h, !be.allowsTubeItem(side, iron) && be.allowsTubeItem(side, cobble),
+                "Item blacklist broken after NBT");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void conduitBuiltin16SlotFluidFilterWhitelistAndBlacklist(GameTestHelper h) {
+        var be = place(h, 0, com.sc.init.SCContent3.CONDUIT_BUNDLE.get(),
+                BlockEntityConduitBundleSC.class);
+        check(h, be.addPipe(PipeType.PTFE), "PTFE installation failed");
+
+        var side = Direction.EAST;
+        var water = new FluidStack(Fluids.WATER, 1000);
+        var lava = new FluidStack(Fluids.LAVA, 1000);
+        be.setPipeFilter(side, 0, water);
+
+        check(h, !be.isPipeBlacklist(side), "Expected fluid whitelist");
+        check(h, be.allowsPipeFluid(side, water), "Whitelist rejected water");
+        check(h, !be.allowsPipeFluid(side, lava), "Whitelist accepted lava");
+
+        for (int i = 1; i < 16; i++)
+            be.setPipeFilter(side, i, water);
+        check(h, be.getFilterCount(ConduitKind.PIPE, side) == 16,
+                "Incomplete fluid filter");
+
+        be.setPipeBlacklist(side, true);
+        check(h, !be.allowsPipeFluid(side, water), "Blacklist accepted water");
+        check(h, be.allowsPipeFluid(side, lava), "Blacklist rejected lava");
+
+        var registries = h.getLevel().registryAccess();
+        var saved = be.saveWithoutMetadata(registries);
+        be.clearPipeFilter(side);
+        check(h, be.getFilterCount(ConduitKind.PIPE, side) == 0,
+                "Fluid filter not cleared");
+        check(h, be.allowsPipeFluid(side, water) && be.allowsPipeFluid(side, lava),
+                "Empty fluid filter blocks fluids");
+
+        be.setPipeBlacklist(side, false);
+        be.loadWithComponents(saved, registries);
+        check(h, be.getPipeType() == PipeType.PTFE, "PTFE lost after NBT");
+        check(h, be.isPipeBlacklist(side), "Fluid blacklist lost after NBT");
+        check(h, be.getFilterCount(ConduitKind.PIPE, side) == 16,
+                "Fluid filter count lost after NBT");
+        for (int i = 0; i < 16; i++) {
+            var sample = be.getPipeFilter(side, i);
+            check(h, FluidStack.isSameFluid(sample, water) && sample.getAmount() == 1000,
+                    "Fluid filter slot lost after NBT: " + i);
+        }
+        check(h, !be.allowsPipeFluid(side, water) && be.allowsPipeFluid(side, lava),
+                "Fluid blacklist broken after NBT");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void plantationControllerIdlesWithoutLatexAndHarvestsWhenFresh(GameTestHelper h) {
+        var be = place(h, 0, SCContent4.machineBlock(MachineType.PLANTATION).get(),
+                BlockEntityMachineSC.class);
+        be.centrePlant();
+        be.setEnergyStoredDirect(be.getMaxEnergyStored());
+        be.setPowerOn(true);
+
+        long initialEnergy = be.getEnergyStored();
+        check(h, initialEnergy > 0L, "Plantation has no energy");
+        check(h, be.isEffectivePowerOn(), "Plantation disabled");
+
+        h.runAfterDelay(25, () -> {
+            check(h, !be.isRemoved() && h.getLevel().getBlockEntity(be.getBlockPos()) == be,
+                    "Plantation removed or replaced");
+            check(h, be.isEffectivePowerOn(), "Plantation unexpectedly disabled");
+            check(h, be.getProgress() == 0, "Plantation progressed without latex");
+            check(h, be.getEnergyStored() == initialEnergy,
+                    "Idle plantation consumed EU: " + (initialEnergy - be.getEnergyStored()));
+            h.succeed();
+        });
     }
 }

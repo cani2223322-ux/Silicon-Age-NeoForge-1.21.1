@@ -1,0 +1,152 @@
+package com.sc.client.render;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.sc.block.BlockFarmSC;
+import com.sc.blockentity.BlockEntityMachineSC;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.AABB;
+
+public final class WorkZoneRendererSC<T extends BlockEntity>
+        implements BlockEntityRenderer<T> {
+
+    private record Zone(AABB box, float r, float g, float b) {}
+
+    private final Predicate<T> visible;
+    private final Function<T, Zone> zoneFactory;
+
+    private WorkZoneRendererSC(
+            Predicate<T> visible,
+            Function<T, Zone> zoneFactory
+    ) {
+        this.visible = visible;
+        this.zoneFactory = zoneFactory;
+    }
+
+    public static WorkZoneRendererSC<BlockFarmSC.FarmBlockEntity> forFarm(
+            BlockEntityRendererProvider.Context context
+    ) {
+        return new WorkZoneRendererSC<>(
+                BlockFarmSC.FarmBlockEntity::isShowing,
+                be -> {
+                    int x = be.getOffX();
+                    int y = be.getOffY();
+                    int z = be.getOffZ();
+                    int r = be.getRadius();
+
+                    int height = switch (be.getFarmKind()) {
+                        case AUTOFARM -> 2;
+                        case TREEFARM -> 12;
+                        case LIVESTOCK -> 4;
+                    };
+
+                    AABB box = new AABB(
+                            x - r, y, z - r,
+                            x + r + 1, y + height, z + r + 1
+                    );
+
+                    return switch (be.getFarmKind()) {
+                        case AUTOFARM -> new Zone(box, 0.15F, 0.85F, 1.0F);
+                        case TREEFARM -> new Zone(box, 0.25F, 1.0F, 0.35F);
+                        case LIVESTOCK -> new Zone(box, 1.0F, 0.78F, 0.12F);
+                    };
+                }
+        );
+    }
+
+    public static WorkZoneRendererSC<BlockEntityMachineSC> forMachine(
+            BlockEntityRendererProvider.Context context
+    ) {
+        return new WorkZoneRendererSC<>(
+                be -> be.getMachineType().isPlantation() && be.isPlantShowing(),
+                be -> {
+                    int x = be.getPlantOffX();
+                    int z = be.getPlantOffZ();
+                    return new Zone(
+                            new AABB(x - 4, -1, z - 4, x + 5, 7, z + 5),
+                            0.05F, 1.0F, 0.72F
+                    );
+                }
+        );
+    }
+
+    @Override
+    public void render(
+            T be,
+            float partialTick,
+            PoseStack poseStack,
+            MultiBufferSource buffer,
+            int packedLight,
+            int packedOverlay
+    ) {
+        if (!visible.test(be) || be.getLevel() == null) return;
+
+        Zone zone = zoneFactory.apply(be);
+        AABB box = zone.box();
+        VertexConsumer lines = buffer.getBuffer(RenderType.lines());
+
+        float time = (be.getLevel().getGameTime() % 10000L) + partialTick;
+        float pulse = 0.82F + 0.18F * (float) Math.sin(time * 0.12F);
+
+        poseStack.pushPose();
+        try {
+            LevelRenderer.renderLineBox(
+                    poseStack, lines,
+                    box.inflate(0.002D),
+                    zone.r(), zone.g(), zone.b(), 0.95F
+            );
+
+            double size = 0.065D;
+            for (int i = 0; i < 8; i++) {
+                double x = (i & 1) == 0 ? box.minX : box.maxX;
+                double y = (i & 2) == 0 ? box.minY : box.maxY;
+                double z = (i & 4) == 0 ? box.minZ : box.maxZ;
+                LevelRenderer.renderLineBox(
+                        poseStack, lines,
+                        new AABB(x - size, y - size, z - size, x + size, y + size, z + size),
+                        0.75F + zone.r() * 0.25F,
+                        0.75F + zone.g() * 0.25F,
+                        0.75F + zone.b() * 0.25F,
+                        pulse
+                );
+            }
+
+            double cx = (box.minX + box.maxX) * 0.5D;
+            double cz = (box.minZ + box.maxZ) * 0.5D;
+            LevelRenderer.renderLineBox(
+                    poseStack, lines,
+                    new AABB(cx - 0.015D, box.minY, cz - 0.015D, cx + 0.015D, box.maxY, cz + 0.015D),
+                    zone.r(), zone.g(), zone.b(), pulse * 0.65F
+            );
+            LevelRenderer.renderLineBox(
+                    poseStack, lines,
+                    new AABB(cx - 0.35D, box.minY + 0.01D, cz - 0.35D, cx + 0.35D, box.minY + 0.04D, cz + 0.35D),
+                    zone.r(), zone.g(), zone.b(), pulse
+            );
+        } finally {
+            poseStack.popPose();
+        }
+    }
+
+    @Override
+    public AABB getRenderBoundingBox(T be) {
+        return new AABB(be.getBlockPos()).inflate(18.0D);
+    }
+
+    @Override
+    public boolean shouldRenderOffScreen(T be) {
+        return visible.test(be);
+    }
+
+    @Override
+    public int getViewDistance() {
+        return 96;
+    }
+}

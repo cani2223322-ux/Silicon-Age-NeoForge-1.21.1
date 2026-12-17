@@ -195,31 +195,7 @@ public final class SCPhase3DataGen {
                 .unlockedBy("has_steel", hasItem(ingot(Material.STEEL)))
                 .save(out, SiliconAgeMod.id("disposal_tank"));
 
-        // 4. Filters & Tube Speed Upgrade
-        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, SCContent3.ITEM_FILTER_BASIC.get())
-                .pattern(" P ").pattern("PHP").pattern(" P ")
-                .define('P', Items.PAPER)
-                .define('H', Items.HOPPER)
-                .unlockedBy("has_hopper", hasItem(Items.HOPPER))
-                .save(out, SiliconAgeMod.id("item_filter_basic"));
-
-        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, SCContent3.ITEM_FILTER_ADVANCED.get())
-                .pattern(" G ").pattern("CFC").pattern(" R ")
-                .define('G', ingot(Material.SILVER))
-                .define('C', si(SiliconMaterial.TRANSISTOR))
-                .define('F', SCContent3.ITEM_FILTER_BASIC.get())
-                .define('R', Items.REDSTONE)
-                .unlockedBy("has_filter", hasItem(SCContent3.ITEM_FILTER_BASIC.get()))
-                .save(out, SiliconAgeMod.id("item_filter_advanced"));
-
-        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, SCContent3.FLUID_FILTER.get())
-                .pattern(" P ").pattern("BHB").pattern(" P ")
-                .define('P', Items.PAPER)
-                .define('B', Items.BUCKET)
-                .define('H', si(SiliconMaterial.TRANSISTOR))
-                .unlockedBy("has_bucket", hasItem(Items.BUCKET))
-                .save(out, SiliconAgeMod.id("fluid_filter"));
-
+        // 4. Tube Speed Upgrade (filters are built into conduit pipes/tubes)
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, SCContent3.TUBE_SPEED_UPGRADE.get(), 2)
                 .pattern(" R ").pattern("ATA").pattern(" P ")
                 .define('R', Items.REDSTONE)

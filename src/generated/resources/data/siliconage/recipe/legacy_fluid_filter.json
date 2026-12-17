@@ -1,24 +1,29 @@
-{
-  "type": "minecraft:crafting_shaped",
-  "category": "misc",
-  "key": {
-    "B": {
-      "item": "minecraft:bucket"
-    },
-    "P": {
-      "item": "minecraft:paper"
-    },
-    "W": {
-      "item": "siliconage:cable_copper_bare"
-    }
-  },
-  "pattern": [
-    " P ",
-    "PBP",
-    " W "
-  ],
-  "result": {
-    "count": 1,
-    "id": "siliconage:fluid_filter"
-  }
+﻿{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "key":  {
+                "B":  {
+                          "item":  "minecraft:bucket"
+                      },
+                "P":  {
+                          "item":  "minecraft:paper"
+                      },
+                "W":  {
+                          "item":  "siliconage:cable_copper_bare"
+                      }
+            },
+    "pattern":  [
+                    " P ",
+                    "PBP",
+                    " W "
+                ],
+    "result":  {
+                   "count":  1,
+                   "id":  "siliconage:fluid_filter"
+               },
+    "neoforge:conditions":  [
+                                {
+                                    "type":  "neoforge:false"
+                                }
+                            ]
 }

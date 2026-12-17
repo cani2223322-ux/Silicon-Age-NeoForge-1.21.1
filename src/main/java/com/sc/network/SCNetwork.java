@@ -12,6 +12,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -44,6 +45,12 @@ public final class SCNetwork {
                 MenuButtonClickPayload.TYPE,
                 MenuButtonClickPayload.STREAM_CODEC,
                 SCNetwork::handleButtonClick
+        );
+
+        registrar.playToServer(
+                ConduitFilterActionPayload.TYPE,
+                ConduitFilterActionPayload.STREAM_CODEC,
+                SCNetwork::handleConduitFilterAction
         );
     }
 
@@ -182,6 +189,57 @@ public final class SCNetwork {
         }
     }
 
+    public record ConduitFilterActionPayload(
+            int containerId,
+            BlockPos pos,
+            int kindOrd,
+            int sideOrd,
+            int action,
+            int slot,
+            ItemStack sample
+    ) implements CustomPacketPayload {
+
+        public static final CustomPacketPayload.Type<ConduitFilterActionPayload> TYPE =
+                new CustomPacketPayload.Type<>(SiliconAgeMod.id("conduit_filter_action"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, ConduitFilterActionPayload>
+                STREAM_CODEC = StreamCodec.of(
+                        (buf, p) -> {
+                            ByteBufCodecs.VAR_INT.encode(buf, p.containerId);
+                            BlockPos.STREAM_CODEC.encode(buf, p.pos);
+                            ByteBufCodecs.VAR_INT.encode(buf, p.kindOrd);
+                            ByteBufCodecs.VAR_INT.encode(buf, p.sideOrd);
+                            ByteBufCodecs.VAR_INT.encode(buf, p.action);
+                            ByteBufCodecs.VAR_INT.encode(buf, p.slot);
+                            ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, p.sample);
+                        },
+                        buf -> new ConduitFilterActionPayload(
+                                ByteBufCodecs.VAR_INT.decode(buf),
+                                BlockPos.STREAM_CODEC.decode(buf),
+                                ByteBufCodecs.VAR_INT.decode(buf),
+                                ByteBufCodecs.VAR_INT.decode(buf),
+                                ByteBufCodecs.VAR_INT.decode(buf),
+                                ByteBufCodecs.VAR_INT.decode(buf),
+                                ItemStack.OPTIONAL_STREAM_CODEC.decode(buf)
+                        )
+                );
+
+        public ConduitFilterActionPayload {
+            pos = Objects.requireNonNull(pos, "pos").immutable();
+            sample = Objects.requireNonNull(sample, "sample").copy();
+        }
+
+        @Override
+        public ItemStack sample() {
+            return sample.copy();
+        }
+
+        @Override
+        public CustomPacketPayload.Type<ConduitFilterActionPayload> type() {
+            return TYPE;
+        }
+    }
+
     private static void handleMenuState(
             MenuStateSyncPayload payload,
             IPayloadContext context
@@ -225,6 +283,37 @@ public final class SCNetwork {
         );
     }
 
+    private static void handleConduitFilterAction(
+            ConduitFilterActionPayload payload,
+            IPayloadContext context
+    ) {
+        if (!(context.player() instanceof ServerPlayer sp)) {
+            return;
+        }
+
+        AbstractContainerMenu current = sp.containerMenu;
+        BlockPos pos = payload.pos();
+
+        if (current == null
+                || current.containerId != payload.containerId()
+                || !(current instanceof ISyncedMenuSC menu)
+                || !Objects.equals(menu.getMenuBlockPos(), pos)
+                || !sp.mayBuild()
+                || !sp.level().isLoaded(pos)
+                || !current.stillValid(sp)
+                || !(sp.distanceToSqr(Vec3.atCenterOf(pos)) <= MAX_DISTANCE_SQR)
+                || payload.kindOrd() < 0
+                || payload.kindOrd() >= com.sc.logistics.ConduitKind.values().length
+                || payload.sideOrd() < 0 || payload.sideOrd() >= 6) {
+            return;
+        }
+
+        menu.handleConduitFilterAction(
+                sp, pos, payload.kindOrd(), payload.sideOrd(),
+                payload.action(), payload.slot(), payload.sample()
+        );
+    }
+
     public static void sendMenuState(
             ServerPlayer player,
             int containerId,
@@ -245,6 +334,22 @@ public final class SCNetwork {
     ) {
         PacketDistributor.sendToServer(
                 new MenuButtonClickPayload(containerId, pos, buttonId, arg)
+        );
+    }
+
+    public static void sendConduitFilterAction(
+            int containerId,
+            BlockPos pos,
+            int kindOrd,
+            int sideOrd,
+            int action,
+            int slot,
+            ItemStack sample
+    ) {
+        PacketDistributor.sendToServer(
+                new ConduitFilterActionPayload(
+                        containerId, pos, kindOrd, sideOrd, action, slot, sample
+                )
         );
     }
 }

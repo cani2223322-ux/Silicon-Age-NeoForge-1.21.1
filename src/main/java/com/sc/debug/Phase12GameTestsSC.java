@@ -1,6 +1,8 @@
 package com.sc.debug;
 
 import com.sc.SiliconAgeMod;
+import com.sc.block.BlockCableSC;
+import com.sc.blockentity.BlockEntityCableSC;
 import com.sc.blockentity.BlockEntityConduitBundleSC;
 import com.sc.blockentity.BlockEntitySolidFuelGeneratorSC;
 import com.sc.compat.SCCompatInspector;
@@ -15,12 +17,15 @@ import com.sc.logistics.PipeType;
 import com.sc.machine.MachineType;
 import com.sc.material.SiliconMaterial;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -30,11 +35,21 @@ public final class Phase12GameTestsSC {
     private Phase12GameTestsSC() {}
 
     @GameTest(template = "empty", timeoutTicks = 60)
-    public static void adAstraSpaceSuitCommonSiliconCircuitAndCuriosTagsPopulated(GameTestHelper helper) {
-        ItemStack exoHelmet = new ItemStack(SCContent7.armor(ArmorSuit.EXO, ArmorItem.Type.HELMET).get());
-        ItemStack exoChest = new ItemStack(SCContent7.armor(ArmorSuit.EXO, ArmorItem.Type.CHESTPLATE).get());
-        ItemStack singularBoots = new ItemStack(SCContent7.armor(ArmorSuit.SINGULAR, ArmorItem.Type.BOOTS).get());
-        ItemStack nanoHelmet = new ItemStack(SCContent7.armor(ArmorSuit.NANO, ArmorItem.Type.HELMET).get());
+    public static void adAstraSpaceSuitCommonSiliconCircuitAndCuriosTagsPopulated(
+            GameTestHelper helper
+    ) {
+        ItemStack exoHelmet = new ItemStack(
+                SCContent7.armor(ArmorSuit.EXO, ArmorItem.Type.HELMET).get()
+        );
+        ItemStack exoChest = new ItemStack(
+                SCContent7.armor(ArmorSuit.EXO, ArmorItem.Type.CHESTPLATE).get()
+        );
+        ItemStack singularBoots = new ItemStack(
+                SCContent7.armor(ArmorSuit.SINGULAR, ArmorItem.Type.BOOTS).get()
+        );
+        ItemStack nanoHelmet = new ItemStack(
+                SCContent7.armor(ArmorSuit.NANO, ArmorItem.Type.HELMET).get()
+        );
 
         helper.assertTrue(exoHelmet.is(SCPhase12DataGen.AD_ASTRA_SPACE_SUITS),
                 "Exo helmet must have ad_astra:space_suit_items tag");
@@ -46,50 +61,258 @@ public final class Phase12GameTestsSC {
         helper.assertFalse(nanoHelmet.is(SCPhase12DataGen.AD_ASTRA_SPACE_SUITS),
                 "Early Nano suit must not be tagged as sealed space suit");
 
-        ItemStack wafer = new ItemStack(SCContent1.siliconItem(SiliconMaterial.SI_WAFER).get());
-        ItemStack controller = new ItemStack(SCContent1.siliconItem(SiliconMaterial.CONTROLLER).get());
-        ItemStack matrix = new ItemStack(SCContent1.siliconItem(SiliconMaterial.SINGULAR_MATRIX).get());
-        helper.assertTrue(wafer.is(SCPhase12DataGen.C_SILICON), "Silicon wafer must have #c:silicon tag for AE2/mods");
-        helper.assertTrue(controller.is(SCPhase12DataGen.C_CIRCUITS_ADVANCED), "Controller must have #c:circuits/advanced");
-        helper.assertTrue(matrix.is(SCPhase12DataGen.C_CIRCUITS_ULTIMATE), "Singular Matrix must have #c:circuits/ultimate");
+        ItemStack wafer = new ItemStack(
+                SCContent1.siliconItem(SiliconMaterial.SI_WAFER).get()
+        );
+        ItemStack controller = new ItemStack(
+                SCContent1.siliconItem(SiliconMaterial.CONTROLLER).get()
+        );
+        ItemStack matrix = new ItemStack(
+                SCContent1.siliconItem(SiliconMaterial.SINGULAR_MATRIX).get()
+        );
+
+        helper.assertTrue(wafer.is(SCPhase12DataGen.C_SILICON),
+                "Silicon wafer must have #c:silicon tag for AE2/mods");
+        helper.assertTrue(controller.is(SCPhase12DataGen.C_CIRCUITS_ADVANCED),
+                "Controller must have #c:circuits/advanced");
+        helper.assertTrue(matrix.is(SCPhase12DataGen.C_CIRCUITS_ULTIMATE),
+                "Singular Matrix must have #c:circuits/ultimate");
+
         helper.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 60)
-    public static void jadeTelemetryInspectorAndCatalystMappingWorkWithoutOptionalModsLoaded(GameTestHelper helper) {
+    public static void jadeTelemetryInspectorAndCatalystMappingWorkWithoutOptionalModsLoaded(
+            GameTestHelper helper
+    ) {
         for (MachineType type : MachineType.values()) {
             helper.assertTrue(SCCompatInspector.blockForMachine(type) != null,
                     "Missing JEI/EMI catalyst block for MachineType " + type);
         }
-        helper.assertFalse(SCCompatInspector.plantControllersFor(MachineType.CRUSHER).isEmpty(),
-                "Crusher must map to Ore Processing Multiblock Plant controllers");
-        helper.assertFalse(SCCompatInspector.plantControllersFor(MachineType.EUV_LITHOGRAPH).isEmpty(),
-                "EUV Lithograph must map to Advanced Electronics Multiblock Plant controller");
+
+        helper.assertFalse(
+                SCCompatInspector.plantControllersFor(MachineType.CRUSHER).isEmpty(),
+                "Crusher must map to Ore Processing Multiblock Plant controllers"
+        );
+        helper.assertFalse(
+                SCCompatInspector.plantControllersFor(MachineType.EUV_LITHOGRAPH).isEmpty(),
+                "EUV Lithograph must map to Advanced Electronics Multiblock Plant controller"
+        );
 
         ServerLevel level = helper.getLevel();
         BlockPos genPos = helper.absolutePos(new BlockPos(1, 2, 1));
         BlockPos bundlePos = helper.absolutePos(new BlockPos(2, 2, 1));
 
-        level.setBlockAndUpdate(genPos, SCContent0.SOLID_FUEL_GENERATOR.get().defaultBlockState());
-        BlockEntitySolidFuelGeneratorSC gen = (BlockEntitySolidFuelGeneratorSC) level.getBlockEntity(genPos);
+        level.setBlockAndUpdate(
+                genPos,
+                SCContent0.SOLID_FUEL_GENERATOR.get().defaultBlockState()
+        );
+
+        helper.assertTrue(
+                level.getBlockEntity(genPos) instanceof BlockEntitySolidFuelGeneratorSC,
+                "Solid fuel generator block entity must exist"
+        );
+
+        BlockEntitySolidFuelGeneratorSC gen =
+                (BlockEntitySolidFuelGeneratorSC) level.getBlockEntity(genPos);
+
         gen.setEnergyStoredDirect(2_400L);
 
         CompoundTag genTag = new CompoundTag();
         SCCompatInspector.populateServerTag(genTag, level, genPos, gen);
-        var genLines = SCCompatInspector.buildTooltipLines(genTag);
-        helper.assertTrue(genLines.stream().anyMatch(c -> c.getString().contains("2400 / 3200") && c.getString().contains("[LV]")),
-                "Jade telemetry lines must display stored EU and tier, got: " + genLines);
 
-        level.setBlockAndUpdate(bundlePos, SCContent3.CONDUIT_BUNDLE.get().defaultBlockState());
-        BlockEntityConduitBundleSC bundle = (BlockEntityConduitBundleSC) level.getBlockEntity(bundlePos);
+        var genLines = SCCompatInspector.buildTooltipLines(genTag);
+
+        helper.assertTrue(
+                genLines.stream().anyMatch(c ->
+                        c.getString().contains("2400 / 3200")
+                                && c.getString().contains("[LV]")),
+                "Jade telemetry must display stored EU and tier, got: " + genLines
+        );
+
+        level.setBlockAndUpdate(
+                bundlePos,
+                SCContent3.CONDUIT_BUNDLE.get().defaultBlockState()
+        );
+
+        helper.assertTrue(
+                level.getBlockEntity(bundlePos) instanceof BlockEntityConduitBundleSC,
+                "Conduit Bundle block entity must exist"
+        );
+
+        BlockEntityConduitBundleSC bundle =
+                (BlockEntityConduitBundleSC) level.getBlockEntity(bundlePos);
+
         bundle.addCable(CableType.TUNGSTEN);
         bundle.addPipe(PipeType.PTFE);
 
         CompoundTag bundleTag = new CompoundTag();
-        SCCompatInspector.populateServerTag(bundleTag, level, bundlePos, bundle);
+        SCCompatInspector.populateServerTag(
+                bundleTag,
+                level,
+                bundlePos,
+                bundle,
+                Direction.NORTH
+        );
+
         var bundleLines = SCCompatInspector.buildTooltipLines(bundleTag);
-        helper.assertTrue(bundleLines.stream().anyMatch(c -> c.getString().contains("EU(TUNGSTEN)") && c.getString().contains("Fluid(PTFE)")),
-                "Jade telemetry lines must display Conduit Bundle channels, got: " + bundleLines);
+
+        helper.assertTrue(
+                bundleLines.stream().anyMatch(c ->
+                        c.getString().contains("Кабель [HV]")
+                                && c.getString().contains("512 EU/t")),
+                "Jade must display HV cable voltage, got: " + bundleLines
+        );
+
+        helper.assertTrue(
+                bundleLines.stream().anyMatch(c ->
+                        c.getString().contains("макс. 1 536 EU/t")
+                                && c.getString().contains("(3A)")),
+                "Jade must display tungsten cable throughput, got: " + bundleLines
+        );
+
+        helper.assertTrue(
+                bundleLines.stream().anyMatch(c ->
+                        c.getString().contains("Потери: 2 EU/блок")
+                                && c.getString().contains("Изолированный")),
+                "Jade must display tungsten cable loss and insulation, got: "
+                        + bundleLines
+        );
+
+        helper.assertTrue(
+                bundleLines.stream().anyMatch(c ->
+                        c.getString().contains("ПТФЭ")
+                                && c.getString().contains("300 мБ/т")
+                                && c.getString().contains("химостойкая")),
+                "Jade must display PTFE pipe telemetry, got: " + bundleLines
+        );
+
+        helper.assertTrue(
+                bundleLines.stream().anyMatch(c ->
+                        c.getString().contains("Сторона (Север)")
+                                && c.getString().contains("Кабель")
+                                && c.getString().contains("Труба")),
+                "Jade must display targeted bundle side, got: " + bundleLines
+        );
+
+        helper.assertTrue(
+                bundleLines.stream().anyMatch(c ->
+                        c.getString().contains("Белый список:")
+                                || c.getString().contains("Чёрный список:")),
+                "Jade must display bundle filter telemetry, got: " + bundleLines
+        );
+
+        CompoundTag noSideTag = new CompoundTag();
+        SCCompatInspector.populateServerTag(
+                noSideTag,
+                level,
+                bundlePos,
+                bundle
+        );
+
+        var noSideLines = SCCompatInspector.buildTooltipLines(noSideTag);
+
+        helper.assertFalse(
+                noSideLines.stream().anyMatch(c ->
+                        c.getString().contains("Сторона (")),
+                "Legacy telemetry overload must omit side details, got: " + noSideLines
+        );
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void jadeStandaloneSingularCableTelemetry(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos cablePos = helper.absolutePos(new BlockPos(1, 2, 1));
+
+        Block singularCable = BuiltInRegistries.BLOCK.stream()
+                .filter(block -> block instanceof BlockCableSC cable
+                        && cable.getCableType() == CableType.SINGULAR)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Missing registered SINGULAR cable block"
+                ));
+
+        level.setBlockAndUpdate(cablePos, singularCable.defaultBlockState());
+
+        helper.assertTrue(
+                level.getBlockEntity(cablePos) instanceof BlockEntityCableSC,
+                "Standalone SINGULAR cable block entity must exist"
+        );
+
+        BlockEntityCableSC cable =
+                (BlockEntityCableSC) level.getBlockEntity(cablePos);
+
+        helper.assertTrue(
+                cable.getCableType() == CableType.SINGULAR,
+                "Standalone cable must have SINGULAR type"
+        );
+
+        CompoundTag cableTag = new CompoundTag();
+        SCCompatInspector.populateServerTag(
+                cableTag,
+                level,
+                cablePos,
+                cable,
+                Direction.EAST
+        );
+
+        var cableLines = SCCompatInspector.buildTooltipLines(cableTag);
+
+        helper.assertTrue(
+                cableLines.stream().anyMatch(c ->
+                        c.getString().contains("Кабель [SV]: 131 072 EU/t")),
+                "Jade must display SV voltage with grouped digits, got: " + cableLines
+        );
+
+        helper.assertTrue(
+                cableLines.stream().anyMatch(c ->
+                        c.getString().contains("макс. 524 288 EU/t")
+                                && c.getString().contains("(4A)")),
+                "Jade must display SINGULAR cable throughput, got: " + cableLines
+        );
+
+        helper.assertTrue(
+                cableLines.stream().anyMatch(c ->
+                        c.getString().contains("Потери: 0 EU/блок")
+                                && c.getString().contains("Изолированный")),
+                "Jade must display lossless insulated cable, got: " + cableLines
+        );
+
+        helper.assertTrue(
+                cableLines.stream().anyMatch(c ->
+                        c.getString().contains("Сторона (Восток)")
+                                && c.getString().contains("Ввод и вывод")),
+                "Jade must display enabled east cable side, got: " + cableLines
+        );
+
+        helper.assertFalse(
+                cableLines.stream().anyMatch(c ->
+                        c.getString().contains("ОПАСНО")),
+                "Insulated SINGULAR cable must not display electric danger"
+        );
+
+        cable.toggleSideBlocked(Direction.EAST);
+
+        CompoundTag blockedTag = new CompoundTag();
+        SCCompatInspector.populateServerTag(
+                blockedTag,
+                level,
+                cablePos,
+                cable,
+                Direction.EAST
+        );
+
+        var blockedLines = SCCompatInspector.buildTooltipLines(blockedTag);
+
+        helper.assertTrue(
+                blockedLines.stream().anyMatch(c ->
+                        c.getString().contains("Сторона (Восток)")
+                                && c.getString().contains("Отключено")),
+                "Jade must display blocked east cable side, got: " + blockedLines
+        );
+
         helper.succeed();
     }
 }

@@ -102,13 +102,27 @@ final class CombustionGeneratorViewSC {
 
         drawCenteredScaled(g, font, fuel.isEmpty() ? "Топливо" : fuel.getHoverName().getString(),
                 x + TANK_X + 12, y + 24, 34, 0.72F, 0xFFE6F4FC);
-        GuiTankGaugeSC.draw(g, x + TANK_X, y + TANK_Y, fuel, menu.getSyncedTankCapacity());
+        GuiTankGaugeSC.drawCompact(g, x + TANK_X, y + TANK_Y, 24, GuiTankGaugeSC.HEIGHT,
+                fuel, menu.getSyncedTankCapacity(), false);
         if (!fuel.isEmpty()) {
             GuiBigSC.drawClearButton(g, x + CLEAR_X, y + CLEAR_Y, clearArm.isArmed(0),
                     GuiBigSC.isOverClear(CLEAR_X, CLEAR_Y, mouseX - x, mouseY - y));
         }
 
-        drawCopperFuelPipe(g, x + 42, y + 54, x + 70, y + 37, t, working, !fuel.isEmpty());
+        // Straight copper fuel feed from tank right wall (x+35) directly into the 2.5D engine pipe inlet (x+68, y+57).
+        int pipeX1 = x + TANK_X + 24;
+        int pipeX2 = x + 70;
+        int pipeY = y + 57;
+        drawPipeSegmentH(g, pipeX1, pipeX2, pipeY, !fuel.isEmpty());
+        g.fill(pipeX1, pipeY - 1, pipeX1 + 2, pipeY + 6, 0xFF8C5328);
+        g.fill(pipeX1, pipeY, pipeX1 + 1, pipeY + 2, 0xFFE3A45A);
+        if (working) {
+            int span = Math.max(4, pipeX2 - pipeX1 - 4);
+            for (int i = 0; i < 3; i++) {
+                int px = pipeX1 + 2 + (int) (((t * 1.4F + i * (span / 3.0F)) % span));
+                g.fill(px, pipeY + 2, px + 2, pipeY + 3, 0xFFFFD86A);
+            }
+        }
         Gui25DSceneSC.draw(g, "combustion", 240, 112,
                 x + 68, y + 25, 103, 48, working, powerOn);
 

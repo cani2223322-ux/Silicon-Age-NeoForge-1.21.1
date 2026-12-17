@@ -473,30 +473,6 @@ public final class SCLegacyRecipesPart2 {
     }
 
     private static void tubeParts(RecipeOutput out) {
-        Item basic = SCContent3.ITEM_FILTER_BASIC.asItem();
-        Item bareCopper = cable(CableType.COPPER_BARE);
-
-        shaped(out, "item_filter_basic",
-                basic, 1,
-                new String[]{" P ", "PHP", " W "},
-                'P', Items.PAPER,
-                'H', Items.HOPPER,
-                'W', bareCopper);
-
-        shaped(out, "item_filter_advanced",
-                SCContent3.ITEM_FILTER_ADVANCED.asItem(), 1,
-                new String[]{" G ", "CFC", " G "},
-                'G', ingot(Material.GOLD),
-                'C', Items.COMPARATOR,
-                'F', basic);
-
-        shaped(out, "fluid_filter",
-                SCContent3.FLUID_FILTER.asItem(), 1,
-                new String[]{" P ", "PBP", " W "},
-                'P', Items.PAPER,
-                'B', Items.BUCKET,
-                'W', bareCopper);
-
         shaped(out, "tube_speed_upgrade",
                 SCContent3.TUBE_SPEED_UPGRADE.asItem(), 1,
                 new String[]{" I ", "PTP", " I "},
