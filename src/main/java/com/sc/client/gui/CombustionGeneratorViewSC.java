@@ -123,8 +123,20 @@ final class CombustionGeneratorViewSC {
                 g.fill(px, pipeY + 2, px + 2, pipeY + 3, 0xFFFFD86A);
             }
         }
+        // Layer 1: animated piston, connecting rod, rotating crankshaft & combustion flash behind the 2.5D housing cutaway.
+        drawAnimatedEngineInternals(g, x + 68, y + 25, t, working);
+        // Layer 2: 2.5D riveted engine housing, copper manifold, shaft & dynamo coil.
         Gui25DSceneSC.draw(g, "combustion", 240, 112,
                 x + 68, y + 25, 103, 48, working, powerOn);
+        // Layer 3: rotating sheen streaks along the horizontal steel drive shaft while running.
+        if (working) {
+            int shaftY = y + 57;
+            int offset = ((int) (t * 2.0F)) % 6;
+            for (int sx = x + 112 + offset; sx < x + 134; sx += 6) {
+                g.fill(sx, shaftY, sx + 2, shaftY + 1, 0xCCFFFFFF);
+                g.fill(sx + 1, shaftY + 2, sx + 3, shaftY + 3, 0x88354555);
+            }
+        }
 
         int endX = x + SCMenuLayout.SCREEN_X + SCMenuLayout.SCREEN_W - 2;
         drawGreenPowerBus(g, x + 170, y + 54, endX, t, working);
@@ -368,6 +380,73 @@ final class CombustionGeneratorViewSC {
                 g.fill(px, py, px + 1, py + 1, 0xFFFFEE99);
             }
         }
+    }
+
+    private static void drawAnimatedEngineInternals(
+            GuiGraphics g, int dx, int dy, float t, boolean running
+    ) {
+        // Exact bounds matching combustion_on/off.png cutaway (57..80 upper, 54..83 lower, y=30..105 at scale 48/112)
+        int cylL = dx + 23;
+        int cylR = dx + 36;
+        int cylT = dy + 12;
+        int crkL = dx + 22;
+        int crkR = dx + 37;
+        int crkB = dy + 46;
+        int cx = dx + 29;
+
+        // Recessed dark cylinder & crankcase backdrop
+        g.fill(cylL, cylT, cylR, dy + 28, 0xFF0A1118);
+        g.fill(crkL, dy + 28, crkR, crkB, 0xFF0A1118);
+        g.fill(cylL + 1, cylT, cylL + 2, crkB - 1, 0xFF14212D);
+
+        double angle = running ? (t * 0.55D) : 0.45D;
+        int crankCy = dy + 38;
+        double crankR = 3.6D;
+        int pinX = cx + (int) Math.round(Math.cos(angle) * crankR);
+        int pinY = crankCy + (int) Math.round(Math.sin(angle) * crankR);
+
+        double stroke01 = 0.5D + 0.5D * Math.sin(angle); // 0 = TDC, 1 = BDC
+        int pistonTop = cylT + 3 + (int) Math.round(stroke01 * 6.0D);
+        int pistonH = 7;
+        int pistonBot = pistonTop + pistonH;
+
+        // Synchronized orange-white combustion flash near TDC while running
+        if (running) {
+            double flash = Math.max(0.0D, 1.0D - stroke01 * 1.45D);
+            int chamberH = Math.max(0, pistonTop - cylT);
+            if (flash > 0.08D && chamberH > 0) {
+                int outer = flash > 0.55D ? 0xFFE84A18 : 0xAA9E3010;
+                int mid = flash > 0.45D ? 0xFFFFA826 : 0xCCCF7418;
+                g.fill(cylL + 1, cylT, cylR - 1, pistonTop, outer);
+                g.fill(cylL + 2, cylT, cylR - 2, pistonTop, mid);
+                if (flash > 0.35D) {
+                    int cw = Math.max(2, (int) Math.round(4.0D * flash));
+                    g.fill(cx - cw, cylT, cx + cw, Math.min(pistonTop, cylT + 4), 0xFFFFF4A8);
+                    g.fill(cx - 1, cylT, cx + 2, Math.min(pistonTop, cylT + 3), 0xFFFFFFFF);
+                }
+            }
+        }
+
+        // Rotating crankshaft counterweight
+        int cwX = cx - (int) Math.round(Math.cos(angle) * 2.5D);
+        int cwY = crankCy - (int) Math.round(Math.sin(angle) * 2.5D);
+        g.fill(cwX - 3, cwY - 2, cwX + 4, cwY + 3, 0xFF47525E);
+        g.fill(cwX - 2, cwY - 1, cwX + 3, cwY + 2, 0xFF748394);
+
+        // Articulated steel connecting rod
+        drawPixelRod(g, cx, pistonBot - 2, pinX, pinY, 0xFF98A6B6, 0xFF4D5866);
+
+        // Crank axle & crankpin
+        g.fill(cx - 2, crankCy - 2, cx + 3, crankCy + 3, 0xFF2B333C);
+        g.fill(cx - 1, crankCy - 1, cx + 2, crankCy + 2, 0xFF9EABB8);
+        g.fill(pinX - 1, pinY - 1, pinX + 2, pinY + 2, 0xFFD8E4F0);
+
+        // Moving steel piston with twin compression rings
+        g.fill(cylL + 1, pistonTop, cylR - 1, pistonBot, 0xFF7D8A98);
+        g.fill(cylL + 2, pistonTop, cylR - 2, pistonTop + 1, 0xFFD0DDE8);
+        g.fill(cylL + 1, pistonTop + 2, cylR - 1, pistonTop + 3, 0xFF39424C);
+        g.fill(cylL + 1, pistonTop + 4, cylR - 1, pistonTop + 5, 0xFF39424C);
+        g.fill(cx - 1, pistonBot - 2, cx + 2, pistonBot - 1, 0xFFC0CEDC);
     }
 
     private static void drawPipeSegmentH(GuiGraphics g, int x1, int x2, int y, boolean hasFuel) {
