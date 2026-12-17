@@ -360,6 +360,7 @@ public final class SCDataGenerators {
             SCPhase7DataGen.addRecipes(recipeOutput);
             SCPhase8DataGen.addRecipes(recipeOutput);
             SCPhase9DataGen.addRecipes(recipeOutput);
+            SCPhase10DataGen.addRecipes(recipeOutput);
         }
 
         private void buildCraftingRecipes(RecipeOutput recipeOutput) {
@@ -733,6 +734,7 @@ public final class SCDataGenerators {
             SCPhase7DataGen.registerItemModels(this);
             SCPhase8DataGen.registerItemModels(this);
             SCPhase9DataGen.registerItemModels(this);
+            SCPhase10DataGen.registerItemModels(this);
         }
 
         public net.neoforged.neoforge.client.model.generators.ItemModelBuilder

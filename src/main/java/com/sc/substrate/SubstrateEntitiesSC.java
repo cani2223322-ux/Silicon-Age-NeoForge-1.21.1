@@ -1,0 +1,482 @@
+package com.sc.substrate;
+
+import com.sc.SiliconAgeMod;
+import com.sc.bridge.BridgeCoreSC;
+import com.sc.equipment.ArmorSuit;
+import com.sc.equipment.BladeType;
+import com.sc.equipment.WeaponType;
+import com.sc.init.SCContent7;
+import com.sc.init.SCContent9;
+import com.sc.init.SCContent10;
+import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.substrate.SettlementEconomyAndSquadsSC.SettlementEconomySavedData;
+import com.sc.substrate.SubstrateEnumsSC.BreachProtocolKind;
+import com.sc.substrate.SubstrateEnumsSC.RelicKind;
+import com.sc.substrate.SubstrateMobEnumsSC.CombatLootKind;
+import com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind;
+import com.sc.substrate.SubstrateMobEnumsSC.SubstrateMobKind;
+import com.sc.substrate.SubstrateMobEnumsSC.TrophyKind;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.ai.goal.PanicGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.npc.Npc;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+
+@EventBusSubscriber(modid = SiliconAgeMod.MODID)
+public final class SubstrateEntitiesSC {
+    private SubstrateEntitiesSC() {}
+
+    public interface ISubstrateNativeSC {
+        SubstrateMobKind getMobKind();
+    }
+
+    public static Mob createEntity(SubstrateMobKind kind, EntityType<Mob> type, Level level) {
+        installHooks();
+        return switch (kind) {
+            case WAFER_CRAB -> new SubstrateWildlifeMobSC(type, level, kind);
+            case TUNER, GATHERER, CARAVAN_MASTER -> new SettlementTunerEntitySC(type, level, kind);
+            case WARDEN, CARAVAN_GUARD -> new SettlementWardenEntitySC(type, level, kind);
+            case CONTAINMENT_COIL -> new ContainmentCoilEntitySC(type, level, kind);
+            case BREAKDOWN_WARDEN -> new BreakdownWardenBossSC(type, level, kind);
+            case MARAUDER, TROOPER, JAMMER, EXECUTIONER, OVERHEATED, WARLORD, SENTINEL, ECLIPSE, WANTED_RENEGADE ->
+                    new RenegadeArmoredMobSC(type, level, kind);
+            default -> new SubstrateHostileMobSC(type, level, kind);
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Mob> EntityType<T> cast(EntityType<Mob> type) {
+        return (EntityType<T>) (EntityType<?>) type;
+    }
+
+    private static final ArmorItem.Type[] SLOTS = {
+            ArmorItem.Type.HELMET, ArmorItem.Type.CHESTPLATE, ArmorItem.Type.LEGGINGS, ArmorItem.Type.BOOTS
+    };
+
+    private static void equipSuit(Mob mob, ArmorSuit suit, Item hand) {
+        for (ArmorItem.Type slot : SLOTS) {
+            mob.setItemSlot(slot.getSlot(), new ItemStack(SCContent7.armor(suit, slot).get()));
+            mob.setDropChance(slot.getSlot(), 0.0F);
+        }
+        mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(hand));
+        mob.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
+    }
+
+    private static Item blade(ArmorSuit suit) {
+        return SCContent7.BLADES.get(BladeType.valueOf(suit.name())).get();
+    }
+
+    private static void loot(Mob mob, CombatLootKind kind) {
+        mob.spawnAtLocation(SCContent10.combatLoot(kind).get());
+    }
+
+    public static class SettlementTunerEntitySC extends PathfinderMob implements ISubstrateNativeSC, Npc {
+        private static final EntityDataAccessor<Integer> PROFESSION_ORD =
+                SynchedEntityData.defineId(SettlementTunerEntitySC.class, EntityDataSerializers.INT);
+        private final SubstrateMobKind kind;
+
+        public SettlementTunerEntitySC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
+            super(SubstrateEntitiesSC.<PathfinderMob>cast(type), level);
+            this.kind = kind;
+            setProfession(switch (kind) {
+                case GATHERER -> NpcProfessionKind.SALVAGER;
+                case CARAVAN_MASTER -> NpcProfessionKind.QUARTERMASTER;
+                default -> NpcProfessionKind.TECHNOLOGIST;
+            });
+        }
+
+        @Override public SubstrateMobKind getMobKind() { return kind; }
+        @Override protected Component getTypeName() { return Component.translatable(kind.legacyTranslationKey()); }
+        @Override protected void defineSynchedData(SynchedEntityData.Builder b) { super.defineSynchedData(b); b.define(PROFESSION_ORD, 0); }
+        public NpcProfessionKind getProfession() { return NpcProfessionKind.byOrdinal(entityData.get(PROFESSION_ORD)); }
+        public void setProfession(NpcProfessionKind p) { entityData.set(PROFESSION_ORD, p.ordinal()); }
+        @Override public void addAdditionalSaveData(CompoundTag t) { super.addAdditionalSaveData(t); t.putInt("scProfession", getProfession().ordinal()); }
+        @Override public void readAdditionalSaveData(CompoundTag t) {
+            super.readAdditionalSaveData(t);
+            if (t.contains("scProfession")) setProfession(NpcProfessionKind.byOrdinal(t.getInt("scProfession")));
+        }
+        @Override public boolean removeWhenFarAway(double d) { return false; }
+
+        @Override
+        public boolean isInvulnerableTo(DamageSource src) {
+            if (level() instanceof ServerLevel sl && src.getEntity() instanceof Player p && !p.isCreative()
+                    && SubstrateBlocksAndItemsSC.isProtected(sl, blockPosition())) {
+                return true;
+            }
+            return super.isInvulnerableTo(src);
+        }
+
+        @Override
+        protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+            if (player instanceof ServerPlayer sp) {
+                if (player.isShiftKeyDown()) {
+                    int trust = SettlementEconomySavedData.get(sp.serverLevel()).getTrust(sp.getUUID());
+                    sp.displayClientMessage(Component.translatable(getProfession().langKey())
+                            .append(" | Trust: " + trust), true);
+                } else {
+                    SettlementEconomyAndSquadsSC.openTunerTrade(sp, this, getProfession());
+                }
+            }
+            return InteractionResult.sidedSuccess(level().isClientSide);
+        }
+    }
+
+    public static class SettlementWardenEntitySC extends PathfinderMob implements ISubstrateNativeSC {
+        private static final EntityDataAccessor<Integer> RANK_ORD =
+                SynchedEntityData.defineId(SettlementWardenEntitySC.class, EntityDataSerializers.INT);
+        private final SubstrateMobKind kind;
+
+        public SettlementWardenEntitySC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
+            super(SubstrateEntitiesSC.<PathfinderMob>cast(type), level);
+            this.kind = kind;
+            setRank(kind == SubstrateMobKind.CARAVAN_GUARD ? NpcProfessionKind.CAPTAIN : NpcProfessionKind.SENTRY);
+        }
+
+        @Override public SubstrateMobKind getMobKind() { return kind; }
+        @Override protected Component getTypeName() { return Component.translatable(kind.legacyTranslationKey()); }
+        @Override protected void defineSynchedData(SynchedEntityData.Builder b) {
+            super.defineSynchedData(b);
+            b.define(RANK_ORD, NpcProfessionKind.SENTRY.ordinal());
+        }
+        public NpcProfessionKind getRank() { return NpcProfessionKind.byOrdinal(entityData.get(RANK_ORD)); }
+
+        public void setRank(NpcProfessionKind r) {
+            if (!r.isGuard()) r = NpcProfessionKind.SENTRY;
+            entityData.set(RANK_ORD, r.ordinal());
+            ArmorSuit suit = switch (r) {
+                case SENIOR_WARDEN -> ArmorSuit.QUANTUM;
+                case CAPTAIN -> ArmorSuit.EXO;
+                case COMMANDANT -> ArmorSuit.SINGULAR;
+                default -> ArmorSuit.NANO;
+            };
+            if (!level().isClientSide) equipSuit(this, suit, blade(suit));
+        }
+
+        @Override public void addAdditionalSaveData(CompoundTag t) { super.addAdditionalSaveData(t); t.putInt("scRank", getRank().ordinal()); }
+        @Override public void readAdditionalSaveData(CompoundTag t) {
+            super.readAdditionalSaveData(t);
+            if (t.contains("scRank")) setRank(NpcProfessionKind.byOrdinal(t.getInt("scRank")));
+        }
+        @Override public boolean removeWhenFarAway(double d) { return false; }
+
+        @Override
+        protected void registerGoals() {
+            goalSelector.addGoal(0, new FloatGoal(this));
+            goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.15, true));
+            goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.8));
+            targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Monster.class, true));
+        }
+    }
+
+    public static class SubstrateWildlifeMobSC extends PathfinderMob implements ISubstrateNativeSC {
+        private final SubstrateMobKind kind;
+
+        public SubstrateWildlifeMobSC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
+            super(SubstrateEntitiesSC.<PathfinderMob>cast(type), level);
+            this.kind = kind;
+        }
+
+        @Override public SubstrateMobKind getMobKind() { return kind; }
+        @Override protected Component getTypeName() { return Component.translatable(kind.legacyTranslationKey()); }
+
+        @Override
+        protected void registerGoals() {
+            goalSelector.addGoal(0, new FloatGoal(this));
+            goalSelector.addGoal(1, new PanicGoal(this, 1.4));
+            goalSelector.addGoal(3, new WaterAvoidingRandomStrollGoal(this, 1.0));
+            goalSelector.addGoal(4, new RandomLookAroundGoal(this));
+        }
+
+        @Override
+        protected void dropCustomDeathLoot(ServerLevel sl, DamageSource src, boolean hit) {
+            super.dropCustomDeathLoot(sl, src, hit);
+            if (random.nextFloat() < 0.25F) loot(this, CombatLootKind.NATURAL_WAFER);
+        }
+    }
+
+    public static class SubstrateHostileMobSC extends Monster implements ISubstrateNativeSC {
+        protected final SubstrateMobKind kind;
+        protected final Map<UUID, Float> damageByPlayer = new HashMap<>();
+
+        public SubstrateHostileMobSC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
+            super(SubstrateEntitiesSC.<Monster>cast(type), level);
+            this.kind = kind;
+        }
+
+        @Override public SubstrateMobKind getMobKind() { return kind; }
+        @Override protected Component getTypeName() { return Component.translatable(kind.legacyTranslationKey()); }
+
+        @Override
+        protected void registerGoals() {
+            goalSelector.addGoal(0, new FloatGoal(this));
+            goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.1, false));
+            goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.9));
+            goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
+            targetSelector.addGoal(1, new HurtByTargetGoal(this));
+            targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+            targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, SettlementWardenEntitySC.class, true));
+        }
+
+        @Override
+        public boolean hurt(DamageSource src, float amount) {
+            float before = getHealth();
+            boolean accepted = super.hurt(src, amount);
+            if (accepted && src.getEntity() instanceof ServerPlayer sp && before > getHealth()) {
+                damageByPlayer.merge(sp.getUUID(), before - Math.max(0.0F, getHealth()), Float::sum);
+            }
+            return accepted;
+        }
+
+        @Override
+        public void die(DamageSource src) {
+            boolean wasDead = dead;
+            super.die(src);
+            if (!wasDead && dead && level() instanceof ServerLevel sl && kind != SubstrateMobKind.BREAKDOWN_WARDEN) {
+                ServerPlayer killer = src.getEntity() instanceof ServerPlayer sp ? sp
+                        : (getKillCredit() instanceof ServerPlayer kc ? kc : null);
+                if (killer != null) {
+                    float denom = Math.max(1.0F, getMaxHealth());
+                    Map<UUID, Float> shares = new HashMap<>();
+                    damageByPlayer.forEach((u, dmg) -> shares.put(u, dmg / denom));
+                    shares.putIfAbsent(killer.getUUID(), 1.0F);
+                    SettlementEconomySavedData.get(sl).recordKill(killer, shares);
+                }
+            }
+        }
+
+        @Override
+        protected void dropCustomDeathLoot(ServerLevel sl, DamageSource src, boolean hit) {
+            super.dropCustomDeathLoot(sl, src, hit);
+            switch (kind) {
+                case LINEMAN -> loot(this, CombatLootKind.SHELL_FIRMWARE);
+                case NANITE -> loot(this, CombatLootKind.NANITE_DUST);
+                case PHANTOM -> loot(this, CombatLootKind.INDUCTION_THREAD);
+                case STRIDER -> loot(this, CombatLootKind.PLASMA_CONDENSATE);
+                case OVERHEATED -> loot(this, CombatLootKind.BOILED_LOOP);
+                default -> spawnAtLocation(SCContent9.CRYSTAL_DRUSE.get().asItem());
+            }
+        }
+    }
+
+    public static class RenegadeArmoredMobSC extends SubstrateHostileMobSC {
+        private boolean loadoutEquipped;
+
+        public RenegadeArmoredMobSC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
+            super(type, level, kind);
+            if (!level.isClientSide) ensureEquipped();
+        }
+
+        private ArmorSuit suit() {
+            return switch (kind) {
+                case MARAUDER -> ArmorSuit.NANO;
+                case TROOPER, JAMMER, OVERHEATED -> ArmorSuit.QUANTUM;
+                case EXECUTIONER, WARLORD, WANTED_RENEGADE -> ArmorSuit.EXO;
+                default -> ArmorSuit.SINGULAR;
+            };
+        }
+
+        private void ensureEquipped() {
+            if (loadoutEquipped) return;
+            loadoutEquipped = true;
+            if (getItemBySlot(EquipmentSlot.CHEST).isEmpty()) {
+                equipSuit(this, suit(), switch (kind) {
+                    case JAMMER -> SCContent7.EMP_GUN.get();
+                    case SENTINEL -> SCContent7.EMP_GUN_M.get();
+                    case TROOPER -> SCContent7.WEAPONS.get(WeaponType.PULSE_EMITTER).get();
+                    case OVERHEATED -> SCContent7.WEAPONS.get(WeaponType.PLASMA_RIFLE).get();
+                    default -> blade(suit());
+                });
+            }
+        }
+
+        @Override
+        public void tick() {
+            if (!level().isClientSide && !loadoutEquipped) ensureEquipped();
+            super.tick();
+        }
+
+        @Override
+        public boolean doHurtTarget(Entity target) {
+            boolean hit = super.doHurtTarget(target);
+            if (hit && target instanceof LivingEntity living
+                    && (kind == SubstrateMobKind.JAMMER || kind == SubstrateMobKind.SENTINEL)) {
+                for (ItemStack s : living.getArmorSlots()) {
+                    if (s.getItem() instanceof ItemEnergyArmorSC) {
+                        ItemEnergyArmorSC.setJamTicks(s, Math.max(80, ItemEnergyArmorSC.getJamTicks(s)));
+                    }
+                }
+            }
+            return hit;
+        }
+
+        @Override
+        protected void dropCustomDeathLoot(ServerLevel sl, DamageSource src, boolean hit) {
+            super.dropCustomDeathLoot(sl, src, hit);
+            loot(this, CombatLootKind.valueOf(suit().name() + "_SCRAP"));
+            if (kind == SubstrateMobKind.MARAUDER && random.nextFloat() < 0.10F) loot(this, CombatLootKind.STOLEN_CARGO);
+            if (kind == SubstrateMobKind.EXECUTIONER && random.nextFloat() < 0.20F) loot(this, CombatLootKind.SHIELD_CORE);
+            if (kind == SubstrateMobKind.WANTED_RENEGADE) spawnAtLocation(SCContent9.WANTED_TOKEN.get());
+            if (random.nextFloat() < 0.05F) {
+                spawnAtLocation(SCContent10.trophy(TrophyKind.values()[suit().ordinal() * 4 + random.nextInt(4)]).get());
+            }
+        }
+    }
+
+    public static class ContainmentCoilEntitySC extends Mob implements ISubstrateNativeSC {
+        private final SubstrateMobKind kind;
+
+        public ContainmentCoilEntitySC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
+            super(type, level);
+            this.kind = kind;
+            setNoGravity(true);
+            setNoAi(true);
+        }
+
+        @Override public SubstrateMobKind getMobKind() { return kind; }
+        @Override protected Component getTypeName() { return Component.translatable(kind.legacyTranslationKey()); }
+        @Override public boolean removeWhenFarAway(double d) { return false; }
+        @Override public boolean isPushable() { return false; }
+        @Override public void tick() { setDeltaMovement(Vec3.ZERO); super.tick(); setDeltaMovement(Vec3.ZERO); }
+    }
+
+    public static class BreakdownWardenBossSC extends SubstrateHostileMobSC {
+        private final ServerBossEvent bar;
+        @Nullable public BreachProtocolKind protocol;
+
+        public BreakdownWardenBossSC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
+            super(type, level, kind);
+            setPersistenceRequired();
+            bar = new ServerBossEvent(getTypeName(), BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
+        }
+
+        @Override public void startSeenByPlayer(ServerPlayer p) { super.startSeenByPlayer(p); bar.addPlayer(p); }
+        @Override public void stopSeenByPlayer(ServerPlayer p) { super.stopSeenByPlayer(p); bar.removePlayer(p); }
+        @Override protected void customServerAiStep() { super.customServerAiStep(); bar.setProgress(getHealth() / getMaxHealth()); }
+
+        @Override
+        public void addAdditionalSaveData(CompoundTag t) {
+            super.addAdditionalSaveData(t);
+            if (protocol != null) t.putString("scProtocol", protocol.name());
+        }
+
+        @Override
+        public void readAdditionalSaveData(CompoundTag t) {
+            super.readAdditionalSaveData(t);
+            protocol = null;
+            if (t.contains("scProtocol")) {
+                for (BreachProtocolKind k : BreachProtocolKind.values()) {
+                    if (k.name().equals(t.getString("scProtocol"))) protocol = k;
+                }
+            }
+        }
+
+        @Override
+        public boolean hurt(DamageSource src, float amount) {
+            boolean hasActiveCoil = !level().getEntitiesOfClass(
+                    ContainmentCoilEntitySC.class,
+                    getBoundingBox().inflate(32.0),
+                    c -> c.isAlive() && distanceToSqr(c) <= 1024.0
+            ).isEmpty();
+            if (hasActiveCoil) amount *= 0.5F;
+            return super.hurt(src, amount);
+        }
+
+        public static boolean startEncounter(ServerLevel level, BlockPos consolePos,
+                                             @Nullable Player player, @Nullable BreachProtocolKind protocol) {
+            Mob created = SCContent10.entityType(SubstrateMobKind.BREAKDOWN_WARDEN).create(level);
+            if (!(created instanceof BreakdownWardenBossSC boss)) return false;
+            boss.moveTo(Vec3.atBottomCenterOf(consolePos.above()));
+            boss.protocol = protocol;
+            if (player != null && !player.isCreative() && !player.isSpectator()) boss.setTarget(player);
+            if (!level.addFreshEntity(boss)) return false;
+            for (int x : new int[]{-3, 3}) {
+                for (int z : new int[]{-3, 3}) {
+                    BlockPos pos = consolePos.offset(x, 1, z);
+                    if (!level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above())) continue;
+                    Mob coil = SCContent10.entityType(SubstrateMobKind.CONTAINMENT_COIL).create(level);
+                    if (coil != null) {
+                        coil.moveTo(Vec3.atBottomCenterOf(pos));
+                        level.addFreshEntity(coil);
+                    }
+                }
+            }
+            return true;
+        }
+
+        @Override
+        protected void dropCustomDeathLoot(ServerLevel sl, DamageSource src, boolean hit) {
+            spawnAtLocation(SCContent9.relic(RelicKind.BREAKDOWN_MATRIX).get());
+            spawnAtLocation(SubstrateBlocksAndItemsSC.ItemJournalSC.createJournal(12));
+            spawnAtLocation(new ItemStack(SCContent10.SINGULAR_CLOT.get(), protocol == null ? 1 : 2));
+            if (protocol == BreachProtocolKind.SHORT_FUSE || random.nextFloat() < 0.05F) {
+                spawnAtLocation(SCContent10.trophy(TrophyKind.PE1M).get());
+            }
+        }
+    }
+
+    private static final AtomicBoolean INSTALLED = new AtomicBoolean();
+
+    public static void installHooks() {
+        if (!INSTALLED.compareAndSet(false, true)) return;
+        SubstrateBlocksAndItemsSC.encounterHook = BreakdownWardenBossSC::startEncounter;
+        var previous = BridgeCoreSC.mayCrossDimension;
+        BridgeCoreSC.mayCrossDimension = (e, dim) ->
+                (!(e instanceof ISubstrateNativeSC) || dim.equals(SubstrateDimensionSC.SUBSTRATE_LEVEL))
+                        && (previous == null || previous.test(e, dim));
+    }
+
+    static {
+        installHooks();
+    }
+
+    @SubscribeEvent
+    public static void registerAttributes(EntityAttributeCreationEvent event) {
+        SCContent10.ENTITIES.forEach((k, h) -> event.put(h.get(), Mob.createMobAttributes()
+                .add(Attributes.MAX_HEALTH, k.maxHp())
+                .add(Attributes.ATTACK_DAMAGE, k.attackDamage())
+                .add(Attributes.ARMOR, k.armor())
+                .add(Attributes.MOVEMENT_SPEED, k.moveSpeed())
+                .add(Attributes.FOLLOW_RANGE, 32.0)
+                .build()));
+        installHooks();
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "siliconage:item/ion_cutter",
+    "layer1": "siliconage:item/trophy_overlay"
+  }
+}

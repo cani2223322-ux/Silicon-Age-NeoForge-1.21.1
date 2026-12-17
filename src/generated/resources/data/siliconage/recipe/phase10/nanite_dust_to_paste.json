@@ -1,0 +1,23 @@
+{
+  "type": "siliconage:machine_processing",
+  "fluid_input_a": {
+    "amount": 250,
+    "id": "siliconage:developer"
+  },
+  "item_inputs": [
+    {
+      "count": 2,
+      "ingredient": {
+        "item": "siliconage:combat_loot_nanite_dust"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:nanite_paste"
+    }
+  ],
+  "machine": "chem_reactor",
+  "ticks": 160
+}

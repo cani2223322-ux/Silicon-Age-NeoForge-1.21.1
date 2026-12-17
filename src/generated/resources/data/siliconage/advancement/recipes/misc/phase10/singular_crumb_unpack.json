@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_singular_clot": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:singular_clot"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "siliconage:phase10/singular_crumb_unpack"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_singular_clot"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "siliconage:phase10/singular_crumb_unpack"
+    ]
+  }
+}

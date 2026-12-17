@@ -1,0 +1,18 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "siliconage:combat_loot_singular_scrap"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:singular_crumb"
+    }
+  ],
+  "machine": "crusher"
+}

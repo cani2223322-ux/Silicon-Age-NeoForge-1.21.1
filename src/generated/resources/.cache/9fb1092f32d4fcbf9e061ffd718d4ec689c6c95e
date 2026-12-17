@@ -1,4 +1,4 @@
-// 1.21.1	2026-12-17T03:47:23.6353256	Recipes
+// 1.21.1	2026-12-17T04:13:16.9972292	Recipes
 f8762e8951e44beb6a0f716e2ec660b1a1377acf data/siliconage/advancement/recipes/building_blocks/hevea_planks.json
 98f22f157143746613a727b01cefcad7e43368c1 data/siliconage/advancement/recipes/building_blocks/lead_glass.json
 43284f9fb9e6c607b8617f962a999f93f8341303 data/siliconage/advancement/recipes/building_blocks/storage/lead_block.json
@@ -128,6 +128,8 @@ e5e0cdd5241b3db6eab574b7d2d2242a67115c53 data/siliconage/advancement/recipes/mis
 0a7f119ad64ca0ccf79e7262b9ede1d975e7a763 data/siliconage/advancement/recipes/misc/fluid_filter.json
 35b159f2fa316572fa991fbb906a841153afc939 data/siliconage/advancement/recipes/misc/item_filter_advanced.json
 e93cd09e36bf92fed06c6ccc72da38350cfb3469 data/siliconage/advancement/recipes/misc/item_filter_basic.json
+b33e82b6b7e3ee58da571bb9bf4ca20f80f35fe4 data/siliconage/advancement/recipes/misc/phase10/singular_clot.json
+aac3c83caf9446cd24e830c00feb1351578e442e data/siliconage/advancement/recipes/misc/phase10/singular_crumb_unpack.json
 9918b60c93683bb99fb433f727f531189fcf5453 data/siliconage/advancement/recipes/misc/phase5/area_card.json
 77409a931a9afdbc8e12d45721afdcd12d634d50 data/siliconage/advancement/recipes/misc/phase5/autofarm.json
 56640332b5eeb05ca24e694af891bff07399cb57 data/siliconage/advancement/recipes/misc/phase5/capsule_port.json
@@ -922,6 +924,14 @@ b9f6f5bac4b4fae97fc93eb724af3f5b7f59a761 data/siliconage/recipe/machine/upgrade_
 519809bcd557d3dccba7b533950626269b06ebcb data/siliconage/recipe/machine/upgrade_station_ev/fusion_core.json
 6c0f84e766fd571e94808eed39d5b34f9c4a001a data/siliconage/recipe/machine/wire_saw/gaas_wafer.json
 b23023ea529d745cec1c0142abd121a8f1f98e09 data/siliconage/recipe/machine/wire_saw/si_wafer.json
+28a574b46de6c0dfe515e59fb9d57f71b1401bce data/siliconage/recipe/phase10/crush_exo_scrap.json
+486152abf838a2fa8a4030739fefc681b16751f3 data/siliconage/recipe/phase10/crush_nano_scrap.json
+1c457fcd2a6016b7dad9c6a0011856f71012e888 data/siliconage/recipe/phase10/crush_quantum_scrap.json
+5859afd471ae98a4f29144c1c7b320aa93962de0 data/siliconage/recipe/phase10/crush_shell_firmware.json
+5f2c5ab143e719e5d604aed23ee48df4562610af data/siliconage/recipe/phase10/crush_singular_scrap.json
+bf3f94f48cdc464ec7ef2b607dc8177ea4823ac2 data/siliconage/recipe/phase10/nanite_dust_to_paste.json
+ab6b0c54f464a7b9b84059aeb04a2c0541104cdf data/siliconage/recipe/phase10/singular_clot.json
+fbc06b48e4a50e7e45e80acf58a7f3c6ecd1583c data/siliconage/recipe/phase10/singular_crumb_unpack.json
 b6e4ed3ae58de6f185e2ff2b5ee80d434dba490f data/siliconage/recipe/phase5/area_card.json
 9bc3edf45d5164efaadffde1a2ebc18ad9c134d8 data/siliconage/recipe/phase5/autofarm.json
 0ded222213fcc32fe0ff75bc8d734ecee224e501 data/siliconage/recipe/phase5/capsule_port.json
