@@ -363,6 +363,7 @@ public final class SubstrateEntitiesSC {
 
     public static class ContainmentCoilEntitySC extends Mob implements ISubstrateNativeSC {
         private final SubstrateMobKind kind;
+        @Nullable public UUID ownerBossUuid;
 
         public ContainmentCoilEntitySC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
             super(type, level);
@@ -376,6 +377,14 @@ public final class SubstrateEntitiesSC {
         @Override public boolean removeWhenFarAway(double d) { return false; }
         @Override public boolean isPushable() { return false; }
         @Override public void tick() { setDeltaMovement(Vec3.ZERO); super.tick(); setDeltaMovement(Vec3.ZERO); }
+        @Override public void addAdditionalSaveData(CompoundTag t) {
+            super.addAdditionalSaveData(t);
+            if (ownerBossUuid != null) t.putUUID("scOwnerBoss", ownerBossUuid);
+        }
+        @Override public void readAdditionalSaveData(CompoundTag t) {
+            super.readAdditionalSaveData(t);
+            ownerBossUuid = t.hasUUID("scOwnerBoss") ? t.getUUID("scOwnerBoss") : null;
+        }
     }
 
     public static class BreakdownWardenBossSC extends SubstrateHostileMobSC {
@@ -414,7 +423,9 @@ public final class SubstrateEntitiesSC {
             boolean hasActiveCoil = !level().getEntitiesOfClass(
                     ContainmentCoilEntitySC.class,
                     getBoundingBox().inflate(32.0),
-                    c -> c.isAlive() && distanceToSqr(c) <= 1024.0
+                    c -> c.isAlive()
+                            && (c.ownerBossUuid == null || c.ownerBossUuid.equals(getUUID()))
+                            && distanceToSqr(c) <= 1024.0
             ).isEmpty();
             if (hasActiveCoil) amount *= 0.5F;
             return super.hurt(src, amount);
@@ -433,9 +444,10 @@ public final class SubstrateEntitiesSC {
                     BlockPos pos = consolePos.offset(x, 1, z);
                     if (!level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above())) continue;
                     Mob coil = SCContent10.entityType(SubstrateMobKind.CONTAINMENT_COIL).create(level);
-                    if (coil != null) {
-                        coil.moveTo(Vec3.atBottomCenterOf(pos));
-                        level.addFreshEntity(coil);
+                    if (coil instanceof ContainmentCoilEntitySC cc) {
+                        cc.ownerBossUuid = boss.getUUID();
+                        cc.moveTo(Vec3.atBottomCenterOf(pos));
+                        level.addFreshEntity(cc);
                     }
                 }
             }

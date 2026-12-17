@@ -224,6 +224,7 @@ public final class SCDataGenerators {
             SCPhase1TagsProvider.addItemTags(this::tag);
             SCPhase7DataGen.addItemTags(this::tag);
             SCPhase9DataGen.addItemTags(this::tag);
+            SCPhase12DataGen.addItemTags(this::tag);
         }
     }
 

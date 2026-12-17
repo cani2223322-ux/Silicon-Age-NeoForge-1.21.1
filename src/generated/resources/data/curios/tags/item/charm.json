@@ -1,0 +1,12 @@
+{
+  "values": [
+    "siliconage:battery_lv",
+    "siliconage:battery_mv",
+    "siliconage:battery_hv",
+    "siliconage:battery_ev",
+    "siliconage:battery_qv",
+    "siliconage:battery_xv",
+    "siliconage:battery_sv",
+    "siliconage:dosimeter"
+  ]
+}

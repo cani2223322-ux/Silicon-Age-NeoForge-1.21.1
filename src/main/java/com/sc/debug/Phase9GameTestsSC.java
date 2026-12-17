@@ -140,6 +140,9 @@ public final class Phase9GameTestsSC {
         h.assertTrue(console != null, "Missing BreakdownConsoleBlockEntity");
         ItemStack bdKey = new ItemStack(SCContent9.relic(RelicKind.BREAKDOWN_KEY).get());
         h.assertTrue(console.activateEncounter(level, null, bdKey), "Breakdown Console encounter activation failed");
+        level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+                new net.minecraft.world.phys.AABB(h.absolutePos(consolePos)).inflate(6.0))
+                .forEach(net.minecraft.world.entity.Entity::discard);
 
         // 4. Settlement Core protection check + Journals + Si-14 Nav Record
         BlockPos corePos = new BlockPos(4, 1, 1);

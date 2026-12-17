@@ -67,12 +67,22 @@ repositories {
         url = 'https://maven.blamejared.com/'
     }
     maven {
+        name = 'TerraformersMC (EMI)'
+        url = 'https://maven.terraformersmc.com/'
+    }
+    maven {
         name = 'Modrinth'
         url = 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
     }
 }
 
 dependencies {
+    compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.21.0.247"
+    compileOnly "dev.emi:emi-neoforge:1.1.22+1.21.1:api"
+    compileOnly "maven.modrinth:jade:15.10.6+neoforge"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

@@ -1,4 +1,13 @@
-// 1.21.1	2026-12-17T03:47:23.6322817	Tags for minecraft:item mod id siliconage
+// 1.21.1	2026-12-17T04:31:21.6234872	Tags for minecraft:item mod id siliconage
+d4816b7825f36fdde3cc2987ba3f4a1f7f227cfe data/ad_astra/tags/item/freeze_resistant_armor.json
+c91f7abc292abc4bd0a52293e1488fd8cc35606b data/ad_astra/tags/item/heat_resistant_armor.json
+9a3b7ab9d7679edbfdf778be4e801b7b2e6a5fd7 data/ad_astra/tags/item/jet_suit_items.json
+d4816b7825f36fdde3cc2987ba3f4a1f7f227cfe data/ad_astra/tags/item/space_suit_items.json
+bfe6290b4259dbe718156acf38a658721ebdbbc1 data/curios/tags/item/charm.json
+3664189dc0c1355fe7db6330f7b29548bd4c633c data/c/tags/item/circuits/advanced.json
+8469e4a3d8293969c5704e0bb450c5588fe69942 data/c/tags/item/circuits/basic.json
+eeffe3601643de3cbfae917d4a1cdb3c9d24cd6d data/c/tags/item/circuits/elite.json
+25edb09f29b8451fad490b99693568420674ede4 data/c/tags/item/circuits/ultimate.json
 1ada6cba5cf1d28bb8067c8279cd0efaa68a1db8 data/c/tags/item/crushed_ores/aluminium.json
 9a3b8f3cad33f37864a8410e3a96c8b02ffc027c data/c/tags/item/crushed_ores/copper.json
 e036c9a359c1c75e64aa7cd45e0fcd775390b3c2 data/c/tags/item/crushed_ores/germanium.json
@@ -93,8 +102,8 @@ fdb9c779db07caa695f698a01812e9e8fff8e334 data/c/tags/item/purified_ores/gold.jso
 77b824ecae01f5442559aa7b26c3cafc5a573a40 data/c/tags/item/purified_ores/platinum.json
 3c8ea39fe88281adff0614926fee2528986c09b9 data/c/tags/item/purified_ores/tin.json
 d760250885f9f25075e73ef98da3d6dbdbd569e0 data/c/tags/item/purified_ores/zinc.json
-48f9fe3e6f3323ddd130678ea2cf4b37d4c51589 data/c/tags/item/rubber.json
-f155be1a5545872e08621c5cb6e3cd2cb4c25f1a data/c/tags/item/silicon.json
+6c63bd3f88f573b2d50bc1e1d7ad60179b23bf67 data/c/tags/item/rubber.json
+809b73b72ec93a54615312b2821db2888eff0988 data/c/tags/item/silicon.json
 066524d0fe29c3a461dba6f50a2d75de56f32575 data/c/tags/item/storage_blocks/aluminium.json
 066524d0fe29c3a461dba6f50a2d75de56f32575 data/c/tags/item/storage_blocks/aluminum.json
 75648dd762d6d543f45d83fe875d5f0c430d4474 data/c/tags/item/storage_blocks/cerium.json
