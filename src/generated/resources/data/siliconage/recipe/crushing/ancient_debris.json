@@ -1,0 +1,22 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": [
+    {
+      "item": "minecraft:ancient_debris"
+    },
+    {
+      "tag": "c:ores/netherite_scrap"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "minecraft:netherite_scrap"
+  },
+  "ticks": 200,
+  "eu_per_tick": 16,
+  "secondary": {
+    "count": 1,
+    "id": "minecraft:netherite_scrap"
+  },
+  "secondary_chance": 0.5
+}

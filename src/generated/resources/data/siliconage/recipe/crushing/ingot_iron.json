@@ -1,11 +1,12 @@
 {
   "type": "siliconage:crushing",
   "ingredient": {
-    "item": "minecraft:iron_ingot"
+    "tag": "c:ingots/iron"
   },
   "result": {
     "count": 1,
     "id": "siliconage:dust_iron"
   },
-  "ticks": 100
+  "ticks": 100,
+  "eu_per_tick": 8
 }

@@ -1,11 +1,12 @@
 {
   "type": "siliconage:crushing",
   "ingredient": {
-    "item": "minecraft:raw_gold"
+    "tag": "c:raw_materials/gold"
   },
   "result": {
     "count": 2,
     "id": "siliconage:crushed_ore_gold"
   },
-  "ticks": 120
+  "ticks": 120,
+  "eu_per_tick": 8
 }

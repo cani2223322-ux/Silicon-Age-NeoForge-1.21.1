@@ -76,10 +76,14 @@ public class BlockEntityEnergyStorageSC extends BlockEntityEnergyBase {
     private int extraOutputMask;
 
     private final long[] flowHistory = new long[FLOW_WINDOW];
+    private final long[] inHistory = new long[FLOW_WINDOW];
     private int flowIndex;
     private int flowSamples;
     private long flowSum;
     private long flowPerTick;
+    private long inSum;
+    private long receivedPerTick;
+    private long tickReceived;
     private long previousEnergy;
     private boolean flowInitialized;
 
@@ -267,6 +271,33 @@ public class BlockEntityEnergyStorageSC extends BlockEntityEnergyBase {
         return flowPerTick;
     }
 
+    public long getReceivedPerTick() {
+        return receivedPerTick;
+    }
+
+    @Override
+    protected long addEnergyInternal(long amount) {
+        long added = super.addEnergyInternal(amount);
+        if (added > 0L) {
+            tickReceived += added;
+        }
+        return added;
+    }
+
+    @Override
+    public long receiveEnergy(
+            @Nullable Direction from,
+            int voltage,
+            long amount,
+            boolean simulate
+    ) {
+        long accepted = super.receiveEnergy(from, voltage, amount, simulate);
+        if (!simulate && accepted > 0L) {
+            tickReceived += accepted;
+        }
+        return accepted;
+    }
+
     public int getComparatorOutput() {
         long capacity = getMaxEnergyStored();
 
@@ -282,20 +313,28 @@ public class BlockEntityEnergyStorageSC extends BlockEntityEnergyBase {
     private void updateFlow() {
         if (!flowInitialized) {
             previousEnergy = energyStored;
+            tickReceived = 0L;
             flowInitialized = true;
             return;
         }
 
         long delta = energyStored - previousEnergy;
         previousEnergy = energyStored;
+        long inTick = tickReceived;
+        tickReceived = 0L;
 
         flowSum -= flowHistory[flowIndex];
         flowHistory[flowIndex] = delta;
         flowSum += delta;
 
+        inSum -= inHistory[flowIndex];
+        inHistory[flowIndex] = inTick;
+        inSum += inTick;
+
         flowIndex = (flowIndex + 1) % FLOW_WINDOW;
         flowSamples = Math.min(FLOW_WINDOW, flowSamples + 1);
         flowPerTick = flowSum / flowSamples;
+        receivedPerTick = inSum / flowSamples;
     }
 
     private void updateComparator(ServerLevel serverLevel) {

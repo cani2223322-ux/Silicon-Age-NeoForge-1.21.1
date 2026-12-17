@@ -1,11 +1,17 @@
 {
   "type": "siliconage:crushing",
-  "ingredient": {
-    "tag": "c:ores/quartz"
-  },
+  "ingredient": [
+    {
+      "item": "siliconage:quartzite_ore"
+    },
+    {
+      "item": "siliconage:deepslate_quartzite_ore"
+    }
+  ],
   "result": {
     "count": 2,
     "id": "siliconage:silicon_material_silica_sand"
   },
-  "ticks": 120
+  "ticks": 120,
+  "eu_per_tick": 8
 }

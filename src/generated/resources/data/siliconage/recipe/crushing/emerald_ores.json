@@ -1,0 +1,17 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "tag": "c:ores/emerald"
+  },
+  "result": {
+    "count": 1,
+    "id": "minecraft:emerald"
+  },
+  "ticks": 140,
+  "eu_per_tick": 8,
+  "secondary": {
+    "count": 1,
+    "id": "minecraft:emerald"
+  },
+  "secondary_chance": 0.25
+}

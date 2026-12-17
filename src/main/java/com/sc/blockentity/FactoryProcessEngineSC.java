@@ -154,10 +154,14 @@ public final class FactoryProcessEngineSC {
             var all = level.getRecipeManager().getAllRecipesFor(CrusherRecipe.TYPE_INSTANCE)
                     .stream().sorted(Comparator.comparing(h -> h.id().toString())).toList();
             for (int i = 0; i < 12; i++) {
-                var input = new SingleRecipeInput(stock.get(i));
+                ItemStack st = stock.get(i);
+                if (st.isEmpty()) continue;
+                var input = new SingleRecipeInput(st);
+                var matched = false;
                 for (var h : all) {
                     var r = h.value();
                     if (!r.matches(input, level)) continue;
+                    matched = true;
                     Plan p = new Plan(index, h.id().toString(), r.ticks(), MachineType.CRUSHER);
                     p.eu = r.euPerTick();
                     p.items.get(i).shrink(r.inputCount());
@@ -167,6 +171,21 @@ public final class FactoryProcessEngineSC {
                     if (!r.secondaryOutput().isEmpty() && p.random.nextFloat() < r.secondaryChance())
                         p.out.add(r.secondaryOutput());
                     if (p.execute()) return true;
+                }
+                if (!matched) {
+                    var dyn = com.sc.recipe.DynamicCrusherCompatSC.findRecipe(level, st);
+                    if (dyn != null && dyn.value().matches(input, level)) {
+                        var r = dyn.value();
+                        Plan p = new Plan(index, dyn.id().toString(), r.ticks(), MachineType.CRUSHER);
+                        p.eu = r.euPerTick();
+                        p.items.get(i).shrink(r.inputCount());
+                        p.route(r.primaryOutput());
+                        if (p.random.nextFloat() < (kind == PlantKind.ORES_ADV ? .20F : .10F))
+                            p.route(r.primaryOutput().copyWithCount(1));
+                        if (!r.secondaryOutput().isEmpty() && p.random.nextFloat() < r.secondaryChance())
+                            p.out.add(r.secondaryOutput());
+                        if (p.execute()) return true;
+                    }
                 }
             }
             return false;

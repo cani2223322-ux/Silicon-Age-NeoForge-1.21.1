@@ -1,11 +1,12 @@
 {
   "type": "siliconage:crushing",
   "ingredient": {
-    "item": "siliconage:ingot_germanium"
+    "tag": "c:ingots/germanium"
   },
   "result": {
     "count": 1,
     "id": "siliconage:dust_germanium"
   },
-  "ticks": 100
+  "ticks": 100,
+  "eu_per_tick": 8
 }

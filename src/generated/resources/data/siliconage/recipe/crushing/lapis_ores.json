@@ -1,0 +1,17 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "tag": "c:ores/lapis"
+  },
+  "result": {
+    "count": 8,
+    "id": "minecraft:lapis_lazuli"
+  },
+  "ticks": 120,
+  "eu_per_tick": 8,
+  "secondary": {
+    "count": 2,
+    "id": "minecraft:lapis_lazuli"
+  },
+  "secondary_chance": 0.25
+}

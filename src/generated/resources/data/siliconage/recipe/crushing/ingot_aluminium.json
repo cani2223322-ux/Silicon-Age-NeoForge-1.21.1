@@ -1,11 +1,17 @@
 {
   "type": "siliconage:crushing",
-  "ingredient": {
-    "item": "siliconage:ingot_aluminium"
-  },
+  "ingredient": [
+    {
+      "tag": "c:ingots/aluminium"
+    },
+    {
+      "tag": "c:ingots/aluminum"
+    }
+  ],
   "result": {
     "count": 1,
     "id": "siliconage:dust_aluminium_oxide"
   },
-  "ticks": 100
+  "ticks": 100,
+  "eu_per_tick": 8
 }

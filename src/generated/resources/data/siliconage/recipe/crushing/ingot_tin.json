@@ -1,11 +1,12 @@
 {
   "type": "siliconage:crushing",
   "ingredient": {
-    "item": "siliconage:ingot_tin"
+    "tag": "c:ingots/tin"
   },
   "result": {
     "count": 1,
     "id": "siliconage:dust_tin"
   },
-  "ticks": 100
+  "ticks": 100,
+  "eu_per_tick": 8
 }

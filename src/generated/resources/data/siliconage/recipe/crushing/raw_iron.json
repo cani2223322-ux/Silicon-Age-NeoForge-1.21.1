@@ -1,11 +1,12 @@
 {
   "type": "siliconage:crushing",
   "ingredient": {
-    "item": "minecraft:raw_iron"
+    "tag": "c:raw_materials/iron"
   },
   "result": {
     "count": 2,
     "id": "siliconage:crushed_ore_iron"
   },
-  "ticks": 120
+  "ticks": 120,
+  "eu_per_tick": 8
 }

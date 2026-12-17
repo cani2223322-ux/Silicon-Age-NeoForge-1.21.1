@@ -28,9 +28,9 @@ import org.jetbrains.annotations.Nullable;
 public class EnergyStorageMenu extends AbstractContainerMenu
         implements ISyncedMenuSC {
 
-    public static final int SLOT_X = 20;
-    public static final int CHARGE_Y = 39;
-    public static final int DISCHARGE_Y = 82;
+    public static final int SLOT_X = 16;
+    public static final int CHARGE_Y = 41;
+    public static final int DISCHARGE_Y = 85;
 
     public static final int BTN_PAD_MODE = 3;
 
@@ -42,7 +42,7 @@ public class EnergyStorageMenu extends AbstractContainerMenu
     private static final int HOTBAR_START = 33;
     private static final int PLAYER_END = 42;
 
-    private static final int STATE_SIZE = 13;
+    private static final int STATE_SIZE = 14;
     private static final double MAX_DISTANCE_SQR = 64.0D;
     private static final Tier[] TIERS = Tier.values();
 
@@ -198,7 +198,8 @@ public class EnergyStorageMenu extends AbstractContainerMenu
                 Math.max(1, storage.getPacketsPerTick()),
                 storage.isChargePad() ? 1L : 0L,
                 storage.isPadOwnerOnly() ? 1L : 0L,
-                line == null ? -1L : line.ordinal()
+                line == null ? -1L : line.ordinal(),
+                storage.getReceivedPerTick()
         };
 
         if (!Arrays.equals(lastSentState, state)) {
@@ -265,6 +266,10 @@ public class EnergyStorageMenu extends AbstractContainerMenu
 
     public long getSyncedFlowPerTick() {
         return syncedState[7];
+    }
+
+    public long getSyncedReceivedPerTick() {
+        return Math.max(0L, syncedState[13]);
     }
 
     public int getSyncedExtraOutputMask() {

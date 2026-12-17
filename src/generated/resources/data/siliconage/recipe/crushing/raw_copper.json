@@ -1,11 +1,12 @@
 {
   "type": "siliconage:crushing",
   "ingredient": {
-    "item": "minecraft:raw_copper"
+    "tag": "c:raw_materials/copper"
   },
   "result": {
     "count": 2,
     "id": "siliconage:crushed_ore_copper"
   },
-  "ticks": 120
+  "ticks": 120,
+  "eu_per_tick": 8
 }

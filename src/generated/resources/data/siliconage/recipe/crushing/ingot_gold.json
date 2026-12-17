@@ -1,11 +1,12 @@
 {
   "type": "siliconage:crushing",
   "ingredient": {
-    "item": "minecraft:gold_ingot"
+    "tag": "c:ingots/gold"
   },
   "result": {
     "count": 1,
     "id": "siliconage:dust_gold"
   },
-  "ticks": 100
+  "ticks": 100,
+  "eu_per_tick": 8
 }

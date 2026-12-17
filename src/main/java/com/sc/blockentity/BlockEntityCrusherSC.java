@@ -3,6 +3,7 @@ package com.sc.blockentity;
 import com.sc.energy.Tier;
 import com.sc.machine.UpgradeType;
 import com.sc.recipe.CrusherRecipe;
+import com.sc.recipe.DynamicCrusherCompatSC;
 import com.sc.registry.SCSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -232,13 +233,8 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
         if (isInputSlot(lockedInputSlot) && lockedRecipeId != null) {
             ItemStack lockedStack = workingInventory.getStackInSlot(lockedInputSlot);
             if (!lockedStack.isEmpty()) {
-                RecipeHolder<CrusherRecipe> candidate = level.getRecipeManager()
-                        .getRecipeFor(
-                                CrusherRecipe.TYPE_INSTANCE,
-                                new SingleRecipeInput(lockedStack),
-                                level
-                        )
-                        .orElse(null);
+                RecipeHolder<CrusherRecipe> candidate =
+                        DynamicCrusherCompatSC.findRecipe(level, lockedStack);
                 if (candidate != null
                         && lockedRecipeId.equals(candidate.id())
                         && canFitRecipeOutputs(candidate.value())) {
@@ -257,13 +253,8 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
                 if (input.isEmpty()) {
                     continue;
                 }
-                RecipeHolder<CrusherRecipe> candidate = level.getRecipeManager()
-                        .getRecipeFor(
-                                CrusherRecipe.TYPE_INSTANCE,
-                                new SingleRecipeInput(input),
-                                level
-                        )
-                        .orElse(null);
+                RecipeHolder<CrusherRecipe> candidate =
+                        DynamicCrusherCompatSC.findRecipe(level, input);
                 if (candidate != null && canFitRecipeOutputs(candidate.value())) {
                     activeSlot = slot;
                     holder = candidate;
@@ -731,13 +722,7 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
 
         ItemStack probe = stack.copyWithCount(maximumCount);
 
-        return level.getRecipeManager()
-                .getRecipeFor(
-                        CrusherRecipe.TYPE_INSTANCE,
-                        new SingleRecipeInput(probe),
-                        level
-                )
-                .isPresent();
+        return DynamicCrusherCompatSC.findRecipe(level, probe) != null;
     }
 
     @Override

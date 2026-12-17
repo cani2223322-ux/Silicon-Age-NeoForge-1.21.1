@@ -1,0 +1,12 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "tag": "c:raw_materials/silver"
+  },
+  "result": {
+    "count": 2,
+    "id": "siliconage:dust_silver"
+  },
+  "ticks": 120,
+  "eu_per_tick": 8
+}

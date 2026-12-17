@@ -1,0 +1,186 @@
+package com.sc.recipe;
+
+import com.sc.SiliconAgeMod;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * 1.7.10 registerForeignOres() equivalent for NeoForge 1.21.1 common tags ("c:"):
+ * Resolves crusher recipes dynamically for third-party mod ores, raw materials, ingots, and gems
+ * when no explicit JSON CrusherRecipe matched.
+ */
+public final class DynamicCrusherCompatSC {
+
+    private static final String COMMON_NS = "c";
+    private static final Map<Item, Optional<RecipeHolder<CrusherRecipe>>> CACHE =
+            new ConcurrentHashMap<>();
+
+    private DynamicCrusherCompatSC() {
+    }
+
+    public static void clearCache() {
+        CACHE.clear();
+    }
+
+    @Nullable
+    public static RecipeHolder<CrusherRecipe> findRecipe(Level level, ItemStack input) {
+        if (input == null || input.isEmpty()) {
+            return null;
+        }
+        RecipeHolder<CrusherRecipe> staticRecipe = level.getRecipeManager()
+                .getRecipeFor(
+                        CrusherRecipe.TYPE_INSTANCE,
+                        new SingleRecipeInput(input),
+                        level
+                )
+                .orElse(null);
+        if (staticRecipe != null) {
+            return staticRecipe;
+        }
+        return resolveDynamic(input.getItem()).orElse(null);
+    }
+
+    private static Optional<RecipeHolder<CrusherRecipe>> resolveDynamic(Item item) {
+        return CACHE.computeIfAbsent(item, DynamicCrusherCompatSC::buildDynamic);
+    }
+
+    private static Optional<RecipeHolder<CrusherRecipe>> buildDynamic(Item item) {
+        String oreMat = firstSubtag(item, "ores/");
+        if (oreMat != null) {
+            Item out = pickOutput("crushed_ores/" + oreMat, "dusts/" + oreMat);
+            if (out != null && out != item) {
+                return Optional.of(makeHolder(
+                        "dynamic_crushing/ore_" + sanitize(oreMat),
+                        item, new ItemStack(out, 2), ItemStack.EMPTY, 0.0F, 120, 8
+                ));
+            }
+        }
+
+        String rawMat = firstSubtag(item, "raw_materials/");
+        if (rawMat != null) {
+            Item crushed = pickFromTag("crushed_ores/" + rawMat);
+            if (crushed != null && crushed != item) {
+                return Optional.of(makeHolder(
+                        "dynamic_crushing/raw_" + sanitize(rawMat),
+                        item, new ItemStack(crushed, 2), ItemStack.EMPTY, 0.0F, 120, 8
+                ));
+            }
+            Item dust = pickFromTag("dusts/" + rawMat);
+            if (dust != null && dust != item) {
+                return Optional.of(makeHolder(
+                        "dynamic_crushing/raw_" + sanitize(rawMat),
+                        item, new ItemStack(dust, 1), new ItemStack(dust, 1), 0.33F, 120, 8
+                ));
+            }
+        }
+
+        String ingotMat = firstSubtag(item, "ingots/");
+        if (ingotMat != null) {
+            Item dust = pickFromTag("dusts/" + ingotMat);
+            if (dust != null && dust != item) {
+                return Optional.of(makeHolder(
+                        "dynamic_crushing/ingot_" + sanitize(ingotMat),
+                        item, new ItemStack(dust, 1), ItemStack.EMPTY, 0.0F, 100, 8
+                ));
+            }
+        }
+
+        String gemMat = firstSubtag(item, "gems/");
+        if (gemMat != null) {
+            Item dust = pickFromTag("dusts/" + gemMat);
+            if (dust != null && dust != item) {
+                return Optional.of(makeHolder(
+                        "dynamic_crushing/gem_" + sanitize(gemMat),
+                        item, new ItemStack(dust, 1), ItemStack.EMPTY, 0.0F, 120, 8
+                ));
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    @Nullable
+    private static String firstSubtag(Item item, String prefix) {
+        return item.builtInRegistryHolder()
+                .tags()
+                .map(TagKey::location)
+                .filter(loc -> COMMON_NS.equals(loc.getNamespace())
+                        && loc.getPath().startsWith(prefix)
+                        && loc.getPath().length() > prefix.length())
+                .map(loc -> loc.getPath().substring(prefix.length()))
+                .filter(sub -> !sub.contains("/") && !sub.equals("in_ground"))
+                .findFirst()
+                .orElse(null);
+    }
+
+    @Nullable
+    private static Item pickOutput(String primaryTagPath, String fallbackTagPath) {
+        Item first = pickFromTag(primaryTagPath);
+        return first != null ? first : pickFromTag(fallbackTagPath);
+    }
+
+    @Nullable
+    private static Item pickFromTag(String cTagPath) {
+        TagKey<Item> tag = TagKey.create(
+                Registries.ITEM,
+                ResourceLocation.fromNamespaceAndPath(COMMON_NS, cTagPath)
+        );
+        Optional<HolderSet.Named<Item>> set = BuiltInRegistries.ITEM.getTag(tag);
+        if (set.isEmpty()) {
+            return null;
+        }
+        Item fallback = null;
+        for (Holder<Item> h : set.get()) {
+            Item candidate = h.value();
+            ResourceLocation key = BuiltInRegistries.ITEM.getKey(candidate);
+            if (SiliconAgeMod.MODID.equals(key.getNamespace())) {
+                return candidate;
+            }
+            if (fallback == null) {
+                fallback = candidate;
+            }
+        }
+        return fallback;
+    }
+
+    private static RecipeHolder<CrusherRecipe> makeHolder(
+            String path,
+            Item input,
+            ItemStack primary,
+            ItemStack secondary,
+            float chance,
+            int ticks,
+            int euPerTick
+    ) {
+        return new RecipeHolder<>(
+                SiliconAgeMod.id(path),
+                new CrusherRecipe(
+                        Ingredient.of(input),
+                        1,
+                        primary,
+                        secondary,
+                        chance,
+                        ticks,
+                        euPerTick
+                )
+        );
+    }
+
+    private static String sanitize(String s) {
+        return s.replaceAll("[^a-z0-9_.-]", "_");
+    }
+}

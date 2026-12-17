@@ -7,6 +7,7 @@ import com.sc.item.ItemUpgradeSC;
 import com.sc.item.QuarryItemsSC.*;
 import com.sc.machine.*;
 import com.sc.recipe.CrusherRecipe;
+import com.sc.recipe.DynamicCrusherCompatSC;
 import com.sc.recipe.MachineRecipe;
 import com.sc.init.SCContent1;
 import com.sc.worldgen.OreEntry;
@@ -222,8 +223,8 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             for(var a:drops){
                 if(k==CRUSH){
                     var in=new SingleRecipeInput(a);
-                    var rec=s.getRecipeManager().getRecipeFor(CrusherRecipe.TYPE_INSTANCE,in,s);
-                    if(rec.isPresent()){var b=rec.get().value().assemble(in,s.registryAccess());
+                    var rec=DynamicCrusherCompatSC.findRecipe(s,a);
+                    if(rec!=null){var b=rec.value().assemble(in,s.registryAccess());
                         if(!b.isEmpty()){out.add(b.copyWithCount(b.getCount()*a.getCount()));continue;}}
                 }else if(k!=WASH||water>=1000){
                     var in=new MachineRecipe.MachineInput(k==WASH?MachineType.ORE_WASHER:MachineType.CENTRIFUGE,

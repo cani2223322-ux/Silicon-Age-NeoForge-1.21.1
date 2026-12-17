@@ -1,11 +1,20 @@
 {
   "type": "siliconage:crushing",
-  "ingredient": {
-    "tag": "c:ores/aluminium"
-  },
+  "ingredient": [
+    {
+      "tag": "c:ores/bauxite"
+    },
+    {
+      "tag": "c:ores/aluminium"
+    },
+    {
+      "tag": "c:ores/aluminum"
+    }
+  ],
   "result": {
     "count": 2,
     "id": "siliconage:crushed_ore_aluminium"
   },
-  "ticks": 120
+  "ticks": 120,
+  "eu_per_tick": 8
 }

@@ -42,11 +42,11 @@ public class EnergyStorageScreen
     private static final int CHARGE_Y = EnergyStorageMenu.CHARGE_Y;
     private static final int DISCHARGE_Y = EnergyStorageMenu.DISCHARGE_Y;
 
-    // Industrial vertical power capacitor tower (40x87).
-    private static final int CAP_X = 49;
-    private static final int CAP_Y = 25;
-    private static final int CAP_W = 40;
-    private static final int CAP_H = 87;
+    // Industrial vertical power capacitor tower (50x88, aligned coaxially to side bus lugs).
+    private static final int CAP_X = 43;
+    private static final int CAP_Y = 24;
+    private static final int CAP_W = 50;
+    private static final int CAP_H = 88;
 
     // Right instrumentation column (x = 94..205, w = 111).
     private static final int RIGHT_X = 94;
@@ -174,23 +174,24 @@ public class EnergyStorageScreen
                 SCMenuLayout.SCREEN_H - 4
         );
 
-        // 2. Left slots ("заряд" & "разряд") + item charge bars + animated bus wiring.
-        drawCenteredScaled(g, "заряд", x + SLOT_X + 8, y + 30, 30, 0.72F, GuiHoloSC.LABEL);
+        // 2. Left slots ("заряд" & "разряд") + item charge bars + coaxial bus wiring.
+        drawCenteredScaled(g, "заряд", x + SLOT_X + 8, y + 32, 30, 0.72F, GuiHoloSC.LABEL);
         GuiHoloSC.slot(g, x + SLOT_X, y + CHARGE_Y, powered && !chargeStack.isEmpty());
         drawItemMiniBar(g, x + SLOT_X - 1, y + CHARGE_Y + 19, 18, chargeStack, chargeItemFrac, true);
 
-        drawCenteredScaled(g, "разряд", x + SLOT_X + 8, y + 73, 30, 0.72F, GuiHoloSC.LABEL);
+        drawCenteredScaled(g, "разряд", x + SLOT_X + 8, y + 76, 30, 0.72F, GuiHoloSC.LABEL);
         GuiHoloSC.slot(g, x + SLOT_X, y + DISCHARGE_Y, powered && !dischargeStack.isEmpty());
         if (!dischargeStack.isEmpty()) {
             drawItemMiniBar(g, x + SLOT_X - 1, y + DISCHARGE_Y + 19, 18, dischargeStack, dischargeItemFrac, false);
         }
 
-        // Power buses between slots and the industrial capacitor tower.
+        // Power buses wired coaxially directly into the capacitor's top & bottom side terminal lugs.
+        int busRightX = x + CAP_X + 9;
         drawPowerBus(
                 g,
                 x + SLOT_X + 17,
                 y + CHARGE_Y + 6,
-                x + CAP_X + 2,
+                busRightX,
                 animTime,
                 powered,
                 chargingItem,
@@ -200,7 +201,7 @@ public class EnergyStorageScreen
                 g,
                 x + SLOT_X + 17,
                 y + DISCHARGE_Y + 6,
-                x + CAP_X + 2,
+                busRightX,
                 animTime,
                 powered,
                 dischargingItem,
@@ -223,6 +224,7 @@ public class EnergyStorageScreen
         );
 
         // 4. Right top (expanded): spacious telemetry card.
+        long actualIn = powered ? menu.getSyncedReceivedPerTick() : 0L;
         drawTelemetryCard(
                 g,
                 x + RIGHT_X,
@@ -231,9 +233,8 @@ public class EnergyStorageScreen
                 CARD_H,
                 energy,
                 capacity,
-                inputTier,
+                actualIn,
                 outputTier,
-                anyVoltage,
                 packets,
                 tierTint
         );
@@ -588,9 +589,8 @@ public class EnergyStorageScreen
             int h,
             long energy,
             long capacity,
-            Tier inputTier,
+            long actualIn,
             Tier outputTier,
-            boolean anyVoltage,
             int packets,
             int tierTint
     ) {
@@ -624,13 +624,14 @@ public class EnergyStorageScreen
         int rightCx = (midX + 1 + x + w - 3) / 2;
         int cellW = (midX - 1) - (x + 3) - 4;
 
-        String inVal = anyVoltage ? "любое" : (formatSpaces(inputTier.getVoltage()) + " EU/t");
+        String inVal = formatSpaces(actualIn) + " EU/t";
         String outVal = packets > 1
                 ? (formatSpaces(outputTier.getVoltage()) + " x " + packets)
                 : (formatSpaces(outputTier.getVoltage()) + " EU/t");
 
         drawCenteredScaled(g, "Вход", leftCx, cellTop + 1, cellW, 0.68F, GuiHoloSC.LABEL);
-        drawCenteredScaled(g, inVal, leftCx, cellTop + 8, cellW, 0.72F, anyVoltage ? 0xFF7BFF9A : 0xFF7CE0FF);
+        drawCenteredScaled(g, inVal, leftCx, cellTop + 8, cellW, 0.72F,
+                actualIn > 0L ? 0xFF7CE0FF : 0xFF6E8EA0);
 
         drawCenteredScaled(g, "Выход", rightCx, cellTop + 1, cellW, 0.68F, GuiHoloSC.LABEL);
         drawCenteredScaled(g, outVal, rightCx, cellTop + 8, cellW, 0.72F, tierTint);
@@ -876,16 +877,18 @@ public class EnergyStorageScreen
                 SCMenuLayout.POWER_GAUGE_H,
                 relMouseX,
                 relMouseY
-        ) || GuiBigSC.isOver(CAP_X, CAP_Y, CAP_W, CAP_H, relMouseX, relMouseY)) {
+        ) || GuiBigSC.isOver(CAP_X, CAP_Y, CAP_W, CAP_H, relMouseX, relMouseY)
+                || GuiBigSC.isOver(RIGHT_X, CARD_Y, RIGHT_W, CARD_H, relMouseX, relMouseY)) {
             long energy = menu.getSyncedEnergy();
             long capacity = menu.getSyncedMaxEnergy();
             long flow = menu.getSyncedFlowPerTick();
+            long actualIn = menu.isSyncedPowerOn() ? menu.getSyncedReceivedPerTick() : 0L;
             int pct = Math.round(fraction(energy, capacity) * 100.0F);
             List<Component> lines = new ArrayList<>();
             lines.add(Component.literal(
                     formatSpaces(energy) + " / " + formatSpaces(capacity) + " EU (" + pct + "%)"
             ));
-            lines.add(Component.literal("Поток: " + formatFlow(flow)));
+            lines.add(Component.literal("Вход сейчас: " + formatSpaces(actualIn) + " EU/t | Поток: " + formatFlow(flow)));
             String inStr = menu.isSyncedAcceptsAnyVoltage()
                     ? "любое напряжение"
                     : ("до " + formatSpaces(menu.getSyncedInputTier().getVoltage()) + " EU/t");
@@ -893,7 +896,7 @@ public class EnergyStorageScreen
             String outStr = packets > 1
                     ? (formatSpaces(menu.getSyncedOutputTier().getVoltage()) + " x " + packets + " EU/t")
                     : (formatSpaces(menu.getSyncedOutputTier().getVoltage()) + " EU/t");
-            lines.add(Component.literal("Вход: " + inStr + " | Выход: " + outStr));
+            lines.add(Component.literal("Макс. вход: " + inStr + " | Выход: " + outStr));
             g.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
         }

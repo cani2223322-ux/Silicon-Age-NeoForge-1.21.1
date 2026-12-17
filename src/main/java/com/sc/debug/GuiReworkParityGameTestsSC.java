@@ -689,4 +689,56 @@ public final class GuiReworkParityGameTestsSC {
             h.succeed();
         });
     }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void energyStorageTracksRealIncomingEuPerTick(GameTestHelper h) {
+        var storageBlock = net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                .getOptional(SiliconAgeMod.id("energy_storage_sv")).orElseThrow();
+        var storage = place(h, 0, storageBlock, com.sc.blockentity.BlockEntityEnergyStorageSC.class);
+        storage.setPowerOn(true);
+
+        var level = h.getLevel();
+        var pos = storage.getBlockPos();
+        var state = level.getBlockState(pos);
+        // Simulate 512 EU/t entering over 20 ticks (matching Plasma Generator into SV storage)
+        for (int t = 0; t < 20; t++) {
+            storage.receiveEnergy(Direction.UP, Tier.HV.getVoltage(), 512L, false);
+            com.sc.blockentity.BlockEntityEnergyStorageSC.serverTick(level, pos, state, storage);
+        }
+        check(h, storage.getReceivedPerTick() == 512L,
+                "Expected receivedPerTick=512, got " + storage.getReceivedPerTick());
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void crusherProcessesVanillaOresIngotsAndModdedTags(GameTestHelper h) {
+        var level = h.getLevel();
+        var checks = new Object[][]{
+                {new ItemStack(Items.COPPER_INGOT), com.sc.init.SCContent1.materialItem(com.sc.material.Material.COPPER, com.sc.material.MaterialItemKind.DUST).get(), 1},
+                {new ItemStack(Items.IRON_INGOT), com.sc.init.SCContent1.materialItem(com.sc.material.Material.IRON, com.sc.material.MaterialItemKind.DUST).get(), 1},
+                {new ItemStack(Items.GOLD_INGOT), com.sc.init.SCContent1.materialItem(com.sc.material.Material.GOLD, com.sc.material.MaterialItemKind.DUST).get(), 1},
+                {new ItemStack(Items.DEEPSLATE_COPPER_ORE), com.sc.init.SCContent1.materialItem(com.sc.material.Material.COPPER, com.sc.material.MaterialItemKind.CRUSHED_ORE).get(), 2},
+                {new ItemStack(Items.NETHER_GOLD_ORE), com.sc.init.SCContent1.materialItem(com.sc.material.Material.GOLD, com.sc.material.MaterialItemKind.CRUSHED_ORE).get(), 2},
+                {new ItemStack(Items.DEEPSLATE_DIAMOND_ORE), Items.DIAMOND, 1},
+                {new ItemStack(Items.DEEPSLATE_EMERALD_ORE), Items.EMERALD, 1},
+                {new ItemStack(Items.DEEPSLATE_REDSTONE_ORE), Items.REDSTONE, 6},
+                {new ItemStack(Items.DEEPSLATE_LAPIS_ORE), Items.LAPIS_LAZULI, 8},
+                {new ItemStack(Items.DEEPSLATE_COAL_ORE), Items.COAL, 2},
+                {new ItemStack(Items.NETHER_QUARTZ_ORE), Items.QUARTZ, 2},
+                {new ItemStack(Items.ANCIENT_DEBRIS), Items.NETHERITE_SCRAP, 1},
+                {new ItemStack(Items.CHARCOAL), com.sc.init.SCContent1.materialItem(com.sc.material.Material.CARBON, com.sc.material.MaterialItemKind.DUST).get(), 1},
+                {new ItemStack(Items.QUARTZ, 2), com.sc.init.SCContent1.SILICON_ITEMS.get(com.sc.material.SiliconMaterial.SILICA_SAND).get(), 1}
+        };
+        for (Object[] row : checks) {
+            ItemStack in = (ItemStack) row[0];
+            net.minecraft.world.item.Item expected = (net.minecraft.world.item.Item) row[1];
+            int count = (Integer) row[2];
+            var holder = com.sc.recipe.DynamicCrusherCompatSC.findRecipe(level, in);
+            check(h, holder != null, "Missing crusher recipe for " + in.getItem());
+            var out = holder.value().primaryOutput();
+            check(h, out.is(expected) && out.getCount() == count,
+                    "Unexpected crusher output for " + in.getItem() + ": got " + out);
+        }
+        h.succeed();
+    }
 }

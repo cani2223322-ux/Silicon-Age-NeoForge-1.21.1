@@ -1,11 +1,12 @@
 {
   "type": "siliconage:crushing",
   "ingredient": {
-    "item": "siliconage:ingot_platinum"
+    "tag": "c:ingots/platinum"
   },
   "result": {
     "count": 1,
     "id": "siliconage:dust_platinum"
   },
-  "ticks": 100
+  "ticks": 100,
+  "eu_per_tick": 8
 }

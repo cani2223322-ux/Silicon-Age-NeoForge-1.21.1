@@ -1,0 +1,17 @@
+{
+  "type": "siliconage:crushing",
+  "ingredient": {
+    "tag": "c:ores/quartz"
+  },
+  "result": {
+    "count": 2,
+    "id": "minecraft:quartz"
+  },
+  "ticks": 120,
+  "eu_per_tick": 8,
+  "secondary": {
+    "count": 1,
+    "id": "minecraft:quartz"
+  },
+  "secondary_chance": 0.25
+}

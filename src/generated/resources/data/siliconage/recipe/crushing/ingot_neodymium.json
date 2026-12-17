@@ -1,11 +1,12 @@
 {
   "type": "siliconage:crushing",
   "ingredient": {
-    "item": "siliconage:ingot_neodymium"
+    "tag": "c:ingots/neodymium"
   },
   "result": {
     "count": 1,
     "id": "siliconage:dust_neodymium"
   },
-  "ticks": 100
+  "ticks": 100,
+  "eu_per_tick": 8
 }
