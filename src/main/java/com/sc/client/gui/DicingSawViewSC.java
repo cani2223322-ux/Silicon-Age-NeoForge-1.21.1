@@ -178,7 +178,7 @@ final class DicingSawViewSC {
     ) {
         LVMachineViewHelperSC.drawCard(g, x, y, w, h);
         if (blade.isEmpty()) {
-            TextFitSC.drawCentered(g, font, "Нет диска", x + w / 2, y + 6, w - 4, GuiHoloSC.WARN);
+            TextFitSC.drawCentered(g, font, "Нет лезвия", x + w / 2, y + 6, w - 4, GuiHoloSC.WARN);
             GuiHoloSC.bar(g, x + 4, y + 17, w - 8, 6, 0.0F, 10, 0xFF3A4652);
             return;
         }
@@ -186,7 +186,7 @@ final class DicingSawViewSC {
         int left = Math.max(0, max - blade.getDamageValue());
         float frac = (float) left / max;
         int col = frac > 0.5F ? 0xFF5AE66E : (frac > 0.2F ? 0xFFF0C040 : 0xFFE63C3C);
-        TextFitSC.drawCentered(g, font, "Диск " + left + "/" + max, x + w / 2, y + 5, w - 4, 0xFFE8F4FF);
+        TextFitSC.drawCentered(g, font, "Лезвие " + left + "/" + max, x + w / 2, y + 5, w - 4, 0xFFE8F4FF);
         GuiHoloSC.bar(g, x + 4, y + 17, w - 8, 6, frac, 10, col);
     }
 
@@ -242,6 +242,17 @@ final class DicingSawViewSC {
                 TANK_X, TANK_Y, TANK_W, TANK_H, CLEAR_X, CLEAR_Y,
                 mx, my, mouseX, mouseY
         )) {
+            return true;
+        }
+        if (GuiBigSC.isOver(81, 84, 48, 28, mx, my)) {
+            ItemStack blade = findBlade(menu);
+            if (blade.isEmpty()) {
+                g.renderTooltip(font, Component.literal("Вставьте алмазное лезвие в один из входов"), mouseX, mouseY);
+            } else {
+                int max = Math.max(1, blade.getMaxDamage());
+                int left = Math.max(0, max - blade.getDamageValue());
+                g.renderTooltip(font, Component.literal("Алмазное лезвие: " + left + " / " + max), mouseX, mouseY);
+            }
             return true;
         }
         return LVMachineViewHelperSC.renderCommonTooltips(
