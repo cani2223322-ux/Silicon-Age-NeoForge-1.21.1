@@ -25,6 +25,9 @@ import org.jetbrains.annotations.Nullable;
 
 public class WirelessMenu extends AbstractContainerMenu implements ISyncedMenuSC {
 
+    public static final int CRYSTAL_SLOT_X = 16;
+    public static final int CRYSTAL_SLOT_Y = 82;
+
     public static final int BTN_UNLINK = 10;
     public static final int BTN_BEAM = 11;
     public static final int BTN_PAUSE = 12;
@@ -33,7 +36,7 @@ public class WirelessMenu extends AbstractContainerMenu implements ISyncedMenuSC
     private static final int PLAYER_START = 4;
     private static final int HOTBAR_START = 31;
     private static final int PLAYER_END = 40;
-    private static final int STATE_SIZE = 15;
+    private static final int STATE_SIZE = 16;
     private static final double MAX_DISTANCE_SQR = 64.0D;
 
     private static final Tier[] TIERS = Tier.values();
@@ -107,8 +110,25 @@ public class WirelessMenu extends AbstractContainerMenu implements ISyncedMenuSC
                 ? be.getUpgradeInventory()
                 : new ItemStackHandler(2);
 
-        addSlot(new SlotItemHandler(working, 0, 26, 38));
-        addSlot(new SlotItemHandler(working, 1, 26, 62));
+        BlockEntityWirelessSC.WirelessKind initialKind = be != null
+                ? be.getKind()
+                : BlockEntityWirelessSC.WirelessKind.TRANSMITTER;
+
+        if (initialKind == BlockEntityWirelessSC.WirelessKind.QUANTUM) {
+            addSlot(new SlotItemHandler(working, 0, CRYSTAL_SLOT_X, CRYSTAL_SLOT_Y));
+        } else {
+            // Entangled crystal slot is only used by Quantum Translator.
+            addSlot(new SlotItemHandler(working, 0, -2000, -2000));
+        }
+        addSlot(new SlotItemHandler(working, 1, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y));
+
+        if (be != null) {
+            syncedState[4] = initialKind.ordinal();
+            syncedState[5] = be.getTier().ordinal();
+            syncedState[15] = be.getPartnerTierOrdinal();
+        } else {
+            syncedState[15] = -1L;
+        }
 
         for (int i = 0; i < 2; i++) {
             addSlot(new SlotItemHandler(
@@ -153,7 +173,8 @@ public class WirelessMenu extends AbstractContainerMenu implements ISyncedMenuSC
                 be.isPaused() ? 1L : 0L,
                 be.isGiving() ? 1L : 0L,
                 be.isChunkForced() ? 1L : 0L,
-                be.getPartnerId() != 0L ? 1L : 0L
+                be.getPartnerId() != 0L ? 1L : 0L,
+                be.getPartnerTierOrdinal()
         };
 
         if (!Arrays.equals(lastSentState, state)) {
@@ -242,6 +263,21 @@ public class WirelessMenu extends AbstractContainerMenu implements ISyncedMenuSC
 
     public boolean hasSyncedPartner() {
         return syncedState[14] == 1L;
+    }
+
+    public int getSyncedPartnerTierOrdinal() {
+        long ord = syncedState[15];
+        return ord >= 0L && ord < TIERS.length ? (int) ord : -1;
+    }
+
+    public Tier getSyncedLinkTier() {
+        Tier own = getSyncedTier();
+        int pt = getSyncedPartnerTierOrdinal();
+        if (getSyncedKindOrdinal() == 2 || !hasSyncedPartner() || pt < 0) {
+            return own;
+        }
+        Tier other = TIERS[pt];
+        return other.ordinal() < own.ordinal() ? other : own;
     }
 
     public BlockPos getBlockPos() {
