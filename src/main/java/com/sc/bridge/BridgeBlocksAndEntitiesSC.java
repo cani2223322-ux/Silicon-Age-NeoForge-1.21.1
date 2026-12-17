@@ -289,13 +289,13 @@ public final class BridgeBlocksAndEntitiesSC {
             active(false); markDirtyAndSync();
         }
         public boolean ownsVortexCell(BlockPos p) { return vortexOpen && lastScan != null && lastScan.interiorCells().contains(p); }
-        public void onEntityEnterVortex(ServerLevel sl, Entity e) {
+        public @Nullable Entity onEntityEnterVortex(ServerLevel sl, Entity e) {
             if (!vortexOpen || lastScan == null || e.getPersistentData().getLong("scBridgeCd") > sl.getGameTime()
-                    || lastScan.hasShield() && e instanceof Enemy || !(e instanceof Player) && !lastScan.hasMass()) return;
+                    || lastScan.hasShield() && e instanceof Enemy || !(e instanceof Player) && !lastScan.hasMass()) return null;
             GlobalPos t = openedTarget != null ? openedTarget : getEffectiveTarget();
-            if (t == null || lastScan.kind() == GROUND && !t.dimension().equals(sl.dimension())) return;
+            if (t == null || lastScan.kind() == GROUND && !t.dimension().equals(sl.dimension())) return null;
             ServerLevel dest = sl.getServer().getLevel(t.dimension());
-            if (dest != null) BridgeCoreSC.teleport(e, dest, Vec3.atBottomCenterOf(t.pos()), e.getYRot());
+            return dest != null ? BridgeCoreSC.teleport(e, dest, Vec3.atBottomCenterOf(t.pos()), e.getYRot()) : null;
         }
         public static void serverTick(Level l, BlockPos p, BlockState s, BridgeControllerBlockEntity c) {
             if (!(l instanceof ServerLevel sl)) return;

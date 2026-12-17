@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "siliconage:block/arena_breakdown_console_top",
+    "side": "siliconage:block/arena_breakdown_console"
+  }
+}

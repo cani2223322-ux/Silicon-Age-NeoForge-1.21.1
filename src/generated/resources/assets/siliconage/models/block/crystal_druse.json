@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "end": "siliconage:block/substrate_druse_top",
+    "side": "siliconage:block/substrate_druse"
+  }
+}

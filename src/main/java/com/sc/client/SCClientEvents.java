@@ -163,6 +163,38 @@ public final class SCClientEvents {
                                 com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isActive(stack) ? 1.0F : 0.0F
                 );
             }
+
+            ItemProperties.register(
+                    com.sc.init.SCContent9.JOURNAL_SC.get(),
+                    SiliconAgeMod.id("journal_12"),
+                    (stack, level, entity, seed) ->
+                            com.sc.substrate.SubstrateBlocksAndItemsSC.ItemJournalSC.getJournalNo(stack) == 12
+                                    ? 1.0F : 0.0F
+            );
         });
+    }
+
+    @SubscribeEvent
+    public static void registerDimensionEffects(
+            net.neoforged.neoforge.client.event.RegisterDimensionSpecialEffectsEvent event) {
+        event.register(
+                SiliconAgeMod.id("substrate"),
+                new net.minecraft.client.renderer.DimensionSpecialEffects(
+                        Float.NaN, true,
+                        net.minecraft.client.renderer.DimensionSpecialEffects.SkyType.NORMAL,
+                        false, false
+                ) {
+                    @Override
+                    public net.minecraft.world.phys.Vec3 getBrightnessDependentFogColor(
+                            net.minecraft.world.phys.Vec3 fogColor, float brightness) {
+                        return new net.minecraft.world.phys.Vec3(0.045, 0.095, 0.135);
+                    }
+
+                    @Override
+                    public boolean isFoggyAt(int x, int y) {
+                        return false;
+                    }
+                }
+        );
     }
 }

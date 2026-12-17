@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "siliconage:block/ruin_camp_tarp"
+  }
+}

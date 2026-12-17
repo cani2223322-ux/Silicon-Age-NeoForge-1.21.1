@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "siliconage:block/relay_mast_top",
+    "side": "siliconage:block/relay_mast_side"
+  }
+}

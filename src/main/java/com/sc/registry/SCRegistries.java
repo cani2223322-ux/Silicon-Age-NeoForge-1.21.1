@@ -52,6 +52,9 @@ public final class SCRegistries {
     public static final DeferredRegister<net.minecraft.world.item.ArmorMaterial> ARMOR_MATERIALS =
             DeferredRegister.create(Registries.ARMOR_MATERIAL, SiliconAgeMod.MODID);
 
+    public static final DeferredRegister<com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.chunk.ChunkGenerator>>
+            CHUNK_GENERATORS = DeferredRegister.create(Registries.CHUNK_GENERATOR, SiliconAgeMod.MODID);
+
     private SCRegistries() {
     }
 
@@ -68,6 +71,7 @@ public final class SCRegistries {
         com.sc.init.SCContent6.init();
         com.sc.init.SCContent7.init();
         com.sc.init.SCContent8.init();
+        com.sc.init.SCContent9.init();
 
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
@@ -82,5 +86,6 @@ public final class SCRegistries {
         FLUIDS.register(modBus);
         FEATURES.register(modBus);
         ARMOR_MATERIALS.register(modBus);
+        CHUNK_GENERATORS.register(modBus);
     }
 }

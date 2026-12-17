@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "siliconage:block/dock_plate",
+    "side": "siliconage:block/dock_plate_side"
+  }
+}

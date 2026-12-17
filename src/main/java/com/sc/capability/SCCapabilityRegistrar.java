@@ -398,5 +398,22 @@ public final class SCCapabilityRegistrar {
                 com.sc.init.SCContent8.BRIDGE_CONTROLLER_BE.get(),
                 (be, side) -> be.getItemInventory()
         );
+
+        // Phase 9 Substrate & Embassy energy capabilities
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent9.ARC_CRACK_BE.get(),
+                (be, side) -> be
+        );
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent9.STOLEN_SOLAR_BE.get(),
+                (be, side) -> be
+        );
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent9.RELAY_BE.get(),
+                (be, side) -> be
+        );
     }
 }

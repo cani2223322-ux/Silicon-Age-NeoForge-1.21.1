@@ -1,0 +1,192 @@
+package com.sc.debug;
+
+import com.sc.SiliconAgeMod;
+import com.sc.bridge.BridgeCoreSC;
+import com.sc.capability.SCCapabilities;
+import com.sc.init.SCContent9;
+import com.sc.registry.SCBookLinks;
+import com.sc.substrate.EmbassyWorldGenSC;
+import com.sc.substrate.SubstrateBlocksAndItemsSC.ArcCrackBlockEntity;
+import com.sc.substrate.SubstrateBlocksAndItemsSC.BlockCampSafeSC;
+import com.sc.substrate.SubstrateBlocksAndItemsSC.BreakdownConsoleBlockEntity;
+import com.sc.substrate.SubstrateBlocksAndItemsSC.EmbassyRingBlockEntity;
+import com.sc.substrate.SubstrateBlocksAndItemsSC.ItemJournalSC;
+import com.sc.substrate.SubstrateBlocksAndItemsSC.ItemNavRecordSC;
+import com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity;
+import com.sc.substrate.SubstrateDimensionSC;
+import com.sc.substrate.SubstrateDimensionSC.StructureKind;
+import com.sc.substrate.SubstrateDimensionSC.SubstrateChunkGenerator;
+import com.sc.substrate.SubstrateEnumsSC.AirfieldBlockKind;
+import com.sc.substrate.SubstrateEnumsSC.ArenaBlockKind;
+import com.sc.substrate.SubstrateEnumsSC.BreachProtocolKind;
+import com.sc.substrate.SubstrateEnumsSC.CampBlockKind;
+import com.sc.substrate.SubstrateEnumsSC.RelicKind;
+import com.sc.substrate.SubstrateEnumsSC.SubstrateRockKind;
+import com.sc.substrate.SubstrateEnumsSC.SubstrateWildKind;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(SiliconAgeMod.MODID)
+@PrefixGameTestTemplate(false)
+public final class Phase9GameTestsSC {
+    private Phase9GameTestsSC() {}
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void phase9RegistrySubstrateDimensionAndCommands(GameTestHelper h) {
+        ServerLevel overworld = h.getLevel();
+        var dimTypes = overworld.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.DIMENSION_TYPE);
+        var dimType = dimTypes.get(SubstrateDimensionSC.SUBSTRATE_DIM_TYPE);
+        h.assertTrue(dimType != null, "Substrate dimension_type siliconage:substrate missing from registry");
+        h.assertTrue(dimType.minY() == 0 && dimType.height() == 256 && dimType.logicalHeight() == 256,
+                "Substrate dimension_type must have min_y=0, height=256, logical_height=256");
+
+        var biomes = overworld.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME);
+        h.assertTrue(biomes.getHolder(SubstrateDimensionSC.SUBSTRATE_BIOME).isPresent(),
+                "Substrate biome siliconage:substrate_wafer missing from registry");
+        h.assertTrue(net.minecraft.core.registries.BuiltInRegistries.CHUNK_GENERATOR
+                        .get(SiliconAgeMod.id("substrate")) == SubstrateChunkGenerator.CODEC,
+                "Substrate ChunkGenerator codec missing from BuiltInRegistries.CHUNK_GENERATOR");
+
+        var cmd = overworld.getServer().getCommands().getDispatcher().getRoot().getChild("scembassy");
+        h.assertTrue(cmd != null, "Missing /scembassy command registration");
+
+        var unbound = SCBookLinks.findUnboundRegisteredContent();
+        h.assertTrue(unbound.isEmpty(), "Unbound handbook content: " + unbound);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void substrateChunkGenTracesSettlementAndCrossDimArrival(GameTestHelper h) {
+        ServerLevel overworld = h.getLevel();
+        var biomes = overworld.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME);
+        var biomeHolder = biomes.getHolderOrThrow(SubstrateDimensionSC.SUBSTRATE_BIOME);
+        SubstrateChunkGenerator gen = new SubstrateChunkGenerator(new net.minecraft.world.level.biome.FixedBiomeSource(biomeHolder));
+        h.assertTrue(gen.getMinY() == 0 && gen.getGenDepth() == 256, "SubstrateChunkGenerator height mismatch");
+
+        // Verify origin cell (0,0) deterministic Settlement & chunk noise fill on a real ProtoChunk!
+        var site0 = SubstrateDimensionSC.siteForCell(overworld.getSeed(), 0, 0);
+        h.assertTrue(site0.kind() == StructureKind.SETTLEMENT, "Origin cell (0,0) must be a Settlement");
+
+        var levelHeight = net.minecraft.world.level.LevelHeightAccessor.create(0, 256);
+        var proto = new net.minecraft.world.level.chunk.ProtoChunk(
+                new net.minecraft.world.level.ChunkPos(0, 0),
+                net.minecraft.world.level.chunk.UpgradeData.EMPTY,
+                levelHeight,
+                biomes,
+                null
+        );
+        gen.fillFromNoise(
+                net.minecraft.world.level.levelgen.blending.Blender.empty(),
+                overworld.getChunkSource().randomState(),
+                overworld.structureManager(),
+                proto
+        ).join();
+
+        h.assertTrue(proto.getBlockState(new BlockPos(1, 0, 1)).is(Blocks.BEDROCK),
+                "Substrate Y=0 must be Bedrock");
+        var deep = proto.getBlockState(new BlockPos(1, 10, 1));
+        h.assertTrue(deep.is(SCContent9.rock(SubstrateRockKind.CRYSTALLITE).get())
+                        || deep.is(SCContent9.rock(SubstrateRockKind.MONOCRYSTAL).get())
+                        || deep.getBlock() instanceof com.sc.substrate.SubstrateBlocksAndItemsSC.BlockSubstrateOreSC,
+                "Unexpected deep Substrate block: " + deep);
+
+        // Verify Copper Trace / Trace Node bus at (8, surfaceHeight(8, 8), 8)
+        int topNode = SubstrateDimensionSC.SubstrateChunkGenerator.surfaceHeight(8, 8);
+        var busBlock = proto.getBlockState(new BlockPos(8, topNode, 8));
+        h.assertTrue(busBlock.is(SCContent9.rock(SubstrateRockKind.TRACE_NODE).get())
+                        || busBlock.is(SCContent9.rock(SubstrateRockKind.COPPER_TRACE).get())
+                        || busBlock.is(SCContent9.wild(SubstrateWildKind.SINGULAR_GLASS).get()),
+                "Expected Trace Node / Copper Trace / Rift Glass at (8,top,8), got " + busBlock);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void arcCrackSafeUnlockBreakdownConsoleJournalsAndNav(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+
+        // 1. Arc Crack 32 EU/t source
+        BlockPos crackPos = new BlockPos(1, 1, 1);
+        h.setBlock(crackPos, SCContent9.wild(SubstrateWildKind.ARC_CRACK).get());
+        ArcCrackBlockEntity crack = (ArcCrackBlockEntity) level.getBlockEntity(h.absolutePos(crackPos));
+        h.assertTrue(crack != null && level.getCapability(SCCapabilities.EU_BLOCK, h.absolutePos(crackPos), null) != null,
+                "ArcCrack missing BE or EU_BLOCK capability");
+        ArcCrackBlockEntity.serverTick(level, h.absolutePos(crackPos), crack.getBlockState(), crack);
+        h.assertTrue(crack.getEnergyStored() >= 32L, "ArcCrack did not generate 32 EU/t");
+
+        // 2. Renegade Camp Safe unlock with relic_camp_key
+        BlockPos safePos = new BlockPos(2, 1, 1);
+        h.setBlock(safePos, SCContent9.camp(CampBlockKind.CAMP_SAFE).get());
+        ItemStack campKey = new ItemStack(SCContent9.relic(RelicKind.CAMP_KEY).get());
+        h.assertTrue(BlockCampSafeSC.unlockSafe(level, h.absolutePos(safePos), null, campKey), "Safe unlock failed");
+        h.assertTrue(level.getBlockState(h.absolutePos(safePos)).is(SCContent9.camp(CampBlockKind.CAMP_SAFE_OPEN).get()),
+                "Safe did not transform to CAMP_SAFE_OPEN");
+
+        // 3. Breakdown Console + Breach Protocol + Breakdown Key
+        BlockPos consolePos = new BlockPos(3, 1, 1);
+        h.setBlock(consolePos, SCContent9.arena(ArenaBlockKind.BREAKDOWN_CONSOLE).get());
+        BreakdownConsoleBlockEntity console = (BreakdownConsoleBlockEntity) level.getBlockEntity(h.absolutePos(consolePos));
+        h.assertTrue(console != null, "Missing BreakdownConsoleBlockEntity");
+        ItemStack bdKey = new ItemStack(SCContent9.relic(RelicKind.BREAKDOWN_KEY).get());
+        h.assertTrue(console.activateEncounter(level, null, bdKey), "Breakdown Console encounter activation failed");
+
+        // 4. Settlement Core protection check + Journals + Si-14 Nav Record
+        BlockPos corePos = new BlockPos(4, 1, 1);
+        h.setBlock(corePos, SCContent9.SETTLEMENT_CORE.get());
+        h.assertTrue(SettlementCoreBlockEntity.isProtected(level, h.absolutePos(corePos).offset(5, 0, 5)),
+                "Settlement Core did not protect nearby block");
+
+        ItemStack j12 = ItemJournalSC.createJournal(12);
+        h.assertTrue(ItemJournalSC.getJournalNo(j12) == 12, "Journal #12 metadata mismatch");
+
+        Player p = h.makeMockPlayer(GameType.SURVIVAL);
+        ItemStack nav = new ItemStack(SCContent9.NAV_RECORD.get());
+        p.setItemInHand(InteractionHand.MAIN_HAND, nav);
+        SCContent9.NAV_RECORD.get().use(level, p, InteractionHand.MAIN_HAND);
+        h.assertTrue(ItemNavRecordSC.hasNavClearance(p), "Si-14 Nav Record did not grant clearance");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void embassyDeterministicLocatorAndAirfieldBuild(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        long seed = 123456789L;
+        BlockPos origin = new BlockPos(100, 70, -250);
+        var s1 = EmbassyWorldGenSC.nearestEmbassy(seed, origin);
+        var s2 = EmbassyWorldGenSC.nearestEmbassy(seed, origin);
+        h.assertTrue(s1.equals(s2) && (s1.airfieldBounds().getXSpan() >= 300 || s1.airfieldBounds().getZSpan() >= 300),
+                "Embassy locator must be deterministic with +-150 (301-block) airfield bounds");
+
+        // Verify all 4 structure finders return non-null deterministic targets
+        h.assertTrue(SCContent9.RUIN_FINDER.get().locate(level, origin) != null, "Ruin finder returned null");
+        h.assertTrue(SCContent9.SETTLEMENT_MAP.get().locate(level, origin) != null, "Settlement map returned null");
+        h.assertTrue(SCContent9.ARENA_COORDINATOR.get().locate(level, origin) != null, "Arena coordinator returned null");
+        h.assertTrue(SCContent9.EMBASSY_FINDER.get().locate(level, origin) != null, "Embassy finder returned null");
+
+        // Build compact 16-half-length slice at high Y=24 above plot so neighbor plots at Y=1..5 are untouched!
+        BlockPos buildCenter = h.absolutePos(new BlockPos(3, 24, 3));
+        int placed = EmbassyWorldGenSC.buildEmbassyAndAirfield(level, buildCenter, Direction.Axis.X, 16);
+        h.assertTrue(placed > 100, "Embassy + Airfield builder placed too few blocks: " + placed);
+
+        // Verify runway paving at y = center.y - 1 and Embassy Ring BE inside compound
+        boolean foundRunway = false, foundRing = false;
+        for (BlockPos p : BlockPos.betweenClosed(buildCenter.offset(-16, -2, -2), buildCenter.offset(16, 6, 22))) {
+            if (level.getBlockState(p).is(SCContent9.airfield(AirfieldBlockKind.RUNWAY).get())) foundRunway = true;
+            if (level.getBlockEntity(p) instanceof EmbassyRingBlockEntity) foundRing = true;
+        }
+        h.assertTrue(foundRunway && foundRing,
+                "Embassy build missing runway (" + foundRunway + ") or EmbassyRingBlockEntity (" + foundRing + ")");
+        h.succeed();
+    }
+}

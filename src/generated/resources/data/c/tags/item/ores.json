@@ -1,0 +1,20 @@
+{
+  "values": [
+    "siliconage:substrate_ore_quartzite",
+    "siliconage:substrate_ore_chalcopyrite",
+    "siliconage:substrate_ore_cassiterite",
+    "siliconage:substrate_ore_galena",
+    "siliconage:substrate_ore_sphalerite",
+    "siliconage:substrate_ore_bauxite",
+    "siliconage:substrate_ore_ilmenite",
+    "siliconage:substrate_ore_wolframite",
+    "siliconage:substrate_ore_argyrodite",
+    "siliconage:substrate_ore_tantalite",
+    "siliconage:substrate_ore_baddeleyite",
+    "siliconage:substrate_ore_sperrylite",
+    "siliconage:substrate_ore_monazite",
+    "siliconage:substrate_ore_halite",
+    "siliconage:substrate_ore_magnesite",
+    "siliconage:substrate_ore_spodumene"
+  ]
+}

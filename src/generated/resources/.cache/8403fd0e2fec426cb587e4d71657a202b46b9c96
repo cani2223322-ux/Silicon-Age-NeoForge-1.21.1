@@ -1,4 +1,4 @@
-// 1.21.1	2026-12-17T03:21:40.250519	Tags for minecraft:item mod id siliconage
+// 1.21.1	2026-12-17T03:47:23.6322817	Tags for minecraft:item mod id siliconage
 1ada6cba5cf1d28bb8067c8279cd0efaa68a1db8 data/c/tags/item/crushed_ores/aluminium.json
 9a3b8f3cad33f37864a8410e3a96c8b02ffc027c data/c/tags/item/crushed_ores/copper.json
 e036c9a359c1c75e64aa7cd45e0fcd775390b3c2 data/c/tags/item/crushed_ores/germanium.json
@@ -67,6 +67,7 @@ c5c7ff4f744ae44c7e616c1b48b14c84c0b960da data/c/tags/item/ingots/tin.json
 52a7182a3ce11835cb9f91aa58a38f7d00333048 data/c/tags/item/ingots/tungsten.json
 a494b31e9a743b6844684f963f1f3b7cd992d5ee data/c/tags/item/ingots/zinc.json
 b4ef7a18b2580c432d7934e3ed00d1a742f066b6 data/c/tags/item/ingots/zirconium.json
+7520967ac808c48d5d5654a35957d55aa3378f9d data/c/tags/item/ores.json
 e173d19e5a3684d1cccd045535238354cf21cbe9 data/c/tags/item/ores/aluminium.json
 dbab92a1a4bedbc6a7447d24c067f05544495935 data/c/tags/item/ores/copper.json
 91caac9039b5168f0bb7dc8f988d404947fd966c data/c/tags/item/ores/germanium.json

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "siliconage:block/camp_side",
+    "side": "siliconage:block/camp_side",
+    "top": "siliconage:block/camp_camp_safe"
+  }
+}

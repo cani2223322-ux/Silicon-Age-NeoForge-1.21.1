@@ -1,0 +1,10 @@
+{
+  "type": "siliconage:substrate",
+  "generator": {
+    "type": "siliconage:substrate",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "siliconage:substrate_wafer"
+    }
+  }
+}

@@ -197,14 +197,21 @@ public final class Phase8GameTestsSC {
         h.assertTrue(ctl.calibrate(), "Space Bridge calibration failed");
 
         BlockPos netherDest = new BlockPos(
-                (int) nether.getWorldBorder().getCenterX(),
+                (int) nether.getWorldBorder().getCenterX() + 8,
                 70,
-                (int) nether.getWorldBorder().getCenterZ()
+                (int) nether.getWorldBorder().getCenterZ() + 8
         );
         nether.getChunk(netherDest);
-        nether.setBlockAndUpdate(netherDest, Blocks.AIR.defaultBlockState());
-        nether.setBlockAndUpdate(netherDest.above(), Blocks.AIR.defaultBlockState());
-        nether.setBlockAndUpdate(netherDest.below(), Blocks.AIR.defaultBlockState()); // Mid-air arrival for soft landing!
+        // Seal a 3x5x3 stone chamber so Nether lava never flows into the test arrival cell across runs
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -2; dy <= 2; dy++)
+                for (int dz = -1; dz <= 1; dz++)
+                    nether.setBlockAndUpdate(netherDest.offset(dx, dy, dz),
+                            (dx == 0 && dz == 0 && dy >= -1 && dy <= 1)
+                                    ? Blocks.AIR.defaultBlockState()
+                                    : Blocks.STONE.defaultBlockState());
+        for (ArmorStand old : nether.getEntitiesOfClass(ArmorStand.class, new net.minecraft.world.phys.AABB(netherDest).inflate(3.0)))
+            old.discard();
 
         ctl.setCustomTarget(GlobalPos.of(Level.NETHER, netherDest), "NetherOrbit");
         h.assertTrue(ctl.openBridge() && ctl.isVortexOpen(), "Space Bridge failed to open to Nether");
@@ -218,11 +225,10 @@ public final class Phase8GameTestsSC {
         // Mass Compensator MUST allow non-hostile ArmorStand across dimensions to Nether with soft landing!
         ArmorStand probe = new ArmorStand(level, ctlAbs.getX() + 0.5, ctlAbs.getY() + 2.0, ctlAbs.getZ() + 0.5);
         level.addFreshEntity(probe);
-        ctl.onEntityEnterVortex(level, probe);
-        var arrived = nether.getEntitiesOfClass(ArmorStand.class,
-                new net.minecraft.world.phys.AABB(netherDest).inflate(2.0));
-        h.assertTrue(!arrived.isEmpty(), "ArmorStand did not arrive in Nether via Space Bridge");
-        ArmorStand inNether = arrived.getFirst();
+        var moved = ctl.onEntityEnterVortex(level, probe);
+        h.assertTrue(moved instanceof ArmorStand && moved.level() == nether,
+                "ArmorStand did not arrive in Nether via Space Bridge");
+        ArmorStand inNether = (ArmorStand) moved;
         h.assertTrue(BridgeCoreSC.isSoftLandingActive(inNether), "Airborne cross-dimension arrival did not activate Soft Landing");
         inNether.setDeltaMovement(new Vec3(0, -1.5, 0));
         // Verify soft landing velocity cap & return capsule binding

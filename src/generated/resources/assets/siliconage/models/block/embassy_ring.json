@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "siliconage:block/embassy_ring_top",
+    "side": "siliconage:block/embassy_ring"
+  }
+}

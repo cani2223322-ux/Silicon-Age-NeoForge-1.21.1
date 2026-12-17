@@ -1,0 +1,14 @@
+{
+  "parent": "minecraft:item/generated",
+  "overrides": [
+    {
+      "model": "siliconage:item/journal_sc_12",
+      "predicate": {
+        "siliconage:journal_12": 1.0
+      }
+    }
+  ],
+  "textures": {
+    "layer0": "siliconage:item/journal"
+  }
+}
