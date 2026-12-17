@@ -106,11 +106,12 @@ public class CrusherMenu extends AbstractContainerMenu implements ISyncedMenuSC 
                     }
                 };
 
-        // 3 input slots (0..2) and 3 output slots (3..5), matching 1.7.10 ContainerMachineSC.
+        // 3 input slots (0..2) and 3 output slots (3..5), matching 1.7.10 ContainerMachineSC
+        // and the approved Variant 1 (3x3) Crusher GUI layout.
         for (int i = 0; i < BlockEntityCrusherSC.INPUT_SLOTS; i++) {
             final int slotIndex = BlockEntityCrusherSC.SLOT_INPUT_START + i;
             addSlot(new SlotItemHandler(
-                    workingInv, slotIndex, 16 + i * 22, 30
+                    workingInv, slotIndex, 14 + i * 20, 30
             ) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
@@ -124,7 +125,7 @@ public class CrusherMenu extends AbstractContainerMenu implements ISyncedMenuSC 
         for (int i = 0; i < BlockEntityCrusherSC.OUTPUT_SLOTS; i++) {
             final int slotIndex = BlockEntityCrusherSC.SLOT_OUTPUT_START + i;
             addSlot(new SlotItemHandler(
-                    workingInv, slotIndex, 16 + i * 22, 88
+                    workingInv, slotIndex, 14 + i * 20, 89
             ) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
