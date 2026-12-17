@@ -165,6 +165,8 @@
     "siliconage:factory_elec_adv_controller",
     "siliconage:factory_elec_adv_item_hatch",
     "siliconage:factory_elec_adv_fluid_hatch",
-    "siliconage:factory_elec_adv_socket"
+    "siliconage:factory_elec_adv_socket",
+    "siliconage:armor_station",
+    "siliconage:singular_station"
   ]
 }

@@ -1,6 +1,7 @@
-// 1.21.1	2026-12-17T02:59:50.8838468	Loot Tables
+// 1.21.1	2026-12-17T03:21:40.2520421	Loot Tables
 778cb28b585c7174e53d5132b119d1206fc1ae08 data/siliconage/loot_table/blocks/air_separator.json
 99d812ec9e3f1fcb784fa6b5ff2f782d48e524b5 data/siliconage/loot_table/blocks/argyrodite_ore.json
+c1fa395d3e7bd4ad6ee77aab10b98373fddae6c8 data/siliconage/loot_table/blocks/armor_station.json
 2be4c3611fbe0a7e0de6d3af7d2fb4f1af15ce33 data/siliconage/loot_table/blocks/autofarm.json
 fd5f2105e57e5dabcdda5c218c680d8e5136eab9 data/siliconage/loot_table/blocks/baddeleyite_ore.json
 2bccad833db3a26ba947f460fb5dbc2ba519a4e1 data/siliconage/loot_table/blocks/bauxite_ore.json
@@ -128,6 +129,7 @@ d8fecbcad8e9e34d14dacc1d2eb5ba8283fa18ca data/siliconage/loot_table/blocks/fusio
 ea7da8bf14e64ff123dd1a71db6d556b39347401 data/siliconage/loot_table/blocks/gas_turbine.json
 3fadb13f8bcccc13944579f4ae5aa61881bcbcab data/siliconage/loot_table/blocks/geothermal.json
 962289a406cfc65fa11aee97006ea1b583d41b50 data/siliconage/loot_table/blocks/gravity_coil.json
+03664f4294db80a853abed651255e7a6d369e85a data/siliconage/loot_table/blocks/grav_stabiliser.json
 2e37a1064be69889c52c198933192a0db92c2f9d data/siliconage/loot_table/blocks/halite_ore.json
 3ee6c601a4239ce7e9f9e8058281f79b1637844f data/siliconage/loot_table/blocks/hevea_cut.json
 159812b6d093329765c80ae12b52c98828348b95 data/siliconage/loot_table/blocks/hevea_leaves.json
@@ -191,6 +193,7 @@ b0c38830571c64e03307b03337b318498dd67670 data/siliconage/loot_table/blocks/quart
 79898c8f94c6d41c7cf17b30b2d351797020a086 data/siliconage/loot_table/blocks/rtg.json
 449a461764208775d0c5a7b086812d00d3b87127 data/siliconage/loot_table/blocks/shower.json
 65b3c086b398f4cb1dea452666ede2db8b6582f4 data/siliconage/loot_table/blocks/singular_reactor.json
+96c51cb686d8483a77b1a9dd6d18fecb5fbf8268 data/siliconage/loot_table/blocks/singular_station.json
 4fc4411fb3f0b2202a4a91435daeb5f59afefe40 data/siliconage/loot_table/blocks/solar_exo.json
 dc7f9820fd5668bb8d9ed91347e0c4aff5f36703 data/siliconage/loot_table/blocks/solar_gaas.json
 e8648d3ff63a3e88be81b331a366234a639606b1 data/siliconage/loot_table/blocks/solar_nano.json

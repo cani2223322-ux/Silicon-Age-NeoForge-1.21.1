@@ -328,5 +328,53 @@ public final class SCCapabilityRegistrar {
                 com.sc.init.SCContent6.FACTORY_HATCH_BE.get(),
                 (be, side) -> be.getFluidCapability()
         );
+
+        // Phase 7 equipment & service station capabilities
+        java.util.List<Item> phase7EuItems = new java.util.ArrayList<>();
+        com.sc.init.SCContent7.ARMOR_PIECES.values().forEach(
+                m -> m.values().forEach(h -> phase7EuItems.add(h.get())));
+        com.sc.init.SCContent7.DRILLS.values().forEach(h -> phase7EuItems.add(h.get()));
+        com.sc.init.SCContent7.SAWS.values().forEach(h -> phase7EuItems.add(h.get()));
+        com.sc.init.SCContent7.BLADES.values().forEach(h -> phase7EuItems.add(h.get()));
+        com.sc.init.SCContent7.WEAPONS.values().forEach(h -> phase7EuItems.add(h.get()));
+        phase7EuItems.add(com.sc.init.SCContent7.EMP_GUN.get());
+        phase7EuItems.add(com.sc.init.SCContent7.EMP_GUN_M.get());
+        event.registerItem(
+                SCCapabilities.EU_ITEM,
+                (stack, ctx) -> stack.getItem() instanceof com.sc.energy.IEnergyItemSC eu ? eu : null,
+                phase7EuItems.toArray(Item[]::new)
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent7.ARMOR_STATION_BE.get(),
+                (be, side) -> be
+        );
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                com.sc.init.SCContent7.ARMOR_STATION_BE.get(),
+                (be, side) -> be.getItemInventory()
+        );
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                com.sc.init.SCContent7.ARMOR_STATION_BE.get(),
+                (be, side) -> be.getFluidHandler()
+        );
+
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent7.SINGULAR_STATION_BE.get(),
+                (be, side) -> be
+        );
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                com.sc.init.SCContent7.SINGULAR_STATION_BE.get(),
+                (be, side) -> be.getItemInventory()
+        );
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                com.sc.init.SCContent7.SINGULAR_STATION_BE.get(),
+                (be, side) -> be.getFluidHandler()
+        );
     }
 }

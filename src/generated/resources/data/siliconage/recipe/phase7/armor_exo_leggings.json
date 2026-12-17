@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_tungsten"
+    },
+    "B": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "C": {
+      "item": "siliconage:silicon_material_processor"
+    },
+    "D": {
+      "item": "siliconage:armor_quantum_leggings"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:armor_exo_leggings"
+  }
+}

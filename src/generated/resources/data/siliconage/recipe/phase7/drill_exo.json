@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_tungsten"
+    },
+    "B": {
+      "item": "siliconage:copper_coil"
+    },
+    "C": {
+      "item": "siliconage:drill_quantum"
+    },
+    "D": {
+      "item": "siliconage:silicon_material_processor"
+    }
+  },
+  "pattern": [
+    "AAA",
+    "BCB",
+    " D "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:drill_exo"
+  }
+}

@@ -1,0 +1,324 @@
+package com.sc.debug;
+
+import com.sc.SiliconAgeMod;
+import com.sc.block.ArmorStationsAndBlocksSC.ArmorStationBlockEntity;
+import com.sc.block.ArmorStationsAndBlocksSC.BlockLightSC;
+import com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity;
+import com.sc.capability.SCCapabilities;
+import com.sc.energy.Tier;
+import com.sc.equipment.ArmorChipKind;
+import com.sc.equipment.ArmorSuit;
+import com.sc.equipment.BladeFeature;
+import com.sc.equipment.BladeType;
+import com.sc.equipment.DrillType;
+import com.sc.equipment.EmpModuleKind;
+import com.sc.equipment.SawType;
+import com.sc.equipment.WeaponType;
+import com.sc.init.SCContent0;
+import com.sc.init.SCContent4;
+import com.sc.init.SCContent7;
+import com.sc.item.EmpEquipmentSC.EmpMode;
+import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
+import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.item.PoweredCombatToolsSC.BladeForm;
+import com.sc.item.PoweredCombatToolsSC.ItemBladeSC;
+import com.sc.item.PoweredCombatToolsSC.ItemWeaponSC;
+import com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
+import com.sc.item.PoweredMiningToolsSC.ItemSawSC;
+import com.sc.item.PoweredMiningToolsSC.PlacedLogsData;
+import com.sc.machine.SCToolType;
+import com.sc.radiation.RadiationSC;
+import com.sc.registry.SCBookLinks;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(SiliconAgeMod.MODID)
+@PrefixGameTestTemplate(false)
+public final class Phase7GameTestsSC {
+    private Phase7GameTestsSC() {}
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void phase7RegistryCapabilitiesAndHandbookCoverage(GameTestHelper h) {
+        int armors = 0;
+        for (ArmorSuit suit : ArmorSuit.values()) {
+            for (ArmorItem.Type slot : new ArmorItem.Type[]{
+                    ArmorItem.Type.HELMET, ArmorItem.Type.CHESTPLATE,
+                    ArmorItem.Type.LEGGINGS, ArmorItem.Type.BOOTS}) {
+                ItemStack s = new ItemStack(SCContent7.armor(suit, slot).get());
+                h.assertTrue(s.getCapability(SCCapabilities.EU_ITEM) != null,
+                        "Missing EU_ITEM on " + BuiltInRegistries.ITEM.getKey(s.getItem()));
+                armors++;
+            }
+        }
+        h.assertTrue(armors == 16, "Expected 16 energy armor pieces");
+        h.assertTrue(ArmorChipKind.values().length == 9, "Expected 9 armor chips");
+        for (DrillType d : DrillType.values())
+            h.assertTrue(new ItemStack(SCContent7.drill(d).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Drill EU_ITEM");
+        for (SawType sw : SawType.values())
+            h.assertTrue(new ItemStack(SCContent7.saw(sw).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Saw EU_ITEM");
+        for (BladeType b : BladeType.values())
+            h.assertTrue(new ItemStack(SCContent7.blade(b).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Blade EU_ITEM");
+        for (WeaponType w : WeaponType.values())
+            h.assertTrue(new ItemStack(SCContent7.weapon(w).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Weapon EU_ITEM");
+        h.assertTrue(new ItemStack(SCContent7.EMP_GUN.get()).getCapability(SCCapabilities.EU_ITEM) != null, "EMP gun EU_ITEM");
+        h.assertTrue(new ItemStack(SCContent7.EMP_GUN_M.get()).getCapability(SCCapabilities.EU_ITEM) != null, "EMP gun M EU_ITEM");
+
+        var unbound = SCBookLinks.findUnboundRegisteredContent();
+        h.assertTrue(unbound.isEmpty(), "Unbound handbook content: " + unbound);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void drill3x3ChestplateFeedAndSawNaturalTreeFelling(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+
+        // Build 3x3 stone wall inside plot (x=1..3, y=2..4, z=2)
+        for (int x = 1; x <= 3; x++)
+            for (int y = 2; y <= 4; y++)
+                h.setBlock(new BlockPos(x, y, zPos(2)), Blocks.STONE);
+
+        ItemDrillSC drillItem = SCContent7.drill(DrillType.QUANTUM).get();
+        ItemStack drill = new ItemStack(drillItem);
+        drillItem.setAreaRadius(drill, 1); // 3x3
+
+        // Drill has 0 EU; chestplate provides all EU!
+        ItemEnergyArmorSC chestItem = SCContent7.armor(ArmorSuit.QUANTUM, ArmorItem.Type.CHESTPLATE).get();
+        ItemStack chest = new ItemStack(chestItem);
+        chestItem.charge(chest, 50_000L, Tier.HV, false);
+        player.setItemSlot(EquipmentSlot.CHEST, chest);
+
+        int broken = ItemDrillSC.breakArea(level, player, drill, h.absolutePos(new BlockPos(2, 3, 2)), Direction.NORTH);
+        h.assertTrue(broken == 9, "Expected 9 stone blocks mined in 3x3, got " + broken);
+        h.assertTrue(chestItem.getEnergy(chest) < 50_000L, "Chestplate EU was not drawn by drill");
+
+        // Natural 3-log trunk at (1,1..3,4) vs player-placed log at (2,1,4)
+        BlockPos placedLog = h.absolutePos(new BlockPos(2, 1, 4));
+        for (int y = 1; y <= 3; y++) {
+            BlockPos nat = h.absolutePos(new BlockPos(1, y, 4));
+            level.setBlockAndUpdate(nat, Blocks.OAK_LOG.defaultBlockState());
+            PlacedLogsData.clearPlaced(level, nat);
+        }
+        level.setBlockAndUpdate(placedLog, Blocks.OAK_LOG.defaultBlockState());
+        PlacedLogsData.markPlaced(level, placedLog);
+
+        ItemSawSC sawItem = SCContent7.saw(SawType.NANO).get();
+        ItemStack saw = new ItemStack(sawItem);
+        sawItem.charge(saw, 10_000L, Tier.MV, false);
+        int felled = ItemSawSC.fellNaturalTree(level, player, saw, h.absolutePos(new BlockPos(1, 1, 4)));
+        h.assertTrue(felled == 3, "Expected 3 natural logs felled, got " + felled);
+        h.assertTrue(level.getBlockState(placedLog).is(Blocks.OAK_LOG), "Player-placed log must NOT be felled by saw");
+        PlacedLogsData.clearPlaced(level, placedLog);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void bladeFeaturesWeaponsAndNanitePasteRepair(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        for (int x = 1; x <= 3; x++)
+            for (int y = 1; y <= 4; y++)
+                for (int z = 1; z <= 4; z++)
+                    h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        player.setPos(h.absolutePos(new BlockPos(2, 2, 2)).getBottomCenter());
+
+        ItemBladeSC bladeItem = SCContent7.blade(BladeType.SINGULAR).get();
+        ItemStack blade = new ItemStack(bladeItem);
+        bladeItem.charge(blade, 1_000_000L, Tier.SV, false);
+        ItemBladeSC.setActive(blade, true);
+        h.assertTrue(ItemBladeSC.isActive(blade), "Blade failed to activate");
+        h.assertTrue(ItemBladeSC.cycleForm(blade) != BladeForm.SWORD, "Singular blade form did not cycle");
+
+        Zombie target = h.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(2, 2, 4));
+        float hpBefore = target.getHealth();
+        h.assertTrue(bladeItem.performAction(level, player, blade, BladeFeature.SWEEP), "Blade SWEEP failed");
+        h.assertTrue(target.getHealth() < hpBefore, "Blade SWEEP did not damage nearby zombie");
+        target.discard();
+
+        // Plasma rifle raycast test (inside 0..4 empty air box; sync yHeadRot on mock Player!)
+        Zombie farTarget = h.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(2, 2, 4));
+        player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, farTarget.getEyePosition());
+        player.setYHeadRot(player.getYRot());
+        ItemWeaponSC rifleItem = SCContent7.weapon(WeaponType.PLASMA_RIFLE).get();
+        ItemStack rifle = new ItemStack(rifleItem);
+        rifleItem.charge(rifle, 100_000L, Tier.HV, false);
+        float rifleHpBefore = farTarget.getHealth();
+        h.assertTrue(rifleItem.fire(level, player, rifle), "Plasma rifle failed to fire");
+        h.assertTrue(farTarget.getHealth() < rifleHpBefore || !farTarget.isAlive(),
+                "Plasma rifle did not hit target: look=" + player.getLookAngle()
+                        + " eye=" + player.getEyePosition() + " box=" + farTarget.getBoundingBox());
+
+        // Nanite paste progressive repair test (1, 2, 3 pastes, then capped at 3 repairs; weight 2 on EUV_MASK)
+        ItemStack mask = new ItemStack(SCContent4.tool(SCToolType.PHOTOMASK).get());
+        mask.setDamageValue(mask.getMaxDamage() - 1);
+        for (int rep = 1; rep <= 3; rep++) {
+            List<ItemStack> grid = new ArrayList<>();
+            grid.add(mask.copy());
+            for (int p = 0; p < rep; p++) grid.add(new ItemStack(SCContent7.NANITE_PASTE.get()));
+            CraftingInput in = CraftingInput.of(grid.size(), 1, grid);
+            var rec = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, in, level);
+            h.assertTrue(rec.isPresent(), "PasteRepairRecipe missing for repair #" + rep);
+            ItemStack out = rec.get().value().assemble(in, level.registryAccess());
+            h.assertTrue(out.getDamageValue() < mask.getDamageValue(), "Durability did not improve on repair #" + rep);
+            mask = out;
+        }
+        // 4th repair must be rejected
+        List<ItemStack> fourth = List.of(mask.copy(),
+                new ItemStack(SCContent7.NANITE_PASTE.get()),
+                new ItemStack(SCContent7.NANITE_PASTE.get()),
+                new ItemStack(SCContent7.NANITE_PASTE.get()),
+                new ItemStack(SCContent7.NANITE_PASTE.get()));
+        h.assertTrue(level.getRecipeManager().getRecipeFor(
+                RecipeType.CRAFTING, CraftingInput.of(5, 1, fourth), level).isEmpty(),
+                "4th nanite paste repair should be rejected");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void armorStationServiceRadiationShieldAndSearchlight(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos stPos = new BlockPos(2, 1, 2);
+        h.setBlock(stPos, SCContent7.ARMOR_STATION.get());
+        ArmorStationBlockEntity st = (ArmorStationBlockEntity) level.getBlockEntity(h.absolutePos(stPos));
+        h.assertTrue(st != null, "Missing ArmorStationBlockEntity");
+        st.setPowerOn(true);
+        st.setEnergyStoredDirect(400_000L);
+        st.fillGas("oxygen", 8_000, false);
+        st.fillGas("liquid_helium", 8_000, false);
+
+        ItemEnergyArmorSC helmItem = SCContent7.armor(ArmorSuit.EXO, ArmorItem.Type.HELMET).get();
+        ItemStack helm = new ItemStack(helmItem);
+        st.getItemInventory().insertItem(0, helm, false);
+        st.getItemInventory().insertItem(4, new ItemStack(SCContent7.chip(ArmorChipKind.POWER).get()), false);
+        h.assertTrue(st.installChipIntoSlots(), "Chip installation failed");
+
+        for (int i = 0; i < 40; i++)
+            ArmorStationBlockEntity.serverTick(level, h.absolutePos(stPos), st.getBlockState(), st);
+
+        ItemStack serviced = st.getItemInventory().getStackInSlot(0);
+        h.assertTrue(ItemEnergyArmorSC.hasChip(serviced, ArmorChipKind.POWER), "POWER chip missing on helmet");
+        h.assertTrue(helmItem.getEnergy(serviced) > 0L, "Helmet was not charged in Armor Station");
+        h.assertTrue(helmItem.getGasMb(serviced, "oxygen") > 0, "Helmet oxygen tank was not filled");
+
+        // Searchlight self-cleanup block test
+        BlockPos lightPos = h.absolutePos(new BlockPos(2, 3, 2));
+        BlockLightSC.placeSearchlight(level, lightPos);
+        h.assertTrue(level.getBlockState(lightPos).is(SCContent7.LIGHT_SC.get()), "Searchlight block not placed");
+
+        // Radiation shield hook verification with full charged EXO suit
+        Player p = h.makeMockPlayer(GameType.SURVIVAL);
+        p.setPos(h.absolutePos(new BlockPos(3, 2, 3)).getCenter());
+        RadiationSC.clearAllForTest();
+        RadiationSC.report(level, h.absolutePos(new BlockPos(3, 2, 1)), 10.0F, 12);
+        float unshielded = RadiationSC.computeEffectiveLevel(p);
+        for (var e : List.of(
+                MapEntry.of(EquipmentSlot.HEAD, ArmorItem.Type.HELMET),
+                MapEntry.of(EquipmentSlot.CHEST, ArmorItem.Type.CHESTPLATE),
+                MapEntry.of(EquipmentSlot.LEGS, ArmorItem.Type.LEGGINGS),
+                MapEntry.of(EquipmentSlot.FEET, ArmorItem.Type.BOOTS))) {
+            var a = SCContent7.armor(ArmorSuit.SINGULAR, e.slot).get();
+            ItemStack piece = new ItemStack(a);
+            a.charge(piece, 1_000_000L, Tier.SV, false);
+            p.setItemSlot(e.eq, piece);
+        }
+        float shielded = RadiationSC.computeEffectiveLevel(p);
+        RadiationSC.clearAllForTest();
+        h.assertTrue(unshielded > 1.0F && shielded < unshielded * 0.1F,
+                "Singular suit did not shield radiation: " + unshielded + " -> " + shielded);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void singularStationConversionRefundAndEmpSuppression(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos stPos = new BlockPos(2, 1, 2);
+        h.setBlock(stPos, SCContent7.SINGULAR_STATION.get());
+        h.setBlock(new BlockPos(1, 1, 2), SCContent7.GRAV_STABILISER.get());
+        h.setBlock(new BlockPos(3, 1, 2), SCContent7.GRAV_STABILISER.get());
+
+        SingularStationBlockEntity st = (SingularStationBlockEntity) level.getBlockEntity(h.absolutePos(stPos));
+        h.assertTrue(st != null && st.countNearbyStabilisers() == 2, "Expected 2 nearby Grav Stabilisers");
+        st.setPowerOn(true);
+        st.setEnergyStoredDirect(100_000_000L);
+        st.fillGas("singular_matter", 5_000, false);
+        st.fillGas("liquid_helium", 16_000, false);
+
+        ItemEnergyArmorSC exoChestItem = SCContent7.armor(ArmorSuit.EXO, ArmorItem.Type.CHESTPLATE).get();
+        ItemStack exoChest = new ItemStack(exoChestItem);
+        ItemEnergyArmorSC.installChip(exoChest, ArmorChipKind.DEFENSE);
+        exoChestItem.charge(exoChest, 1_000_000L, Tier.EV, false);
+        st.getItemInventory().insertItem(0, exoChest, false);
+
+        h.assertTrue(st.startConversion(), "Exo -> Singular conversion did not start");
+        for (int i = 0; i < 250 && st.isWorking(); i++)
+            SingularStationBlockEntity.serverTick(level, h.absolutePos(stPos), st.getBlockState(), st);
+
+        ItemStack singChest = st.getItemInventory().getStackInSlot(0);
+        h.assertTrue(singChest.is(SCContent7.armor(ArmorSuit.SINGULAR, ArmorItem.Type.CHESTPLATE).get()),
+                "Exo chestplate did not convert into Singular chestplate");
+        h.assertTrue(ItemEnergyArmorSC.hasChip(singChest, ArmorChipKind.DEFENSE),
+                "Installed armor chip was lost during Exo -> Singular conversion");
+
+        // Start Lv.1 -> Lv.2 modernisation, then cancel & verify 50% refund!
+        long euBefore = st.getEnergyStored();
+        int smBefore = st.getGasAmount("singular_matter");
+        h.assertTrue(st.startModernisation(), "Singular modernisation did not start");
+        long euAfterStart = st.getEnergyStored();
+        int smAfterStart = st.getGasAmount("singular_matter");
+        h.assertTrue(euAfterStart < euBefore && smAfterStart < smBefore, "Resources not drawn upfront");
+        h.assertTrue(st.cancelProcess(), "cancelProcess failed");
+        h.assertTrue(st.getEnergyStored() == euAfterStart + (euBefore - euAfterStart) / 2, "50% EU refund mismatch");
+        h.assertTrue(st.getGasAmount("singular_matter") == smAfterStart + (smBefore - smAfterStart) / 2, "50% SM refund mismatch");
+
+        // EMP PE-1M suppression against armored mob & machine
+        ItemEmpGunSC gunItem = SCContent7.EMP_GUN_M.get();
+        ItemStack gun = new ItemStack(gunItem);
+        h.assertTrue(gunItem.installModule(gun, EmpModuleKind.CAPACITY), "EMP CAPACITY install failed");
+        h.assertTrue(gunItem.installModule(gun, EmpModuleKind.EFFICIENT), "EMP EFFICIENT install failed");
+        gunItem.charge(gun, 1_000_000L, Tier.EV, false);
+        gunItem.setMode(gun, EmpMode.SIPHON);
+
+        Zombie victim = h.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(4, 1, 2));
+        victim.setItemSlot(EquipmentSlot.CHEST, singChest.copy());
+        long gunBefore = gunItem.getEnergy(gun);
+        h.assertTrue(gunItem.fireAtEntity(level, null, gun, victim), "EMP SIPHON at entity failed");
+        ItemStack victimChest = victim.getItemBySlot(EquipmentSlot.CHEST);
+        h.assertTrue(ItemEnergyArmorSC.isJammed(victimChest), "Victim armor was not EMP-jammed");
+        h.assertTrue(gunItem.getEnergy(gun) > gunBefore - 5_000L, "EMP SIPHON did not recover EU");
+
+        // EMP PULSE shuts down active machine
+        BlockPos crusherPos = new BlockPos(4, 1, 4);
+        h.setBlock(crusherPos, SCContent0.CRUSHER.get());
+        var crusher = (com.sc.blockentity.BlockEntityEnergyBase) level.getBlockEntity(h.absolutePos(crusherPos));
+        crusher.setPowerOn(true);
+        crusher.setEnergyStoredDirect(10_000L);
+        gunItem.setMode(gun, EmpMode.PULSE);
+        h.assertTrue(gunItem.fireAtBlock(level, null, gun, h.absolutePos(crusherPos)), "EMP PULSE at machine failed");
+        h.assertTrue(!crusher.isPowerOn() && crusher.getEnergyStored() == 0L, "EMP PULSE did not disable/drain machine");
+        h.succeed();
+    }
+
+    private static int zPos(int z) { return z; }
+
+    private record MapEntry(EquipmentSlot eq, ArmorItem.Type slot) {
+        static MapEntry of(EquipmentSlot eq, ArmorItem.Type slot) { return new MapEntry(eq, slot); }
+    }
+}

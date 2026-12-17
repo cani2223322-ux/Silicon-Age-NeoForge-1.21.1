@@ -1,6 +1,7 @@
-// 1.21.1	2026-12-17T02:59:50.8728703	Block States: siliconage
+// 1.21.1	2026-12-17T03:21:40.2364412	Block States: siliconage
 492774d1244bdeefcef9509954d6b28f97255e34 assets/siliconage/blockstates/air_separator.json
 a6e4396685a8a276db8921dd8a37d6acf18742a1 assets/siliconage/blockstates/argyrodite_ore.json
+f079b43a63d25a9b86c87b0c75f0269341a308ef assets/siliconage/blockstates/armor_station.json
 014dc3aaca08fed3af6a3c564365e9b25ab4b865 assets/siliconage/blockstates/autofarm.json
 861419633f4a26c7868cad82ac8d013438c57f06 assets/siliconage/blockstates/baddeleyite_ore.json
 c4e64b0f340fdf7e0a765deb2640791f1961bed8 assets/siliconage/blockstates/bauxite_ore.json
@@ -128,6 +129,7 @@ d60588d60a374598f2970ff36a1fc4efc6aa9847 assets/siliconage/blockstates/fuel_cell
 27394cccc654520b892d2108f40ca63ce59186bd assets/siliconage/blockstates/gas_turbine.json
 c72be69e2a63ac78f1966bdc85cfec79009d45cb assets/siliconage/blockstates/geothermal.json
 3699a95b532012e45472e00a0b6a52281b03f8f4 assets/siliconage/blockstates/gravity_coil.json
+8fc20c614be123817e8871fbee4af987a6dfddce assets/siliconage/blockstates/grav_stabiliser.json
 e6e5bccbd90edb3b86068ee5dc7b57edb4214d4f assets/siliconage/blockstates/halite_ore.json
 97ba0906c111f6730d70a804e7322adb39f77ed9 assets/siliconage/blockstates/hevea_cut.json
 bceacf21da41f16f5e47ae6fcd50c29c6e85a6d7 assets/siliconage/blockstates/hevea_leaves.json
@@ -140,6 +142,7 @@ e26bd55fa90ab2672cf44194a0f423cac7256aae assets/siliconage/blockstates/induction
 7c3be08efecfe59f26a907a73f52faaed8599ec2 assets/siliconage/blockstates/latex_cup.json
 d1abc957e91acfa005dd97613f8a7ae46bce23cd assets/siliconage/blockstates/lead_block.json
 613313250ea5ecb149a269e83d3c11d9e9b49ce7 assets/siliconage/blockstates/lead_glass.json
+d173f34d2c33d59b86e17d2d6443a9fc8f1599b9 assets/siliconage/blockstates/light_sc.json
 d458feb77657ab1944c6c65f3ca731581bde84d2 assets/siliconage/blockstates/limestone.json
 a36eeb5f57e9aaf5c9ada74cbdd425c2db9e6b42 assets/siliconage/blockstates/livestock.json
 50e2b8031235cd91d8a65195143832184c7db387 assets/siliconage/blockstates/magnesite_ore.json
@@ -191,6 +194,7 @@ b3ea028a4659c2e498e96c6766977816934c32e2 assets/siliconage/blockstates/replicato
 338e7feffee08036150f5e0b84466a4ea730fc53 assets/siliconage/blockstates/rtg.json
 9617d9bae9c0b9f8b663560945e32c9854ff106e assets/siliconage/blockstates/shower.json
 472eecf1d37596f3cc88a8d5bd8eb900cf4a0b63 assets/siliconage/blockstates/singular_reactor.json
+bdcb013a41735aec8010ca3a3e25ea11aa7968f9 assets/siliconage/blockstates/singular_station.json
 0b0518179276d130b84d4784a5b9bcbbc5f14ff7 assets/siliconage/blockstates/solar_exo.json
 0bd8718a7f413a654c44bf7e824716a8d9c83d3c assets/siliconage/blockstates/solar_gaas.json
 57231ae82d5195fd2e79781b683bddb22535e75c assets/siliconage/blockstates/solar_nano.json
@@ -250,6 +254,8 @@ d58abe0790c39ff2fee4ac6fbc7572f3de9a9cf1 assets/siliconage/blockstates/wire_saw.
 cb92d120ded4d4e003ea57715d71da89854edaf2 assets/siliconage/blockstates/wolframite_ore.json
 85204049ae021f11ef2108cc8fb1d92419cd9b9e assets/siliconage/models/block/air_separator.json
 e5f27e3dd9c1ce41aa4ab0bb6c5a0c86e73d4c1f assets/siliconage/models/block/argyrodite_ore.json
+e0d267ce116fc02935101291973ec39672595904 assets/siliconage/models/block/armor_station_off.json
+3636e1586120d6bf8a4c8f3147f442b188e2e8ba assets/siliconage/models/block/armor_station_on.json
 2c131bbaa6898a9bc85e32525950ac02f470feeb assets/siliconage/models/block/autofarm.json
 4a1ca562cc37673c4823ce139e6112e6af9143bf assets/siliconage/models/block/baddeleyite_ore.json
 ebebb1afb52c0b600e7257dd569d4e0fbc923c20 assets/siliconage/models/block/bauxite_ore.json
@@ -431,6 +437,7 @@ b5b02cb1ac10646ad7efcd48b957be2a9a5f675b assets/siliconage/models/block/gas_turb
 6e34b0aa170147b7450cb2cc9465d5379c80133b assets/siliconage/models/block/geothermal.json
 b027e2c5dc205eed9e9d74f98517e54081deb5af assets/siliconage/models/block/gravity_coil.json
 ec5e45ba75a93fb54cbed238f062dc37aee256a2 assets/siliconage/models/block/gravity_coil_on.json
+220f0fb9c9860838ec86a10e2d2eb3223b495913 assets/siliconage/models/block/grav_stabiliser.json
 916b5097dd4ccc3aa0a538421962bc0a50b045a8 assets/siliconage/models/block/halite_ore.json
 4eecf0370670d77509679ee31d1edc6bc2525419 assets/siliconage/models/block/hevea_cut_dry.json
 794e2ea80a0d2a9827941f8b1fe72bcc17d50ba2 assets/siliconage/models/block/hevea_cut_fresh.json
@@ -446,6 +453,7 @@ c41f3ec24c5dda550fdc968c5f8f5ff9ee0607f5 assets/siliconage/models/block/latex_cu
 0d6b00978f06354b6657d4b3821176b5d4c54ca8 assets/siliconage/models/block/latex_cup_full.json
 adba2be748bc46a923b08d32340057bde9c29c2b assets/siliconage/models/block/lead_block.json
 93f756cb29016668b167544f46b0e384751ca036 assets/siliconage/models/block/lead_glass.json
+5a30b1bc2eb56f34cd04ab7b7394e52a11788f15 assets/siliconage/models/block/light_sc.json
 93c672fb6b852ba0dc90994fc026bcbefc760d35 assets/siliconage/models/block/limestone.json
 8acafebdce86847e650735f8cee00760c8e7e0c9 assets/siliconage/models/block/livestock.json
 e87277a9cacbe9d389d5a4702dcea7e62b7763cd assets/siliconage/models/block/magnesite_ore.json
@@ -503,6 +511,8 @@ efd65b9760f24771b99b42c494589983da8748f9 assets/siliconage/models/block/rolling_
 39d417ab4bd85775ddba73855c8c9a91c79e05e6 assets/siliconage/models/block/rtg.json
 76a03d3ca2c3f7b4487fcf968a90c71191112510 assets/siliconage/models/block/shower.json
 19345f8fcc9a9d95ea7c75adf5c09877e38d92cb assets/siliconage/models/block/singular_reactor.json
+f4fa1a9fd850a7e31f9774bbeccf893eec23408c assets/siliconage/models/block/singular_station_off.json
+96dd4406529b9e80cc15347d3f80896d55ee4509 assets/siliconage/models/block/singular_station_on.json
 bed6fe4a2a221baecb824f0064751630ee931f90 assets/siliconage/models/block/solar_exo.json
 4a512fc9b642348de7000164d6a09ab3129062be assets/siliconage/models/block/solar_gaas.json
 4c2241847f59bda307a6e214358b0891c21b4967 assets/siliconage/models/block/solar_nano.json
@@ -570,6 +580,7 @@ a4a43f7c444c76ae98e2957d0eaffe551251e57b assets/siliconage/models/block/wireless
 f6664d21c5dadcd5d8c3787d73084c54d8effaec assets/siliconage/models/block/wolframite_ore.json
 babf40f40f539fa575dba718585ce5230e04db8d assets/siliconage/models/item/air_separator.json
 8d3b469558ca70deb94eec8308977e511e06f411 assets/siliconage/models/item/argyrodite_ore.json
+ef8048f18d34436bc390c6ad5c1c66d558048d59 assets/siliconage/models/item/armor_station.json
 77d4ecb4e5c86abab9f1364529caf23e2235c5e6 assets/siliconage/models/item/autofarm.json
 3b831ab76fc6a673018a38d8e91b117b7c125073 assets/siliconage/models/item/baddeleyite_ore.json
 76b2b8adcb64f7cc7dde175b124bee77f78881cf assets/siliconage/models/item/bauxite_ore.json
@@ -687,6 +698,7 @@ e145aea24e2c0923e11c6a2988bb8c8f4315a48f assets/siliconage/models/item/field_gen
 e2d66a95bf6f3b489b5b1fe0745b32858e5894c0 assets/siliconage/models/item/gas_turbine.json
 c52a70da9c0917599ababde05d12c491b3f82c35 assets/siliconage/models/item/geothermal.json
 50ab08ac294b4caf9d450095f006032df7d0b312 assets/siliconage/models/item/gravity_coil.json
+f8857be79caa79fa060f12001d17bd277cc15ff2 assets/siliconage/models/item/grav_stabiliser.json
 b1fba0a396a42b1b306a185b30f5dbc8b937adea assets/siliconage/models/item/halite_ore.json
 0ed68bca27ab82e9173ed3b53f0e8a203df2a6ee assets/siliconage/models/item/hevea_cut.json
 af71c9c4bb9de4aee1b135818ef1e0b806a2089a assets/siliconage/models/item/hevea_leaves.json
@@ -745,6 +757,7 @@ ef8a2071d16727a5018614e9c0cafa84c676d0d9 assets/siliconage/models/item/refinery.
 1ee721a9d7f00cfb25e8f387e01f4e42d86c857d assets/siliconage/models/item/rtg.json
 f42167c71d5896b8470cf445035a22c5c2a7a6fb assets/siliconage/models/item/shower.json
 986eb11c29dcb905fb726b79e0de2efa8ea1e5c5 assets/siliconage/models/item/singular_reactor.json
+ae781337c87e5b9da76c30d3989acbeba23522b3 assets/siliconage/models/item/singular_station.json
 58eab664853fd01dcd0a90c28128e8f95f5ab20d assets/siliconage/models/item/solar_exo.json
 e3a5e93b172be2fa2f15f21226e82fdbca51e8ee assets/siliconage/models/item/solar_gaas.json
 513563346acdfc29b258ec93ebd91ed3488dfa8b assets/siliconage/models/item/solar_nano.json

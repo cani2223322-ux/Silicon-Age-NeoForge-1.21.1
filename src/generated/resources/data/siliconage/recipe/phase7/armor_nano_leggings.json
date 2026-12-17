@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:polymer_plate"
+    },
+    "B": {
+      "item": "siliconage:ingot_steel"
+    },
+    "C": {
+      "item": "siliconage:silicon_material_memory_chip"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "ACA",
+    "A A"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:armor_nano_leggings"
+  }
+}

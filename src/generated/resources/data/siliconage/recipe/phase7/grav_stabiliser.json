@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:silicon_material_processor"
+    },
+    "B": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "C": {
+      "item": "siliconage:gravity_coil"
+    },
+    "D": {
+      "item": "siliconage:ti_casing"
+    }
+  },
+  "pattern": [
+    " A ",
+    "BCB",
+    " D "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:grav_stabiliser"
+  }
+}

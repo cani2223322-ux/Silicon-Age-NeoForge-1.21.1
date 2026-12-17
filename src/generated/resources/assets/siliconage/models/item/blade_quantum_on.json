@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "siliconage:item/blade_quantum_on"
+  }
+}

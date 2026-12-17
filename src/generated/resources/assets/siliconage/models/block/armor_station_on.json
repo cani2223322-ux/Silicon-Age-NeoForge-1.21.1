@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "down": "siliconage:block/armor_station_bottom",
+    "east": "siliconage:block/armor_station_side",
+    "north": "siliconage:block/armor_station_front",
+    "particle": "siliconage:block/armor_station_front",
+    "south": "siliconage:block/armor_station_back",
+    "up": "siliconage:block/armor_station_top_on",
+    "west": "siliconage:block/armor_station_side"
+  }
+}

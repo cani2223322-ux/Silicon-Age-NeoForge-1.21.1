@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:polymer_plate"
+    },
+    "B": {
+      "item": "siliconage:silicon_material_transistor"
+    },
+    "C": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "D": {
+      "item": "minecraft:glowstone_dust"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:armor_chip_cryo_tank"
+  }
+}

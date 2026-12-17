@@ -1,4 +1,4 @@
-// 1.21.1	2026-12-17T01:06:21.1799941	Tags for minecraft:item mod id siliconage
+// 1.21.1	2026-12-17T03:21:40.250519	Tags for minecraft:item mod id siliconage
 1ada6cba5cf1d28bb8067c8279cd0efaa68a1db8 data/c/tags/item/crushed_ores/aluminium.json
 9a3b8f3cad33f37864a8410e3a96c8b02ffc027c data/c/tags/item/crushed_ores/copper.json
 e036c9a359c1c75e64aa7cd45e0fcd775390b3c2 data/c/tags/item/crushed_ores/germanium.json
@@ -125,6 +125,13 @@ b96b2e101ad26939ebd12e26304b44799e0467d4 data/c/tags/item/tiny_dusts/indium.json
 3210a8d4d5a90670e0b1dc54394d410e1d0b7b59 data/c/tags/item/tiny_dusts/niobium.json
 493329f39477cec2748cfca2a121c6b14eccba57 data/c/tags/item/tiny_dusts/silver.json
 a690c4f4887e235271b5b0c3a2a782bcd6c176a4 data/c/tags/item/tools/wrench.json
+158d3702f603a8dd447efce97ca478ef1b0f8513 data/minecraft/tags/item/axes.json
+8e5f37c28c083f7eaffca8f139fb846ebdc3ff09 data/minecraft/tags/item/chest_armor.json
+321f154447a43d48a9b6a29e5dfbde1fdc984fd9 data/minecraft/tags/item/foot_armor.json
+bace44441daafc9cc2699da83afffcc8fc83d90e data/minecraft/tags/item/head_armor.json
 a3afe8f5fb4bfe88708285dde77b26155734f9f7 data/minecraft/tags/item/leaves.json
+91c53a5fb97d7b50ac297489ab13172e5724364e data/minecraft/tags/item/leg_armor.json
 6c30f518ab997a722a77301bd4e07d91234d23de data/minecraft/tags/item/logs_that_burn.json
+02fbf302825f3100f2e8d3229106ae6b90c709ea data/minecraft/tags/item/pickaxes.json
 dba7678cfaea96895ca0474c3110d699b3ccef2b data/minecraft/tags/item/saplings.json
+ffcc54decad97335bdd45631a7b4a26f48de74ec data/minecraft/tags/item/swords.json

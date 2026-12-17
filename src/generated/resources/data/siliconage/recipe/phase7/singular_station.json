@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "B": {
+      "item": "siliconage:fusion_core"
+    },
+    "C": {
+      "item": "siliconage:gravity_coil"
+    },
+    "D": {
+      "item": "siliconage:ti_casing"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_processor"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:singular_station"
+  }
+}

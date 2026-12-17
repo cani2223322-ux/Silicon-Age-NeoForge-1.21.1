@@ -177,6 +177,7 @@ public final class SCDataGenerators {
             SCPhase4DataGen.addBlockTags(this::tag);
             SCPhase5DataGen.addBlockTags(this::tag);
             SCPhase6DataGen.addBlockTags(this::tag);
+            SCPhase7DataGen.addBlockTags(this::tag);
         }
     }
 
@@ -214,6 +215,7 @@ public final class SCDataGenerators {
                     SCContent0.CRUSHED_ORE_COPPER.get()
             );
             SCPhase1TagsProvider.addItemTags(this::tag);
+            SCPhase7DataGen.addItemTags(this::tag);
         }
     }
 
@@ -283,6 +285,7 @@ public final class SCDataGenerators {
                 SCPhase4DataGen.addLootTables(this::dropWithSavedMachine);
                 SCPhase5DataGen.addLootTables(this::dropSelf, this::dropWithSavedMachine);
                 SCPhase6DataGen.addLootTables(this::dropSelf, this::dropWithSavedMachine);
+                SCPhase7DataGen.addLootTables(this::dropSelf, this::dropWithSavedMachine);
             }
 
             private void dropWithSavedMachine(Block block) {
@@ -349,6 +352,7 @@ public final class SCDataGenerators {
             SCPhase4ProcessRecipes.addProcessRecipes(recipeOutput);
             SCPhase5DataGen.addRecipes(recipeOutput);
             SCPhase6DataGen.addRecipes(recipeOutput);
+            SCPhase7DataGen.addRecipes(recipeOutput);
         }
 
         private void buildCraftingRecipes(RecipeOutput recipeOutput) {
@@ -590,6 +594,7 @@ public final class SCDataGenerators {
             SCPhase4DataGen.registerBlockStates(this);
             SCPhase5DataGen.registerBlockStates(this);
             SCPhase6DataGen.registerBlockStates(this);
+            SCPhase7DataGen.registerBlockStates(this);
         }
 
         private void registerMachine(
@@ -716,6 +721,7 @@ public final class SCDataGenerators {
             SCPhase3DataGen.registerItemModels(this);
             SCPhase4DataGen.registerItemModels(this);
             SCPhase5DataGen.registerItemModels(this);
+            SCPhase7DataGen.registerItemModels(this);
         }
 
         public net.neoforged.neoforge.client.model.generators.ItemModelBuilder

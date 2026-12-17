@@ -1,0 +1,41 @@
+{
+  "elements": [
+    {
+      "faces": {
+        "down": {
+          "texture": "#top"
+        },
+        "east": {
+          "texture": "#side"
+        },
+        "north": {
+          "texture": "#side"
+        },
+        "south": {
+          "texture": "#side"
+        },
+        "up": {
+          "texture": "#top"
+        },
+        "west": {
+          "texture": "#side"
+        }
+      },
+      "from": [
+        5,
+        0,
+        5
+      ],
+      "to": [
+        11,
+        12,
+        11
+      ]
+    }
+  ],
+  "textures": {
+    "particle": "siliconage:block/grav_stabiliser",
+    "side": "siliconage:block/grav_stabiliser",
+    "top": "siliconage:block/grav_stabiliser_top"
+  }
+}

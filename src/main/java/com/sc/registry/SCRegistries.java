@@ -49,6 +49,9 @@ public final class SCRegistries {
     public static final DeferredRegister<net.minecraft.world.level.levelgen.feature.Feature<?>> FEATURES =
             DeferredRegister.create(Registries.FEATURE, SiliconAgeMod.MODID);
 
+    public static final DeferredRegister<net.minecraft.world.item.ArmorMaterial> ARMOR_MATERIALS =
+            DeferredRegister.create(Registries.ARMOR_MATERIAL, SiliconAgeMod.MODID);
+
     private SCRegistries() {
     }
 
@@ -63,6 +66,7 @@ public final class SCRegistries {
         com.sc.init.SCContent4.init();
         com.sc.init.SCContent5.init();
         com.sc.init.SCContent6.init();
+        com.sc.init.SCContent7.init();
 
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
@@ -76,5 +80,6 @@ public final class SCRegistries {
         FLUID_TYPES.register(modBus);
         FLUIDS.register(modBus);
         FEATURES.register(modBus);
+        ARMOR_MATERIALS.register(modBus);
     }
 }

@@ -100,6 +100,14 @@ public final class SCClientEvents {
                 com.sc.init.SCContent6.FACTORY_MENU.get(),
                 com.sc.client.gui.FactoryScreen::new
         );
+        event.register(
+                com.sc.init.SCContent7.ARMOR_STATION_MENU.get(),
+                com.sc.client.gui.Phase7ScreensSC.ArmorStationScreen::new
+        );
+        event.register(
+                com.sc.init.SCContent7.SINGULAR_STATION_MENU.get(),
+                com.sc.client.gui.Phase7ScreensSC.SingularStationScreen::new
+        );
     }
 
     @SubscribeEvent
@@ -141,6 +149,16 @@ public final class SCClientEvents {
                     ResourceLocation.fromNamespaceAndPath(SiliconAgeMod.MODID, "half_no"),
                     (stack, level, entity, seed) -> ItemEntangledCrystalSC.halfOf(stack) == 2 ? 2.0F : 1.0F
             );
+
+            ResourceLocation bladeActive = SiliconAgeMod.id("blade_active");
+            for (var blade : com.sc.init.SCContent7.BLADES.values()) {
+                ItemProperties.register(
+                        blade.get(),
+                        bladeActive,
+                        (stack, level, entity, seed) ->
+                                com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isActive(stack) ? 1.0F : 0.0F
+                );
+            }
         });
     }
 }

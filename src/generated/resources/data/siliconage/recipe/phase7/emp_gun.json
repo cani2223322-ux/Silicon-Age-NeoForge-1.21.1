@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:copper_coil"
+    },
+    "B": {
+      "item": "siliconage:sensor"
+    },
+    "C": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "D": {
+      "item": "siliconage:ingot_steel"
+    }
+  },
+  "pattern": [
+    "ABC",
+    " DD"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:emp_gun"
+  }
+}
