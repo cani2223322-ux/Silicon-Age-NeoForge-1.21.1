@@ -17,7 +17,7 @@ import net.minecraft.world.phys.AABB;
 public final class WorkZoneRendererSC<T extends BlockEntity>
         implements BlockEntityRenderer<T> {
 
-    private record Zone(AABB box, float r, float g, float b) {}
+    private record Zone(AABB box, float r, float g, float b, boolean openTop) {}
 
     private final Predicate<T> visible;
     private final Function<T, Zone> zoneFactory;
@@ -43,7 +43,7 @@ public final class WorkZoneRendererSC<T extends BlockEntity>
 
                     int height = switch (be.getFarmKind()) {
                         case AUTOFARM -> 2;
-                        case TREEFARM -> 12;
+                        case TREEFARM -> 18;
                         case LIVESTOCK -> 4;
                     };
 
@@ -53,9 +53,9 @@ public final class WorkZoneRendererSC<T extends BlockEntity>
                     );
 
                     return switch (be.getFarmKind()) {
-                        case AUTOFARM -> new Zone(box, 0.15F, 0.85F, 1.0F);
-                        case TREEFARM -> new Zone(box, 0.25F, 1.0F, 0.35F);
-                        case LIVESTOCK -> new Zone(box, 1.0F, 0.78F, 0.12F);
+                        case AUTOFARM -> new Zone(box, 0.15F, 0.85F, 1.0F, false);
+                        case TREEFARM -> new Zone(box, 0.25F, 1.0F, 0.35F, true);
+                        case LIVESTOCK -> new Zone(box, 1.0F, 0.78F, 0.12F, false);
                     };
                 }
         );
@@ -70,8 +70,8 @@ public final class WorkZoneRendererSC<T extends BlockEntity>
                     int x = be.getPlantOffX();
                     int z = be.getPlantOffZ();
                     return new Zone(
-                            new AABB(x - 4, -1, z - 4, x + 5, 7, z + 5),
-                            0.05F, 1.0F, 0.72F
+                            new AABB(x - 4, -1, z - 4, x + 5, 17, z + 5),
+                            0.05F, 1.0F, 0.72F, true
                     );
                 }
         );
@@ -97,11 +97,43 @@ public final class WorkZoneRendererSC<T extends BlockEntity>
 
         poseStack.pushPose();
         try {
-            LevelRenderer.renderLineBox(
-                    poseStack, lines,
-                    box.inflate(0.002D),
-                    zone.r(), zone.g(), zone.b(), 0.95F
-            );
+            if (zone.openTop()) {
+                // Ground footprint frame + rising vertical corner beams indicating unlimited upward height
+                LevelRenderer.renderLineBox(
+                        poseStack, lines,
+                        new AABB(box.minX, box.minY, box.minZ, box.maxX, box.minY + 0.04D, box.maxZ).inflate(0.002D),
+                        zone.r(), zone.g(), zone.b(), 0.95F
+                );
+                double[][] corners = {
+                        {box.minX, box.minZ}, {box.maxX, box.minZ},
+                        {box.minX, box.maxZ}, {box.maxX, box.maxZ}
+                };
+                for (double[] c : corners) {
+                    LevelRenderer.renderLineBox(
+                            poseStack, lines,
+                            new AABB(c[0] - 0.02D, box.minY, c[1] - 0.02D, c[0] + 0.02D, box.maxY, c[1] + 0.02D),
+                            zone.r(), zone.g(), zone.b(), 0.85F
+                    );
+                    LevelRenderer.renderLineBox(
+                            poseStack, lines,
+                            new AABB(c[0] - 0.012D, box.maxY, c[1] - 0.012D, c[0] + 0.012D, box.maxY + 12.0D, c[1] + 0.012D),
+                            zone.r(), zone.g(), zone.b(), pulse * 0.45F
+                    );
+                }
+                for (double ringY = box.minY + 6.0D; ringY <= box.maxY; ringY += 6.0D) {
+                    LevelRenderer.renderLineBox(
+                            poseStack, lines,
+                            new AABB(box.minX, ringY, box.minZ, box.maxX, ringY + 0.02D, box.maxZ),
+                            zone.r(), zone.g(), zone.b(), pulse * 0.40F
+                    );
+                }
+            } else {
+                LevelRenderer.renderLineBox(
+                        poseStack, lines,
+                        box.inflate(0.002D),
+                        zone.r(), zone.g(), zone.b(), 0.95F
+                );
+            }
 
             double size = 0.065D;
             for (int i = 0; i < 8; i++) {
@@ -137,7 +169,7 @@ public final class WorkZoneRendererSC<T extends BlockEntity>
 
     @Override
     public AABB getRenderBoundingBox(T be) {
-        return new AABB(be.getBlockPos()).inflate(18.0D);
+        return new AABB(be.getBlockPos()).inflate(20.0D, 36.0D, 20.0D);
     }
 
     @Override

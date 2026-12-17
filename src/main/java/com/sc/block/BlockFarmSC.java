@@ -24,6 +24,7 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.*;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -252,11 +253,17 @@ public class BlockFarmSC extends Block implements EntityBlock {
             return energyStored>=50 && (g.is(Blocks.DIRT)||g.is(Blocks.GRASS_BLOCK)) && l.setBlockAndUpdate(p.below(),Blocks.FARMLAND.defaultBlockState()) && paid(50);
         }
         private boolean tree(ServerLevel l,BlockPos base,int x,int z) {
-            for(int y=16;y>=0;y--) {
-                BlockPos p=base.above(y); BlockState b=l.getBlockState(p);
-                if(b.is(SCContent1.HEVEA_LOG.get()) || b.is(SCContent1.HEVEA_LEAVES.get())) continue;
+            int maxY = Math.min(l.getMaxBuildHeight() - 1,
+                    l.getHeight(Heightmap.Types.WORLD_SURFACE, base.getX(), base.getZ()));
+            int topDy = Math.max(0, maxY - base.getY());
+            BlockPos.MutableBlockPos cursorPos = new BlockPos.MutableBlockPos(base.getX(), 0, base.getZ());
+            for(int y=topDy;y>=0;y--) {
+                cursorPos.setY(base.getY() + y);
+                BlockState b=l.getBlockState(cursorPos);
+                if(b.isAir() || b.is(SCContent1.HEVEA_LOG.get()) || b.is(SCContent1.HEVEA_LEAVES.get())) continue;
                 if(b.getBlock() instanceof BlockHeveaCutSC) {
                     if(energyStored>=20 && upgradeCount(UpgradeType.TREE_TAP)>0) {
+                        BlockPos p = cursorPos.immutable();
                         int n=BlockHeveaCutSC.harvest(l,p,l.random);
                         if(n>0) { output(l,new ItemStack(SCContent1.component(SimpleComponentId.LATEX).get(),n)); return paid(20); }
                     }
@@ -264,6 +271,7 @@ public class BlockFarmSC extends Block implements EntityBlock {
                 }
                 boolean leaf=b.is(BlockTags.LEAVES); int cost=leaf?5:40;
                 if((leaf||b.is(BlockTags.LOGS)) && energyStored>=cost) {
+                    BlockPos p = cursorPos.immutable();
                     List<ItemStack> drops=leaf && upgradeCount(UpgradeType.TREE_SHEARS)>0 ? List.of(new ItemStack(b.getBlock())) : Block.getDrops(b,l,p,null);
                     if(l.removeBlock(p,false)) { drops.forEach(s->output(l,s)); return paid(cost); }
                 }

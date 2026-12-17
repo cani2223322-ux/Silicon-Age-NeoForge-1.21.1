@@ -657,4 +657,36 @@ public final class GuiReworkParityGameTestsSC {
         check(h, dropped.isEmpty(), "Creative break dropped items: " + dropped.size());
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void treeFarmAndPlantationReachTallTreesUnlimitedHeight(GameTestHelper h) {
+        var level = h.getLevel();
+
+        // 1. TreeFarm chops an oak log 32 blocks high (well past old 16-block cap)
+        var treeFarm = place(h, 0, SCContent5.TREEFARM.get(), FarmBlockEntity.class);
+        treeFarm.setEnergyStoredDirect(treeFarm.getMaxEnergyStored());
+        treeFarm.setPowerOn(true);
+        var highLogPos = treeFarm.getBlockPos().offset(1, 32, 0);
+        level.setBlockAndUpdate(highLogPos, net.minecraft.world.level.block.Blocks.OAK_LOG.defaultBlockState());
+
+        // 2. Plantation harvests a fresh hevea cut 26 blocks high (well past old +6 cap)
+        var plant = place(h, 4, SCContent4.machineBlock(MachineType.PLANTATION).get(),
+                BlockEntityMachineSC.class);
+        plant.centrePlant();
+        plant.setEnergyStoredDirect(plant.getMaxEnergyStored());
+        plant.setPowerOn(true);
+        var highCutPos = plant.getBlockPos().offset(0, 26, 1);
+        level.setBlockAndUpdate(highCutPos, com.sc.init.SCContent1.HEVEA_CUT.get().defaultBlockState()
+                .setValue(com.sc.block.BlockHeveaCutSC.FRESH, true));
+
+        h.runAfterDelay(50, () -> {
+            check(h, level.getBlockState(highLogPos).isAir(),
+                    "TreeFarm did not chop log at y+32");
+            var cutState = level.getBlockState(highCutPos);
+            check(h, cutState.getBlock() instanceof com.sc.block.BlockHeveaCutSC
+                    && !cutState.getValue(com.sc.block.BlockHeveaCutSC.FRESH),
+                    "Plantation did not harvest fresh hevea cut at y+26");
+            h.succeed();
+        });
+    }
 }
