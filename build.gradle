@@ -33,6 +33,12 @@ neoForge {
             server()
             programArgument '--nogui'
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            if (project.hasProperty('scRestartDir')) {
+                gameDirectory = project.layout.projectDirectory.dir(project.property('scRestartDir').toString())
+            }
+            if (project.hasProperty('scRestartPhase')) {
+                systemProperty 'sc.restartTestPhase', project.property('scRestartPhase').toString()
+            }
         }
 
         gameTestServer {
