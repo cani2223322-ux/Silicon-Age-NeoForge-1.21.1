@@ -78,7 +78,7 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             @Override
             @Nullable
             public Tier lineTier() {
-                return null;
+                return menu.getSyncedLineTier();
             }
 
             @Override
@@ -99,6 +99,13 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         int y = topPos;
 
         MachineType type = menu.getSyncedMachineType();
+        if (ElectricFurnaceViewSC.handles(type)) {
+            ElectricFurnaceViewSC.renderBg(
+                    g, font, menu, powerWidget, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+
         long energy = menu.getSyncedEnergy();
         long capacity = menu.getSyncedMaxEnergy();
 
@@ -360,7 +367,7 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         GuiBigSC.labels(
                 g,
                 font,
-                Component.translatable("sc.gui.upgrades"),
+                Component.translatableWithFallback("sc.gui.upgrades", "Улучшения"),
                 playerInventoryTitle
         );
         String[] upg = MachineSceneRendererSC.upgradeSummaryLines(menu, 7, 4);
@@ -377,6 +384,16 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             float partialTick
     ) {
         super.render(g, mouseX, mouseY, partialTick);
+
+        if (ElectricFurnaceViewSC.handles(menu.getSyncedMachineType())) {
+            if (!ElectricFurnaceViewSC.renderTooltip(
+                    g, font, menu, powerWidget, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
 
         renderTooltip(g, mouseX, mouseY);
 
@@ -545,6 +562,26 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             double mouseY,
             int button
     ) {
+        if (ElectricFurnaceViewSC.handles(menu.getSyncedMachineType())) {
+            if (ElectricFurnaceViewSC.mouseClicked(
+                    menu, mouseX, mouseY, button, leftPos, topPos
+            )) {
+                return true;
+            }
+            if (powerWidget.mouseClicked(
+                    mouseX,
+                    mouseY,
+                    button,
+                    leftPos,
+                    topPos,
+                    menu.containerId,
+                    menu.getBlockPos()
+            )) {
+                return true;
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
+
         double mx = mouseX - leftPos;
         double my = mouseY - topPos;
 

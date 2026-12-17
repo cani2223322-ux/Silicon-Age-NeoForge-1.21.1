@@ -31,6 +31,7 @@ public class MachineMenu extends AbstractContainerMenu
 
     public static final int BTN_CLEAR_TANK_BASE = 10;
     public static final int BTN_TOGGLE_MATTER_MODE = 14;
+    public static final int BTN_TAKE_XP = 15;
 
     private static final int INPUT_START = 0;
     private static final int OUTPUT_START = 3;
@@ -40,7 +41,7 @@ public class MachineMenu extends AbstractContainerMenu
     private static final int HOTBAR_START = 38;
     private static final int PLAYER_END = 47;
 
-    private static final int STATE_SIZE = 15;
+    private static final int STATE_SIZE = 18;
     private static final int TANK_COUNT = 4;
     private static final double MAX_DISTANCE_SQR = 64.0D;
 
@@ -121,17 +122,39 @@ public class MachineMenu extends AbstractContainerMenu
                 ? machine.getUpgradeInventory()
                 : new ItemStackHandler(4);
 
+        MachineType initialType = machine != null
+                ? machine.getMachineType()
+                : MachineType.ORE_WASHER;
+
         if (machine != null) {
-            syncedState[4] = machine.getMachineType().ordinal();
+            syncedState[4] = initialType.ordinal();
+            syncedState[17] = -1L;
+        } else {
+            syncedState[17] = -1L;
+        }
+
+        boolean electricFurnace = initialType == MachineType.ELECTRIC_FURNACE;
+
+        for (int i = 0; i < 3; i++) {
+            final int slotIndex = i;
+            int sx = electricFurnace ? (i == 0 ? 22 : -2000) : 44;
+            int sy = electricFurnace ? (i == 0 ? 30 : -2000) : 34 + i * 18;
+            addSlot(new SlotItemHandler(items, slotIndex, sx, sy) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    if (electricFurnace && slotIndex > 0) {
+                        return false;
+                    }
+                    return super.mayPlace(stack);
+                }
+            });
         }
 
         for (int i = 0; i < 3; i++) {
-            addSlot(new SlotItemHandler(items, i, 44, 34 + i * 18));
-        }
-
-        for (int i = 0; i < 3; i++) {
+            int sx = electricFurnace ? (i == 0 ? 22 : -2000) : 116;
+            int sy = electricFurnace ? (i == 0 ? 89 : -2000) : 34 + i * 18;
             addSlot(new SlotItemHandler(
-                    items, OUTPUT_START + i, 116, 34 + i * 18
+                    items, OUTPUT_START + i, sx, sy
             ) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
@@ -140,7 +163,9 @@ public class MachineMenu extends AbstractContainerMenu
             });
         }
 
-        addSlot(new SlotItemHandler(items, BATTERY_SLOT, 152, 70) {
+        int batX = electricFurnace ? SCMenuLayout.BATTERY_X : 152;
+        int batY = electricFurnace ? SCMenuLayout.BATTERY_Y : 70;
+        addSlot(new SlotItemHandler(items, BATTERY_SLOT, batX, batY) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return machine != null && super.mayPlace(stack);
@@ -181,6 +206,7 @@ public class MachineMenu extends AbstractContainerMenu
             return;
         }
 
+        Tier lineTier = machine.strongestAdjacentLineTier();
         long[] state = {
                 machine.getEnergyStored(),
                 machine.getMaxEnergyStored(),
@@ -196,7 +222,10 @@ public class MachineMenu extends AbstractContainerMenu
                 machine.getEffectiveEuPerTick(),
                 machine.getTankCapacity(),
                 machine.getMatterMass(),
-                machine.isLiquidMatterMode() ? 1L : 0L
+                machine.isLiquidMatterMode() ? 1L : 0L,
+                Math.round(machine.getStoredXp() * 100.0F),
+                machine.isWorkingNow() ? 1L : 0L,
+                lineTier == null ? -1L : lineTier.ordinal()
         };
 
         List<SimpleFluidContent> fluids = List.of(
@@ -302,6 +331,22 @@ public class MachineMenu extends AbstractContainerMenu
         return syncedState[14] == 1L;
     }
 
+    public float getSyncedStoredXp() {
+        return Math.max(0.0F, syncedState[15] / 100.0F);
+    }
+
+    public boolean isSyncedWorking() {
+        return syncedState[16] == 1L;
+    }
+
+    @Nullable
+    public Tier getSyncedLineTier() {
+        long ordinal = syncedState[17];
+        return ordinal >= 0L && ordinal < TIERS.length
+                ? TIERS[(int) ordinal]
+                : null;
+    }
+
     public FluidStack getSyncedFluid(int index) {
         if (index < 0 || index >= syncedFluids.size()) {
             return FluidStack.EMPTY;
@@ -364,6 +409,14 @@ public class MachineMenu extends AbstractContainerMenu
                     }
 
                     machine.toggleLiquidMatterMode();
+                }
+
+                case BTN_TAKE_XP -> {
+                    if (!machine.getMachineType().isSmelter()) {
+                        return;
+                    }
+
+                    machine.takeXp(player);
                 }
 
                 default -> {

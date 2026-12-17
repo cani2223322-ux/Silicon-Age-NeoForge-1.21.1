@@ -21,6 +21,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -48,14 +51,31 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
 
     private final MachineType machineType;
     private int progress, total = 1, heat, matterMass, heatTicks;
+    private float storedXp;
+    private boolean activeTick;
     private final int[] smeltProgress = new int[2];
     private final String[] smeltIds = {"", ""};
     private String recipeId = "";
     private boolean coolingDown, overheatedThisRun, liquidMatterMode;
 
+    private int activeInputSlots() {
+        if (machineType == null) return 3;
+        if (machineType.isSmelter()) return machineType.smeltStreams();
+        if (machineType.isPump()) return 0;
+        return 3;
+    }
+
+    private int activeOutputSlots() {
+        if (machineType == null) return 3;
+        if (machineType.isSmelter()) return machineType.smeltStreams();
+        if (machineType.isPump()) return 0;
+        return 3;
+    }
+
     private final ItemStackHandler itemInventory = new ItemStackHandler(7) {
         @Override public boolean isItemValid(int slot, ItemStack stack) {
-            return slot < 3 || slot == 6 && stack.getCapability(SCCapabilities.EU_ITEM) != null;
+            return (slot >= 0 && slot < activeInputSlots())
+                    || (slot == 6 && stack.getCapability(SCCapabilities.EU_ITEM) != null);
         }
         @Override protected void onContentsChanged(int slot) { setChanged(); }
     };
@@ -71,7 +91,7 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
             return isItemValid(slot, stack) ? itemInventory.insertItem(slot, stack, simulate) : stack;
         }
         public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            return slot >= 3 && slot <= 5
+            return slot >= 3 && slot < 3 + activeOutputSlots()
                     ? itemInventory.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
         }
     };
@@ -139,6 +159,25 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
     public boolean isCoolingDown() { return coolingDown; }
     public int getMatterMass() { return matterMass; }
     public boolean isLiquidMatterMode() { return liquidMatterMode; }
+    public float getStoredXp() { return storedXp; }
+    public boolean isWorkingNow() { return activeTick; }
+
+    public void takeXp(ServerPlayer player) {
+        if (!machineType.isSmelter() || player == null) return;
+        int points = (int) Math.floor(storedXp);
+        if (points <= 0) return;
+        storedXp = Math.max(0.0F, storedXp - points);
+        player.giveExperiencePoints(points);
+        player.level().playSound(
+                null,
+                worldPosition,
+                SoundEvents.EXPERIENCE_ORB_PICKUP,
+                SoundSource.PLAYERS,
+                0.45F,
+                0.85F + player.level().random.nextFloat() * 0.3F
+        );
+        markDirtyAndSync();
+    }
     public int getTankCapacity() {
         return BASE_TANK_CAPACITY + UpgradeType.tankBonusMb(upgradeCount(UpgradeType.TANK_EXTENSION));
     }
@@ -222,6 +261,7 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
             else if (type.isPlantation()) active = be.plantation(level, pos);
             else active = be.process(level);
         }
+        be.activeTick = active;
         if (!active && be.heat > 0 && level.getGameTime() % 6 == 0) {
             be.heat = Math.max(0, be.heat - 1 - be.upgradeCount(UpgradeType.HEAT_SINK));
             if (be.heat <= 70) be.coolingDown = false;
@@ -362,6 +402,10 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
             if (++smeltProgress[i] >= total) {
                 itemInventory.extractItem(i, 1, false);
                 itemInventory.setStackInSlot(i + 3, result.copyWithCount(out.getCount() + result.getCount()));
+                float xp = Math.max(0.0F, holder.value().getExperience());
+                if (xp > 0.0F) {
+                    storedXp = Math.min(100_000.0F, storedXp + xp);
+                }
                 smeltProgress[i] = 0;
             }
         }
@@ -615,6 +659,7 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         tag.putBoolean("LiquidMatter", liquidMatterMode);
         tag.putBoolean("Cooling", coolingDown);
         tag.putBoolean("Overheated", overheatedThisRun);
+        tag.putFloat("StoredXp", storedXp);
         tag.putString("Recipe", recipeId);
         for (int i = 0; i < 2; i++) {
             tag.putInt("Smelt" + i, smeltProgress[i]);
@@ -636,6 +681,7 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         liquidMatterMode = tag.getBoolean("LiquidMatter");
         coolingDown = tag.getBoolean("Cooling") && heat > 70;
         overheatedThisRun = tag.getBoolean("Overheated");
+        storedXp = Math.max(0.0F, tag.getFloat("StoredXp"));
         recipeId = tag.getString("Recipe");
         for (int i = 0; i < 2; i++) {
             smeltProgress[i] = Math.max(0, tag.getInt("Smelt" + i));
