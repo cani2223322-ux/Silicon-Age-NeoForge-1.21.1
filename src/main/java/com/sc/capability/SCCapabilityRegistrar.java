@@ -376,5 +376,27 @@ public final class SCCapabilityRegistrar {
                 com.sc.init.SCContent7.SINGULAR_STATION_BE.get(),
                 (be, side) -> be.getFluidHandler()
         );
+
+        // Phase 8 Ground & Space Bridge capabilities
+        event.registerItem(
+                SCCapabilities.EU_ITEM,
+                (stack, ctx) -> stack.getItem() instanceof com.sc.energy.IEnergyItemSC eu ? eu : null,
+                com.sc.init.SCContent8.BRIDGE_REMOTE.get()
+        );
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent8.BRIDGE_ENERGY_PORT_BE.get(),
+                (be, side) -> be
+        );
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                com.sc.init.SCContent8.BRIDGE_GAS_PORT_BE.get(),
+                (be, side) -> be.getFluidCapability()
+        );
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                com.sc.init.SCContent8.BRIDGE_CONTROLLER_BE.get(),
+                (be, side) -> be.getItemInventory()
+        );
     }
 }

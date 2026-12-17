@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "active=false,facing=east": {
+      "model": "siliconage:block/bridge_controller",
+      "y": 90
+    },
+    "active=false,facing=north": {
+      "model": "siliconage:block/bridge_controller"
+    },
+    "active=false,facing=south": {
+      "model": "siliconage:block/bridge_controller",
+      "y": 180
+    },
+    "active=false,facing=west": {
+      "model": "siliconage:block/bridge_controller",
+      "y": 270
+    },
+    "active=true,facing=east": {
+      "model": "siliconage:block/bridge_controller",
+      "y": 90
+    },
+    "active=true,facing=north": {
+      "model": "siliconage:block/bridge_controller"
+    },
+    "active=true,facing=south": {
+      "model": "siliconage:block/bridge_controller",
+      "y": 180
+    },
+    "active=true,facing=west": {
+      "model": "siliconage:block/bridge_controller",
+      "y": 270
+    }
+  }
+}

@@ -167,6 +167,10 @@
     "siliconage:factory_elec_adv_fluid_hatch",
     "siliconage:factory_elec_adv_socket",
     "siliconage:armor_station",
-    "siliconage:singular_station"
+    "siliconage:singular_station",
+    "siliconage:bridge_controller",
+    "siliconage:bridge_energy_port",
+    "siliconage:bridge_gas_port",
+    "siliconage:bridge_vortex"
   ]
 }

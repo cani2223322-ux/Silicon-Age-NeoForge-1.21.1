@@ -1,4 +1,4 @@
-// 1.21.1	2026-12-17T03:21:40.2520421	Loot Tables
+// 1.21.1	2026-12-17T03:35:46.6432559	Loot Tables
 778cb28b585c7174e53d5132b119d1206fc1ae08 data/siliconage/loot_table/blocks/air_separator.json
 99d812ec9e3f1fcb784fa6b5ff2f782d48e524b5 data/siliconage/loot_table/blocks/argyrodite_ore.json
 c1fa395d3e7bd4ad6ee77aab10b98373fddae6c8 data/siliconage/loot_table/blocks/armor_station.json
@@ -8,6 +8,17 @@ fd5f2105e57e5dabcdda5c218c680d8e5136eab9 data/siliconage/loot_table/blocks/badde
 49cf2da03f7429b2180ec4bac152ef929af96d68 data/siliconage/loot_table/blocks/blast_furnace.json
 2ac8b1a1db28560689cc06178d65afd10c819e7b data/siliconage/loot_table/blocks/boiler_lv.json
 ac9c58f271eb1a80b667a822589d9c4deedda525 data/siliconage/loot_table/blocks/boiler_mv.json
+3d089f65caccaadf2b599fd58fadcfaa1aaa85a2 data/siliconage/loot_table/blocks/bridge_capacitor.json
+2dcec69b0037993a2e5dc6eddcd7d4b01bd66345 data/siliconage/loot_table/blocks/bridge_controller.json
+aed767ba34365af7f54a96364f1539ff7522ac96 data/siliconage/loot_table/blocks/bridge_dim_anchor.json
+295423f500a77b1d3dccf4538105c11e7b91e58c data/siliconage/loot_table/blocks/bridge_energy_port.json
+8c96ca8f4b7593e3bf21daf23d0377374fd7902d data/siliconage/loot_table/blocks/bridge_focuser.json
+5524074c1650602e108e979cf06b892a9c1e610d data/siliconage/loot_table/blocks/bridge_gas_port.json
+65285e2648f9f503a4fab76e2e5cb2c3fdbdef3d data/siliconage/loot_table/blocks/bridge_mass_compensator.json
+799e8c119ffdb8c1eac0640b4dacc3670a67d059 data/siliconage/loot_table/blocks/bridge_nav_computer.json
+bbe67d721baa9efa87a5b6c3b56c24683ef53f3b data/siliconage/loot_table/blocks/bridge_portal_shield.json
+b7e79bcc5741b5b48f4c517fa6d377f8ba6a0596 data/siliconage/loot_table/blocks/bridge_receiver_beacon.json
+c1e8770d2f761c5fdef7b7a797166e900fed6144 data/siliconage/loot_table/blocks/bridge_ring_cooler.json
 31712c97b56a9fbcb2ef231377e293d23aca6acf data/siliconage/loot_table/blocks/cable_copper_bare.json
 335abb208cbc3464c77d20194fed9e1713d364cc data/siliconage/loot_table/blocks/cable_copper_insulated.json
 27b0aa2a04f74e7c28d5f1ff8b133dcfe807e9bf data/siliconage/loot_table/blocks/cable_exo.json

@@ -67,6 +67,7 @@ public final class SCRegistries {
         com.sc.init.SCContent5.init();
         com.sc.init.SCContent6.init();
         com.sc.init.SCContent7.init();
+        com.sc.init.SCContent8.init();
 
         BLOCKS.register(modBus);
         ITEMS.register(modBus);

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:polymer_plate"
+    },
+    "B": {
+      "item": "minecraft:compass"
+    },
+    "C": {
+      "item": "siliconage:sensor"
+    },
+    "D": {
+      "item": "siliconage:silicon_material_processor"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_memory_chip"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:coordinator"
+  }
+}

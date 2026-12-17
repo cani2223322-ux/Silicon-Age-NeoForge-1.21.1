@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable_with_bottom",
+  "textures": {
+    "bottom": "siliconage:block/bridge_casing",
+    "front": "siliconage:block/bridge_controller_front",
+    "side": "siliconage:block/bridge_controller_side",
+    "top": "siliconage:block/bridge_controller_top"
+  }
+}

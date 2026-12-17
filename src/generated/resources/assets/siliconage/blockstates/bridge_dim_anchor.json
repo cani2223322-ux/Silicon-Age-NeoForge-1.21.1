@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "siliconage:block/bridge_dim_anchor"
+    }
+  }
+}

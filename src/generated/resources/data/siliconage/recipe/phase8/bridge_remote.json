@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:polymer_plate"
+    },
+    "B": {
+      "item": "siliconage:sensor"
+    },
+    "C": {
+      "item": "siliconage:copper_coil"
+    },
+    "D": {
+      "item": "siliconage:silicon_material_controller"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    " A "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_remote"
+  }
+}

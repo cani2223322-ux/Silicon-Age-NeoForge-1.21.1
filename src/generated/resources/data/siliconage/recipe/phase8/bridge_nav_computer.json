@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_titanium"
+    },
+    "B": {
+      "item": "siliconage:silicon_material_processor"
+    },
+    "C": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "D": {
+      "item": "siliconage:ti_casing"
+    },
+    "E": {
+      "item": "siliconage:sensor"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_nav_computer"
+  }
+}

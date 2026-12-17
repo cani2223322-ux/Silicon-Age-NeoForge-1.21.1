@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_tungsten"
+    },
+    "B": {
+      "item": "siliconage:gravity_coil"
+    },
+    "C": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "D": {
+      "item": "siliconage:grav_stabiliser"
+    },
+    "E": {
+      "item": "siliconage:silicon_material_processor"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_mass_compensator"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "axis=x,space=false": {
+      "model": "siliconage:block/bridge_vortex_ground"
+    },
+    "axis=x,space=true": {
+      "model": "siliconage:block/bridge_vortex_space"
+    },
+    "axis=z,space=false": {
+      "model": "siliconage:block/bridge_vortex_ground",
+      "y": 90
+    },
+    "axis=z,space=true": {
+      "model": "siliconage:block/bridge_vortex_space",
+      "y": 90
+    }
+  }
+}

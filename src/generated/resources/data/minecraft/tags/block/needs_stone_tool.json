@@ -201,6 +201,17 @@
     "siliconage:factory_elec_adv_radiator",
     "siliconage:armor_station",
     "siliconage:singular_station",
-    "siliconage:grav_stabiliser"
+    "siliconage:grav_stabiliser",
+    "siliconage:bridge_controller",
+    "siliconage:bridge_energy_port",
+    "siliconage:bridge_gas_port",
+    "siliconage:bridge_capacitor",
+    "siliconage:bridge_focuser",
+    "siliconage:bridge_ring_cooler",
+    "siliconage:bridge_mass_compensator",
+    "siliconage:bridge_nav_computer",
+    "siliconage:bridge_portal_shield",
+    "siliconage:bridge_dim_anchor",
+    "siliconage:bridge_receiver_beacon"
   ]
 }

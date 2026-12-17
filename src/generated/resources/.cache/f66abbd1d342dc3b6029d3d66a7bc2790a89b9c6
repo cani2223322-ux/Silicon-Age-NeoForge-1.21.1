@@ -1,4 +1,4 @@
-// 1.21.1	2026-12-17T03:21:40.2480048	Item Models: siliconage
+// 1.21.1	2026-12-17T03:35:46.6401747	Item Models: siliconage
 cc8704160cb1d2f7805413908663f4ea990c5983 assets/siliconage/models/item/al_foil.json
 d73c2809d06cac0732aa65439d0d136a41dd65ea assets/siliconage/models/item/al_frame.json
 8e7ede8d1fdae91764809f7db098be0693a2aa01 assets/siliconage/models/item/area_card.json
@@ -98,6 +98,8 @@ bf2201e4e28f2fb483b014a9bff37103dbcb1f0b assets/siliconage/models/item/blade_qua
 6522013ae4825bfefa83940410605edc8ed2d9f8 assets/siliconage/models/item/blade_quantum_on.json
 61b8b2046164d72a14aee44b5db8d2edb5bdf1ee assets/siliconage/models/item/blade_singular.json
 7fd35e75d49148c8b1f0999ea21377b859c94943 assets/siliconage/models/item/blade_singular_on.json
+99b6aad75eb635a518e284967194930a8bcc425a assets/siliconage/models/item/bridge_link_module.json
+294cd95df4969c4ce42e3cd780b66ce7fd83a6cc assets/siliconage/models/item/bridge_remote.json
 7a5e72300690ab2b44d44050684da02475e26660 assets/siliconage/models/item/bucket_argon.json
 7a5e72300690ab2b44d44050684da02475e26660 assets/siliconage/models/item/bucket_ash3.json
 7a5e72300690ab2b44d44050684da02475e26660 assets/siliconage/models/item/bucket_bcl3.json
@@ -143,6 +145,7 @@ dfed2ca1525097e9da97243023c03f01a3a038dc assets/siliconage/models/item/converter
 642c8d43e3374c8c95344475c9eb6e67650ab936 assets/siliconage/models/item/converter_module_card_galacticraft.json
 0a6c86409a3d9c1e3bdf3bbcc5ed3d2271f04173 assets/siliconage/models/item/converter_module_card_mekanism.json
 3d1043c845f4217adcbbb151210e459c0357fbbb assets/siliconage/models/item/converter_module_efficiency.json
+1b9a2956ad98e757797e051a9e29649565078ba5 assets/siliconage/models/item/coordinator.json
 275ebf47516bd6590812a52766f9b47a76a9f4fc assets/siliconage/models/item/copper_coil.json
 2ca4a80ac9c055b6a3f152914d602c5ff976f8e1 assets/siliconage/models/item/crushed_ore_aluminium.json
 87bcd7a61b3b94ab0924f8bce18d37ceb53e87a5 assets/siliconage/models/item/crushed_ore_copper.json
@@ -333,6 +336,7 @@ b7ee08c7afa39df9e779981cc1f9329da3994a60 assets/siliconage/models/item/quartz_em
 c3e066968abebfe0c117bc3d84da0964ca1804f9 assets/siliconage/models/item/radioprotector.json
 e60d52f148e3b2684b0ac4efa9ff3ec69b355d3e assets/siliconage/models/item/replicator_chip.json
 da48277692514c3cca711582b8a72e6810ff50e0 assets/siliconage/models/item/resistor.json
+9b3af83aeb3645f379c58eafd619de772a563028 assets/siliconage/models/item/return_capsule.json
 0d632049543dc4f9c8e034e4b6858d1ca2137647 assets/siliconage/models/item/rubber.json
 a29264fbf00d834a4733a48838cc8d4291fe5152 assets/siliconage/models/item/rubber_blue.json
 4bfff720ec4d7bddbe30576dbe74271e5973ac0d assets/siliconage/models/item/rubber_heat_resist.json

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "siliconage:block/bridge_anchor_top",
+    "side": "siliconage:block/bridge_anchor"
+  }
+}

@@ -108,6 +108,10 @@ public final class SCClientEvents {
                 com.sc.init.SCContent7.SINGULAR_STATION_MENU.get(),
                 com.sc.client.gui.Phase7ScreensSC.SingularStationScreen::new
         );
+        event.register(
+                com.sc.init.SCContent8.BRIDGE_MENU.get(),
+                com.sc.client.gui.BridgeControllerScreen::new
+        );
     }
 
     @SubscribeEvent

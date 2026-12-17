@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "B": {
+      "item": "minecraft:nether_star"
+    },
+    "C": {
+      "item": "siliconage:gravity_coil"
+    },
+    "D": {
+      "item": "siliconage:grav_stabiliser"
+    },
+    "E": {
+      "item": "siliconage:fusion_core"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:bridge_dim_anchor"
+  }
+}
