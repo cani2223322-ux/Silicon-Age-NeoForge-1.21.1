@@ -43,13 +43,17 @@ public class ArmorStationViewSC
 
     private static final int INSTALL_X = 12, INSTALL_Y = 97;
     private static final int INSTALL_W = 38, INSTALL_H = 13;
+    private static final int HOLO_X = 54, HOLO_Y = 24, HOLO_W = 63, HOLO_H = 88;
 
     private static final int CYAN = 0xFF72EFFF;
     private static final int GREEN = 0xFF66FFBC;
     private static final int DIM = 0xFF397E96;
-    private static final int DARK = 0xFF0A2635;
 
     private final GuiPowerSC powerWidget;
+    private float yaw3D = -24.0F;
+    private float pitch3D = 6.0F;
+    private boolean drag3D = false;
+    private boolean userRotated3D = false;
 
     public ArmorStationViewSC(
             Phase7MenusSC.ArmorStationMenu menu,
@@ -122,7 +126,16 @@ public class ArmorStationViewSC
         g.fill(x + 51, y + 24, x + 52, y + 111, 0xFF194254);
         drawInstallButton(g, x + INSTALL_X, y + INSTALL_Y, overInstall(mx, my));
 
-        LVMachineViewHelperSC.drawCard(g, x + 54, y + 24, 63, 88);
+        LVMachineViewHelperSC.drawCard(g, x + HOLO_X, y + HOLO_Y, HOLO_W, HOLO_H);
+        float effectiveYaw = userRotated3D ? yaw3D : (yaw3D + anim * 1.0F) % 360.0F;
+        Gui3DShowcaseSC.renderArmorMannequin3D(
+                g, x + HOLO_X, y + HOLO_Y, HOLO_W, HOLO_H,
+                effectiveYaw, pitch3D, anim, powerOn(),
+                menu.getSlot(0).getItem(),
+                menu.getSlot(1).getItem(),
+                menu.getSlot(2).getItem(),
+                menu.getSlot(3).getItem()
+        );
 
         for (int i = 0; i < 8; i++) {
             int tx = x + tankX(i);
@@ -135,7 +148,6 @@ public class ArmorStationViewSC
         }
 
         drawManifold(g, x, y, anim);
-        drawSoldier(g, x + 82, y + 29, anim);
     }
 
     private void drawInstallButton(GuiGraphics g, int x, int y, boolean hot) {
@@ -170,7 +182,7 @@ public class ArmorStationViewSC
 
         g.fill(bus, y + 24, bus + 1, y + 99, supplied ? 0xFF32ACBD : 0xFF205064);
         int[] ports = {36, 54, 80, 98};
-        int[] ends = {92, 102, 95, 96};
+        int[] ends = {105, 106, 105, 106};
 
         for (int i = 0; i < 4; i++) {
             int py = y + ports[i];
@@ -180,69 +192,10 @@ public class ArmorStationViewSC
             g.fill(bus - 1, py - 1, bus + 2, py + 2, live ? GREEN : DIM);
 
             if (live) {
-                int p = (int) (anim * 1.3F + i * 4) % (bus - end);
+                int span = Math.max(1, bus - end);
+                int p = (int) (anim * 1.1F + i * 3) % span;
                 g.fill(bus - p - 1, py - 1, bus - p + 1, py + 2, 0xFFA8FFFF);
             }
-        }
-    }
-
-    private static void plate(GuiGraphics g, int x, int y, int w, int h, boolean fitted) {
-        int edge = fitted ? GREEN : DIM;
-        int body = fitted ? 0xFF167978 : DARK;
-        g.fill(x - 1, y - 1, x + w + 1, y + h + 1, fitted ? 0x335AFFD6 : 0x1838CFFF);
-        g.fill(x, y, x + w, y + h, edge);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, body);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, fitted ? CYAN : 0xFF285C72);
-    }
-
-    private void drawSoldier(GuiGraphics g, int cx, int y, float anim) {
-        boolean helmet = menu.getSlot(0).hasItem();
-        boolean chest = menu.getSlot(1).hasItem();
-        boolean legs = menu.getSlot(2).hasItem();
-        boolean boots = menu.getSlot(3).hasItem();
-
-        // Голографическая проекционная платформа.
-        g.fill(cx - 22, y + 75, cx + 23, y + 77, 0xFF16475B);
-        g.fill(cx - 17, y + 77, cx + 18, y + 79, 0xFF287A91);
-        g.fill(cx - 13, y + 76, cx + 14, y + 77, CYAN);
-
-        // Шлем, забрало и шейное соединение.
-        plate(g, cx - 7, y, 14, 3, helmet);
-        plate(g, cx - 9, y + 2, 18, 12, helmet);
-        g.fill(cx - 7, y + 5, cx + 7, y + 9, 0xFF061B29);
-        g.fill(cx - 6, y + 6, cx + 6, y + 8, helmet ? 0xFFC0FFFF : DIM);
-        plate(g, cx - 5, y + 12, 10, 4, helmet);
-        g.fill(cx - 4, y + 16, cx + 4, y + 18, DIM);
-
-        // Нагрудник и энергетическое ядро.
-        plate(g, cx - 11, y + 18, 22, 16, chest);
-        plate(g, cx - 9, y + 34, 18, 6, chest);
-        g.fill(cx - 4, y + 22, cx + 4, y + 30, 0xFF082934);
-        g.fill(cx - 2, y + 24, cx + 2, y + 28, chest ? GREEN : DIM);
-
-        for (int side : new int[]{-1, 1}) {
-            int arm = side < 0 ? cx - 20 : cx + 12;
-            int leg = side < 0 ? cx - 11 : cx + 2;
-            int foot = side < 0 ? cx - 14 : cx + 2;
-
-            plate(g, arm, y + 18, 8, 10, chest);
-            plate(g, arm + 1, y + 29, 6, 9, chest);
-            plate(g, arm, y + 39, 8, 9, chest);
-
-            plate(g, leg, y + 44, 9, 11, legs);
-            plate(g, leg + 1, y + 56, 7, 9, legs);
-            plate(g, foot, y + 66, 12, 8, boots);
-        }
-
-        plate(g, cx - 11, y + 41, 22, 4, legs);
-
-        for (int row = 2; row < 74; row += 4)
-            g.fill(cx - 21, y + row, cx + 21, y + row + 1, 0x18030E18);
-
-        if (powerOn()) {
-            int scan = (int) (anim * 0.9F) % 74;
-            g.fill(cx - 23, y + scan, cx + 24, y + scan + 2, 0x3852EFFF);
-            g.fill(cx - 21, y + scan, cx + 22, y + scan + 1, 0x887BFFFF);
         }
     }
 
@@ -296,23 +249,44 @@ public class ArmorStationViewSC
 
         if (overInstall(mx, my)) {
             g.renderTooltip(font, Component.literal("Установить чип в броню"), mouseX, mouseY);
-        } else if (GuiBigSC.isOver(54, 24, 63, 88, mx, my)) {
+        } else if (!drag3D && GuiBigSC.isOver(HOLO_X, HOLO_Y, HOLO_W, HOLO_H, mx, my)) {
             List<Component> lines = new ArrayList<>();
-            lines.add(Component.literal("Состояние брони").withStyle(ChatFormatting.AQUA));
+            lines.add(Component.literal("3D-манекен брони").withStyle(ChatFormatting.AQUA));
             for (int i = 0; i < 4; i++) {
                 boolean fitted = menu.getSlot(i).hasItem();
-                lines.add(Component.literal(ARMOR_NAMES[i] + (fitted ? ": установлено" : ": пусто"))
+                String detail = fitted ? ": " + menu.getSlot(i).getItem().getHoverName().getString() : ": пусто";
+                lines.add(Component.literal(ARMOR_NAMES[i] + detail)
                         .withStyle(fitted ? ChatFormatting.GREEN : ChatFormatting.GRAY));
             }
+            lines.add(Component.literal("Зажми ЛКМ и тяни — вращать 3D").withStyle(ChatFormatting.GRAY));
+            lines.add(Component.literal("ПКМ — сбросить ракурс").withStyle(ChatFormatting.DARK_GRAY));
             g.renderComponentTooltip(font, lines, mouseX, mouseY);
         }
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        double mx = mouseX - leftPos;
+        double my = mouseY - topPos;
+        if (GuiBigSC.isOver(HOLO_X, HOLO_Y, HOLO_W, HOLO_H, mx, my)) {
+            if (button == 0) {
+                if (!userRotated3D) {
+                    float anim = (Util.getMillis() % 1_000_000L) / 50.0F;
+                    yaw3D = (yaw3D + anim * 1.0F) % 360.0F;
+                }
+                drag3D = true;
+                userRotated3D = true;
+                return true;
+            }
+            if (button == 1) {
+                yaw3D = -24.0F;
+                pitch3D = 6.0F;
+                drag3D = false;
+                userRotated3D = false;
+                return true;
+            }
+        }
         if (button == 0) {
-            double mx = mouseX - leftPos;
-            double my = mouseY - topPos;
             int id = -1;
 
             if (GuiBigSC.isOver(SCMenuLayout.GAUGE_X + 16, SCMenuLayout.GAUGE_Y,
@@ -331,5 +305,24 @@ public class ArmorStationViewSC
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (drag3D && button == 0) {
+            yaw3D = (yaw3D + (float) dragX * 2.4F) % 360.0F;
+            pitch3D = Math.clamp(pitch3D + (float) dragY * 1.4F, -28.0F, 28.0F);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && drag3D) {
+            drag3D = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 }

@@ -1,11 +1,14 @@
 package com.sc.client.gui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.sc.SiliconAgeMod;
 import com.sc.machine.MachineType;
 import com.sc.menu.MachineMenu;
 import net.minecraft.Util;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.Slot;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,6 +25,9 @@ import org.jetbrains.annotations.Nullable;
  */
 final class BoilerViewSC {
 
+    private static final ResourceLocation TEX_BOILER_SHELL = ResourceLocation.fromNamespaceAndPath(
+            SiliconAgeMod.MODID, "textures/gui/scenes/boiler_v3_off.png"
+    );
     private static final int[] TANK_IDS = {0, 1, 2};
     private static final String[] TANK_LABELS = {"Бак воды (вход)", "Бак топлива / дизеля (вход)", "Бак пара (выход)"};
     private static final int[] TANK_X = {81, 102, 184};
@@ -109,71 +115,74 @@ final class BoilerViewSC {
             GuiGraphics g, int x, int y, int w, int h, float anim,
             boolean working, boolean powerOn, boolean hasWater
     ) {
-        // Upper steel steam drum (y..y+42)
-        int drumH = 42;
-        g.fill(x + 8, y, x + w - 8, y + 4, LVMachineViewHelperSC.STEEL_LIGHT);
-        g.fill(x + 20, y - 2, x + w - 20, y + 2, LVMachineViewHelperSC.STEEL_HI);
-        g.fill(x + 3, y + 4, x + w - 3, y + drumH, LVMachineViewHelperSC.STEEL_MID);
-        g.fill(x + 2, y + 4, x + w - 2, y + 7, LVMachineViewHelperSC.STEEL_LIGHT);
-        g.fill(x + 2, y + drumH - 3, x + w - 2, y + drumH, LVMachineViewHelperSC.STEEL_LIGHT);
-
-        // Glass window inside upper steam drum
-        int wx = x + 9;
-        int wy = y + 9;
-        int ww = w - 18;
-        int wh = drumH - 14;
-        g.fill(wx, wy, wx + ww, wy + wh, 0xFF0A1D2A);
-
-        if (hasWater || working) {
-            int waterY = wy + wh / 2;
-            g.fill(wx + 1, waterY, wx + ww - 1, wy + wh - 1, 0xFF2A88C8);
-            g.fill(wx + 1, waterY, wx + ww - 1, waterY + 2, 0xFF72DCFF);
-            if (working) {
-                // Boiling bubbles
-                for (int i = 0; i < 4; i++) {
-                    int bx = wx + 5 + i * 8;
-                    int by = wy + wh - 2 - ((int) (anim * 1.3F + i * 5)) % Math.max(2, wh / 2);
-                    g.fill(bx, by, bx + 2, by + 2, 0xFFD8FAFF);
-                }
-                // Rising steam wisps above water surface
-                for (int i = 0; i < 3; i++) {
-                    int sx = wx + 6 + i * 10 + (int) Math.round(Math.sin(anim * 0.4F + i) * 2);
-                    int sy = waterY - 2 - ((int) (anim * 0.9F + i * 4)) % Math.max(2, wh / 2 - 2);
-                    g.fill(sx, sy, sx + 4, sy + 2, 0x88E4F8FF);
-                }
-            }
-        }
-        g.fill(wx + 2, wy + 2, wx + 4, wy + wh - 2, 0x28FFFFFF);
-
-        // Lower red brick firebox base (y+drumH..y+h)
-        int fy = y + drumH;
-        int fh = h - drumH;
-        g.fill(x + 4, fy, x + w - 4, fy + fh, 0xFF7D3B26);
-        for (int by = fy + 4; by < fy + fh - 2; by += 5) {
-            g.fill(x + 4, by, x + w - 4, by + 1, 0xFF472016);
-        }
-        g.fill(x + 2, fy + fh - 3, x + w - 2, fy + fh, LVMachineViewHelperSC.STEEL_DARK);
-
-        // Arched firebox opening behind vertical cast-iron grate bars
-        int gx = x + 13;
-        int gy = fy + 5;
-        int gw = w - 26;
-        int gh = fh - 8;
-        g.fill(gx + 3, gy - 2, gx + gw - 3, gy, LVMachineViewHelperSC.STEEL_LIGHT);
-        g.fill(gx - 1, gy, gx + gw + 1, gy + gh, LVMachineViewHelperSC.STEEL_SHADOW);
-        g.fill(gx, gy, gx + gw, gy + gh, working ? 0xFF421008 : (powerOn ? 0xFF161418 : 0xFF0E1014));
+        // Layer 1 (BACK): Firebox backing & roaring live flames behind the cast-iron grate cutout
+        int fx = x + Math.round(w * 0.25F);
+        int fy = y + Math.round(h * 0.69F);
+        int fw = Math.round(w * 0.50F);
+        int fh = Math.round(h * 0.25F);
+        g.fill(fx, fy, fx + fw, fy + fh, working ? 0xFF3E0F06 : (powerOn ? 0xFF141216 : 0xFF0A0C10));
 
         if (working) {
-            for (int px = gx + 1; px < gx + gw - 1; px += 3) {
-                int flameH = 5 + (int) (Math.abs(Math.sin(anim * 0.7F + px * 0.45F)) * (gh - 5));
-                g.fill(px, gy + gh - flameH, px + 2, gy + gh, 0xFFFF6818);
-                g.fill(px, gy + gh - Math.max(2, flameH - 3), px + 2, gy + gh, 0xFFFFE258);
+            // Warm glowing firebox core
+            int pulse = (int) (Math.sin(anim * 0.45F) * 16);
+            int glowCol = 0xFF000000 | (Math.clamp(195 + pulse, 165, 240) << 16) | (48 << 8) | 10;
+            g.fill(fx + 1, fy + 2, fx + fw - 1, fy + fh - 1, glowCol);
+
+            // Multi-layer animated dancing flame tongues (rendered BEHIND the opaque steel grate bars!)
+            for (int px = fx + 1; px < fx + fw - 1; px += 2) {
+                float wave = (float) Math.abs(Math.sin(anim * 0.72F + px * 0.55F));
+                float wave2 = (float) Math.abs(Math.cos(anim * 0.48F - px * 0.37F));
+                int flameH = Math.max(4, Math.round((fh - 2) * (0.45F + 0.55F * (wave * 0.65F + wave2 * 0.35F))));
+                g.fill(px, fy + fh - flameH, px + 2, fy + fh, 0xFFFF6614);
+                int innerH = Math.max(2, flameH - 3);
+                g.fill(px, fy + fh - innerH, px + 2, fy + fh, 0xFFFFC832);
+                if (flameH > 7) {
+                    g.fill(px, fy + fh - Math.max(2, innerH - 3), px + 1, fy + fh, 0xFFFFF49A);
+                }
+            }
+            // Rising glowing embers
+            for (int i = 0; i < 4; i++) {
+                int ex = fx + 3 + ((i * 7 + (int) (anim * 0.5F)) % Math.max(2, fw - 6));
+                int ey = fy + fh - 3 - (((int) (anim * 1.1F + i * 5)) % Math.max(3, fh - 4));
+                g.fill(ex, ey, ex + 1, ey + 1, 0xFFFFE478);
+            }
+        } else {
+            // Cold/dim resting coals at bottom of firebox
+            for (int px = fx + 2; px < fx + fw - 2; px += 4) {
+                g.fill(px, fy + fh - 2, px + 2, fy + fh, powerOn ? 0xFF3A1A14 : 0xFF1D1F24);
             }
         }
 
-        // Cast-iron vertical grate bars in front of flames
-        for (int barX = gx + 3; barX < gx + gw - 1; barX += 4) {
-            g.fill(barX, gy, barX + 1, gy + gh, 0xFF282E36);
+        // Layer 2 (MIDDLE): Detailed 2.5D shaded boiler PNG with opaque steel grate bars in front of flames
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        if (!powerOn) {
+            RenderSystem.setShaderColor(0.72F, 0.75F, 0.82F, 1.0F);
+        }
+        g.blit(TEX_BOILER_SHELL, x, y, w, h, 0.0F, 0.0F, 128, 160, 128, 160);
+        if (!powerOn) {
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        }
+        RenderSystem.disableBlend();
+
+        // Layer 3 (FRONT OVERLAY): Live animated boiling bubbles & rising steam wisps in upper water drum
+        if (working && (hasWater || true)) {
+            int wx = x + Math.round(w * 0.25F);
+            int wy = y + Math.round(h * 0.24F);
+            int ww = Math.round(w * 0.50F);
+            int wh = Math.round(h * 0.34F);
+            int waterTop = wy + Math.round(wh * 0.35F);
+
+            for (int i = 0; i < 5; i++) {
+                int bx = wx + 3 + ((i * 6 + (int) Math.round(Math.sin(anim * 0.3F + i) * 2)) % Math.max(2, ww - 6));
+                int by = wy + wh - 2 - (((int) (anim * 1.15F + i * 5)) % Math.max(2, wh - (waterTop - wy)));
+                g.fill(bx, by, bx + 2, by + 2, 0xAADAF8FF);
+            }
+            for (int i = 0; i < 3; i++) {
+                int sx = wx + 5 + i * 8 + (int) Math.round(Math.sin(anim * 0.38F + i * 1.4F) * 2.0);
+                int sy = waterTop - 1 - (((int) (anim * 0.75F + i * 4)) % Math.max(2, (waterTop - wy)));
+                g.fill(sx, sy, sx + 4, sy + 2, 0x77E8FAFF);
+            }
         }
     }
 

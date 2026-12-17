@@ -1,11 +1,14 @@
 package com.sc.client.gui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.sc.SiliconAgeMod;
 import com.sc.machine.MachineType;
 import com.sc.menu.MachineMenu;
 import net.minecraft.Util;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.Slot;
 import org.jetbrains.annotations.Nullable;
 
@@ -20,10 +23,17 @@ import org.jetbrains.annotations.Nullable;
  */
 final class OreWasherViewSC {
 
+    private static final ResourceLocation TEX_CHAMBER_ON = ResourceLocation.fromNamespaceAndPath(
+            SiliconAgeMod.MODID, "textures/gui/scenes/ore_washer_chamber_on.png"
+    );
+    private static final ResourceLocation TEX_CHAMBER_OFF = ResourceLocation.fromNamespaceAndPath(
+            SiliconAgeMod.MODID, "textures/gui/scenes/ore_washer_chamber_off.png"
+    );
+
     private static final int TANK_X = 13, TANK_Y = 28, TANK_W = 16, TANK_H = 65;
     private static final int CLEAR_X = 15, CLEAR_Y = 96;
 
-    private static final int CHAMBER_X = 114, CHAMBER_Y = 34, CHAMBER_W = 88, CHAMBER_H = 51;
+    private static final int CHAMBER_X = 113, CHAMBER_Y = 25, CHAMBER_W = 91, CHAMBER_H = 61;
     private static final int PROG_X = 36, PROG_Y = 76, PROG_W = 73, PROG_H = 33;
 
     private OreWasherViewSC() {
@@ -138,71 +148,44 @@ final class OreWasherViewSC {
             GuiGraphics g, int x, int y, int w, int h, float anim,
             boolean working, boolean hasWater, boolean hasInput, float progress
     ) {
-        // Steel outer frame
-        g.fill(x, y, x + w, y + h, LVMachineViewHelperSC.STEEL_MID);
-        g.fill(x, y, x + w, y + 2, LVMachineViewHelperSC.STEEL_LIGHT);
-        g.fill(x, y + h - 2, x + w, y + h, LVMachineViewHelperSC.STEEL_DARK);
-        g.fill(x + 3, y + 3, x + w - 3, y + h - 3, 0xFF0A1D2B);
+        // Detailed 2.5D mockup glass-and-steel spray wash chamber
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        ResourceLocation tex = (working && hasWater) ? TEX_CHAMBER_ON : TEX_CHAMBER_OFF;
+        g.blit(tex, x, y, w, h, 0.0F, 0.0F, 192, 128, 192, 128);
+        RenderSystem.disableBlend();
 
-        // 4 overhead spray nozzles
-        int[] nozzles = {x + 14, x + 34, x + 54, x + 74};
-        for (int i = 0; i < nozzles.length; i++) {
-            int nx = nozzles[i];
-            g.fill(nx - 2, y - 5, nx + 2, y + 4, LVMachineViewHelperSC.STEEL_LIGHT);
-            g.fill(nx - 3, y + 2, nx + 3, y + 5, LVMachineViewHelperSC.STEEL_DARK);
+        // Live animated water droplet highlights, splash sparks & rippling sump over the 2.5D chamber
+        if (working && hasWater) {
+            int[] nozzles = {
+                    x + Math.round(w * 0.21F),
+                    x + Math.round(w * 0.39F),
+                    x + Math.round(w * 0.56F),
+                    x + Math.round(w * 0.72F)
+            };
+            int jetTop = y + Math.round(h * 0.16F);
+            int grateY = y + Math.round(h * 0.57F);
+            int sumpY = y + Math.round(h * 0.78F);
 
-            if (working && hasWater) {
-                int wave = ((int) (anim * 1.4F + i * 3)) % 4;
-                // Spray cone
-                g.fill(nx - 1, y + 5, nx + 1, y + 27, 0xCC70E4FF);
-                g.fill(nx - 3, y + 14, nx + 3, y + 28, 0x6640B8F0);
-                g.fill(nx - 5, y + 22, nx + 5, y + 29, 0x4488F0FF);
-                // Falling droplet highlights
-                int dy = y + 6 + ((int) (anim * 2.2F + i * 7)) % 20;
-                g.fill(nx - 1, dy, nx + 1, dy + 2, 0xFFE6FAFF);
-                // Splash sparks on mesh grate
-                g.fill(nx - 4 + wave, y + 25, nx - 2 + wave, y + 27, 0xFFD8F8FF);
-                g.fill(nx + 2 - wave, y + 24, nx + 4 - wave, y + 26, 0xFFB8F0FF);
+            for (int i = 0; i < nozzles.length; i++) {
+                int nx = nozzles[i];
+                int dy = jetTop + (((int) (anim * 2.4F + i * 7)) % Math.max(4, grateY - jetTop - 2));
+                g.fill(nx - 1, dy, nx + 1, dy + 3, 0xDDF0FDFF);
+                int dy2 = jetTop + (((int) (anim * 2.4F + i * 7 + 11)) % Math.max(4, grateY - jetTop - 2));
+                g.fill(nx, dy2, nx + 2, dy2 + 2, 0xAA88ECFF);
+
+                // Animated splash sparkles on the mesh grate
+                int sp = ((int) (anim * 1.5F + i * 3)) % 4;
+                g.fill(nx - 4 + sp, grateY - 3, nx - 2 + sp, grateY - 1, 0xCCE8FCFF);
+                g.fill(nx + 2 - sp, grateY - 4, nx + 4 - sp, grateY - 2, 0xAAD0F8FF);
+            }
+
+            // Shimmering water ripples in the bottom sump
+            int rip = ((int) (anim * 1.1F)) % 12;
+            for (int rx = x + 10 + rip; rx < x + w - 14; rx += 16) {
+                g.fill(rx, sumpY, rx + 5, sumpY + 1, 0xAAE2FAFF);
             }
         }
-
-        // Perforated mesh grate at y+28..33
-        int gy = y + 28;
-        g.fill(x + 4, gy, x + w - 4, gy + 4, LVMachineViewHelperSC.STEEL_SHADOW);
-        for (int gx = x + 6; gx < x + w - 6; gx += 4) {
-            g.fill(gx, gy + 1, gx + 2, gy + 3, 0xFF102838);
-        }
-
-        // Ore chunks resting on the grate (become brighter/cleaner as progress advances)
-        if (hasInput || working) {
-            int[] ores = {x + 17, x + 41, x + 64};
-            int cleanCol = progress > 0.6F ? 0xFFE8A068 : 0xFFC0683C;
-            for (int i = 0; i < ores.length; i++) {
-                int ox = ores[i] + (working ? (((int) anim + i) % 2) : 0);
-                g.fill(ox, gy - 4, ox + 9, gy, 0xFF5A4034);
-                g.fill(ox + 1, gy - 3, ox + 8, gy - 1, cleanCol);
-                g.fill(ox + 3, gy - 3, ox + 5, gy - 2, 0xFF66E8D8);
-            }
-        }
-
-        // Bottom water sump basin
-        int sy = y + 36;
-        int sh = h - 39;
-        if (hasWater) {
-            g.fill(x + 4, sy, x + w - 4, sy + sh, 0xFF1E78B8);
-            g.fill(x + 4, sy, x + w - 4, sy + 2, working ? 0xFF64D8FF : 0xFF3E9AD0);
-            if (working) {
-                int ripple = ((int) (anim * 0.9F)) % 10;
-                for (int rx = x + 8 + ripple; rx < x + w - 10; rx += 14) {
-                    g.fill(rx, sy + 3, rx + 5, sy + 4, 0xAA98EEFF);
-                }
-            }
-        } else {
-            g.fill(x + 4, sy, x + w - 4, sy + sh, 0xFF0E1B26);
-        }
-
-        // Subtle glass reflection
-        g.fill(x + 5, y + 4, x + 7, y + 24, 0x22FFFFFF);
     }
 
     static boolean mouseClicked(

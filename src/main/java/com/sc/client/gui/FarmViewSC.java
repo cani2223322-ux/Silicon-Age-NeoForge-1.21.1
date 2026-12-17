@@ -40,6 +40,7 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
 
     private static final int WATER_CAP = 8_000;
     private static final int WATER_X = 188, WATER_Y = 39, WATER_W = 14, WATER_H = 44;
+    private static final int DIORAMA_X = 129, DIORAMA_Y = 39, DIORAMA_W = 56, DIORAMA_H = 44;
 
     // Shared right-column control row coordinates (relative to GUI origin)
     private static final int OFF_Y = 86, CTRL_Y = 99, BTN_H = 11;
@@ -61,6 +62,10 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
 
     private final List<Btn> buttons = new ArrayList<>();
     private final GuiPowerSC powerWidget;
+    private float yaw3D = 42.0F;
+    private float pitch3D = 30.0F;
+    private boolean drag3D = false;
+    private boolean userRotated3D = false;
 
     public FarmViewSC(FarmMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
@@ -193,7 +198,11 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
 
         // Right diorama / visualization per approved variant
         if (k == FarmKind.AUTOFARM) {
-            drawIsoFarmPlot(g, x + 129, y + 39, 56, 44, anim, run);
+            float effectiveYaw = userRotated3D ? yaw3D : (yaw3D + anim * 1.1F) % 360.0F;
+            Gui3DShowcaseSC.renderFarmDiorama3D(
+                    g, x + DIORAMA_X, y + DIORAMA_Y, DIORAMA_W, DIORAMA_H,
+                    effectiveYaw, pitch3D, anim, m, run
+            );
             FluidStack water = menu.fluidAt(0).copy();
             GuiTankGaugeSC.drawCompact(g, x + WATER_X, y + WATER_Y, WATER_W, WATER_H, water, WATER_CAP, false);
         } else if (k == FarmKind.TREEFARM) {
@@ -241,50 +250,6 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
             TextFitSC.drawCentered(g, font, b.label, x + b.x + b.w / 2, y + b.y + 2, b.w - 2,
                     b.active ? 0xFFA4FFB0 : (hot ? 0xFFFFFFFF : 0xFFC0E8F8));
         }
-    }
-
-    /** № 18 Autofarm Variant 4: Isometric 3D farm plot with golden wheat, green sprouts & cyan laser fence. */
-    private static void drawIsoFarmPlot(GuiGraphics g, int x, int y, int w, int h, float anim, boolean running) {
-        int cx = x + w / 2;
-        int cy = y + 24;
-        // Diamond soil base + side walls
-        for (int dy = -12; dy <= 12; dy++) {
-            int span = (12 - Math.abs(dy)) * 2;
-            int col = (Math.abs(dy) < 3) ? 0xFF3E2918 : 0xFF563B24;
-            g.fill(cx - span, cy + dy, cx + span + 1, cy + dy + 1, col);
-        }
-        // Earth bevel underside
-        for (int dy = 1; dy <= 5; dy++) {
-            int span = Math.max(0, 24 - dy * 2);
-            g.fill(cx - span, cy + 12 + dy - 5, cx + span + 1, cy + 13 + dy - 5, 0xFF472F1C);
-        }
-        // Central water tile & controller block
-        g.fill(cx - 5, cy - 3, cx + 6, cy + 3, 0xFF288CD8);
-        g.fill(cx - 3, cy - 5, cx + 4, cy + 1, LVMachineViewHelperSC.STEEL_LIGHT);
-        g.fill(cx - 2, cy - 4, cx + 3, cy, 0xFF56E4FF);
-
-        // Crops around the plot (golden wheat + emerald sprouts)
-        int sway = running ? (((int) (anim * 0.4F)) % 2) : 0;
-        int[][] crops = {{-14, -2}, {-10, -5}, {-12, 3}, {-6, 6}, {8, -5}, {12, -2}, {10, 4}, {5, 6}};
-        for (int i = 0; i < crops.length; i++) {
-            int px = cx + crops[i][0] + (i % 2 == 0 ? sway : 0);
-            int py = cy + crops[i][1];
-            int c1 = (i % 2 == 0) ? 0xFFE6C242 : 0xFF42B84A;
-            int c2 = (i % 2 == 0) ? 0xFFB88E24 : 0xFF2C8036;
-            g.fill(px, py - 4, px + 3, py, c1);
-            g.fill(px + 1, py - 2, px + 2, py + 1, c2);
-        }
-
-        // Cyan glowing holographic laser frame around isometric plot
-        int beam = running ? 0xFF66F4FF : 0xFF2A7A90;
-        drawLine(g, cx, cy - 16, cx + 24, cy - 4, beam);
-        drawLine(g, cx + 24, cy - 4, cx, cy + 8, beam);
-        drawLine(g, cx, cy + 8, cx - 24, cy - 4, beam);
-        drawLine(g, cx - 24, cy - 4, cx, cy - 16, beam);
-        // Corner vertical laser posts
-        g.fill(cx - 24, cy - 4, cx - 23, cy + 2, beam);
-        g.fill(cx + 24, cy - 4, cx + 25, cy + 2, beam);
-        g.fill(cx, cy + 8, cx + 1, cy + 14, beam);
     }
 
     /** № 19 TreeFarm Variant 1: Classic animated forest diorama with oak, birch, spruce & saw drone. */
@@ -468,6 +433,16 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
             g.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
         }
+        if (kind() == FarmKind.AUTOFARM && !drag3D
+                && GuiBigSC.isOver(DIORAMA_X, DIORAMA_Y, DIORAMA_W, DIORAMA_H, mx, my)) {
+            int zoneSide = halfSize() * 2 + 1;
+            List<Component> lines = new ArrayList<>();
+            lines.add(Component.literal("3D-макет поля (" + zoneSide + "x" + zoneSide + ")").withStyle(ChatFormatting.AQUA));
+            lines.add(Component.literal("Зажми ЛКМ и тяни — вращать 3D").withStyle(ChatFormatting.GRAY));
+            lines.add(Component.literal("ПКМ — сбросить ракурс").withStyle(ChatFormatting.DARK_GRAY));
+            g.renderComponentTooltip(font, lines, mouseX, mouseY);
+            return;
+        }
         for (Btn b : buttons) {
             if (b.hit(mx, my)) {
                 g.renderTooltip(font, Component.literal(b.tip), mouseX, mouseY);
@@ -479,9 +454,28 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        double rx = mouseX - leftPos;
+        double ry = mouseY - topPos;
+        if (kind() == FarmKind.AUTOFARM
+                && GuiBigSC.isOver(DIORAMA_X, DIORAMA_Y, DIORAMA_W, DIORAMA_H, rx, ry)) {
+            if (button == 0) {
+                if (!userRotated3D) {
+                    float anim = (Util.getMillis() % 1_000_000L) / 50.0F;
+                    yaw3D = (yaw3D + anim * 1.1F) % 360.0F;
+                }
+                drag3D = true;
+                userRotated3D = true;
+                return true;
+            }
+            if (button == 1) {
+                yaw3D = 42.0F;
+                pitch3D = 30.0F;
+                drag3D = false;
+                userRotated3D = false;
+                return true;
+            }
+        }
         if (button == 0) {
-            double rx = mouseX - leftPos;
-            double ry = mouseY - topPos;
             if (GuiBigSC.isOver(SCMenuLayout.GAUGE_X + 16, SCMenuLayout.GAUGE_Y, 10, SCMenuLayout.POWER_BTN_H, rx, ry)) {
                 SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(),
                         SCMenuLayout.BTN_REDSTONE, (int) ((menu.value(3) + 1) % 3));
@@ -505,5 +499,24 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (drag3D && button == 0) {
+            yaw3D = (yaw3D + (float) dragX * 2.2F) % 360.0F;
+            pitch3D = Math.clamp(pitch3D + (float) dragY * 1.6F, 12.0F, 68.0F);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && drag3D) {
+            drag3D = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 }
