@@ -129,8 +129,9 @@ public class GeneratorMenu extends AbstractContainerMenu
                 ? generator.getGeneratorType()
                 : GeneratorType.COMBUSTION;
 
-        if (initialType == GeneratorType.COMBUSTION) {
-            // Combustion generator uses a full fluid tank + battery charger slot in the bottom bar.
+        if (initialType == GeneratorType.COMBUSTION
+                || initialType.kind() == GeneratorType.Kind.PASSIVE) {
+            // Combustion and Solar generators have no on-screen item slots; battery slot sits in the bottom bar.
             addMachineSlot(items, 0, -2000, -2000);
             addMachineSlot(items, 1, -2000, -2000);
             addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);

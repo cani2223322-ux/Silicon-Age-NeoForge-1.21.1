@@ -98,6 +98,12 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             );
             return;
         }
+        if (SolarPanelViewSC.handles(type)) {
+            SolarPanelViewSC.renderBg(
+                    g, font, menu, powerWidget, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
         long energy = menu.getSyncedEnergy();
         long capacity = menu.getSyncedMaxEnergy();
         long output = menu.getSyncedLastOutputEu();
@@ -343,6 +349,10 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             CombustionGeneratorViewSC.renderLabels(g, font, menu, playerInventoryTitle);
             return;
         }
+        if (SolarPanelViewSC.handles(menu.getSyncedGeneratorType())) {
+            SolarPanelViewSC.renderLabels(g, font, menu, playerInventoryTitle);
+            return;
+        }
         GuiBigSC.labels(
                 g,
                 font,
@@ -372,6 +382,12 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         GeneratorType type = menu.getSyncedGeneratorType();
         if (type == GeneratorType.COMBUSTION) {
             CombustionGeneratorViewSC.renderCustomTooltips(
+                    g, font, menu, powerWidget, mouseX, mouseY, mx, my
+            );
+            return;
+        }
+        if (SolarPanelViewSC.handles(type)) {
+            SolarPanelViewSC.renderCustomTooltips(
                     g, font, menu, powerWidget, mouseX, mouseY, mx, my
             );
             return;
@@ -543,6 +559,15 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             )) {
                 return true;
             }
+            if (powerWidget.mouseClicked(
+                    mouseX, mouseY, button, leftPos, topPos, menu.containerId, menu.getBlockPos()
+            )) {
+                return true;
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
+
+        if (SolarPanelViewSC.handles(menu.getSyncedGeneratorType())) {
             if (powerWidget.mouseClicked(
                     mouseX, mouseY, button, leftPos, topPos, menu.containerId, menu.getBlockPos()
             )) {
