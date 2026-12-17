@@ -13,14 +13,12 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 1:1 port of legacy 1.7.10 GuiTankGaugeSC (canonical fluid & gas tank standard):
- * - Full gauge (31 x 70): bolted steel frame (24 x 62), nameplate in the fluid's own
- *   texture + status LED, 10 fluid segments beside the green->yellow->orange level column,
- *   gold 0/50/100% ticks on the right frame edge, side track with double-chevron pointer <<,
- *   recessed % window below, plus pinned-fluid striping and locked padlock support.
- * - Compact gauge (11..16 px wide): bolted steel frame with glowing top status lamp,
- *   fluid segments beside the 1 px level column, gold 0/50/100% right-edge ticks,
- *   and hatched unused state.
+ * Approved Variant 1 (Канон 1.7.10) fluid & gas tank standard across all Silicon Age GUIs:
+ * - Outer bolted steel frame matching GuiEnergyGaugeSC.
+ * - Top fluid-tinted metallic header bar with corner screws and centered glowing LED.
+ * - Dark glass chamber with glossy segmented fluid column, red->orange->yellow->green
+ *   right-hand level column, gold 0/50/100% + minor tick ruler, and glowing chevron pointer <<.
+ * - Bottom recessed dark LCD percentage readout (75% / 50% / 30% / 0%).
  */
 public final class GuiTankGaugeSC {
 
@@ -28,22 +26,22 @@ public final class GuiTankGaugeSC {
     private static final int FW = 24, FH = 62;
 
     private static final int STEEL = 0xFF787E88;
-    private static final int STEEL_HI = 0xFFBEC4CE;
-    private static final int STEEL_SH = 0xFF464A52;
-    private static final int BOLT = 0xFFC8CED8;
-    private static final int DARK = 0xFF12141A;
-    private static final int OFF = 0xFF242A34;
-    private static final int SLOT = 0xFF3C4048;
-    private static final int SLOT_TOP = 0xFF282C34;
+    private static final int STEEL_HI = 0xFFCED5DF;
+    private static final int STEEL_SH = 0xFF464C56;
+    private static final int DARK = 0xFF0A141E;
+    private static final int OFF = 0xFF152230;
+    private static final int SLOT = 0xFF28323E;
+    private static final int SLOT_TOP = 0xFF1A222B;
 
     public static final int GREEN = 0xFF5AE66E;
     public static final int ORANGE = 0xFFFF9628;
     public static final int RED = 0xFFE63C3C;
-    public static final int BLUE = 0xFF78A0FF;
+    public static final int BLUE = 0xFF66B8FF;
     public static final int YELLOW = 0xFFF0DC46;
 
+    // Approved Canon 1.7.10 bottom-to-top level gradient: RED -> ORANGE -> YELLOW -> GREEN.
     private static final int[] LEVEL_COLS = {
-            GREEN, GREEN, GREEN, GREEN, GREEN, GREEN, YELLOW, YELLOW, ORANGE, ORANGE
+            RED, RED, ORANGE, ORANGE, YELLOW, YELLOW, GREEN, GREEN, GREEN, GREEN
     };
 
     // Five rows of three bits per glyph, most significant row first.
@@ -94,87 +92,87 @@ public final class GuiTankGaugeSC {
         boolean has = stack != null && !stack.isEmpty() && stack.getAmount() > 0;
         Fluid shown = has ? stack.getFluid() : (pinned != null && pinned != Fluids.EMPTY ? pinned : null);
         float level = !has || capacity <= 0 ? 0F : Math.min(1F, (float) stack.getAmount() / capacity);
-        int col = statusColor(stack, capacity, pinned);
+        int fluidCol = shown != null ? brighten(colourOf(shown), 1.18F) : RED;
+        int ledCol = has ? fluidCol : statusColor(stack, capacity, pinned);
 
-        // Steel frame (24 x 62) with 4 corner bolts.
-        rect(g, x, y, FW, FH, STEEL);
-        rect(g, x, y, FW, 1, STEEL_HI);
-        rect(g, x, y, 1, FH, STEEL_HI);
-        rect(g, x + FW - 1, y, 1, FH, STEEL_SH);
-        rect(g, x, y + FH - 1, FW, 1, STEEL_SH);
+        // Outer bolted steel frame (24 x 70 total including recessed % LCD footer).
+        drawSteelFrame(g, x, y, FW, HEIGHT);
 
-        int[][] bolts = {{2, 2}, {FW - 4, 2}, {2, FH - 4}, {FW - 4, FH - 4}};
-        for (int[] b : bolts) {
-            rect(g, x + b[0], y + b[1], 2, 2, STEEL_SH);
-            rect(g, x + b[0], y + b[1], 1, 1, BOLT);
-        }
+        // Top fluid-tinted header bar with corner bolts & centered LED.
+        drawHeaderBar(g, x + 2, y + 2, FW - 4, 6, shown, has, locked, ledCol);
 
-        // Top fluid nameplate recess, status lamp socket, bottom % window, main well.
-        rect(g, x + 3, y + 2, FW - 11, 6, 0xFF282C34);
-        rect(g, x + FW - 7, y + 3, 3, 3, 0xFF141414);
-        rect(g, x + 3, y + FH + 1, FW - 4, 7, DARK);
-        rect(g, x + 4, y + 10, FW - 8, FH - 15, DARK);
+        // Main dark glass well + bottom recessed % LCD window.
+        int wellX = x + 3;
+        int wellY = y + 9;
+        int wellW = FW - 6;
+        int wellH = FH - 11;
+        rect(g, wellX, wellY, wellW, wellH, DARK);
+        rect(g, wellX, wellY, wellW, 1, 0xFF283440);
+        rect(g, wellX, wellY, 1, wellH, 0xFF283440);
+
+        // Bottom recessed % LCD box.
+        int lcdY = y + HEIGHT - 9;
+        rect(g, x + 2, lcdY, FW - 4, 7, 0xFF08111A);
+        rect(g, x + 2, lcdY, FW - 4, 1, 0xFF28323E);
 
         if (locked) {
-            rect(g, x + FW - 6, y + 4, 1, 1, 0xFF3C3C3C);
             drawPadlock(g, x + FW / 2, y + FH / 2 + 2);
-            drawGlyph(g, x + 5, y + FH + 2, DASH, 0xFF787E88);
-            drawGlyph(g, x + 9, y + FH + 2, DASH, 0xFF787E88);
-            drawGlyph(g, x + 13, y + FH + 2, DASH, 0xFF787E88);
+            drawGlyph(g, x + 5, lcdY + 1, DASH, 0xFF787E88);
+            drawGlyph(g, x + 9, lcdY + 1, DASH, 0xFF787E88);
+            drawGlyph(g, x + 13, lcdY + 1, DASH, 0xFF787E88);
             return;
         }
 
-        // Status LED.
-        rect(g, x + FW - 6, y + 4, 2, 2, col);
+        // Side chevron track (6 px wide) to the right of the steel frame.
+        rect(g, x + FW, wellY + 1, 6, wellH - 2, SLOT);
+        rect(g, x + FW, wellY + 1, 6, 1, SLOT_TOP);
 
-        // Side chevron slot (6 px wide).
-        rect(g, x + FW, y + 10, 6, FH - 15, SLOT);
-        rect(g, x + FW, y + 10, 6, 1, SLOT_TOP);
-
-        // 10 fluid segments + 3 px green->yellow->orange level column.
-        int top = y + 11;
-        int bottom = y + FH - 6;
+        // 10 glossy fluid segments + 3 px red->orange->yellow->green level strip.
+        int top = wellY + 1;
+        int bottom = wellY + wellH - 1;
         float seg = (bottom - top) / 10F;
         float filled = level * 10F;
 
         for (int i = 0; i < 10; i++) {
             int b = Math.round(bottom - i * seg);
             int t = Math.round(bottom - (i + 1) * seg) + 1;
-            int sh = b - t;
-            rect(g, x + 5, t, 9, sh, OFF);
+            int sh = Math.max(1, b - t);
+            rect(g, wellX + 1, t, 10, sh, OFF);
             if (has && i < filled) {
                 float part = Math.min(1F, filled - i);
                 int hh = Math.max(1, Math.round(sh * part));
-                drawFluid(g, x + 5, b - hh, 9, hh, stack);
+                drawGlossyFluid(g, wellX + 1, b - hh, 10, hh, stack);
             } else if (!has && shown != null) {
-                drawStripes(g, shown, x + 5, t, 9, sh);
+                drawStripes(g, shown, wellX + 1, t, 10, sh);
             }
-            rect(g, x + 15, t, 3, sh, has && i < filled ? LEVEL_COLS[i] : OFF);
+            rect(g, wellX + 12, t, 3, sh, has && i < filled ? LEVEL_COLS[i] : OFF);
         }
 
-        // Ticks on the right edge of the steel frame: gold at 0 / 50 / 100%.
+        // Right-edge ticks: gold at 0 / 50 / 100%, light grey minor ticks.
         for (int i = 0; i <= 10; i++) {
-            int ty = Math.round(bottom - (bottom - top) * i / 10F);
-            rect(g, x + FW - 3, ty, 2, 1, i % 5 == 0 ? 0xFFD9A834 : 0xFF282C34);
+            int ty = Math.round(bottom - 1 - (bottom - 1 - top) * i / 10F);
+            rect(g, x + FW - 3, ty, 2, 1, i % 5 == 0 ? 0xFFF0C450 : 0xFF687482);
         }
 
-        // Nameplate filled with the fluid's own texture (or pinned fluid).
-        if (shown != null) {
-            FluidStack plateStack = has ? stack : new FluidStack(shown, 1000);
-            drawFluid(g, x + 4, y + 3, FW - 13, 4, plateStack);
-        }
-
-        // Double chevron pointer << in side track.
+        // Glowing double-chevron pointer << in side track.
         if (has || shown != null) {
-            int py = Math.round(bottom - (bottom - top) * level);
-            drawDoubleChevron(g, x + FW, py, col);
+            int py = Math.clamp(Math.round(bottom - (bottom - top) * level), top + 2, bottom - 2);
+            drawDoubleChevron(g, x + FW, py, has ? brighten(colourOf(shown), 1.35F) : ledCol);
         }
 
-        // Bottom pixel percentage digits.
+        // Bottom recessed % LCD digits.
         int pct = Math.clamp(Math.round(level * 100F), 0, 100);
-        drawPercentage(g, x + FW / 2, y + FH + 2, pct, col);
+        int pctCol = has ? brighten(colourOf(shown), 1.35F) : 0xFFD84848;
+        drawPercentage(g, x + FW / 2, lcdY + 1, pct, pctCol);
     }
 
+    /**
+     * Approved Canon 1.7.10 tank rendered at any width/height (14..32 px wide, 28..80 px tall):
+     * - Fluid-tinted metallic header bar with corner screws and centered glowing LED
+     * - Glossy segmented fluid column + red->orange->yellow->green side level column
+     * - Gold 0/50/100% + minor tick ruler + glowing chevron pointer at liquid surface
+     * - Bottom recessed % digital readout (automatically included when w >= 16 and h >= 34)
+     */
     public static void drawCompact(
             GuiGraphics g,
             int x,
@@ -194,83 +192,159 @@ public final class GuiTankGaugeSC {
         }
 
         boolean has = stack != null && !stack.isEmpty() && stack.getAmount() > 0;
+        Fluid shown = has ? stack.getFluid() : null;
         float level = !has || capacity <= 0 ? 0F : Math.min(1F, (float) stack.getAmount() / capacity);
-        int col = statusColor(stack, capacity, null);
+        int fluidCol = shown != null ? brighten(colourOf(shown), 1.25F) : RED;
+        int ledCol = unused ? 0xFF3C3C3C : (has ? fluidCol : RED);
 
-        // Bolted steel beveled frame matching GuiEnergyGaugeSC.
-        g.fillGradient(x, y, x + w, y + h, 0xFFAAB0BA, 0xFF747A84);
-        rect(g, x + 1, y + 1, w - 2, 1, 0xFFD0D6E0);
-        rect(g, x + 1, y + 1, 1, h - 2, 0xFFC4CAD4);
-        rect(g, x + 1, y + h - 2, w - 2, 1, 0xFF565A62);
-        rect(g, x + w - 2, y + 1, 1, h - 2, 0xFF5C6068);
-        rect(g, x, y, w, 1, 0xFF1E2024);
-        rect(g, x, y + h - 1, w, 1, 0xFF1E2024);
-        rect(g, x, y, 1, h, 0xFF1E2024);
-        rect(g, x + w - 1, y, 1, h, 0xFF1E2024);
+        // Outer bolted steel frame matching GuiEnergyGaugeSC.
+        drawSteelFrame(g, x, y, w, h);
 
-        // Top status lamp with subtle glow.
-        int lx = x + (w - 4) / 2;
-        int ly = y + 2;
-        if (!unused) {
-            rect(g, lx - 1, ly - 1, 6, 6, (col & 0xFFFFFF) | 0x48000000);
-        }
-        rect(g, lx, ly, 4, 4, 0xFF121214);
-        rect(g, lx + 1, ly + 1, 2, 2, unused ? 0xFF3C3C3C : col);
-        if (!unused) {
-            rect(g, lx + 1, ly + 1, 1, 1, 0xFF000000 | ((col & 0xFFFFFF) | 0x808080));
-        }
+        // Top fluid-tinted header bar with corner screws & centered LED.
+        int hdrH = h >= 44 ? 6 : 5;
+        drawHeaderBar(g, x + 2, y + 2, w - 4, hdrH, shown, has, unused, ledCol);
 
-        // Recessed well.
+        // Reserve recessed % LCD window at bottom whenever the tank has room (w >= 16, h >= 34).
+        boolean showPct = !unused && w >= 16 && h >= 34;
+        int lcdH = showPct ? 7 : 0;
+
+        // Recessed dark glass chamber.
         int sx = x + 2;
-        int sy = y + 8;
+        int sy = y + 2 + hdrH + 1;
         int sw = w - 4;
-        int sh = h - 10;
-        rect(g, sx, sy, sw, sh, DARK);
-        rect(g, sx, sy, sw, 1, 0xFF3A3E46);
-        rect(g, sx, sy, 1, sh, 0xFF3A3E46);
-        rect(g, sx, sy + sh - 1, sw, 1, 0xFFDCE2EA);
-        rect(g, sx + sw - 1, sy, 1, sh, 0xFFC8CED8);
+        int sh = h - (2 + hdrH + 1) - (showPct ? lcdH + 3 : 2);
+        if (sh < 6) {
+            showPct = false;
+            sh = Math.max(4, h - (2 + hdrH + 1) - 2);
+        }
 
-        int left = sx + 1;
-        int fw = Math.max(1, sw - 4);
-        int colX = sx + sw - 2;
+        rect(g, sx, sy, sw, sh, DARK);
+        rect(g, sx, sy, sw, 1, 0xFF283440);
+        rect(g, sx, sy, 1, sh, 0xFF283440);
+        rect(g, sx, sy + sh - 1, sw, 1, 0xFF98A4B2);
+        rect(g, sx + sw - 1, sy, 1, sh, 0xFF8894A2);
+
         int top = sy + 1;
         int bottom = sy + sh - 1;
 
         if (unused) {
             for (int j = top; j < bottom; j++) {
-                for (int i = left; i < sx + sw - 1; i++) {
+                for (int i = sx + 1; i < sx + sw - 1; i++) {
                     if ((i + j) % 3 == 0) {
-                        rect(g, i, j, 1, 1, 0xFF30343C);
+                        rect(g, i, j, 1, 1, 0xFF2C3440);
                     }
                 }
             }
             return;
         }
 
-        int n = Math.max(3, (bottom - top + 1) / 4);
+        // Column widths inside the glass chamber:
+        // [1px pad][fluid column][1px gap][level bar 1..3px][1px gap][ticks 2px]
+        int tickW = sw >= 14 ? 2 : 1;
+        int lvlW = sw >= 17 ? 3 : (sw >= 12 ? 2 : 1);
+        int left = sx + 1;
+        int tickX = sx + sw - 1 - tickW;
+        int colX = tickX - 1 - lvlW;
+        int fw = Math.max(2, colX - 1 - left);
+
+        int n = sh >= 36 ? 10 : Math.max(4, (bottom - top) / 3);
         float seg = (bottom - top) / (float) n;
         float filled = level * n;
 
         for (int i = 0; i < n; i++) {
             int b = Math.round(bottom - i * seg);
             int t = Math.round(bottom - (i + 1) * seg) + 1;
-            int segH = b - t;
+            int segH = Math.max(1, b - t);
             boolean on = has && i < filled;
             rect(g, left, t, fw, segH, OFF);
             if (on) {
                 float part = Math.min(1F, filled - i);
                 int hh = Math.max(1, Math.round(segH * part));
-                drawFluid(g, left, b - hh, fw, hh, stack);
+                drawGlossyFluid(g, left, b - hh, fw, hh, stack);
             }
             int li = Math.min(LEVEL_COLS.length - 1, i * LEVEL_COLS.length / n);
-            rect(g, colX, t, 1, segH, on ? LEVEL_COLS[li] : OFF);
+            rect(g, colX, t, lvlW, segH, on ? LEVEL_COLS[li] : OFF);
         }
 
-        // Gold ticks at 0 / 50 / 100% along the right edge of the frame.
-        for (int i = 0; i <= 10; i++) {
-            int ty = Math.round(bottom - 1 - (bottom - 1 - top) * i / 10F);
-            rect(g, x + w - 2, ty, 1, 1, i % 5 == 0 ? 0xFFF0C450 : 0xFF3C4048);
+        // Gold ticks at 0 / 50 / 100% + light minor ticks inside the right tick column.
+        int tickSteps = sh >= 32 ? 10 : 4;
+        for (int i = 0; i <= tickSteps; i++) {
+            int ty = Math.round(bottom - 1 - (bottom - 1 - top) * i / (float) tickSteps);
+            boolean major = (i == 0 || i == tickSteps || i * 2 == tickSteps);
+            int tw = major ? tickW : 1;
+            rect(g, tickX + (tickW - tw), ty, tw, 1, major ? 0xFFF0C450 : 0xFF687482);
+        }
+
+        // Glowing chevron marker < / << right at the liquid surface.
+        if (has) {
+            int py = Math.clamp(Math.round(bottom - (bottom - top) * level), top + 1, bottom - 2);
+            int chevCol = brighten(colourOf(shown), 1.45F);
+            rect(g, tickX, py, 1, 1, chevCol);
+            if (tickW >= 2) {
+                rect(g, tickX + 1, py - 1, 1, 1, chevCol);
+                rect(g, tickX + 1, py + 1, 1, 1, chevCol);
+            }
+        }
+
+        // Bottom recessed % LCD readout window.
+        if (showPct) {
+            int lcdY = y + h - lcdH - 2;
+            rect(g, x + 2, lcdY, w - 4, lcdH, 0xFF08111A);
+            rect(g, x + 2, lcdY, w - 4, 1, 0xFF28323E);
+            rect(g, x + 2, lcdY + lcdH - 1, w - 4, 1, 0xFF6A7482);
+            int pct = Math.clamp(Math.round(level * 100F), 0, 100);
+            int pctCol = has ? brighten(colourOf(shown), 1.38F) : 0xFFD84848;
+            drawPercentage(g, x + w / 2, lcdY + 1, pct, pctCol);
+        }
+    }
+
+    private static void drawSteelFrame(GuiGraphics g, int x, int y, int w, int h) {
+        g.fillGradient(x, y, x + w, y + h, 0xFFAAB2BC, 0xFF6C7480);
+        rect(g, x + 1, y + 1, w - 2, 1, STEEL_HI);
+        rect(g, x + 1, y + 1, 1, h - 2, 0xFFC2CAD4);
+        rect(g, x + 1, y + h - 2, w - 2, 1, STEEL_SH);
+        rect(g, x + w - 2, y + 1, 1, h - 2, 0xFF525862);
+        rect(g, x, y, w, 1, 0xFF1A1E24);
+        rect(g, x, y + h - 1, w, 1, 0xFF1A1E24);
+        rect(g, x, y, 1, h, 0xFF1A1E24);
+        rect(g, x + w - 1, y, 1, h, 0xFF1A1E24);
+    }
+
+    private static void drawHeaderBar(
+            GuiGraphics g,
+            int x,
+            int y,
+            int w,
+            int h,
+            @Nullable Fluid shown,
+            boolean has,
+            boolean dim,
+            int ledCol
+    ) {
+        int base = (!dim && shown != null) ? darken(colourOf(shown), 0.72F) : 0xFF3E4652;
+        int hi = (!dim && shown != null) ? brighten(colourOf(shown), 1.05F) : 0xFF586270;
+        int sh = (!dim && shown != null) ? darken(colourOf(shown), 0.42F) : 0xFF282E38;
+
+        rect(g, x, y, w, h, base);
+        rect(g, x, y, w, 1, hi);
+        rect(g, x, y + h - 1, w, 1, sh);
+
+        // Corner bolts on header bar when wide enough.
+        if (w >= 12) {
+            rect(g, x + 1, y + h / 2, 1, 1, 0xFF1A2028);
+            rect(g, x + w - 2, y + h / 2, 1, 1, 0xFF1A2028);
+        }
+
+        // Centered glowing LED jewel.
+        int lx = x + (w - 4) / 2;
+        int ly = y + (h - 4) / 2;
+        if (!dim) {
+            rect(g, lx - 1, ly, 6, 4, (ledCol & 0xFFFFFF) | 0x44000000);
+        }
+        rect(g, lx, ly, 4, 4, 0xFF10141A);
+        rect(g, lx + 1, ly + 1, 2, 2, dim ? 0xFF3C3C3C : ledCol);
+        if (!dim && has) {
+            rect(g, lx + 1, ly + 1, 1, 1, brighten(ledCol, 1.45F));
         }
     }
 
@@ -279,13 +353,27 @@ public final class GuiTankGaugeSC {
             return 0xFF9098A8;
         }
         if (fluid == Fluids.WATER) {
-            return 0xFF3F76E4;
+            return 0xFF3B92EE;
         }
         if (fluid == Fluids.LAVA) {
-            return 0xFFFF6010;
+            return 0xFFFF6818;
         }
         int tint = IClientFluidTypeExtensions.of(fluid).getTintColor();
-        return (tint & 0xFFFFFF) == 0xFFFFFF ? 0xFF9098A8 : (0xFF000000 | (tint & 0xFFFFFF));
+        return (tint & 0xFFFFFF) == 0xFFFFFF ? 0xFF66CCE0 : (0xFF000000 | (tint & 0xFFFFFF));
+    }
+
+    private static int brighten(int argb, float factor) {
+        int r = Math.min(255, Math.round(((argb >> 16) & 255) * factor));
+        int gr = Math.min(255, Math.round(((argb >> 8) & 255) * factor));
+        int b = Math.min(255, Math.round((argb & 255) * factor));
+        return 0xFF000000 | (r << 16) | (gr << 8) | b;
+    }
+
+    private static int darken(int argb, float factor) {
+        int r = Math.clamp(Math.round(((argb >> 16) & 255) * factor), 0, 255);
+        int gr = Math.clamp(Math.round(((argb >> 8) & 255) * factor), 0, 255);
+        int b = Math.clamp(Math.round((argb & 255) * factor), 0, 255);
+        return 0xFF000000 | (r << 16) | (gr << 8) | b;
     }
 
     private static void rect(GuiGraphics g, int x, int y, int w, int h, int c) {
@@ -320,6 +408,19 @@ public final class GuiTankGaugeSC {
             rect(g, x + k + 2, py - 2, 1, 1, col);
             rect(g, x + k + 1, py + 1, 1, 1, col);
             rect(g, x + k + 2, py + 2, 1, 1, col);
+        }
+    }
+
+    private static void drawGlossyFluid(GuiGraphics g, int fx, int fy, int fw, int fh, FluidStack stack) {
+        drawFluid(g, fx, fy, fw, fh, stack);
+        if (fw >= 4) {
+            // Subtle 3D cylindrical glass specular highlight on left & depth shadow on right.
+            rect(g, fx, fy, 1, fh, 0x44FFFFFF);
+            rect(g, fx + 1, fy, 1, fh, 0x22FFFFFF);
+            rect(g, fx + fw - 1, fy, 1, fh, 0x38000000);
+        }
+        if (fh >= 2) {
+            rect(g, fx, fy, fw, 1, 0x28FFFFFF);
         }
     }
 

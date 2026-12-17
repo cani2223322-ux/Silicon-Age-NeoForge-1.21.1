@@ -30,8 +30,8 @@ final class BoilerViewSC {
     );
     private static final int[] TANK_IDS = {0, 1, 2};
     private static final String[] TANK_LABELS = {"Бак воды (вход)", "Бак топлива / дизеля (вход)", "Бак пара (выход)"};
-    private static final int[] TANK_X = {81, 102, 184};
-    private static final int TANK_Y = 29, TANK_W = 16, TANK_H = 65;
+    private static final int[] TANK_X = {77, 99, 187};
+    private static final int TANK_Y = 26, TANK_W = 19, TANK_H = 68;
     private static final int CLEAR_Y = 97;
 
     private BoilerViewSC() {
@@ -75,26 +75,26 @@ final class BoilerViewSC {
         TextFitSC.draw(g, font, pct, x + 46, y + 63, 28, working ? 0xFFFFDC88 : GuiHoloSC.LABEL);
 
         // Vertical cyan divider
-        g.fill(x + 76, y + 25, x + 77, y + 112, 0xFF1F4D60);
+        g.fill(x + 73, y + 25, x + 74, y + 112, 0xFF1F4D60);
 
         // 3 Canon 1.7.10 tanks: Вода (0), Дизель (1), Пар (2)
         for (int i = 0; i < TANK_IDS.length; i++) {
             LVMachineViewHelperSC.drawCompactTankWithClear(
                     g, menu, clearArm, TANK_IDS[i], x, y,
                     TANK_X[i], TANK_Y, TANK_W, TANK_H,
-                    TANK_X[i] + 2, CLEAR_Y, mx, my
+                    TANK_X[i] + 4, CLEAR_Y, mx, my
             );
         }
 
         // Two-tier boiler cutaway (steel steam drum + brick firebox behind grate)
-        drawBoilerCutaway(g, x + 124, y + 25, 55, 68, anim, working, powerOn, hasWater);
+        drawBoilerCutaway(g, x + 123, y + 25, 59, 68, anim, working, powerOn, hasWater);
 
         // Bottom steam output rate badge
         int steamRate = working ? (mv ? 320 : 120) : 0;
-        LVMachineViewHelperSC.drawCard(g, x + 122, y + 96, 59, 14);
+        LVMachineViewHelperSC.drawCard(g, x + 122, y + 96, 61, 14);
         String rateStr = steamRate > 0 ? "+" + steamRate + " мБ/т" : "0 мБ/т";
         TextFitSC.drawCentered(
-                g, font, rateStr, x + 151, y + 99, 55,
+                g, font, rateStr, x + 152, y + 99, 57,
                 working ? 0xFFB8F6FF : GuiHoloSC.LABEL
         );
     }
@@ -205,7 +205,7 @@ final class BoilerViewSC {
             if (LVMachineViewHelperSC.handleTankClearClick(
                     menu, clearArm, TANK_IDS[i],
                     TANK_X[i], TANK_Y, TANK_W, TANK_H,
-                    TANK_X[i] + 2, CLEAR_Y, mx, my, shiftDown
+                    TANK_X[i] + 4, CLEAR_Y, mx, my, shiftDown
             )) {
                 return true;
             }
@@ -234,7 +234,7 @@ final class BoilerViewSC {
             if (LVMachineViewHelperSC.renderTankTooltip(
                     g, font, menu, clearArm, TANK_IDS[i], TANK_LABELS[i],
                     TANK_X[i], TANK_Y, TANK_W, TANK_H,
-                    TANK_X[i] + 2, CLEAR_Y, mx, my, mouseX, mouseY
+                    TANK_X[i] + 4, CLEAR_Y, mx, my, mouseX, mouseY
             )) {
                 return true;
             }

@@ -305,8 +305,8 @@ public final class Gui3DShowcaseSC {
         if (powerOn) {
             int scanH = Math.max(12, vh - 14);
             int scanY = vy + 3 + ((int) (anim * 0.9F)) % scanH;
-            g.fill(vx + 3, scanY, vx + vw - 3, scanY + 2, 0x2C56F2FF);
-            g.fill(vx + 5, scanY, vx + vw - 5, scanY + 1, 0x6680FFFF);
+            g.fill(vx + 3, scanY, vx + vw - 3, scanY + 2, 0x1A56F2FF);
+            g.fill(vx + 5, scanY, vx + vw - 5, scanY + 1, 0x3A80FFFF);
         }
 
         draw3DBadge(g, vx + 3, vy + 3, powerOn);

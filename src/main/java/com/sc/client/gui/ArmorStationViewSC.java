@@ -37,8 +37,8 @@ public class ArmorStationViewSC
     };
 
     private static final int CAPACITY = 16_000;
-    private static final int TANK_X = 122, TANK_Y = 26;
-    private static final int TANK_W = 16, TANK_H = 32;
+    private static final int TANK_X = 120, TANK_Y = 25;
+    private static final int TANK_W = 19, TANK_H = 35;
     private static final int TANK_STEP_X = 22, TANK_STEP_Y = 44;
 
     private static final int INSTALL_X = 12, INSTALL_Y = 97;
@@ -115,8 +115,8 @@ public class ArmorStationViewSC
         powerWidget.drawButtons(g, x, y, mouseX, mouseY);
         powerWidget.drawGaugeOffOverlay(g, font, x, y);
 
-        TextFitSC.drawCentered(g, font, "Броня", x + 30, y + 20, 36, GuiHoloSC.LABEL);
-        TextFitSC.drawCentered(g, font, "Чип", x + 30, y + 64, 36, GuiHoloSC.LABEL);
+        TextFitSC.drawCentered(g, font, "Броня", x + 30, y + 22, 36, GuiHoloSC.LABEL);
+        TextFitSC.drawCentered(g, font, "Чип", x + 30, y + 66, 36, GuiHoloSC.LABEL);
 
         for (int i = 0; i < 6; i++) {
             Slot s = menu.getSlot(i);
@@ -143,7 +143,7 @@ public class ArmorStationViewSC
             FluidStack fluid = menu.fluidAt(i).copy();
 
             GuiTankGaugeSC.drawCompact(g, tx, ty, TANK_W, TANK_H, fluid, CAPACITY, false);
-            TextFitSC.drawCentered(g, font, GAS[i], tx + 8, ty + 33, 20,
+            TextFitSC.drawCentered(g, font, GAS[i], tx + TANK_W / 2, ty + TANK_H + 1, 21,
                     fluid.isEmpty() ? GuiHoloSC.LABEL : CYAN);
         }
 
@@ -166,8 +166,8 @@ public class ArmorStationViewSC
         boolean supplied = false;
 
         for (int i = 0; i < 8; i++) {
-            int tx = x + tankX(i) + 8;
-            int ty = y + tankY(i) - 2;
+            int tx = x + tankX(i) + TANK_W / 2;
+            int ty = y + tankY(i) - 1;
             boolean live = powerOn() && !menu.fluidAt(i).isEmpty();
             supplied |= live;
 
