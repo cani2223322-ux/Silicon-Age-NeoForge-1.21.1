@@ -372,4 +372,27 @@ public final class GuiReworkParityGameTestsSC {
             h.succeed();
         });
     }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void livestockSheepSupportsFattenAndShearing(GameTestHelper h) {
+        var farm = place(h, 0, SCContent5.LIVESTOCK.get(), FarmBlockEntity.class);
+        farm.setMode(0);
+        farm.setFatten(true);
+
+        check(h, farm.getMode() == 0, "Не выбран режим овец");
+        check(h, farm.isFatten(), "Откорм овец не включился");
+
+        var registries = h.getLevel().registryAccess();
+        var saved = farm.saveWithoutMetadata(registries);
+
+        farm.setFatten(false);
+        farm.setMode(1);
+        check(h, !farm.isFatten(), "Откорм не отключился");
+
+        farm.loadWithComponents(saved, registries);
+        check(h, farm.getMode() == 0, "Режим овец не восстановлен из NBT");
+        check(h, farm.isFatten(), "Откорм овец не восстановлен из NBT");
+
+        h.succeed();
+    }
 }

@@ -282,63 +282,100 @@ public final class EnergyConverterScreen
     ) {
         float frac = Math.clamp(fillFrac, 0.0F, 1.0F);
         float scale = Math.min(w / 96.0F, h / 144.0F);
-        int dx = x + (w - Math.round(96 * scale)) / 2;
-        int dy = y + (h - Math.round(144 * scale)) / 2;
+        int dw = Math.max(1, Math.round(96 * scale));
+        int dh = Math.max(1, Math.round(144 * scale));
+        int dx = x + (w - dw) / 2;
+        int dy = y + (h - dh) / 2;
 
-        int l = dx + Math.round(23 * scale);
-        int r = dx + Math.round(72 * scale);
-        int top = dy + Math.round(39 * scale);
-        int bot = dy + Math.round(116 * scale);
+        // Exact symmetrical glass chamber matching converter_eu/fe PNG cutout (21..74, 46..124)
+        // with 1px bleed tucked behind opaque steel/copper frame posts.
+        int l = dx + Math.round(20 * scale);
+        int r = dx + Math.round(75 * scale);
+        int top = dy + Math.round(45 * scale);
+        int bot = dy + Math.round(125 * scale);
         int cx = (l + r) / 2;
+        int cy = (top + bot) / 2;
         int fillH = Math.round((bot - top) * frac);
         int fy = bot - fillH;
 
-        int core = powered
-                ? (isEu ? EU_COL : FE_COL)
-                : (isEu ? 0xFF28504E : 0xFF593821);
-        int dark = isEu ? 0xFF103C32 : 0xFF57240E;
-        int edge = brighten(core, 48);
-
-        g.fill(l, top, r, bot, 0xFF06131D);
+        // Layer 1: recessed glass chamber and live EU/FE plasma.
+        g.fill(l, top, r, bot, 0xFF07131D);
 
         if (fillH > 0) {
-            g.fillGradient(l, fy, r, bot, core, powered ? dark : 0xFF142029);
-            g.fill(l + 2, fy, r - 2, bot, (core & 0xFFFFFF) | 0x99000000);
-            g.fill(l + 4, fy, r - 4, bot, 0x26FFFFFF);
-            g.fill(l, fy, r, fy + 1, edge);
+            int core = powered
+                    ? (isEu ? EU_COL : FE_COL)
+                    : (isEu ? 0xFF28504E : 0xFF593821);
+            int base = powered
+                    ? (isEu ? 0xFF086052 : 0xFF8A350E)
+                    : 0xFF142029;
+            int edge = brighten(core, powered ? 48 : 16);
 
-            if (powered && fillH >= 5) {
-                float phase = t * (converting ? 1.0F : 0.35F) + (isEu ? 0 : 7);
+            g.enableScissor(l, fy, r, bot);
+            try {
+                g.fillGradient(l, fy, r, bot, core, base);
+                g.fill(l, fy, r, bot, (core & 0x00FFFFFF) | 0x33000000);
 
-                g.enableScissor(l, fy, r, bot);
-                try {
+                // Cylindrical glass shading.
+                g.fill(l, fy, l + 2, bot, 0x44061520);
+                g.fill(r - 2, fy, r, bot, 0x55061520);
+                g.fill(l + 2, fy, l + 4, bot, 0x30FFFFFF);
+                g.fill(cx - 3, fy, cx + 3, bot, 0x24FFFFFF);
+
+                if (powered && fillH >= 5) {
+                    float phase = t * (converting ? 1.0F : 0.35F)
+                            + (isEu ? 0.0F : 7.0F);
+
                     Gui25DSceneSC.drawBubbles(
                             g, l + 1, fy, r - l - 2, fillH,
-                            phase, edge, converting ? 5 : 2
+                            phase, edge, converting ? 6 : 3
                     );
 
                     if (converting && fillH >= 10) {
                         int bend = (int) Math.round(Math.sin(phase * 0.7D) * 4);
                         int mid = (fy + bot) / 2;
-                        drawBoltSegment(g, cx, fy + 1, cx + bend, mid, edge);
+
+                        drawBoltSegment(g, cx, fy + 2, cx + bend, mid, edge);
                         drawBoltSegment(g, cx + bend, mid, cx, bot - 2, edge);
+
+                        Gui25DSceneSC.drawSparks(
+                                g, cx, mid,
+                                Math.max(1, (r - l) / 2 - 3),
+                                Math.max(1, fillH / 2 - 2),
+                                phase, core, 3
+                        );
                     }
-                } finally {
-                    g.disableScissor();
                 }
+
+                // Bright plasma meniscus.
+                g.fill(l, fy, r, fy + 2, (edge & 0x00FFFFFF) | 0x88000000);
+                g.fill(l, fy, r, fy + 1, edge);
+                if (powered) {
+                    g.fill(l + 2, fy, r - 2, fy + 1, 0xAAFFFFFF);
+                }
+            } finally {
+                g.disableScissor();
             }
         }
 
+        // Layer 2: opaque steel cage and front rods.
         Gui25DSceneSC.draw(
                 g, isEu ? "converter_eu" : "converter_fe",
                 96, 144, x, y, w, h,
                 powered && frac > 0.0F, powered
         );
 
-        int cy = (top + bot) / 2;
-        g.fill(l + 1, cy - 5, r - 1, cy + 5, 0xB006121A);
-        drawCenteredScaled(g, Math.round(frac * 100) + "%", cx, cy - 3,
-                r - l - 3, 0.76F, powered ? 0xFFFFFFFF : 0xFF9CB2C0);
+        // Layer 3: compact percentage pill.
+        String pct = Math.round(frac * 100.0F) + "%";
+        float pctScale = 0.78F;
+        int halfW = Math.min((r - l) / 2 - 1,
+                (int) Math.ceil(font.width(pct) * pctScale * 0.5F) + 2);
+
+        g.fill(cx - halfW + 1, cy - 5, cx + halfW - 1, cy - 4, 0xB806121A);
+        g.fill(cx - halfW, cy - 4, cx + halfW, cy + 4, 0xB806121A);
+        g.fill(cx - halfW + 1, cy + 4, cx + halfW - 1, cy + 5, 0xB806121A);
+
+        drawCenteredScaled(g, pct, cx, cy - 3,
+                halfW * 2 - 2, pctScale, powered ? 0xFFFFFFFF : 0xFF9CB2C0);
     }
 
     private static void drawInsulatorCoil(GuiGraphics g, int x, int y, int w, int h) {

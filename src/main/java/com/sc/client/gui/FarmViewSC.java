@@ -160,7 +160,9 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
                         "Режим: " + LIVE_MODES[i], m == i));
                 tx += widths[i] + 2;
             }
-            String st = !on ? "Выкл" : (m == 0 ? "Стрижка · 16 EU/t" : "Загон · 16 EU/t");
+            String st = !on ? "Выкл" : m == 0
+                    ? (fatten() ? "Стрижка+Откорм" : "Стрижка · 16 EU/t")
+                    : "Загон · 16 EU/t";
             TextFitSC.drawRight(g, font, st, x + 204, y + 25, 68, run ? 0xFF8CFF9E : GuiHoloSC.LABEL);
         } else {
             String[] labels = (k == FarmKind.AUTOFARM) ? AUTO_MODES : TREE_MODES;
@@ -199,10 +201,11 @@ public class FarmViewSC extends AbstractContainerScreen<FarmMenu> {
             TextFitSC.draw(g, font, "Ножницы", x + 13, y + 87, 56, GuiHoloSC.LABEL);
             Slot shears = menu.getSlot(15);
             GuiHoloSC.slot(g, x + shears.x, y + shears.y, shears.hasItem());
-            if (m != 0) {
-                buttons.add(new Btn(FATTEN_X, FATTEN_Y, FATTEN_W, 13, Phase5MenusSC.BTN_FATTEN, 0,
-                        "Откорм", "Режим откорма молодняка (+8 к лимиту)", fatten()));
-            }
+            buttons.add(new Btn(FATTEN_X, FATTEN_Y, FATTEN_W, 13, Phase5MenusSC.BTN_FATTEN, 0,
+                    "Откорм", m == 0
+                            ? "Откорм овец на мясо (+8 к лимиту и забой лишних)"
+                            : "Режим откорма молодняка (+8 к лимиту)",
+                    fatten()));
         } else {
             TextFitSC.draw(g, font, "Удобр.", x + 13, y + 87, 54, GuiHoloSC.LABEL);
             for (int i = 15; i <= 16; i++) {

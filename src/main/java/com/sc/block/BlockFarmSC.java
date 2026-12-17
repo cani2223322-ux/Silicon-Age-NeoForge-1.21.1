@@ -294,11 +294,11 @@ public class BlockFarmSC extends Block implements EntityBlock {
                 if(i>=0) items.getStackInSlot(i).hurtAndBreak(1,l,fake,item->{});
                 collect(l,box); return paid(200);
             }
-            if(adults.size()>Math.max(2,herdLimit) && energyStored>=600) {
+            if((mode!=0 || fatten) && adults.size()>Math.max(2,herdLimit) && energyStored>=600) {
                 Animal a=adults.getLast();
                 if(a.hurt(l.damageSources().playerAttack(fake),100.0F)) { collect(l,box); return paid(600); }
             }
-            if(energyStored<400 || herd.size()>=herdLimit+(fatten && mode!=0?8:0)) return false;
+            if(energyStored<400 || herd.size()>=herdLimit+(fatten?8:0)) return false;
             var pair=adults.stream().filter(a->a.getAge()==0 && !a.isInLove()).limit(2).toList();
             if(pair.size()<2) return false;
             int i=find(s->s.getCount()>=2 && pair.getFirst().isFood(s) && pair.getLast().isFood(s));
