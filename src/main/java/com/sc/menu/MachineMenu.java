@@ -140,16 +140,11 @@ public class MachineMenu extends AbstractContainerMenu
         }
 
         boolean electricFurnace = initialType == MachineType.ELECTRIC_FURNACE;
+        boolean inductionFurnace = initialType == MachineType.INDUCTION_FURNACE;
         boolean oreWasher = initialType == MachineType.ORE_WASHER;
         boolean waterPump = initialType == MachineType.WATER_PUMP;
-        boolean leftColumn3x3 = initialType == MachineType.ROLLING_MACHINE
-                || initialType == MachineType.KILN
-                || initialType == MachineType.FLUID_CELL_FILLER
-                || initialType == MachineType.BOILER_LV
-                || initialType == MachineType.BOILER_MV
-                || initialType == MachineType.DICING_SAW
-                || initialType == MachineType.PLANTATION;
-        boolean batteryUnderGauge = electricFurnace || oreWasher || waterPump || leftColumn3x3;
+        boolean leftColumn3x3 = !electricFurnace && !inductionFurnace && !oreWasher && !waterPump;
+        boolean batteryUnderGauge = true;
 
         for (int i = 0; i < 3; i++) {
             final int slotIndex = i;
@@ -158,23 +153,25 @@ public class MachineMenu extends AbstractContainerMenu
             if (electricFurnace) {
                 sx = i == 0 ? 22 : -2000;
                 sy = i == 0 ? 30 : -2000;
+            } else if (inductionFurnace) {
+                sx = i < 2 ? 14 + i * 20 : -2000;
+                sy = i < 2 ? 29 : -2000;
             } else if (waterPump) {
                 sx = -2000;
                 sy = -2000;
             } else if (oreWasher) {
                 sx = 46 + i * 20;
                 sy = 40;
-            } else if (leftColumn3x3) {
+            } else {
                 sx = 14 + i * 20;
                 sy = 29;
-            } else {
-                sx = 44;
-                sy = 34 + i * 18;
             }
             addSlot(new SlotItemHandler(items, slotIndex, sx, sy) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
-                    if (waterPump || (electricFurnace && slotIndex > 0)) {
+                    if (waterPump
+                            || (electricFurnace && slotIndex > 0)
+                            || (inductionFurnace && slotIndex > 1)) {
                         return false;
                     }
                     return super.mayPlace(stack);
@@ -188,18 +185,18 @@ public class MachineMenu extends AbstractContainerMenu
             if (electricFurnace) {
                 sx = i == 0 ? 22 : -2000;
                 sy = i == 0 ? 89 : -2000;
+            } else if (inductionFurnace) {
+                sx = i < 2 ? 14 + i * 20 : -2000;
+                sy = i < 2 ? 89 : -2000;
             } else if (waterPump) {
                 sx = -2000;
                 sy = -2000;
             } else if (oreWasher) {
                 sx = 128 + i * 20;
                 sy = 91;
-            } else if (leftColumn3x3) {
+            } else {
                 sx = 14 + i * 20;
                 sy = 89;
-            } else {
-                sx = 116;
-                sy = 34 + i * 18;
             }
             addSlot(new SlotItemHandler(
                     items, OUTPUT_START + i, sx, sy

@@ -206,22 +206,9 @@ public final class Phase5ScreensSC {
         }
     }
 
-    public static final class ReplicatorScreen extends Base<ReplicatorMenu> {
+    public static final class ReplicatorScreen extends ReplicatorViewSC {
         public ReplicatorScreen(ReplicatorMenu menu, Inventory inv, Component title) {
-            super(menu, inv, title, true);
-        }
-        @Override void panel(GuiGraphics g) {
-            boolean idle = !on(9) && !on(10);
-            text(g, 15, 25, 105, on(9) ? "Сканирование" :
-                    on(10) ? "Репликация" : "Ожидание", idle ? DIM : GREEN);
-            tank(g, 123, 24, 16, 57, 0, "Материя");
-            button(72, 38, 47, "Скан", "Сканировать", BTN_SCAN, 0, on(9), idle);
-            button(72, 53, 47, "Мод " + v(4), "Режим репликации",
-                    BTN_MODE, (int) ((v(4) + 1) % 3), true, true);
-            button(72, 68, 13, "<", "Предыдущий образец", BTN_PREV, 0, false, idle && v(5) > 0);
-            button(106, 68, 13, ">", "Следующий образец", BTN_NEXT, 0, false, idle && v(5) > 0);
-            text(g, 87, 71, 18, v(6) < 0 ? "-" : Long.toString(v(6) + 1), CYAN);
-            bar(g, 15, 85, 124, 6, v(7), v(8), CYAN);
+            super(menu, inv, title);
         }
     }
 

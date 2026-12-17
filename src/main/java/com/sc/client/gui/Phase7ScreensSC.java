@@ -179,50 +179,15 @@ public final class Phase7ScreensSC {
         }
     }
 
-    public static final class ArmorStationScreen extends Base<Phase7MenusSC.ArmorStationMenu> {
-        private static final String[] GAS = {"He", "O2", "H2", "D2O", "D2", "Kr", "G7", "G8"};
+    public static final class ArmorStationScreen extends ArmorStationViewSC {
         public ArmorStationScreen(Phase7MenusSC.ArmorStationMenu menu, Inventory inv, Component title) {
             super(menu, inv, title);
         }
-
-        @Override void panel(GuiGraphics g) {
-            for (int i = 0; i < 4; i++) {
-                int x = 56 + i * 22;
-                int index = menu.fluidAt(i).isEmpty() && !menu.fluidAt(i + 4).isEmpty() ? i + 4 : i;
-                tank(g, x, 24, 33, index, GAS[index], 16_000);
-                if (GuiBigSC.isOver(x, 24, 16, 43, mx, my)) {
-                    tip("Газы костюма");
-                    for (int j = 0; j < 8; j++) {
-                        FluidStack f = menu.fluidAt(j).copy();
-                        String name = f.isEmpty() ? GAS[j] : f.getHoverName().getString();
-                        hover.add(Component.literal(name + " · " + f.getAmount() + " / 16000 mB"));
-                    }
-                }
-            }
-            button(53, 73, 88, BTN_INSTALL_CHIP, "Установить чип",
-                    "Установить чип в броню", CYAN, true);
-        }
     }
 
-    public static final class SingularStationScreen extends Base<Phase7MenusSC.SingularStationMenu> {
-        private static final String[] GAS = {"SM", "He", "D2", "Kr"};
+    public static final class SingularStationScreen extends SingularStationViewSC {
         public SingularStationScreen(Phase7MenusSC.SingularStationMenu menu, Inventory inv, Component title) {
             super(menu, inv, title);
-        }
-
-        @Override void panel(GuiGraphics g) {
-            for (int i = 0; i < 4; i++)
-                tank(g, 12 + i * 20, 23, 22, i, GAS[i], 32_000);
-            boolean busy = on(6);
-            text(g, 94, 24, 48, "Стаб " + v(7) + "/4", v(7) >= 4 ? GREEN : GOLD);
-            g.fill(94, 36, 141, 48, on(8) ? 0xFF164B42 : 0xFF492536);
-            text(g, 96, 38, 43, on(8) ? "Рез. +" : "Рез. −", on(8) ? GREEN : RED);
-            if (GuiBigSC.isOver(94, 36, 47, 12, mx, my))
-                tip(on(8) ? "Резонанс реактора активен" : "Нет резонанса реактора");
-            progress(g, 12, 57, 129);
-            button(12, 65, 64, BTN_CONVERT, "Экзо -> Синг.", "Преобразовать Экзо в Синг.", CYAN, !busy);
-            button(78, 65, 63, BTN_MODERNISE, "Модернизация", "Модернизация", GREEN, !busy);
-            button(43, 80, 68, BTN_CANCEL, "Отмена 50%", "Отмена с возвратом 50%", RED, busy);
         }
     }
 }

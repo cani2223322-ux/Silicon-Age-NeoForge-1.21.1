@@ -129,12 +129,36 @@ public class GeneratorMenu extends AbstractContainerMenu
                 ? generator.getGeneratorType()
                 : GeneratorType.COMBUSTION;
 
+        boolean creative = initialType == GeneratorType.CREATIVE;
         if (initialType == GeneratorType.COMBUSTION
                 || initialType.kind() == GeneratorType.Kind.PASSIVE
-                || initialType.kind() == GeneratorType.Kind.WATER) {
-            // Combustion, Solar and Water Wheel generators have no on-screen item slots; battery slot sits in the bottom bar.
+                || initialType.kind() == GeneratorType.Kind.WATER
+                || initialType == GeneratorType.STEAM_TURBINE
+                || initialType == GeneratorType.GAS_TURBINE
+                || initialType == GeneratorType.PLASMA_GENERATOR
+                || initialType == GeneratorType.THERMOELECTRIC
+                || initialType == GeneratorType.FUEL_CELL
+                || initialType == GeneratorType.PLASMA_REACTOR
+                || initialType == GeneratorType.EXO_REACTOR
+                || creative) {
             addMachineSlot(items, 0, -2000, -2000);
             addMachineSlot(items, 1, -2000, -2000);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+        } else if (initialType == GeneratorType.WIND_TURBINE) {
+            addMachineSlot(items, 0, 16, 40);
+            addMachineSlot(items, 1, -2000, -2000);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+        } else if (initialType == GeneratorType.GEOTHERMAL) {
+            addMachineSlot(items, 0, 13, 30);
+            addMachineSlot(items, 1, -2000, -2000);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+        } else if (initialType == GeneratorType.RTG) {
+            addMachineSlot(items, 0, 16, 36);
+            addMachineSlot(items, 1, 16, 70);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+        } else if (initialType == GeneratorType.FUSION_REACTOR) {
+            addMachineSlot(items, 0, 13, 42);
+            addMachineSlot(items, 1, 13, 74);
             addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
         } else {
             addMachineSlot(items, 0, 46, 40);
@@ -157,8 +181,8 @@ public class GeneratorMenu extends AbstractContainerMenu
             addMachineSlot(
                     upgrades,
                     i,
-                    SCMenuLayout.UPG_X + i * 18,
-                    SCMenuLayout.UPG_Y
+                    creative ? -2000 : SCMenuLayout.UPG_X + i * 18,
+                    creative ? -2000 : SCMenuLayout.UPG_Y
             );
         }
 
@@ -384,7 +408,7 @@ public class GeneratorMenu extends AbstractContainerMenu
                 || player.isSpectator()
                 || !player.mayBuild()
                 || !player.level().mayInteract(player, this.pos)
-                || arg != 0) {
+                || (buttonId != BTN_CREATIVE_TIER && arg != 0)) {
             return;
         }
 
@@ -413,8 +437,13 @@ public class GeneratorMenu extends AbstractContainerMenu
                 if (generator.getGeneratorType() != GeneratorType.CREATIVE) {
                     return;
                 }
-
-                generator.cycleCreativeTier();
+                if (arg >= 1 && arg <= TIERS.length) {
+                    generator.setCreativeTier(TIERS[arg - 1]);
+                } else if (arg == 0) {
+                    generator.cycleCreativeTier();
+                } else {
+                    return;
+                }
             }
 
             default -> {

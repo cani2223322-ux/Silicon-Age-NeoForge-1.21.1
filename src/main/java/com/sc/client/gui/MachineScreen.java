@@ -153,6 +153,48 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             );
             return;
         }
+        if (MvProcessingViewSC.handles(type)) {
+            MvProcessingViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (MvChemWaferViewSC.handles(type)) {
+            MvChemWaferViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (MvLithoViewSC.handles(type)) {
+            MvLithoViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (MvAssemblyViewSC.handles(type)) {
+            MvAssemblyViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (HvThermalLithoViewSC.handles(type)) {
+            HvThermalLithoViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (HvChemicalViewSC.handles(type)) {
+            HvChemicalViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (HighTierMachineViewSC.handles(type)) {
+            HighTierMachineViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
 
         long energy = menu.getSyncedEnergy();
         long capacity = menu.getSyncedMaxEnergy();
@@ -515,6 +557,69 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             }
             return;
         }
+        if (MvProcessingViewSC.handles(viewType)) {
+            if (!MvProcessingViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (MvChemWaferViewSC.handles(viewType)) {
+            if (!MvChemWaferViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (MvLithoViewSC.handles(viewType)) {
+            if (!MvLithoViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (MvAssemblyViewSC.handles(viewType)) {
+            if (!MvAssemblyViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (HvThermalLithoViewSC.handles(viewType)) {
+            if (!HvThermalLithoViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (HvChemicalViewSC.handles(viewType)) {
+            if (!HvChemicalViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
+        if (HighTierMachineViewSC.handles(viewType)) {
+            if (!HighTierMachineViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
 
         renderTooltip(g, mouseX, mouseY);
 
@@ -710,7 +815,14 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                 || BoilerViewSC.handles(clickType)
                 || WaterPumpViewSC.handles(clickType)
                 || DicingSawViewSC.handles(clickType)
-                || PlantationViewSC.handles(clickType)) {
+                || PlantationViewSC.handles(clickType)
+                || MvProcessingViewSC.handles(clickType)
+                || MvChemWaferViewSC.handles(clickType)
+                || MvLithoViewSC.handles(clickType)
+                || MvAssemblyViewSC.handles(clickType)
+                || HvThermalLithoViewSC.handles(clickType)
+                || HvChemicalViewSC.handles(clickType)
+                || HighTierMachineViewSC.handles(clickType)) {
             boolean handled = false;
             if (OreWasherViewSC.handles(clickType)) {
                 handled = OreWasherViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
@@ -724,6 +836,20 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                 handled = DicingSawViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
             } else if (PlantationViewSC.handles(clickType)) {
                 handled = PlantationViewSC.mouseClicked(menu, mouseX, mouseY, button, leftPos, topPos);
+            } else if (MvProcessingViewSC.handles(clickType)) {
+                handled = MvProcessingViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (MvChemWaferViewSC.handles(clickType)) {
+                handled = MvChemWaferViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (MvLithoViewSC.handles(clickType)) {
+                handled = MvLithoViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (MvAssemblyViewSC.handles(clickType)) {
+                handled = MvAssemblyViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (HvThermalLithoViewSC.handles(clickType)) {
+                handled = HvThermalLithoViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (HvChemicalViewSC.handles(clickType)) {
+                handled = HvChemicalViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (HighTierMachineViewSC.handles(clickType)) {
+                handled = HighTierMachineViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
             }
             if (handled) {
                 return true;

@@ -201,7 +201,17 @@ public final class Phase5MenusSC {
 
         public ReplicatorMenu(MenuType<?> type, int id, Inventory inv, ReplicatorBlockEntity be) {
             super(type, id, inv, be);
-            grid(be.getItemInventory(), 0, 6, 3, 16, 39, false);
+            IItemHandler items = be.getItemInventory();
+            addSlot(new SlotItemHandler(items, 0, 62, 34));
+            addSlot(new SlotItemHandler(items, 1, 62, 76) {
+                @Override public boolean mayPlace(ItemStack stack) { return false; }
+            });
+            addSlot(new SlotItemHandler(items, 2, 160, 38));
+            addSlot(new SlotItemHandler(items, 3, 160, 74) {
+                @Override public boolean mayPlace(ItemStack stack) { return false; }
+            });
+            addSlot(new SlotItemHandler(items, 4, 20, 44));
+            addSlot(new SlotItemHandler(items, 5, BATTERY_X, BATTERY_Y));
             finish(inv, be.getUpgradeInventory());
         }
 

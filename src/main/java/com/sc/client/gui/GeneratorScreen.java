@@ -110,6 +110,30 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             );
             return;
         }
+        if (TurbineGeneratorViewSC.handles(type)) {
+            TurbineGeneratorViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (WindRtgGeneratorViewSC.handles(type)) {
+            WindRtgGeneratorViewSC.renderBg(
+                    g, font, menu, powerWidget, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (HvGeneratorViewSC.handles(type)) {
+            HvGeneratorViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (HighTierReactorViewSC.handles(type)) {
+            HighTierReactorViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
         long energy = menu.getSyncedEnergy();
         long capacity = menu.getSyncedMaxEnergy();
         long output = menu.getSyncedLastOutputEu();
@@ -363,6 +387,10 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             WaterWheelViewSC.renderLabels(g, font, menu, playerInventoryTitle);
             return;
         }
+        if (menu.getSyncedGeneratorType() == GeneratorType.CREATIVE) {
+            GuiBigSC.labels(g, font, null, playerInventoryTitle);
+            return;
+        }
         GuiBigSC.labels(
                 g,
                 font,
@@ -405,6 +433,34 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         if (WaterWheelViewSC.handles(type)) {
             WaterWheelViewSC.renderCustomTooltips(
                     g, font, menu, powerWidget, mouseX, mouseY, mx, my
+            );
+            return;
+        }
+        if (TurbineGeneratorViewSC.handles(type)) {
+            TurbineGeneratorViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            );
+            return;
+        }
+        if (WindRtgGeneratorViewSC.handles(type)) {
+            WindRtgGeneratorViewSC.renderTooltip(
+                    g, font, menu, powerWidget, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            );
+            return;
+        }
+        if (HvGeneratorViewSC.handles(type)) {
+            HvGeneratorViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            );
+            return;
+        }
+        if (HighTierReactorViewSC.handles(type)) {
+            HighTierReactorViewSC.renderTooltip(
+                    g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
             );
             return;
         }
@@ -583,8 +639,31 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             return super.mouseClicked(mouseX, mouseY, button);
         }
 
-        if (SolarPanelViewSC.handles(menu.getSyncedGeneratorType())
-                || WaterWheelViewSC.handles(menu.getSyncedGeneratorType())) {
+        GeneratorType clickType = menu.getSyncedGeneratorType();
+        if (SolarPanelViewSC.handles(clickType)
+                || WaterWheelViewSC.handles(clickType)
+                || WindRtgGeneratorViewSC.handles(clickType)) {
+            if (powerWidget.mouseClicked(
+                    mouseX, mouseY, button, leftPos, topPos, menu.containerId, menu.getBlockPos()
+            )) {
+                return true;
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
+        if (TurbineGeneratorViewSC.handles(clickType)
+                || HvGeneratorViewSC.handles(clickType)
+                || HighTierReactorViewSC.handles(clickType)) {
+            boolean handled = false;
+            if (TurbineGeneratorViewSC.handles(clickType)) {
+                handled = TurbineGeneratorViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (HvGeneratorViewSC.handles(clickType)) {
+                handled = HvGeneratorViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            } else if (HighTierReactorViewSC.handles(clickType)) {
+                handled = HighTierReactorViewSC.mouseClicked(menu, clearArm, mouseX, mouseY, button, leftPos, topPos, hasShiftDown());
+            }
+            if (handled) {
+                return true;
+            }
             if (powerWidget.mouseClicked(
                     mouseX, mouseY, button, leftPos, topPos, menu.containerId, menu.getBlockPos()
             )) {

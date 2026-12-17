@@ -169,9 +169,8 @@ public final class Phase7MenusSC {
         public ArmorStationMenu(int id, Inventory inv, ArmorStationBlockEntity be) {
             super(SCContent7.ARMOR_STATION_MENU.get(), id, inv, be);
             IItemHandler items = be.getItemInventory();
-            grid(items, 0, 4, 2, 44, 28);
-            grid(items, 4, 1, 1, 98, 28);
-            grid(items, 5, 1, 1, 98, 46);
+            grid(items, 0, 4, 2, 13, 30);
+            grid(items, 4, 2, 2, 13, 74);
             finish(inv, be.getUpgradeInventory());
         }
 
@@ -199,8 +198,8 @@ public final class Phase7MenusSC {
         public SingularStationMenu(int id, Inventory inv, SingularStationBlockEntity be) {
             super(SCContent7.SINGULAR_STATION_MENU.get(), id, inv, be);
             IItemHandler items = be.getItemInventory();
-            grid(items, 0, 4, 2, 40, 26);
-            grid(items, 4, 4, 2, 84, 26);
+            grid(items, 0, 4, 2, 13, 30);
+            grid(items, 4, 4, 2, 13, 74);
             finish(inv, be.getUpgradeInventory());
         }
 

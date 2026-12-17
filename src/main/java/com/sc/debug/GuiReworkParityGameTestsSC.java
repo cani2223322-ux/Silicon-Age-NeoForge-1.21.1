@@ -1,0 +1,295 @@
+package com.sc.debug;
+
+import com.sc.SiliconAgeMod;
+import com.sc.block.ArmorStationsAndBlocksSC.ArmorStationBlockEntity;
+import com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity;
+import com.sc.block.BlockFarmSC.FarmBlockEntity;
+import com.sc.block.BlockReplicatorSC.ReplicatorBlockEntity;
+import com.sc.blockentity.BlockEntityGeneratorSC;
+import com.sc.blockentity.BlockEntityMachineSC;
+import com.sc.energy.GeneratorType;
+import com.sc.energy.Tier;
+import com.sc.init.*;
+import com.sc.machine.MachineType;
+import com.sc.menu.GeneratorMenu;
+import com.sc.menu.MachineMenu;
+import com.sc.menu.Phase5MenusSC.FarmMenu;
+import com.sc.menu.Phase5MenusSC.ReplicatorMenu;
+import com.sc.menu.Phase7MenusSC.ArmorStationMenu;
+import com.sc.menu.Phase7MenusSC.SingularStationMenu;
+import com.sc.menu.SCMenuLayout;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(SiliconAgeMod.MODID)
+@PrefixGameTestTemplate(false)
+public final class GuiReworkParityGameTestsSC {
+    private GuiReworkParityGameTestsSC() {}
+
+    // Read-only: локальная сборка и GameTest не запускались.
+    // Фабрики блоков и формат legacy NBT требуют проверки в проекте.
+
+    private static void check(GameTestHelper h, boolean ok, String message) {
+        h.assertTrue(ok, message);
+    }
+
+    private static <T> T place(GameTestHelper h, int index, Block block, Class<T> type) {
+        var pos = new BlockPos(1 + index % 3, 1, 1 + index / 3);
+        h.setBlock(pos, block);
+        var be = h.getLevel().getBlockEntity(h.absolutePos(pos));
+        check(h, type.isInstance(be), "Expected " + type.getSimpleName() + " at " + pos);
+        return type.cast(be);
+    }
+
+    private static void visible(GameTestHelper h, AbstractContainerMenu menu,
+                                int index, boolean expected, String name) {
+        var slot = menu.getSlot(index);
+        boolean valid = expected ? slot.x >= 0 && slot.y >= 0 : slot.x < -1000;
+        check(h, valid, name + " slot " + index + " expected "
+                + (expected ? "visible" : "hidden")
+                + ", got (" + slot.x + ", " + slot.y + ")");
+    }
+
+    private static void battery(GameTestHelper h, AbstractContainerMenu menu,
+                                int index, String name) {
+        var slot = menu.getSlot(index);
+        check(h, slot.x == SCMenuLayout.BATTERY_X && slot.y == SCMenuLayout.BATTERY_Y,
+                name + " battery at (" + slot.x + ", " + slot.y + ")");
+    }
+
+    private static void layout(GameTestHelper h, AbstractContainerMenu menu,
+                               int working, String name) {
+        check(h, menu.slots.size() == working + 4 + 36,
+                name + " unexpected slot count " + menu.slots.size());
+        for (int i = 0; i < 4; i++) {
+            var slot = menu.getSlot(working + i);
+            check(h, slot.x == SCMenuLayout.UPG_X + i * 18
+                    && slot.y == SCMenuLayout.UPG_Y, name + " upgrade slot " + i);
+        }
+        for (int i = working + 4; i < menu.slots.size(); i++)
+            visible(h, menu, i, true, name);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void generatorMenusAndCreativeDirectTierSelection(GameTestHelper h) {
+        var player = h.makeMockPlayer(GameType.SURVIVAL);
+        var types = new GeneratorType[]{
+                GeneratorType.STEAM_TURBINE, GeneratorType.WIND_TURBINE,
+                GeneratorType.RTG, GeneratorType.GEOTHERMAL,
+                GeneratorType.FUSION_REACTOR, GeneratorType.CREATIVE
+        };
+
+        for (int i = 0; i < types.length; i++) {
+            var type = types[i];
+            var gen = place(h, i, SCContent4.generatorBlock(type).get(),
+                    BlockEntityGeneratorSC.class);
+            check(h, gen.getGeneratorType() == type, "Wrong generator " + type);
+            var menu = new GeneratorMenu(null, 1, player.getInventory(), gen);
+            String name = type.name();
+            check(h, menu.slots.size() == 43, name + " slot count");
+            battery(h, menu, 2, name);
+
+            int shown = switch (type) {
+                case STEAM_TURBINE, CREATIVE -> 0;
+                case WIND_TURBINE, GEOTHERMAL -> 1;
+                default -> 2;
+            };
+            for (int j = 0; j < 2; j++)
+                visible(h, menu, j, j < shown, name);
+
+            if (type == GeneratorType.CREATIVE) {
+                for (int j = 3; j <= 6; j++)
+                    visible(h, menu, j, false, name);
+                gen.setCreativeTier(Tier.LV);
+                check(h, gen.getCreativeTier() == Tier.LV, "Creative LV selection");
+                gen.setCreativeTier(Tier.HV);
+                check(h, gen.getCreativeTier() == Tier.HV, "Creative HV selection");
+            } else {
+                layout(h, menu, 3, name);
+            }
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void machineTypeSmelterFixAndMenuSlotParity(GameTestHelper h) {
+        check(h, !MachineType.KILN.isSmelter(), "Kiln classified as smelter");
+        check(h, !MachineType.BLAST_FURNACE.isSmelter(), "Blast furnace classified as smelter");
+        check(h, MachineType.ELECTRIC_FURNACE.isSmelter(), "Electric furnace classification");
+        check(h, MachineType.INDUCTION_FURNACE.isSmelter(), "Induction furnace classification");
+        check(h, MachineType.ELECTRIC_FURNACE.smeltStreams() == 1, "Electric streams");
+        check(h, MachineType.INDUCTION_FURNACE.smeltStreams() == 2, "Induction streams");
+
+        var player = h.makeMockPlayer(GameType.SURVIVAL);
+        var types = new MachineType[]{
+                MachineType.ELECTRIC_FURNACE, MachineType.INDUCTION_FURNACE,
+                MachineType.WATER_PUMP, MachineType.ORE_WASHER,
+                MachineType.KILN, MachineType.BLAST_FURNACE, MachineType.PLANTATION
+        };
+
+        for (int i = 0; i < types.length; i++) {
+            var type = types[i];
+            var be = place(h, i, SCContent4.machineBlock(type).get(),
+                    BlockEntityMachineSC.class);
+            check(h, be.getMachineType() == type, "Wrong machine " + type);
+            var menu = new MachineMenu(null, 1, player.getInventory(), be);
+            String name = type.name();
+            layout(h, menu, 7, name);
+            battery(h, menu, 6, name);
+
+            int shown = switch (type) {
+                case ELECTRIC_FURNACE -> 1;
+                case INDUCTION_FURNACE -> 2;
+                case WATER_PUMP -> 0;
+                default -> 3;
+            };
+            for (int j = 0; j < 3; j++) {
+                visible(h, menu, j, j < shown, name);
+                visible(h, menu, j + 3, j < shown, name);
+                check(h, !menu.getSlot(j + 3).mayPlace(new ItemStack(Items.STONE)),
+                        name + " writable output " + (j + 3));
+            }
+
+            if (type == MachineType.PLANTATION) {
+                be.centrePlant();
+                be.changePlantOffset(0, 2);
+                be.changePlantOffset(1, -3);
+                check(h, be.getPlantOffX() == 2 && be.getPlantOffZ() == -3,
+                        "Plantation offsets");
+                be.centrePlant();
+                check(h, be.getPlantOffX() == 0 && be.getPlantOffZ() == 0,
+                        "Plantation centre");
+                boolean before = be.isPlantShowing();
+                be.togglePlantShow();
+                check(h, be.isPlantShowing() != before, "Plantation show toggle");
+                be.togglePlantShow();
+                check(h, be.isPlantShowing() == before, "Plantation show restore");
+            }
+        }
+        h.succeed();
+    }
+
+    private static CompoundTag findFarmInventory(CompoundTag tag) {
+        if (tag.getInt("Size") == 17 && tag.contains("Items", Tag.TAG_LIST))
+            return tag;
+        for (String key : tag.getAllKeys()) {
+            if (tag.contains(key, Tag.TAG_COMPOUND)) {
+                var found = findFarmInventory(tag.getCompound(key));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void farm17SlotParityAndLegacyNbtMigration(GameTestHelper h) {
+        var player = h.makeMockPlayer(GameType.SURVIVAL);
+        Block[] blocks = {
+                SCContent5.AUTOFARM.get(), SCContent5.TREEFARM.get(),
+                SCContent5.LIVESTOCK.get()
+        };
+
+        for (int i = 0; i < blocks.length; i++) {
+            var farm = place(h, i, blocks[i], FarmBlockEntity.class);
+            var inv = farm.getItemInventory();
+            boolean livestock = i == 2;
+            String name = farm.getFarmKind().name();
+            check(h, inv.getSlots() == 17, name + " inventory size");
+            var menu = new FarmMenu(null, 1, player.getInventory(), farm);
+            layout(h, menu, 17, name);
+
+            for (int j = 0; j < 16; j++)
+                visible(h, menu, j, true, name);
+            visible(h, menu, 16, !livestock, name);
+
+            var extra = new ItemStack(livestock ? Items.SHEARS : Items.BONE_MEAL);
+            for (int j = 15; j <= (livestock ? 15 : 16); j++) {
+                check(h, inv.isItemValid(j, extra), name + " invalid extra slot " + j);
+                check(h, menu.getSlot(j).mayPlace(extra), name + " menu rejects " + j);
+                check(h, inv.insertItem(j, extra.copy(), true).isEmpty(),
+                        name + " insertion rejected " + j);
+            }
+            if (livestock) {
+                check(h, inv.getSlotLimit(15) == 1, "Livestock shears limit");
+                check(h, menu.getSlot(15).getMaxStackSize() == 1, "Menu shears limit");
+                check(h, !menu.getSlot(16).mayPlace(extra), "Hidden slot writable");
+            }
+
+            farm.centreOffsets();
+            for (int j = 0; j < 10; j++) {
+                farm.changeOffset(0, 1);
+                farm.changeOffset(2, -1);
+            }
+            check(h, farm.getOffX() == 4 && farm.getOffZ() == -4, name + " offset clamp");
+            for (int j = 0; j < 10; j++) {
+                farm.changeOffset(0, -1);
+                farm.changeOffset(2, 1);
+            }
+            check(h, farm.getOffX() == -4 && farm.getOffZ() == 4, name + " reverse clamp");
+            farm.centreOffsets();
+            check(h, farm.getOffX() == 0 && farm.getOffZ() == 0, name + " centre");
+
+            var registries = h.getLevel().registryAccess();
+            var legacy = farm.saveWithoutMetadata(registries);
+            var inventoryTag = findFarmInventory(legacy);
+            check(h, inventoryTag != null, name + " missing serialized 17-slot inventory");
+            inventoryTag.putInt("Size", 15);
+
+            var saved = new ItemStack(Items.WHEAT, 7);
+            var entry = (CompoundTag) saved.save(registries);
+            entry.putInt("Slot", 6);
+            inventoryTag.getList("Items", Tag.TAG_COMPOUND).add(entry);
+            farm.loadWithComponents(legacy, registries);
+
+            var restored = farm.getItemInventory();
+            check(h, restored.getSlots() == 17, name + " legacy inventory not expanded");
+            var output = restored.getStackInSlot(6);
+            check(h, output.is(Items.WHEAT) && output.getCount() == 7,
+                    name + " legacy output lost");
+            check(h, restored.getStackInSlot(15).isEmpty()
+                    && restored.getStackInSlot(16).isEmpty(), name + " legacy extra slots");
+            check(h, restored.insertItem(15, extra.copy(), true).isEmpty(),
+                    name + " migrated extra slot unusable");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void specializedMenusReplicatorArmorAndSingularParity(GameTestHelper h) {
+        var inv = h.makeMockPlayer(GameType.SURVIVAL).getInventory();
+        var rep = place(h, 0, SCContent5.REPLICATOR.get(), ReplicatorBlockEntity.class);
+        var arm = place(h, 1, SCContent7.ARMOR_STATION.get(), ArmorStationBlockEntity.class);
+        var sing = place(h, 2, SCContent7.SINGULAR_STATION.get(), SingularStationBlockEntity.class);
+
+        var replicator = new ReplicatorMenu(null, 1, inv, rep);
+        var armor = new ArmorStationMenu(1, inv, arm);
+        var singular = new SingularStationMenu(1, inv, sing);
+
+        layout(h, replicator, 6, "Replicator");
+        battery(h, replicator, 5, "Replicator");
+        for (int i = 0; i < 5; i++)
+            visible(h, replicator, i, true, "Replicator");
+        for (int i : new int[]{1, 3})
+            check(h, !replicator.getSlot(i).mayPlace(new ItemStack(Items.DIAMOND)),
+                    "Replicator writable output " + i);
+
+        layout(h, armor, 6, "Armor station");
+        layout(h, singular, 8, "Singular station");
+        for (int i = 0; i < 6; i++)
+            visible(h, armor, i, true, "Armor station");
+        for (int i = 0; i < 8; i++)
+            visible(h, singular, i, true, "Singular station");
+
+        h.succeed();
+    }
+}

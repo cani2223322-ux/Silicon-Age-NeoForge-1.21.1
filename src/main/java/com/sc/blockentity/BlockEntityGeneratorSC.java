@@ -186,6 +186,12 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         invalidateNetwork();
     }
 
+    public void setCreativeTier(Tier tier) {
+        if (generatorType != GeneratorType.CREATIVE || tier == null) return;
+        creativeTier = tier;
+        invalidateNetwork();
+    }
+
     public boolean clearTank(int idx) {
         FluidTank tank = switch (idx) {
             case 0 -> fuelTankA;

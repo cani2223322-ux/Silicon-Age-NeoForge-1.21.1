@@ -90,6 +90,9 @@ public class BlockFarmSC extends Block implements EntityBlock {
         private int mode, herdLimit=10, offX, offY, offZ, doneOps, cursor, inZoneCount;
         private boolean fatten, showing, activeTick;
         private final ItemStackHandler items = new ItemStackHandler(TOTAL_SLOTS) {
+            @Override public int getSlotLimit(int slot) {
+                return (getFarmKind() == FarmKind.LIVESTOCK && slot == SLOT_EXTRA_0) ? 1 : super.getSlotLimit(slot);
+            }
             @Override protected void onContentsChanged(int slot) { setChanged(); }
         };
         private final IItemHandler automationItems = new IItemHandler() {
