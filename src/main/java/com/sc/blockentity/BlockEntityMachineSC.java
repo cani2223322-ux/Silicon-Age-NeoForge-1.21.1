@@ -57,6 +57,7 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
     private int plantOffX;
     private int plantOffZ;
     private boolean plantShowing;
+    private boolean keepWarm;
     private int plantTreeCount;
     private final int[] smeltProgress = new int[2];
     private final String[] smeltIds = {"", ""};
@@ -169,6 +170,12 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
     public int getPlantOffX() { return plantOffX; }
     public int getPlantOffZ() { return plantOffZ; }
     public boolean isPlantShowing() { return plantShowing; }
+    public boolean isKeepWarm() { return keepWarm; }
+    public void toggleKeepWarm() {
+        if (machineType != MachineType.INDUCTION_FURNACE) return;
+        keepWarm = !keepWarm;
+        markDirtyAndSync();
+    }
     public int getPlantTreeCount() { return plantTreeCount; }
 
     public int getPumpFacesMask() {
@@ -313,8 +320,18 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
             else if (type.isPlantation()) active = be.plantation(level, pos);
             else active = be.process(level);
         }
+        boolean keepingWarm = false;
+        if (!active && be.machineType == MachineType.INDUCTION_FURNACE
+                && be.isEffectivePowerOn() && be.keepWarm && be.energyStored >= 2L) {
+            be.consumeEnergyInternal(2L);
+            keepingWarm = true;
+            if (be.heat < 100 && level.getGameTime() % 4L == 0L) {
+                be.heat = Math.min(100, be.heat + 1);
+            }
+            be.setChanged();
+        }
         be.activeTick = active;
-        if (!active && be.heat > 0 && level.getGameTime() % 6 == 0) {
+        if (!active && !keepingWarm && be.heat > 0 && level.getGameTime() % 6 == 0) {
             be.heat = Math.max(0, be.heat - 1 - be.upgradeCount(UpgradeType.HEAT_SINK));
             if (be.heat <= 70) be.coolingDown = false;
             be.setChanged();
@@ -801,6 +818,7 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         tag.putInt("PlantOffX", plantOffX);
         tag.putInt("PlantOffZ", plantOffZ);
         tag.putBoolean("PlantShowing", plantShowing);
+        tag.putBoolean("KeepWarm", keepWarm);
         tag.putInt("PlantTrees", plantTreeCount);
         tag.putString("Recipe", recipeId);
         for (int i = 0; i < 2; i++) {
@@ -827,6 +845,7 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         plantOffX = Math.clamp(tag.getInt("PlantOffX"), -4, 4);
         plantOffZ = Math.clamp(tag.getInt("PlantOffZ"), -4, 4);
         plantShowing = tag.getBoolean("PlantShowing");
+        keepWarm = tag.getBoolean("KeepWarm");
         plantTreeCount = Math.clamp(tag.getInt("PlantTrees"), 0, 99);
         recipeId = tag.getString("Recipe");
         for (int i = 0; i < 2; i++) {

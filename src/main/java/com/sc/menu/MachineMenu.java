@@ -38,6 +38,7 @@ public class MachineMenu extends AbstractContainerMenu
     public static final int BTN_PLANT_Z_PLUS = 23;
     public static final int BTN_PLANT_CENTRE = 24;
     public static final int BTN_PLANT_SHOW = 25;
+    public static final int BTN_TOGGLE_KEEP_WARM = 26;
 
     private static final int INPUT_START = 0;
     private static final int OUTPUT_START = 3;
@@ -47,7 +48,7 @@ public class MachineMenu extends AbstractContainerMenu
     private static final int HOTBAR_START = 38;
     private static final int PLAYER_END = 47;
 
-    private static final int STATE_SIZE = 22;
+    private static final int STATE_SIZE = 23;
     private static final int TANK_COUNT = 4;
     private static final double MAX_DISTANCE_SQR = 64.0D;
 
@@ -274,7 +275,8 @@ public class MachineMenu extends AbstractContainerMenu
                 machine.getPumpFacesMask(),
                 machine.getPlantOffX(),
                 machine.getPlantOffZ(),
-                (machine.getPlantTreeCount() << 1) | (machine.isPlantShowing() ? 1L : 0L)
+                (machine.getPlantTreeCount() << 1) | (machine.isPlantShowing() ? 1L : 0L),
+                machine.isKeepWarm() ? 1L : 0L
         };
 
         List<SimpleFluidContent> fluids = List.of(
@@ -416,6 +418,10 @@ public class MachineMenu extends AbstractContainerMenu
         return (int) Math.clamp(syncedState[21] >> 1, 0L, 99L);
     }
 
+    public boolean isSyncedKeepWarm() {
+        return syncedState[22] == 1L;
+    }
+
     public FluidStack getSyncedFluid(int index) {
         if (index < 0 || index >= syncedFluids.size()) {
             return FluidStack.EMPTY;
@@ -494,6 +500,12 @@ public class MachineMenu extends AbstractContainerMenu
                 case BTN_PLANT_Z_PLUS -> machine.changePlantOffset(1, 1);
                 case BTN_PLANT_CENTRE -> machine.centrePlant();
                 case BTN_PLANT_SHOW -> machine.togglePlantShow();
+                case BTN_TOGGLE_KEEP_WARM -> {
+                    if (machine.getMachineType() != MachineType.INDUCTION_FURNACE) {
+                        return;
+                    }
+                    machine.toggleKeepWarm();
+                }
 
                 default -> {
                     return;

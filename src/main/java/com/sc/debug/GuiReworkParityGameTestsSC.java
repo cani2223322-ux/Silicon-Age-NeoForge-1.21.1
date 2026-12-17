@@ -405,6 +405,35 @@ public final class GuiReworkParityGameTestsSC {
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
+    public static void inductionFurnaceKeepWarmPreservesHeat(GameTestHelper h) {
+        var furnace = place(h, 0, SCContent4.machineBlock(MachineType.INDUCTION_FURNACE).get(),
+                BlockEntityMachineSC.class);
+        check(h, !furnace.isKeepWarm(), "Keep-warm should default to off");
+
+        furnace.toggleKeepWarm();
+        check(h, furnace.isKeepWarm(), "Keep-warm toggle failed");
+
+        var registries = h.getLevel().registryAccess();
+        var saved = furnace.saveWithoutMetadata(registries);
+        furnace.toggleKeepWarm();
+        check(h, !furnace.isKeepWarm(), "Keep-warm did not disable");
+
+        furnace.loadWithComponents(saved, registries);
+        check(h, furnace.isKeepWarm(), "Keep-warm did not persist in NBT");
+
+        furnace.setEnergyStoredDirect(10_000L);
+        furnace.setPowerOn(true);
+        long energyBefore = furnace.getEnergyStored();
+
+        h.runAfterDelay(20, () -> {
+            check(h, furnace.isKeepWarm(), "Keep-warm reset during tick");
+            check(h, furnace.getHeat() > 0, "Keep-warm did not heat up furnace, heat=" + furnace.getHeat());
+            check(h, furnace.getEnergyStored() < energyBefore, "Keep-warm did not consume EU");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
     public static void conduitCoaxialPlacementAndBuiltin16SlotItemFilter(GameTestHelper h) {
         check(h, com.sc.init.SCContent0.CABLE_COPPER_INSULATED.asItem() instanceof ItemConduitSC,
                 "Cable item is not ItemConduitSC");

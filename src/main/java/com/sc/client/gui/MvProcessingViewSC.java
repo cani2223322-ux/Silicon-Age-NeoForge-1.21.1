@@ -164,6 +164,22 @@ final class MvProcessingViewSC {
         );
 
         drawInductionChamber(g, x + 78, y + 25, time, working, power, heat);
+
+        // Keep-warm toggle button in the free top-right corner of the crucible card
+        boolean warm = menu.isSyncedKeepWarm();
+        int wx = x + 153;
+        int wy = y + 28;
+        int ww = 47;
+        int wh = 12;
+        boolean wHover = GuiBigSC.isOver(153, 28, ww, wh, mx, my);
+        int wBorder = warm ? (wHover ? 0xFFFFD070 : ORANGE) : (wHover ? 0xFF66B8D8 : 0xFF28485A);
+        g.fill(wx, wy, wx + ww, wy + wh, wBorder);
+        g.fillGradient(wx + 1, wy + 1, wx + ww - 1, wy + wh - 1,
+                warm ? 0xFF563210 : (wHover ? 0xFF1A3A4A : 0xFF11222E),
+                warm ? 0xFF2D1606 : DARK);
+        TextFitSC.drawCentered(g, font, "Подогрев", wx + ww / 2, wy + 2, ww - 4,
+                warm ? 0xFFFFE08A : MUTED);
+
         drawScope(g, font, menu, x + 78, y + 82, 125, 29, time, working, power);
     }
 
@@ -296,6 +312,10 @@ final class MvProcessingViewSC {
         double my = mouseY - y;
 
         if (type == MachineType.INDUCTION_FURNACE) {
+            if (GuiBigSC.isOver(153, 28, 47, 12, mx, my)) {
+                LVMachineViewHelperSC.sendButton(menu, MachineMenu.BTN_TOGGLE_KEEP_WARM);
+                return true;
+            }
             if (!GuiBigSC.isOver(XP_X, XP_Y, XP_W, XP_H, mx, my)) return false;
             if (menu.getSyncedStoredXp() >= 1.0F) {
                 LVMachineViewHelperSC.sendButton(menu, MachineMenu.BTN_TAKE_XP);
@@ -363,6 +383,14 @@ final class MvProcessingViewSC {
 
         List<Component> lines = new ArrayList<>();
         if (type == MachineType.INDUCTION_FURNACE
+                && GuiBigSC.isOver(153, 28, 47, 12, mx, my)) {
+            boolean warm = menu.isSyncedKeepWarm();
+            lines.add(Component.literal("Поддержание нагрева: " + (warm ? "ВКЛ" : "ВЫКЛ"))
+                    .withStyle(warm ? ChatFormatting.GOLD : ChatFormatting.GRAY));
+            lines.add(Component.literal("Расход на холостом ходу: 2 EU/t").withStyle(ChatFormatting.AQUA));
+            lines.add(Component.literal("Удерживает 100% нагрева для мгновенной плавки")
+                    .withStyle(ChatFormatting.GRAY));
+        } else if (type == MachineType.INDUCTION_FURNACE
                 && GuiBigSC.isOver(XP_X, XP_Y, XP_W, XP_H, mx, my)) {
             lines.add(Component.literal("Накопленный опыт").withStyle(ChatFormatting.GREEN));
             lines.add(Component.literal(String.format(

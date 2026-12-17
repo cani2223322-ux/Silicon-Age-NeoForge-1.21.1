@@ -57,22 +57,42 @@ final class DicingSawViewSC {
                 working ? progress : 0.0F, 12, 0xFF42DCFF);
         g.fill(x + 76, y + 25, x + 77, y + 112, 0xFF1F4D60);
 
+        // Layer 1: CNC gantry rails, silicon wafer chuck & coolant nozzle
         Gui25DSceneSC.draw(g, "dicing_saw", 176, 128,
                 x + 81, y + 25, 100, 56, working, powerOn);
 
+        // Layer 2: real sliding spindle carriage + diamond blade moving left-right along gantry rails!
+        int slideX = working ? Math.round((float) Math.sin(anim * 0.22F) * 14.0F) : 0;
+        int headX = x + 81 + slideX;
+        g.enableScissor(x + 81, y + 25, x + 181, y + 81);
+        try {
+            Gui25DSceneSC.draw(g, "dicing_saw_head", 176, 128,
+                    headX, y + 25, 100, 56, working, powerOn);
+        } finally {
+            g.disableScissor();
+        }
+
         if (working) {
-            int cx = x + 131;
-            int cy = y + 61;
+            int cx = x + 131 + slideX;
+            int cy = y + 59;
+
+            // Spinning diamond blade rim flicker & laser scribe line on wafer
+            int rimCol = (((int) (anim * 2.0F)) % 2 == 0) ? 0xCCF4FFFF : 0xAA66E6FF;
+            g.fill(cx - 1, cy - 8, cx + 1, cy + 2, rimCol);
+            g.fill(Math.min(x + 115, cx), cy + 1, Math.max(x + 115, cx), cy + 2, 0xAA56E8FF);
 
             Gui25DSceneSC.drawPulseAura(g, cx, cy, 4, anim, 0xFF42E8FF);
-            Gui25DSceneSC.drawSparks(g, cx, cy, 7, 4, anim, 0xFF64F4FF, 6);
+            Gui25DSceneSC.drawSparks(g, cx, cy, 7, 4, anim * 1.4F, 0xFF7AF6FF, 7);
 
             if (hasWater) {
-                for (int i = 0; i < 5; i++) {
-                    float t = (anim * 0.09F + i * 0.2F) % 1.0F;
-                    int px = cx + Math.round(13.0F * (1.0F - t));
-                    int py = cy - 11 + Math.round(11.0F * t);
-                    g.fill(px, py, px + 2, py + 2, 0x8842CFFF);
+                // Dynamic coolant spray from top-right nozzle (x+148, y+38) directly onto moving cut point (cx, cy)
+                int nozX = x + 148;
+                int nozY = y + 38;
+                for (int i = 0; i < 7; i++) {
+                    float t = (anim * 0.12F + i / 7.0F) % 1.0F;
+                    int px = nozX + Math.round((cx - nozX) * t);
+                    int py = nozY + Math.round((cy - nozY) * t);
+                    g.fill(px, py, px + 2, py + 2, 0x9942CFFF);
                     g.fill(px, py, px + 1, py + 1, 0xEED8FFFF);
                 }
             }

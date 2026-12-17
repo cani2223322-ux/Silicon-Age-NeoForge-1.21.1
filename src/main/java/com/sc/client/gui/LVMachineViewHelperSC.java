@@ -298,21 +298,22 @@ final class LVMachineViewHelperSC {
             int dimCol
     ) {
         int shaftH = Math.max(6, h - 6);
-        int litH = working ? Math.round(shaftH * progress) : 0;
+        int totalH = shaftH + 6;
+        int litRows = (working || progress > 0.0F)
+                ? Math.round(totalH * Math.clamp(progress, 0.0F, 1.0F))
+                : 0;
         for (int row = 0; row < shaftH; row++) {
-            boolean lit = row < litH;
+            boolean lit = row < litRows;
             boolean seg = (row % 3) != 2;
             int col = lit ? activeCol : (seg ? dimCol : 0xFF10202C);
             g.fill(cx - 2, y + row, cx + 3, y + row + 1, col);
         }
         int tipY = y + shaftH;
-        int tipCol = (working && progress > 0.75F) ? activeCol : dimCol;
-        g.fill(cx - 5, tipY, cx + 6, tipY + 1, tipCol);
-        g.fill(cx - 4, tipY + 1, cx + 5, tipY + 2, tipCol);
-        g.fill(cx - 3, tipY + 2, cx + 4, tipY + 3, tipCol);
-        g.fill(cx - 2, tipY + 3, cx + 3, tipY + 4, tipCol);
-        g.fill(cx - 1, tipY + 4, cx + 2, tipY + 5, tipCol);
-        g.fill(cx, tipY + 5, cx + 1, tipY + 6, tipCol);
+        for (int row = 0; row < 6; row++) {
+            int half = 5 - row;
+            int col = (shaftH + row) < litRows ? activeCol : dimCol;
+            g.fill(cx - half, tipY + row, cx + half + 1, tipY + row + 1, col);
+        }
     }
 
     static boolean renderCommonTooltips(

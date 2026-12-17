@@ -289,16 +289,39 @@ final class MvAssemblyViewSC {
             float time, float progress, boolean working, boolean powered
     ) {
         int cx = x + 62;
+        int sx = x;
+        int sy = y + 23;
 
+        // Layer 1: conveyor base, IC package die bed & twin robot arms
         Gui25DSceneSC.draw(g, "packager", 144, 144,
-                x, y + 23, 124, 60, working, powered);
+                sx, sy, 124, 60, working, powered);
 
+        // Moving conveyor belt rollers & glowing status dots while running
         if (working) {
-            int tipX = cx + Math.round(7 * (float) Math.sin(time * 0.22F));
-            int tipY = y + 56 + Math.round(2 * (float) Math.cos(time * 0.38F));
-            Gui25DSceneSC.drawPulseAura(g, tipX, tipY, 3, time, GOLD);
-            Gui25DSceneSC.drawSparks(g, tipX, tipY, 5, 3,
-                    time * 1.6F, 0xFFFFBA42, 5);
+            int step = ((int) (time * 1.4F)) % 6;
+            for (int rx = sx + 34 + step; rx < sx + 92; rx += 6) {
+                g.fill(rx, sy + 49, rx + 2, sy + 50, 0xAA66E6FF);
+            }
+        }
+
+        // Layer 2: real vertical reciprocating hydraulic press head + chip (moves down onto IC package!)
+        float pressCycle = working ? (0.5F - 0.5F * (float) Math.cos(time * 0.42F)) : 0.0F;
+        int pressDy = Math.round(pressCycle * 6.0F);
+        g.enableScissor(sx, sy, sx + 124, sy + 60);
+        try {
+            Gui25DSceneSC.draw(g, "packager_press", 144, 144,
+                    sx, sy + pressDy, 124, 60, working, powered);
+        } finally {
+            g.disableScissor();
+        }
+
+        // Soldering flash & golden sparks when the press stamps down onto the package
+        if (working && pressCycle > 0.65F) {
+            int tipX = cx - 2;
+            int tipY = sy + 36;
+            Gui25DSceneSC.drawPulseAura(g, tipX, tipY, 5, time, GOLD);
+            Gui25DSceneSC.drawSparks(g, tipX, tipY, 8, 4,
+                    time * 1.8F, 0xFFFFCA52, 7);
         }
 
         LVMachineViewHelperSC.drawOscilloscope(
