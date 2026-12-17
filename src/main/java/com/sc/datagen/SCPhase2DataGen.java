@@ -610,7 +610,7 @@ public final class SCPhase2DataGen {
                 .element()
                     .from(5.0F, 5.0F, 5.0F)
                     .to(11.0F, 11.0F, 11.0F)
-                    .allFaces((direction, face) -> face.texture("#all"))
+                    .allFaces((direction, face) -> face.texture("#all").uvs(0.0F, 0.0F, 16.0F, 16.0F))
                 .end();
 
         BlockModelBuilder arm = p.models()
@@ -620,7 +620,7 @@ public final class SCPhase2DataGen {
                 .element()
                     .from(5.0F, 5.0F, 0.0F)
                     .to(11.0F, 11.0F, 5.0F)
-                    .allFaces((direction, face) -> face.texture("#all"))
+                    .allFaces((direction, face) -> face.texture("#all").uvs(0.0F, 0.0F, 16.0F, 16.0F))
                 .end();
 
         // 1.7.10 ConduitRenderer.renderInventoryBlock 3D segment (arm + central core cube)
@@ -632,12 +632,14 @@ public final class SCPhase2DataGen {
                 .element()
                     .from(0.0F, 4.8F, 4.8F)
                     .to(16.0F, 11.2F, 11.2F)
-                    .allFaces((direction, face) -> face.texture("#arm"))
+                    .allFaces((direction, face) -> face
+                            .texture(direction.getAxis() == net.minecraft.core.Direction.Axis.X ? "#core" : "#arm")
+                            .uvs(0.0F, 0.0F, 16.0F, 16.0F))
                 .end()
                 .element()
                     .from(3.6F, 3.6F, 3.6F)
                     .to(12.4F, 12.4F, 12.4F)
-                    .allFaces((direction, face) -> face.texture("#core"))
+                    .allFaces((direction, face) -> face.texture("#core").uvs(0.0F, 0.0F, 16.0F, 16.0F))
                 .end();
         p.simpleBlockItem(block, inv);
 

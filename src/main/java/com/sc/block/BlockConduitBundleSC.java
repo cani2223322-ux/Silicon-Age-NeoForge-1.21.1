@@ -38,7 +38,10 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -61,6 +64,8 @@ public class BlockConduitBundleSC extends Block
             Block.box(4, 4, 4, 12, 12, 12);
 
     private static final VoxelShape[][] CHANNEL_SHAPES = createShapes();
+    private static final ThreadLocal<Boolean> COMPUTING_SHAPE =
+            ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private final Supplier<BlockEntityType<BlockEntityConduitBundleSC>>
             beTypeSupplier;
@@ -85,7 +90,10 @@ public class BlockConduitBundleSC extends Block
             Supplier<Item> tubeItemSupplier,
             BlockBehaviour.Properties properties
     ) {
-        super(properties.dynamicShape().noOcclusion());
+        super(properties.dynamicShape().noOcclusion()
+                .isRedstoneConductor((s, l, p) -> false)
+                .isSuffocating((s, l, p) -> false)
+                .isViewBlocking((s, l, p) -> false));
 
         this.beTypeSupplier = Objects.requireNonNull(beTypeSupplier);
         this.menuOpener = menuOpener;
@@ -223,34 +231,127 @@ public class BlockConduitBundleSC extends Block
             BlockGetter level,
             BlockPos pos
     ) {
+        if (COMPUTING_SHAPE.get()) {
+            return FALLBACK;
+        }
         if (!(level.getBlockEntity(pos)
                 instanceof BlockEntityConduitBundleSC be)) {
             return FALLBACK;
         }
 
-        VoxelShape result = Shapes.empty();
+        COMPUTING_SHAPE.set(Boolean.TRUE);
+        try {
+            VoxelShape result = Shapes.empty();
 
+            for (ConduitKind kind : KINDS) {
+                if (!be.hasChannel(kind)) {
+                    continue;
+                }
+
+                int mask = channelMask(be, kind);
+                VoxelShape channel = CHANNEL_SHAPES[kind.ordinal()][mask];
+
+                result = result.isEmpty()
+                        ? channel
+                        : Shapes.or(result, channel);
+            }
+
+            return result.isEmpty() ? FALLBACK : result;
+        } finally {
+            COMPUTING_SHAPE.set(Boolean.FALSE);
+        }
+    }
+
+    private static int channelMask(BlockEntityConduitBundleSC be, ConduitKind kind) {
+        int mask = 0;
+        for (Direction dir : DIRECTIONS) {
+            if (be.isVisuallyConnected(kind, dir)) {
+                mask |= 1 << dir.ordinal();
+            }
+        }
+        return mask;
+    }
+
+    @Override
+    public ItemStack getCloneItemStack(
+            BlockState state,
+            HitResult target,
+            LevelReader level,
+            BlockPos pos,
+            Player player
+    ) {
+        if (level.getBlockEntity(pos) instanceof BlockEntityConduitBundleSC be) {
+            ConduitKind picked = pickAimedChannel(be, pos, target);
+            if (picked != null) {
+                Item item = channelItem(be, picked);
+                if (item != null) {
+                    return new ItemStack(item);
+                }
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    @Nullable
+    private ConduitKind pickAimedChannel(
+            BlockEntityConduitBundleSC be,
+            BlockPos pos,
+            @Nullable HitResult target
+    ) {
+        ConduitKind only = null;
+        int count = 0;
+        for (ConduitKind kind : KINDS) {
+            if (be.hasChannel(kind)) {
+                only = kind;
+                count++;
+            }
+        }
+        if (count == 0) {
+            return null;
+        }
+        if (count == 1 || target == null) {
+            return only;
+        }
+
+        Vec3 hit = target.getLocation();
+        double lx = hit.x - pos.getX();
+        double ly = hit.y - pos.getY();
+        double lz = hit.z - pos.getZ();
+
+        ConduitKind best = only;
+        double bestDistSqr = Double.MAX_VALUE;
         for (ConduitKind kind : KINDS) {
             if (!be.hasChannel(kind)) {
                 continue;
             }
-
-            int mask = 0;
-
-            for (Direction dir : DIRECTIONS) {
-                if (be.isVisuallyConnected(kind, dir)) {
-                    mask |= 1 << dir.ordinal();
+            VoxelShape shape = CHANNEL_SHAPES[kind.ordinal()][channelMask(be, kind)];
+            for (var box : shape.toAabbs()) {
+                double dx = lx < box.minX ? box.minX - lx : (lx > box.maxX ? lx - box.maxX : 0.0D);
+                double dy = ly < box.minY ? box.minY - ly : (ly > box.maxY ? ly - box.maxY : 0.0D);
+                double dz = lz < box.minZ ? box.minZ - lz : (lz > box.maxZ ? lz - box.maxZ : 0.0D);
+                double d2 = dx * dx + dy * dy + dz * dz;
+                if (d2 < bestDistSqr) {
+                    bestDistSqr = d2;
+                    best = kind;
                 }
             }
-
-            VoxelShape channel = CHANNEL_SHAPES[kind.ordinal()][mask];
-
-            result = result.isEmpty()
-                    ? channel
-                    : Shapes.or(result, channel);
         }
+        return best;
+    }
 
-        return result.isEmpty() ? FALLBACK : result;
+    @Nullable
+    private Item channelItem(BlockEntityConduitBundleSC be, ConduitKind kind) {
+        return switch (kind) {
+            case CABLE -> {
+                CableType cable = be.getCable();
+                yield cable != null ? cableItemLookup.apply(cable) : null;
+            }
+            case PIPE -> {
+                PipeType pipe = be.getPipeType();
+                yield pipe != null ? pipeItemLookup.apply(pipe) : null;
+            }
+            case TUBE -> be.hasChannel(ConduitKind.TUBE) ? tubeItemSupplier.get() : null;
+        };
     }
 
     @Override

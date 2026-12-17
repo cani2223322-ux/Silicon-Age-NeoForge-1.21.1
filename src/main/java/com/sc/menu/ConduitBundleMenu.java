@@ -34,8 +34,8 @@ public class ConduitBundleMenu extends AbstractContainerMenu
     public static final int SIDE_COUNT = 6;
     public static final int SLOT_STEP = 18;
 
-    public static final int SPEED_SLOT_X = 186;
-    public static final int SPEED_SLOT_Y = 47;
+    public static final int SPEED_SLOT_X = 215;
+    public static final int SPEED_SLOT_Y = 58;
 
     public static final int FILTER_SET = 0;
     public static final int FILTER_CLEAR_SLOT = 1;

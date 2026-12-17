@@ -59,7 +59,7 @@ public class BlockPipeSC extends Block
             Supplier<BlockEntityType<BlockEntityPipeSC>> beTypeSupplier,
             BlockBehaviour.Properties properties
     ) {
-        super(properties);
+        super(properties.isRedstoneConductor((s, l, p) -> false));
 
         this.pipeType = Objects.requireNonNull(pipeType);
         this.beTypeSupplier = Objects.requireNonNull(beTypeSupplier);

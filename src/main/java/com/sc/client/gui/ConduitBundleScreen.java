@@ -3,6 +3,8 @@ package com.sc.client.gui;
 import com.sc.blockentity.BlockEntityConduitBundleSC;
 import com.sc.energy.CableType;
 import com.sc.energy.Tier;
+import com.sc.init.SCContent2;
+import com.sc.init.SCContent3;
 import com.sc.logistics.ConduitKind;
 import com.sc.logistics.ConduitMode;
 import com.sc.logistics.PipeType;
@@ -16,12 +18,16 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
 
@@ -37,29 +43,34 @@ public class ConduitBundleScreen extends AbstractContainerScreen<ConduitBundleMe
     private static final int HOLO_H = 117;
 
     private static final int SIDE_X = 11;
-    private static final int SIDE_Y = 24;
+    private static final int SIDE_Y = 23;
     private static final int SIDE_W = 18;
-    private static final int SIDE_H = 13;
+    private static final int SIDE_H = 12;
     private static final int SIDE_STEP = 19;
 
     private static final int TAB_X = 132;
-    private static final int TAB_Y = 24;
+    private static final int TAB_Y = 23;
     private static final int TAB_W = 34;
-    private static final int TAB_H = 13;
+    private static final int TAB_H = 12;
     private static final int TAB_STEP = 35;
 
+    private static final int TARGET_X = 11;
+    private static final int TARGET_Y = 37;
+    private static final int TARGET_W = 226;
+    private static final int TARGET_H = 14;
+
     private static final int MODE_X = 11;
-    private static final int MODE_Y = 41;
+    private static final int MODE_Y = 53;
     private static final int MODE_W = 98;
-    private static final int MODE_H = 14;
+    private static final int MODE_H = 13;
 
     private static final int RS_X = 113;
-    private static final int RS_Y = 41;
+    private static final int RS_Y = 53;
     private static final int RS_W = 68;
-    private static final int RS_H = 14;
+    private static final int RS_H = 13;
 
-    private static final int FLT_BTN_Y = 60;
-    private static final int FLT_BTN_H = 13;
+    private static final int FLT_BTN_Y = 68;
+    private static final int FLT_BTN_H = 12;
     private static final int BL_X = 11;
     private static final int BL_W = 84;
     private static final int NBT_X = 98;
@@ -69,7 +80,7 @@ public class ConduitBundleScreen extends AbstractContainerScreen<ConduitBundleMe
     private static final int CLR_W = 44;
 
     private static final int GRID_X = 12;
-    private static final int GRID_Y = 78;
+    private static final int GRID_Y = 83;
     private static final int GRID_STEP = 20;
     private static final int GRID_COLS = 8;
     private static final int GRID_ROWS = 2;
@@ -154,11 +165,12 @@ public class ConduitBundleScreen extends AbstractContainerScreen<ConduitBundleMe
 
         drawSideButtons(g, x, y, mx, my, side);
         drawChannelTabs(g, x, y, mx, my);
+        drawTargetBanner(g, x, y, side, hasChannel);
         drawModeAndRedstone(g, x, y, mx, my, side, hasChannel);
 
         if (selectedKind == ConduitKind.TUBE && menu.hasChannel(ConduitKind.TUBE)) {
-            TextFitSC.drawCentered(g, font, "Ускор.", x + ConduitBundleMenu.SPEED_SLOT_X + 8,
-                    y + ConduitBundleMenu.SPEED_SLOT_Y - 10, 34, GuiHoloSC.LABEL);
+            TextFitSC.drawCentered(g, font, "Уск.", x + ConduitBundleMenu.SPEED_SLOT_X - 14,
+                    y + ConduitBundleMenu.SPEED_SLOT_Y + 4, 24, GuiHoloSC.LABEL);
             boolean hasSpeed = !menu.getSlot(side.get3DDataValue()).getItem().isEmpty();
             GuiHoloSC.slot(g, x + ConduitBundleMenu.SPEED_SLOT_X, y + ConduitBundleMenu.SPEED_SLOT_Y, hasSpeed);
         }
@@ -186,12 +198,82 @@ public class ConduitBundleScreen extends AbstractContainerScreen<ConduitBundleMe
             g.fill(x + bx, y + SIDE_Y, x + bx + SIDE_W, y + SIDE_Y + SIDE_H, bg);
             int border = active ? 0xFF66E0FF : (hovered ? 0xFF9ACBD8 : 0xFF1F4658);
             g.renderOutline(x + bx, y + SIDE_Y, SIDE_W, SIDE_H, border);
-            TextFitSC.drawCentered(g, font, SIDE_SHORT[d], x + bx + SIDE_W / 2, y + SIDE_Y + 3,
+            TextFitSC.drawCentered(g, font, SIDE_SHORT[d], x + bx + SIDE_W / 2, y + SIDE_Y + 2,
                     SIDE_W - 2, active ? 0xFFFFFFFF : GuiHoloSC.VALUE);
-            if (menu.hasChannel(selectedKind) && menu.isSideConnected(selectedKind, dir)) {
+            boolean connected = menu.hasChannel(selectedKind) && menu.isSideConnected(selectedKind, dir);
+            NeighborInfo nb = neighborInfo(dir);
+            if (connected) {
                 g.fill(x + bx + SIDE_W - 3, y + SIDE_Y + 1, x + bx + SIDE_W - 1, y + SIDE_Y + 3, 0xFF5AE66E);
+            } else if (!nb.empty()) {
+                g.fill(x + bx + SIDE_W - 3, y + SIDE_Y + 1, x + bx + SIDE_W - 1, y + SIDE_Y + 3, 0xFFFFB84D);
             }
         }
+    }
+
+    private record NeighborInfo(String name, ItemStack icon, boolean empty) {}
+
+    private NeighborInfo neighborInfo(Direction dir) {
+        Level level = Minecraft.getInstance().level;
+        if (level == null) {
+            return new NeighborInfo("Неизвестно", ItemStack.EMPTY, true);
+        }
+        BlockPos np = menu.getMenuBlockPos().relative(dir);
+        BlockState state = level.getBlockState(np);
+        if (state.isAir()) {
+            return new NeighborInfo("Пусто", ItemStack.EMPTY, true);
+        }
+        if (level.getBlockEntity(np) instanceof BlockEntityConduitBundleSC nb) {
+            List<String> parts = new ArrayList<>(3);
+            ItemStack icon = ItemStack.EMPTY;
+            if (nb.hasChannel(ConduitKind.CABLE) && nb.getCable() != null) {
+                parts.add("Кабель");
+                if (icon.isEmpty()) icon = new ItemStack(SCContent2.cable(nb.getCable()).asItem());
+            }
+            if (nb.hasChannel(ConduitKind.PIPE) && nb.getPipeType() != null) {
+                parts.add("Труба");
+                if (icon.isEmpty()) icon = new ItemStack(SCContent3.PIPES.get(nb.getPipeType()).asItem());
+            }
+            if (nb.hasChannel(ConduitKind.TUBE)) {
+                parts.add("Пневмо");
+                if (icon.isEmpty()) icon = new ItemStack(SCContent3.TUBE_ITEM_PNEUMATIC.asItem());
+            }
+            String label = parts.isEmpty() ? "Узел коммуникаций" : "Узел (" + String.join(", ", parts) + ")";
+            return new NeighborInfo(label, icon, false);
+        }
+        String blockName = state.getBlock().getName().getString();
+        var item = state.getBlock().asItem();
+        ItemStack icon = item != Items.AIR ? new ItemStack(item) : ItemStack.EMPTY;
+        return new NeighborInfo(blockName, icon, false);
+    }
+
+    private void drawTargetBanner(GuiGraphics g, int x, int y, Direction side, boolean hasChannel) {
+        NeighborInfo nb = neighborInfo(side);
+        boolean connected = hasChannel && menu.isSideConnected(selectedKind, side);
+        int accent = connected ? 0xFF5AE66E : (nb.empty() ? 0xFF425A68 : 0xFFFFB84D);
+
+        int bx = x + TARGET_X;
+        int by = y + TARGET_Y;
+        g.fill(bx, by, bx + TARGET_W, by + TARGET_H, 0xFF0A1C27);
+        g.fill(bx, by, bx + 2, by + TARGET_H, accent);
+        g.renderOutline(bx, by, TARGET_W, TARGET_H, connected ? 0xFF285F6E : 0xFF1A3A4A);
+
+        int textX = bx + 6;
+        if (!nb.icon().isEmpty()) {
+            var pose = g.pose();
+            pose.pushPose();
+            pose.translate(bx + 5, by + 1, 0.0F);
+            pose.scale(0.75F, 0.75F, 1.0F);
+            g.renderItem(nb.icon(), 0, 0);
+            pose.popPose();
+            textX = bx + 20;
+        }
+
+        String status = connected ? "Подкл." : (nb.empty() ? "Нет блока" : "Откл.");
+        int statusW = 46;
+        String targetText = SIDE_FULL[side.get3DDataValue()] + " -> " + nb.name();
+        TextFitSC.draw(g, font, targetText, textX, by + 3, TARGET_W - (textX - bx) - statusW - 4,
+                nb.empty() ? GuiHoloSC.IDLE : (connected ? 0xFFE6FAFF : 0xFFFFE29A));
+        TextFitSC.drawCentered(g, font, status, bx + TARGET_W - statusW / 2 - 2, by + 3, statusW, accent);
     }
 
     private void drawChannelTabs(GuiGraphics g, int x, int y, int mx, int my) {
@@ -246,25 +328,26 @@ public class ConduitBundleScreen extends AbstractContainerScreen<ConduitBundleMe
         CableType ct = (ord >= 0 && ord < vals.length) ? vals[ord] : CableType.COPPER_INSULATED;
 
         int cx = x + 11;
-        int cy = y + 61;
+        int cy = y + 69;
         int cw = HOLO_W - 8;
-        int ch = 69;
+        int ch = 64;
         g.fill(cx, cy, cx + cw, cy + ch, 0xFF081722);
         g.renderOutline(cx, cy, cw, ch, 0xFF1D4356);
 
         TextFitSC.draw(g, font, "Энергокабель: " + cableNameRu(ct) + " [" + ct.tier.name() + "]",
-                cx + 6, cy + 6, cw - 12, CABLE_COLOR);
+                cx + 6, cy + 5, cw - 12, CABLE_COLOR);
         TextFitSC.draw(g, font, "Напряжение: " + formatSpaces(ct.tier.getVoltage()) + " EU/t",
-                cx + 6, cy + 19, cw - 12, 0xFF7BE8FF);
+                cx + 6, cy + 17, cw - 12, 0xFF7BE8FF);
         TextFitSC.draw(g, font, "Макс. поток: " + formatSpaces(ct.maxThroughput())
                         + " EU/t (" + ct.maxAmps + "A)",
-                cx + 6, cy + 31, cw - 12, GuiHoloSC.VALUE);
+                cx + 6, cy + 29, cw - 12, GuiHoloSC.VALUE);
         TextFitSC.draw(g, font, "Потери: " + ct.lossPerBlock + " EU/блок | "
                         + (ct.insulated ? "Изолированный" : "Оголённый (бьёт током!)"),
-                cx + 6, cy + 43, cw - 12, ct.insulated ? 0xFF8CFF9E : 0xFFFF8866);
-        TextFitSC.draw(g, font, "Сторона " + SIDE_FULL[side.get3DDataValue()] + ": "
-                        + (menu.isSideConnected(ConduitKind.CABLE, side) ? "подключена" : "нет контакта"),
-                cx + 6, cy + 56, cw - 12, GuiHoloSC.LABEL);
+                cx + 6, cy + 41, cw - 12, ct.insulated ? 0xFF8CFF9E : 0xFFFF8866);
+        NeighborInfo nb = neighborInfo(side);
+        TextFitSC.draw(g, font, SIDE_FULL[side.get3DDataValue()] + " -> " + nb.name() + " ("
+                        + (menu.isSideConnected(ConduitKind.CABLE, side) ? "подключена" : "нет контакта") + ")",
+                cx + 6, cy + 53, cw - 12, GuiHoloSC.LABEL);
     }
 
     private void drawBuiltInFilter(GuiGraphics g, int x, int y, int mx, int my, Direction side) {
@@ -331,18 +414,18 @@ public class ConduitBundleScreen extends AbstractContainerScreen<ConduitBundleMe
 
         // Right-side filter summary counter
         int count = countFilledSlots(side, isTube);
-        TextFitSC.draw(g, font, "Слотов: " + count + "/16", x + 174, y + 80, 62,
+        TextFitSC.draw(g, font, "Слотов: " + count + "/16", x + 174, y + 85, 62,
                 count > 0 ? 0xFF7BE8FF : GuiHoloSC.IDLE);
-        TextFitSC.draw(g, font, isTube ? "Предметы" : "Жидк./Газ", x + 174, y + 92, 62,
+        TextFitSC.draw(g, font, isTube ? "Предметы" : "Жидк./Газ", x + 174, y + 97, 62,
                 GuiHoloSC.LABEL);
         TextFitSC.draw(g, font, count == 0 ? "Всё разреш." : (bl ? "Запрет" : "Только они"),
-                x + 174, y + 104, 62, count == 0 ? GuiHoloSC.IDLE : blAccent);
+                x + 174, y + 109, 62, count == 0 ? GuiHoloSC.IDLE : blAccent);
 
         // Bottom hint line
         TextFitSC.draw(g, font,
                 isTube ? "ЛКМ с предметом: задать | ПКМ: очистить слот"
                         : "ЛКМ с ведром/ячейкой: задать жидкость | ПКМ: очистить",
-                x + 11, y + 123, HOLO_W - 12, GuiHoloSC.IDLE);
+                x + 11, y + 125, HOLO_W - 12, GuiHoloSC.IDLE);
     }
 
     private void drawFluidIcon(GuiGraphics g, int x, int y, FluidStack fluid) {
@@ -394,8 +477,11 @@ public class ConduitBundleScreen extends AbstractContainerScreen<ConduitBundleMe
             int bx = SIDE_X + d * SIDE_STEP;
             if (over(bx, SIDE_Y, SIDE_W, SIDE_H, mx, my)) {
                 Direction dir = Direction.from3DDataValue(d);
-                List<Component> tip = new ArrayList<>(3);
+                NeighborInfo nb = neighborInfo(dir);
+                List<Component> tip = new ArrayList<>(4);
                 tip.add(Component.literal("Сторона: " + SIDE_FULL[d]).withStyle(ChatFormatting.WHITE));
+                tip.add(Component.literal("Подключено к: " + nb.name())
+                        .withStyle(nb.empty() ? ChatFormatting.GRAY : ChatFormatting.GOLD));
                 if (menu.hasChannel(selectedKind)) {
                     tip.add(Component.literal("Режим: " + modeLabelRu(selectedKind, menu.getSyncedMode(selectedKind, dir)))
                             .withStyle(ChatFormatting.AQUA));

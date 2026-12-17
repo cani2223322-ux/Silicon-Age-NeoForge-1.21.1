@@ -559,4 +559,59 @@ public final class GuiReworkParityGameTestsSC {
             h.succeed();
         });
     }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void conduitBundleRedstoneNoStackOverflowAndPickBlock(GameTestHelper h) {
+        var block = com.sc.init.SCContent3.CONDUIT_BUNDLE.get();
+        var a = place(h, 0, block, BlockEntityConduitBundleSC.class);
+        var b = place(h, 1, block, BlockEntityConduitBundleSC.class);
+
+        check(h, a.addCable(CableType.COPPER_INSULATED), "Add cable A failed");
+        check(h, a.addPipe(PipeType.TITANIUM), "Add pipe A failed");
+        check(h, b.addCable(CableType.COPPER_INSULATED), "Add cable B failed");
+        check(h, b.addPipe(PipeType.TITANIUM), "Add pipe B failed");
+
+        // Cycle redstone modes to non-zero on facing sides (previously caused StackOverflowError)
+        a.cycleRedstoneMode(ConduitKind.CABLE, Direction.EAST);
+        b.cycleRedstoneMode(ConduitKind.CABLE, Direction.WEST);
+        a.cycleRedstoneMode(ConduitKind.PIPE, Direction.EAST);
+        b.cycleRedstoneMode(ConduitKind.PIPE, Direction.WEST);
+
+        var level = h.getLevel();
+        var posA = a.getBlockPos();
+        var stateA = level.getBlockState(posA);
+        check(h, !stateA.isRedstoneConductor(level, posA), "Conduit bundle must not be redstone conductor");
+        check(h, !stateA.getCollisionShape(level, posA).isEmpty(), "Collision shape empty");
+        check(h, a.isVisuallyConnected(ConduitKind.CABLE, Direction.EAST), "Cable visual link missing");
+        check(h, a.isVisuallyConnected(ConduitKind.PIPE, Direction.EAST), "Pipe visual link missing");
+
+        var player = h.makeMockPlayer(GameType.CREATIVE);
+        // Aim squarely at the titanium pipe center inside bundle A
+        var pipeHit = new net.minecraft.world.phys.BlockHitResult(
+                new net.minecraft.world.phys.Vec3(
+                        posA.getX() + 0.5D * (ConduitKind.PIPE.lo(0) + ConduitKind.PIPE.hi(0)),
+                        posA.getY() + 0.5D * (ConduitKind.PIPE.lo(1) + ConduitKind.PIPE.hi(1)),
+                        posA.getZ() + 0.5D * (ConduitKind.PIPE.lo(2) + ConduitKind.PIPE.hi(2))
+                ),
+                Direction.UP, posA, false
+        );
+        var pickedPipe = block.getCloneItemStack(stateA, pipeHit, level, posA, player);
+        check(h, pickedPipe.is(com.sc.init.SCContent3.PIPES.get(PipeType.TITANIUM).asItem()),
+                "Pick-block did not return titanium pipe: " + pickedPipe);
+
+        // Aim squarely at the insulated copper cable center inside bundle A
+        var cableHit = new net.minecraft.world.phys.BlockHitResult(
+                new net.minecraft.world.phys.Vec3(
+                        posA.getX() + 0.5D * (ConduitKind.CABLE.lo(0) + ConduitKind.CABLE.hi(0)),
+                        posA.getY() + 0.5D * (ConduitKind.CABLE.lo(1) + ConduitKind.CABLE.hi(1)),
+                        posA.getZ() + 0.5D * (ConduitKind.CABLE.lo(2) + ConduitKind.CABLE.hi(2))
+                ),
+                Direction.UP, posA, false
+        );
+        var pickedCable = block.getCloneItemStack(stateA, cableHit, level, posA, player);
+        check(h, pickedCable.is(com.sc.init.SCContent0.CABLE_COPPER_INSULATED.asItem()),
+                "Pick-block did not return copper cable: " + pickedCable);
+
+        h.succeed();
+    }
 }

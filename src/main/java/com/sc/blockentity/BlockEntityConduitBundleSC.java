@@ -703,23 +703,29 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
         BlockEntity neighbor = level.getBlockEntity(next);
 
         return switch (kind) {
-            case CABLE -> neighbor instanceof ICableNodeSC node
-                    ? node.canCableConnect(face)
-                    : level.getCapability(
-                            com.sc.capability.SCCapabilities.EU_BLOCK,
-                            next, face) != null;
+            case CABLE -> neighbor instanceof BlockEntityConduitBundleSC b
+                    ? b.hasChannel(CABLE) && b.getMode(CABLE, face).isConnected()
+                    : (neighbor instanceof ICableNodeSC node
+                            ? node.canCableConnect(face)
+                            : level.getCapability(
+                                    com.sc.capability.SCCapabilities.EU_BLOCK,
+                                    next, face) != null);
 
-            case PIPE -> neighbor instanceof IPipeNodeSC node
-                    ? node.getPipeType() == pipe && node.canPipeConnect(face)
-                    : level.getCapability(
-                            Capabilities.FluidHandler.BLOCK,
-                            next, face) != null;
+            case PIPE -> neighbor instanceof BlockEntityConduitBundleSC b
+                    ? b.getPipeType() == pipe && b.getMode(PIPE, face).isConnected()
+                    : (neighbor instanceof IPipeNodeSC node
+                            ? node.getPipeType() == pipe && node.canPipeConnect(face)
+                            : level.getCapability(
+                                    Capabilities.FluidHandler.BLOCK,
+                                    next, face) != null);
 
-            case TUBE -> neighbor instanceof ITubeNodeSC node
-                    ? node.hasTube() && node.canTubeConnect(face)
-                    : level.getCapability(
-                            Capabilities.ItemHandler.BLOCK,
-                            next, face) != null;
+            case TUBE -> neighbor instanceof BlockEntityConduitBundleSC b
+                    ? b.hasTube() && b.getMode(TUBE, face).isConnected()
+                    : (neighbor instanceof ITubeNodeSC node
+                            ? node.hasTube() && node.canTubeConnect(face)
+                            : level.getCapability(
+                                    Capabilities.ItemHandler.BLOCK,
+                                    next, face) != null);
         };
     }
 

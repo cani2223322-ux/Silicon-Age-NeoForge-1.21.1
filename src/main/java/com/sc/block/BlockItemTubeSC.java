@@ -54,7 +54,7 @@ public class BlockItemTubeSC extends Block
             Supplier<BlockEntityType<BlockEntityItemTubeSC>> beTypeSupplier,
             BlockBehaviour.Properties properties
     ) {
-        super(properties);
+        super(properties.isRedstoneConductor((s, l, p) -> false));
 
         this.beTypeSupplier = Objects.requireNonNull(beTypeSupplier);
 

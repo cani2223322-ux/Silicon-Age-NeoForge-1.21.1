@@ -65,7 +65,7 @@ public class BlockCableSC extends Block implements EntityBlock, SimpleWaterlogge
             Supplier<BlockEntityType<BlockEntityCableSC>> beTypeSupplier,
             BlockBehaviour.Properties properties
     ) {
-        super(properties);
+        super(properties.isRedstoneConductor((s, l, p) -> false));
 
         this.cableType = Objects.requireNonNull(cableType);
         this.beTypeSupplier = Objects.requireNonNull(beTypeSupplier);
