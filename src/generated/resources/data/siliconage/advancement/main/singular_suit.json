@@ -1,0 +1,33 @@
+{
+  "parent": "siliconage:main/exo",
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:armor_singular_chestplate"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "achievement.siliconage.singularSuit.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "siliconage:armor_singular_chestplate"
+    },
+    "title": {
+      "translate": "achievement.siliconage.singularSuit"
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

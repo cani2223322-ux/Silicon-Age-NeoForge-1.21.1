@@ -53,6 +53,7 @@ public abstract class BlockEntityBaseSC extends BlockEntity implements IDismantl
         setChanged();
 
         if (level != null && !level.isClientSide) {
+            com.sc.manual.HandbookAndCommandsSC.recordBlockUpdate(level, worldPosition, getBlockState());
             level.sendBlockUpdated(
                     worldPosition,
                     getBlockState(),

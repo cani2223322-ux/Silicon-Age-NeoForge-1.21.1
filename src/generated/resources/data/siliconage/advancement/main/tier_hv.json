@@ -1,0 +1,33 @@
+{
+  "parent": "siliconage:main/tier_mv",
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:energy_storage_hv"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "achievement.siliconage.tierHV.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "siliconage:energy_storage_hv"
+    },
+    "title": {
+      "translate": "achievement.siliconage.tierHV"
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

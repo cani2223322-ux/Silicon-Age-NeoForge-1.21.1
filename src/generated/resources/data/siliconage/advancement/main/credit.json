@@ -1,0 +1,33 @@
+{
+  "parent": "siliconage:main/start",
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:credit_chip"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "achievement.siliconage.credit.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "siliconage:credit_chip"
+    },
+    "title": {
+      "translate": "achievement.siliconage.credit"
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

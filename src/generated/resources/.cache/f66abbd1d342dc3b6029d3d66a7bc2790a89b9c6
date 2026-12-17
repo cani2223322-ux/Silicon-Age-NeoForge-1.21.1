@@ -1,4 +1,4 @@
-// 1.21.1	2026-12-17T04:13:16.9894918	Item Models: siliconage
+// 1.21.1	2026-12-17T04:22:55.4472333	Item Models: siliconage
 cc8704160cb1d2f7805413908663f4ea990c5983 assets/siliconage/models/item/al_foil.json
 d73c2809d06cac0732aa65439d0d136a41dd65ea assets/siliconage/models/item/al_frame.json
 8e7ede8d1fdae91764809f7db098be0693a2aa01 assets/siliconage/models/item/area_card.json
@@ -303,6 +303,7 @@ bd5c85b9ebd3ae27d90f2be596c7b226ac7fc2db assets/siliconage/models/item/lead_helm
 61ad7bf361d8f200cffbab9649bc0719938e997e assets/siliconage/models/item/liquid_he_cell.json
 0f932ed52e14eb820f5613cbc19567a9364719ba assets/siliconage/models/item/litho_module.json
 6864946496339ba2fa33cd2cf9ffab5f64345a44 assets/siliconage/models/item/li_blanket_module.json
+24f03a6107152111df5b37d4ed6c0988d77a977d assets/siliconage/models/item/manual.json
 63ec6c618a3a23eab4cab9c52d7d3250de9b516e assets/siliconage/models/item/marauder_spawn_egg.json
 11747fc5702dfb0f7a0221ffc3b2ae4c581a30f5 assets/siliconage/models/item/matter_capsule.json
 63ec6c618a3a23eab4cab9c52d7d3250de9b516e assets/siliconage/models/item/mimic_spawn_egg.json

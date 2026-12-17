@@ -1,0 +1,33 @@
+{
+  "parent": "siliconage:main/crystal",
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:silicon_material_si_wafer"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "achievement.siliconage.wafer.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "siliconage:silicon_material_si_wafer"
+    },
+    "title": {
+      "translate": "achievement.siliconage.wafer"
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

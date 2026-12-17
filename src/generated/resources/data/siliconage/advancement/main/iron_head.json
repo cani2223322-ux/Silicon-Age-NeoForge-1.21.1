@@ -1,0 +1,33 @@
+{
+  "parent": "siliconage:main/start",
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:drill_head_iron"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "achievement.siliconage.ironHead.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "siliconage:drill_head_iron"
+    },
+    "title": {
+      "translate": "achievement.siliconage.ironHead"
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

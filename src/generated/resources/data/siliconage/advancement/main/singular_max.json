@@ -1,0 +1,27 @@
+{
+  "parent": "siliconage:main/singular_suit",
+  "criteria": {
+    "runtime": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "achievement.siliconage.singularMax.desc"
+    },
+    "frame": "challenge",
+    "icon": {
+      "count": 1,
+      "id": "siliconage:armor_singular_helmet"
+    },
+    "title": {
+      "translate": "achievement.siliconage.singularMax"
+    }
+  },
+  "requirements": [
+    [
+      "runtime"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

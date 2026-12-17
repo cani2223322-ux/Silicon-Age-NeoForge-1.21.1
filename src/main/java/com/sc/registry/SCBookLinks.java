@@ -100,6 +100,14 @@ public final class SCBookLinks {
         return ENTRIES.get(Objects.requireNonNull(id, "id"));
     }
 
+    public static java.util.Map<ResourceLocation, String> allBindings() {
+        return java.util.Map.copyOf(ENTRIES);
+    }
+
+    public static boolean isTechnical(ResourceLocation id) {
+        return TECHNICAL_EXEMPT.contains(Objects.requireNonNull(id, "id"));
+    }
+
     /**
      * Checks registered content after block and item registration has completed.
      * Shared block and block-item identifiers appear only once.

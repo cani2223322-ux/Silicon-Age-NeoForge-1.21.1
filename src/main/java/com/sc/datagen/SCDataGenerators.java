@@ -108,6 +108,11 @@ public final class SCDataGenerators {
         );
 
         generator.addProvider(
+                event.includeServer(),
+                SCPhase11DataGen.createAdvancementProvider(output, lookup, existingFileHelper)
+        );
+
+        generator.addProvider(
                 event.includeClient(),
                 new SCBlockStateProvider(output, existingFileHelper)
         );
@@ -361,6 +366,7 @@ public final class SCDataGenerators {
             SCPhase8DataGen.addRecipes(recipeOutput);
             SCPhase9DataGen.addRecipes(recipeOutput);
             SCPhase10DataGen.addRecipes(recipeOutput);
+            SCPhase11DataGen.addRecipes(recipeOutput);
         }
 
         private void buildCraftingRecipes(RecipeOutput recipeOutput) {
@@ -735,6 +741,7 @@ public final class SCDataGenerators {
             SCPhase8DataGen.registerItemModels(this);
             SCPhase9DataGen.registerItemModels(this);
             SCPhase10DataGen.registerItemModels(this);
+            SCPhase11DataGen.registerItemModels(this);
         }
 
         public net.neoforged.neoforge.client.model.generators.ItemModelBuilder

@@ -1,0 +1,33 @@
+{
+  "parent": "siliconage:main/tier_sv",
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:bridge_controller"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "achievement.siliconage.bridge.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "siliconage:bridge_controller"
+    },
+    "title": {
+      "translate": "achievement.siliconage.bridge"
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

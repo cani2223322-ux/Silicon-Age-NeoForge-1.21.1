@@ -1,0 +1,33 @@
+{
+  "parent": "siliconage:main/singular_suit",
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:blade_singular"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "achievement.siliconage.singularTool.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "siliconage:blade_singular"
+    },
+    "title": {
+      "translate": "achievement.siliconage.singularTool"
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

@@ -1,0 +1,33 @@
+{
+  "parent": "siliconage:main/tier_ev",
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:manual"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "achievement.siliconage.fusion.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "siliconage:manual"
+    },
+    "title": {
+      "translate": "achievement.siliconage.fusion"
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

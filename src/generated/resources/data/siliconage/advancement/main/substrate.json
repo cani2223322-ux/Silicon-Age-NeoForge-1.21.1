@@ -1,0 +1,26 @@
+{
+  "parent": "siliconage:main/start",
+  "criteria": {
+    "runtime": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "achievement.siliconage.substrate.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "siliconage:embassy_ring"
+    },
+    "title": {
+      "translate": "achievement.siliconage.substrate"
+    }
+  },
+  "requirements": [
+    [
+      "runtime"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

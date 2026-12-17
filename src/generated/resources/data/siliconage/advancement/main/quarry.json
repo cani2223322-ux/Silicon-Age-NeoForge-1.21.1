@@ -1,0 +1,33 @@
+{
+  "parent": "siliconage:main/quarry_lv",
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:quarry_hv"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "achievement.siliconage.quarry.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "siliconage:quarry_hv"
+    },
+    "title": {
+      "translate": "achievement.siliconage.quarry"
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

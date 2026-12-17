@@ -1,0 +1,33 @@
+{
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "siliconage:manual"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "background": "siliconage:textures/block/substrate_rock_monocrystal.png",
+    "description": {
+      "translate": "achievement.siliconage.start.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "siliconage:manual"
+    },
+    "title": {
+      "translate": "achievement.siliconage.start"
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true
+}
