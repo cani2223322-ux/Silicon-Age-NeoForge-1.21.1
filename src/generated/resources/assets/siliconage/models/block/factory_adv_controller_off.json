@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "siliconage:block/factory_adv_controller_off",
+    "side": "siliconage:block/factory_adv_casing",
+    "top": "siliconage:block/factory_adv_casing"
+  }
+}

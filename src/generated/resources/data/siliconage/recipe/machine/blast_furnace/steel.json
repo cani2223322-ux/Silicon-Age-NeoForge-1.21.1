@@ -7,9 +7,14 @@
       }
     },
     {
-      "ingredient": {
-        "item": "siliconage:coke"
-      }
+      "ingredient": [
+        {
+          "item": "siliconage:coke"
+        },
+        {
+          "item": "siliconage:dust_carbon"
+        }
+      ]
     }
   ],
   "item_outputs": [

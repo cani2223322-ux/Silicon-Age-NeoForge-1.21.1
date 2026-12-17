@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:factory_elec_adv_casing"
+    },
+    "B": {
+      "item": "minecraft:copper_grate"
+    },
+    "C": {
+      "item": "siliconage:al_foil"
+    }
+  },
+  "pattern": [
+    "BBB",
+    "CAC",
+    "BBB"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:factory_elec_adv_radiator"
+  }
+}

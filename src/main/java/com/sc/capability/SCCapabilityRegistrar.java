@@ -311,5 +311,22 @@ public final class SCCapabilityRegistrar {
                     }
                 }
         );
+
+        // Phase 6 industrial plant capabilities (ONLY socket accepts EU; hatches expose item/fluid)
+        event.registerBlockEntity(
+                SCCapabilities.EU_BLOCK,
+                com.sc.init.SCContent6.FACTORY_SOCKET_BE.get(),
+                (be, side) -> be
+        );
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                com.sc.init.SCContent6.FACTORY_HATCH_BE.get(),
+                (be, side) -> be.getItemCapability()
+        );
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                com.sc.init.SCContent6.FACTORY_HATCH_BE.get(),
+                (be, side) -> be.getFluidCapability()
+        );
     }
 }

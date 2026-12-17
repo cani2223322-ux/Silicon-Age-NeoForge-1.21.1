@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:ingot_steel"
+    },
+    "B": {
+      "item": "siliconage:silicon_material_memory_chip"
+    },
+    "C": {
+      "item": "siliconage:steel_casing"
+    }
+  },
+  "pattern": [
+    "ABA",
+    "ACA",
+    "ABA"
+  ],
+  "result": {
+    "count": 4,
+    "id": "siliconage:factory_casing"
+  }
+}

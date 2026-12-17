@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:factory_adv_casing"
+    },
+    "B": {
+      "item": "siliconage:silicon_material_controller"
+    },
+    "C": {
+      "item": "siliconage:silicon_material_processor"
+    },
+    "D": {
+      "item": "siliconage:cable_tungsten"
+    },
+    "E": {
+      "item": "siliconage:sensor"
+    }
+  },
+  "pattern": [
+    "BCB",
+    "DAD",
+    "BEB"
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:factory_adv_controller"
+  }
+}

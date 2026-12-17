@@ -1,0 +1,259 @@
+package com.sc.debug;
+
+import com.sc.SiliconAgeMod;
+import com.sc.block.BlockFactoryPartSC;
+import com.sc.block.BlockFactoryPartSC.SocketBlockEntity;
+import com.sc.blockentity.BlockEntityFactoryControllerSC;
+import com.sc.capability.SCCapabilities;
+import com.sc.energy.*;
+import com.sc.init.*;
+import com.sc.machine.*;
+import com.sc.registry.SCBookLinks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.items.IItemHandler;
+
+import static com.sc.machine.MachineType.*;
+import static com.sc.machine.PlantPartKind.*;
+
+@GameTestHolder(SiliconAgeMod.MODID)
+@PrefixGameTestTemplate(false)
+public final class Phase6GameTestsSC {
+    private Phase6GameTestsSC() {}
+
+    private static void check(GameTestHelper h, boolean ok, String message) {
+        h.assertTrue(ok, message);
+    }
+
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(SiliconAgeMod.MODID, path);
+    }
+
+    private static Item item(GameTestHelper h, String path) {
+        Item result = BuiltInRegistries.ITEM.get(id(path));
+        check(h, result != Items.AIR, "Missing item " + path);
+        return result;
+    }
+
+    private static Fluid fluid(GameTestHelper h, String path) {
+        Fluid result = BuiltInRegistries.FLUID.get(id(path));
+        check(h, result != Fluids.EMPTY, "Missing fluid " + path);
+        return result;
+    }
+
+    private static BlockFactoryPartSC part(PlantKind kind, PlantPartKind type) {
+        return SCContent6.plantBlock(kind, type).get();
+    }
+
+    private static void put(GameTestHelper h, IItemHandler inv, int slot, Item item, int count) {
+        check(h, inv.insertItem(slot, new ItemStack(item, count), false).isEmpty(),
+                "Rejected " + item + " in slot " + slot);
+    }
+
+    private static int output(IItemHandler inv, Item item) {
+        for (int i = 12; i < 24; i++)
+            if (inv.getStackInSlot(i).is(item)) return i;
+        return -1;
+    }
+
+    private static void tick(BlockEntityFactoryControllerSC c) {
+        BlockEntityFactoryControllerSC.serverTick(
+                c.getLevel(), c.getBlockPos(), c.getBlockState(), c);
+    }
+
+    private static void runUntil(GameTestHelper h, BlockEntityFactoryControllerSC c,
+            java.util.function.BooleanSupplier done, String label) {
+        for (int i = 0; i < 20_000 && !done.getAsBoolean(); i++) {
+            c.setEnergyStoredDirect(c.getMaxEnergyStored());
+            tick(c);
+        }
+        check(h, done.getAsBoolean(), label + ", processed=" + c.getProcessedCount());
+    }
+
+    private static BlockEntityFactoryControllerSC build(GameTestHelper h,
+            PlantKind kind, int base, MachineType... machines) {
+        int side = kind.footprintSide(), mid = side / 2;
+        check(h, side == 5 || side == 7, "Unexpected footprint " + side);
+        check(h, base >= 1, "Invalid base Y");
+        BlockPos front = new BlockPos(mid, base + 1, 0);
+        for (int x = 0; x < side; x++)
+            for (int z = 0; z < side; z++)
+                for (int y = 0; y < 3; y++) {
+                    var p = new BlockPos(x, base + y, z);
+                    boolean shell = x == 0 || z == 0 || x == side - 1
+                            || z == side - 1 || y != 1;
+                    if (!shell) {
+                        h.setBlock(p, Blocks.AIR);
+                        continue;
+                    }
+                    if (p.equals(front)) {
+                        h.setBlock(p, part(kind, CONTROLLER).defaultBlockState()
+                                .setValue(BlockFactoryPartSC.FACING, Direction.NORTH));
+                        continue;
+                    }
+                    PlantPartKind type = CASING;
+                    if (kind == PlantKind.ORES && p.equals(front.west())) type = ITEM_HATCH;
+                    if ((kind == PlantKind.ORES || kind == PlantKind.CHEMISTRY)
+                            && p.equals(front.east())) type = FLUID_HATCH;
+                    if (kind == PlantKind.ORES && p.equals(front.below())) type = SOCKET;
+                    if (kind == PlantKind.ORES_ADV && p.equals(front.west())) type = SOCKET;
+                    if (kind == PlantKind.ELECTRONICS_ADV && y == 2 && z == 2
+                            && x >= 1 && x <= 4) type = RADIATOR;
+                    h.setBlock(p, part(kind, type));
+                }
+        for (int i = 0; i < machines.length; i++) {
+            Block block = machines[i] == CRUSHER ? SCContent0.CRUSHER.get()
+                    : SCContent4.machineBlock(machines[i]).get();
+            h.setBlock(new BlockPos(1 + i % (side - 2), base + 1,
+                    1 + i / (side - 2)), block);
+        }
+        if (kind == PlantKind.ORES_ADV)
+            h.setBlock(new BlockPos(5, base + 1, 5), SCContent3.DISPOSAL_TANK.get());
+        var c = (BlockEntityFactoryControllerSC)
+                h.getLevel().getBlockEntity(h.absolutePos(front));
+        check(h, c != null, "Missing controller " + kind);
+        tick(c);
+        check(h, c.isFormed() && c.getFormedHeight() == 3, "Unformed " + kind);
+        check(h, c.getStations().size() == machines.length, "Station count " + kind);
+        return c;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void phase6RegistryAndHandbookCoverage(GameTestHelper h) {
+        check(h, PlantKind.values().length == 6, "Expected six plant kinds");
+        int total = 0, seven = 0;
+        for (var kind : PlantKind.values()) {
+            var seen = java.util.EnumSet.noneOf(PlantPartKind.class);
+            for (Block block : BuiltInRegistries.BLOCK) {
+                if (!(block instanceof BlockFactoryPartSC b) || b.getPlantKind() != kind)
+                    continue;
+                var key = BuiltInRegistries.BLOCK.getKey(b);
+                check(h, key.getNamespace().equals(SiliconAgeMod.MODID)
+                        && BuiltInRegistries.BLOCK.get(key) == b
+                        && part(kind, b.getPartKind()) == b, "Block registry " + key);
+                check(h, seen.add(b.getPartKind()), "Duplicate part " + key);
+                var registered = BuiltInRegistries.ITEM.get(key);
+                check(h, registered instanceof BlockItem bi && bi.getBlock() == b
+                        && b.asItem() == registered, "Missing BlockItem " + key);
+                total++;
+            }
+            check(h, seen.containsAll(java.util.EnumSet.of(CONTROLLER, CASING,
+                    ITEM_HATCH, FLUID_HATCH, SOCKET)), "Missing parts " + kind);
+            check(h, seen.size() == 6 || seen.size() == 7, "Part count " + kind);
+            if (seen.size() == 7) seven++;
+        }
+        check(h, total == 38 && seven == 2, "Expected 4*6 + 2*7 blocks, got " + total);
+        var missing = SCBookLinks.findUnboundRegisteredContent();
+        check(h, missing.isEmpty(), "Unbound handbook content " + missing);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void orePlant5x3x5HatchesSocketCapabilitiesAndFullChain(GameTestHelper h) {
+        var c = build(h, PlantKind.ORES, 1, CRUSHER, ORE_WASHER,
+                CENTRIFUGE, ELECTRIC_FURNACE);
+        var l = h.getLevel();
+        var front = h.absolutePos(new BlockPos(2, 2, 0));
+        var socketPos = h.absolutePos(new BlockPos(2, 1, 0));
+        var side = Direction.NORTH;
+        check(h, c.getBoundHatchCount() == 2 && c.getBoundSocketCount() == 1, "Binding");
+        check(h, l.getCapability(SCCapabilities.EU_BLOCK, socketPos, side) != null,
+                "Missing socket EU capability");
+        check(h, l.getCapability(SCCapabilities.EU_BLOCK, front, side) == null,
+                "Controller exposes EU");
+        check(h, l.getCapability(SCCapabilities.EU_BLOCK,
+                h.absolutePos(new BlockPos(0, 2, 0)), side) == null, "Casing exposes EU");
+        var items = l.getCapability(Capabilities.ItemHandler.BLOCK,
+                h.absolutePos(new BlockPos(1, 2, 0)), side);
+        var fluids = l.getCapability(Capabilities.FluidHandler.BLOCK,
+                h.absolutePos(new BlockPos(3, 2, 0)), side);
+        check(h, items != null && fluids != null, "Missing hatch capabilities");
+        var socket = (SocketBlockEntity) l.getBlockEntity(socketPos);
+        check(h, socket != null && socket.resolveController() == c, "Socket binding");
+        int voltage = socket.inputTier().getVoltage();
+        check(h, socket.receiveEnergy(side, voltage, voltage, false) > 0, "EU rejected");
+        check(h, fluids.fill(new FluidStack(Fluids.WATER, 4000), FluidAction.EXECUTE)
+                == 4000, "Water rejected");
+        Item copperIngot = item(h, "ingot_copper");
+        put(h, items, 0, SCContent0.CHALCOPYRITE_ORE.get().asItem(), 1);
+        for (int i = 0; i < 20_000 && output(items, copperIngot) < 0; i++) {
+            socket.receiveEnergy(side, voltage, voltage, false);
+            tick(c);
+        }
+        int slot = output(items, copperIngot);
+        check(h, slot >= 0, "No copper ingot, processed=" + c.getProcessedCount());
+        check(h, c.getProcessedCount() >= 4 && c.getFluidAmount(Fluids.WATER) < 4000,
+                "Incomplete ore chain");
+        var extracted = items.extractItem(slot, 1, false);
+        check(h, extracted.is(copperIngot) && extracted.getCount() == 1,
+                "Copper extraction failed");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void advOrePlant7x3x7KrollTitaniumAndDisposal(GameTestHelper h) {
+        var c = build(h, PlantKind.ORES_ADV, 1,
+                CHLOR_ALKALI_ELECTROLYZER, CHEM_REACTOR, BLAST_FURNACE);
+        check(h, c.hasDisposalTank() && c.getBoundSocketCount() == 1, "Disposal/socket");
+        var inv = c.getItemInventory();
+        check(h, c.fillFluid(Fluids.WATER, 16_000, false) > 0, "Water rejected");
+        put(h, inv, 0, item(h, "halite_ore"), 16);
+        put(h, inv, 1, item(h, "dust_titanium"), 8);
+        put(h, inv, 2, item(h, "dust_carbon"), 16);
+        put(h, inv, 3, item(h, "ingot_magnesium"), 16);
+        Item titanium = item(h, "ingot_titanium");
+        runUntil(h, c, () -> output(inv, titanium) >= 0, "Kroll titanium missing");
+        check(h, c.getProcessedCount() >= 3, "Incomplete Kroll chain");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void chemPlant5x3x5AndAdvElectronics7x3x7EuvProcessor(GameTestHelper h) {
+        var chem = build(h, PlantKind.CHEMISTRY, 1, AIR_SEPARATOR);
+        var hatch = h.getLevel().getCapability(Capabilities.FluidHandler.BLOCK,
+                h.absolutePos(new BlockPos(3, 2, 0)), Direction.NORTH);
+        check(h, hatch != null, "Missing chemistry fluid hatch");
+        check(h, hatch.fill(new FluidStack(Fluids.WATER, 4000), FluidAction.EXECUTE)
+                == 4000, "Chemistry water rejected");
+        Fluid helium = fluid(h, "liquid_helium"), oxygen = fluid(h, "oxygen");
+        runUntil(h, chem, () -> chem.getFluidAmount(helium) > 0
+                || chem.getFluidAmount(oxygen) > 0, "Air separation failed");
+        Fluid product = chem.getFluidAmount(helium) > 0 ? helium : oxygen;
+        int before = chem.getFluidAmount(product);
+        var drained = hatch.drain(new FluidStack(product, before), FluidAction.EXECUTE);
+        check(h, drained.getFluid() == product && drained.getAmount() == before
+                && chem.getFluidAmount(product) == 0, "Product drain failed");
+
+        var c = build(h, PlantKind.ELECTRONICS_ADV, 5, EUV_LITHOGRAPH, PACKAGER);
+        check(h, c.getRadiatorCount() >= 2, "Missing radiators");
+        if (c.isLineEnabled(0)) c.toggleLine(0);
+        var inv = c.getItemInventory();
+        Item mask = item(h, "euv_mask");
+        put(h, inv, 24, mask, 1);
+        int damage = inv.getStackInSlot(24).getDamageValue();
+        check(h, c.fillFluid(fluid(h, "krypton"), 4000, false) == 4000, "Krypton rejected");
+        put(h, inv, 0, item(h, "silicon_material_metallized_wafer"), 1);
+        put(h, inv, 1, item(h, "lead_frame40"), 1);
+        put(h, inv, 2, item(h, "ceramic_package"), 1);
+        Item processor = item(h, "silicon_material_processor");
+        runUntil(h, c, () -> output(inv, processor) >= 0, "EUV processor missing");
+        var tool = inv.getStackInSlot(24);
+        check(h, tool.is(mask) && tool.getDamageValue() == damage + 1, "EUV mask wear");
+        check(h, chem.isFormed(), "Chemistry plant disturbed");
+        h.succeed();
+    }
+}

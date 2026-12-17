@@ -367,9 +367,11 @@ public final class SCPhase4ProcessRecipes {
     }
 
     private void metallurgy() {
+        Ingredient carbonFeed = Ingredient.of(item(COKE), dust(CARBON));
+
         machine(BLAST_FURNACE, "steel", 300)
                 .in(Items.IRON_INGOT)
-                .in(COKE)
+                .in(carbonFeed, 1)
                 .out(ingot(STEEL))
                 .save();
 
@@ -388,7 +390,7 @@ public final class SCPhase4ProcessRecipes {
 
         machine(CHEM_REACTOR, "titanium_tetrachloride", 400)
                 .in(titaniumFeed, 1)
-                .in(COKE)
+                .in(carbonFeed, 1)
                 .fluidIn(CHLORINE, 1000)
                 .fluidOut(TICL4, 1000)
                 .save();

@@ -96,6 +96,10 @@ public final class SCClientEvents {
                 com.sc.init.SCContent5.QUARRY_MENU.get(),
                 com.sc.client.gui.Phase5ScreensSC.QuarryScreen::new
         );
+        event.register(
+                com.sc.init.SCContent6.FACTORY_MENU.get(),
+                com.sc.client.gui.FactoryScreen::new
+        );
     }
 
     @SubscribeEvent

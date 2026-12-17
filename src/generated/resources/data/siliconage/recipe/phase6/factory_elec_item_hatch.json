@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "siliconage:factory_elec_casing"
+    },
+    "B": {
+      "item": "minecraft:chest"
+    },
+    "C": {
+      "item": "siliconage:ingot_titanium"
+    },
+    "D": {
+      "item": "minecraft:hopper"
+    }
+  },
+  "pattern": [
+    " B ",
+    "CAC",
+    " D "
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:factory_elec_item_hatch"
+  }
+}

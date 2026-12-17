@@ -1,0 +1,364 @@
+package com.sc.blockentity;
+
+import com.sc.SiliconAgeMod;
+import com.sc.item.ItemToolSC;
+import com.sc.machine.MachineType;
+import com.sc.machine.PlantKind;
+import com.sc.recipe.CrusherRecipe;
+import com.sc.recipe.MachineRecipe;
+import java.util.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.*;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.fluids.FluidStack;
+
+public final class FactoryProcessEngineSC {
+    private static final String PROG = "scPlantProg", WORK = "scPlantWork";
+    private static final String CAT = "scChemCat", SEQ = "scPlantSeq";
+    private static final String JOB = "scPlantJob", CURSOR = "scPlantCursor";
+    private static final int BUFFER_LIMIT = 128;
+
+    private FactoryProcessEngineSC() {}
+
+    public static void installHook() {
+        BlockEntityFactoryControllerSC.processTicker = FactoryProcessEngineSC::tickPlant;
+    }
+
+    private static boolean tickPlant(ServerLevel level, BlockEntityFactoryControllerSC ctl) {
+        if (ctl.getStations().isEmpty()) return false;
+        long before = ctl.getProcessedCount();
+        new Engine(ctl, level).run();
+        return ctl.getProcessedCount() != before;
+    }
+
+    private static int stage(MachineType type) {
+        return switch (type) {
+            case CRUSHER -> 0;
+            case ORE_WASHER -> 1;
+            case CENTRIFUGE -> 2;
+            case ELECTRIC_FURNACE, INDUCTION_FURNACE -> 3;
+            case KILN, CHLOR_ALKALI_ELECTROLYZER, CHEM_REACTOR, BLAST_FURNACE -> 3;
+            default -> 0;
+        };
+    }
+
+    private static String id(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+    }
+
+    private static boolean hot(MachineType t) {
+        return t == MachineType.STEPPER || t == MachineType.ION_IMPLANTER;
+    }
+
+    private static final class Engine {
+        final BlockEntityFactoryControllerSC ctl;
+        final ServerLevel level;
+        final PlantKind kind;
+        final CompoundTag data;
+        final boolean ores, electronics;
+        final List<ItemStack> stock = new ArrayList<>();
+        final List<RecipeHolder<MachineRecipe>> recipes;
+        final Set<MachineType> installed = EnumSet.noneOf(MachineType.class);
+        final int heat;
+        int speed = 1;
+
+        Engine(BlockEntityFactoryControllerSC ctl, ServerLevel level) {
+            this.ctl = ctl;
+            this.level = level;
+            kind = ctl.getPlantKind();
+            data = ctl.getPersistentData();
+            ores = kind == PlantKind.ORES || kind == PlantKind.ORES_ADV;
+            electronics = kind == PlantKind.ELECTRONICS || kind == PlantKind.ELECTRONICS_ADV;
+            int h = 0;
+            for (var s : ctl.getStations()) {
+                if (!kind.allowedInteriorMachines().contains(s.type())) continue;
+                if (ores && stage(s.type()) > ctl.getLastStage()) continue;
+                installed.add(s.type());
+                speed += Math.max(0, s.overclockers());
+                if (hot(s.type())) h++;
+            }
+            heat = h;
+            var inv = ctl.getItemInventory();
+            for (int i = 0; i < 32; i++)
+                stock.add(i < 12 || i >= 24 && electronics
+                        ? inv.getStackInSlot(i).copy() : ItemStack.EMPTY);
+            ListTag list = data.getList(WORK, Tag.TAG_COMPOUND);
+            for (int i = 0; i < list.size(); i++)
+                ItemStack.parse(level.registryAccess(), list.getCompound(i)).ifPresent(stock::add);
+            recipes = level.getRecipeManager().getAllRecipesFor(MachineRecipe.TYPE_INSTANCE)
+                    .stream().filter(r -> installed.contains(r.value().machineType()))
+                    .sorted(Comparator.<RecipeHolder<MachineRecipe>>comparingInt(
+                            r -> r.value().specificity()).reversed().thenComparing(r -> r.id().toString()))
+                    .toList();
+        }
+
+        void run() {
+            var stations = ctl.getStations();
+            int start = Math.floorMod(data.getInt(CURSOR), stations.size());
+            for (int n = 0; n < stations.size(); n++) {
+                int index = (start + n) % stations.size();
+                var s = stations.get(index);
+                MachineType t = s.type();
+                if (!installed.contains(t)) continue;
+                if (t == MachineType.ORE_WASHER && ctl.getFluidAmount(Fluids.WATER) < 1000)
+                    continue;
+                if (t == MachineType.CRUSHER && crush(index)) return;
+                if ((t == MachineType.ELECTRIC_FURNACE || t == MachineType.INDUCTION_FURNACE)
+                        && smelt(index)) return;
+                for (var holder : recipes) {
+                    var r = holder.value();
+                    if (r.machineType() != t) continue;
+                    Plan p = new Plan(index, holder.id().toString(), r.ticks(), t);
+                    if (!p.match(r, 0, new boolean[stock.size()])) continue;
+                    p.consume(r.fluidInputA());
+                    p.consume(r.fluidInputB());
+                    if (t == MachineType.ORE_WASHER)
+                        p.cost.merge(Fluids.WATER, 1000, Math::max);
+                    float defect = t == MachineType.BLAST_FURNACE ? 0 : r.defectChance();
+                    if (electronics) {
+                        defect *= 0.5F;
+                        if (hot(t) && s.heatSinks() == 0 && ctl.getRadiatorCount() < 2 * heat)
+                            defect *= 2;
+                    }
+                    if (p.random.nextFloat() < defect) {
+                        var scrap = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(
+                                SiliconAgeMod.MODID, "dust_scrap"));
+                        p.out.add(new ItemStack(scrap));
+                    } else {
+                        for (var item : r.itemOutputs()) p.route(item);
+                        for (var b : r.byproducts())
+                            if (p.random.nextFloat() < b.chance()) p.out.add(b.stack().copy());
+                        p.produce(r.fluidOutputA(), false);
+                        p.produce(r.fluidOutputB(), true);
+                    }
+                    if (p.execute()) return;
+                }
+            }
+        }
+
+        int slot(int i) {
+            int staged = stock.size() - 32;
+            return i < staged ? i + 32 : i - staged;
+        }
+
+        boolean crush(int index) {
+            var all = level.getRecipeManager().getAllRecipesFor(CrusherRecipe.TYPE_INSTANCE)
+                    .stream().sorted(Comparator.comparing(h -> h.id().toString())).toList();
+            for (int i = 0; i < 12; i++) {
+                var input = new SingleRecipeInput(stock.get(i));
+                for (var h : all) {
+                    var r = h.value();
+                    if (!r.matches(input, level)) continue;
+                    Plan p = new Plan(index, h.id().toString(), r.ticks(), MachineType.CRUSHER);
+                    p.eu = r.euPerTick();
+                    p.items.get(i).shrink(r.inputCount());
+                    p.route(r.primaryOutput());
+                    if (p.random.nextFloat() < (kind == PlantKind.ORES_ADV ? .20F : .10F))
+                        p.route(r.primaryOutput().copyWithCount(1));
+                    if (!r.secondaryOutput().isEmpty() && p.random.nextFloat() < r.secondaryChance())
+                        p.out.add(r.secondaryOutput());
+                    if (p.execute()) return true;
+                }
+            }
+            return false;
+        }
+
+        boolean hasEarlierOreStage(ItemStack item) {
+            if (!ores) return false;
+            for (var h : recipes) {
+                var r = h.value();
+                MachineType next = r.machineType();
+                if (stage(next) >= 3) continue;
+                if (next == MachineType.ORE_WASHER && ctl.getFluidAmount(Fluids.WATER) < 1000) continue;
+                for (var req : r.itemInputs())
+                    if (req.ingredient().test(item)) return true;
+            }
+            return false;
+        }
+
+        boolean smelt(int index) {
+            for (int i = 0; i < stock.size(); i++) {
+                int k = slot(i);
+                if (stock.get(k).isEmpty() || hasEarlierOreStage(stock.get(k))) continue;
+                var input = new SingleRecipeInput(stock.get(k));
+                var found = level.getRecipeManager().getRecipeFor(RecipeType.SMELTING, input, level);
+                if (found.isEmpty()) continue;
+                var h = found.get();
+                Plan p = new Plan(index, h.id().toString(), h.value().getCookingTime(),
+                        ctl.getStations().get(index).type());
+                p.items.get(k).shrink(1);
+                p.out.add(h.value().assemble(input, level.registryAccess()));
+                if (p.execute()) return true;
+            }
+            return false;
+        }
+
+        boolean hasDownstreamRecipe(ItemStack item, MachineType source) {
+            for (var h : recipes) {
+                var r = h.value();
+                if (r.machineType() == source) continue;
+                for (var req : r.itemInputs())
+                    if (req.ingredient().test(item)) return true;
+            }
+            return false;
+        }
+
+        boolean intermediate(ItemStack item, MachineType source) {
+            String name = id(item);
+            if (electronics) {
+                if (name.equals("die")) return kind == PlantKind.ELECTRONICS_ADV
+                        && !ctl.isLineEnabled(0) && hasDownstreamRecipe(item, source);
+                boolean candidate = name.endsWith("_wafer") || name.startsWith("lead_frame")
+                        || name.equals("compound") || name.equals("ceramic_package");
+                return candidate && hasDownstreamRecipe(item, source);
+            }
+            if (!ores) return false;
+            for (var h : recipes) {
+                var r = h.value();
+                MachineType next = r.machineType();
+                if (next == source || stage(next) < stage(source)) continue;
+                if (next == MachineType.ORE_WASHER && ctl.getFluidAmount(Fluids.WATER) < 1000)
+                    continue;
+                for (var req : r.itemInputs())
+                    if (req.ingredient().test(item)) return true;
+            }
+            return stage(source) < 3 && (installed.contains(MachineType.ELECTRIC_FURNACE)
+                    || installed.contains(MachineType.INDUCTION_FURNACE))
+                    && level.getRecipeManager().getRecipeFor(RecipeType.SMELTING,
+                    new SingleRecipeInput(item), level).isPresent();
+        }
+
+        final class Plan {
+            final int index, ticks;
+            final String key;
+            final MachineType type;
+            final RandomSource random;
+            final List<ItemStack> items = new ArrayList<>(), out = new ArrayList<>();
+            final Map<Fluid, Integer> cost = new LinkedHashMap<>(), gain = new LinkedHashMap<>();
+            final Set<Fluid> disposable = new HashSet<>();
+            int catalyst = data.getInt(CAT);
+            long eu = 8;
+
+            Plan(int index, String recipe, int ticks, MachineType type) {
+                this.index = index;
+                this.ticks = ticks;
+                this.type = type;
+                key = index + "/" + recipe;
+                random = RandomSource.create(ctl.getBlockPos().asLong() ^ data.getLong(SEQ)
+                        ^ ((long) key.hashCode() << 32));
+                for (var stack : stock) items.add(stack.copy());
+            }
+
+            boolean match(MachineRecipe r, int n, boolean[] used) {
+                if (n == r.itemInputs().size()) return true;
+                var req = r.itemInputs().get(n);
+                for (int i = 0; i < stock.size(); i++) {
+                    int k = slot(i);
+                    var stack = stock.get(k);
+                    if (used[k] || !req.test(stack, r.consumesToolsWhole())) continue;
+                    boolean tool = stack.getItem() instanceof ItemToolSC;
+                    if (k >= 24 && k < 32 && !tool) continue;
+                    used[k] = true;
+                    if (!match(r, n + 1, used)) { used[k] = false; continue; }
+                    var copy = items.get(k);
+                    if (tool && !r.consumesToolsWhole()) {
+                        copy.setDamageValue(copy.getDamageValue() + 1);
+                        if (copy.getDamageValue() >= copy.getMaxDamage()) copy.shrink(1);
+                    } else if (type == MachineType.REFINERY && id(stack).equals("dust_platinum")) {
+                        catalyst = (catalyst + 1) % 4;
+                        if (catalyst == 0) copy.shrink(req.count());
+                    } else copy.shrink(req.count());
+                    return true;
+                }
+                return false;
+            }
+
+            void consume(FluidStack f) {
+                if (!f.isEmpty()) cost.merge(f.getFluid(), f.getAmount(), Integer::sum);
+            }
+
+            void produce(FluidStack f, boolean secondary) {
+                if (f.isEmpty()) return;
+                Fluid fluid = f.getFluid();
+                gain.merge(fluid, f.getAmount(), Integer::sum);
+                if (secondary || BuiltInRegistries.FLUID.getKey(fluid).getPath().equals("naoh"))
+                    disposable.add(fluid);
+            }
+
+            void route(ItemStack stack) {
+                if (!intermediate(stack, type)) { out.add(stack.copy()); return; }
+                ItemStack left = stack.copy();
+                for (int i = 32; i < items.size() && !left.isEmpty(); i++) {
+                    ItemStack dst = items.get(i);
+                    if (!ItemStack.isSameItemSameComponents(dst, left)) continue;
+                    int move = Math.min(left.getCount(), dst.getMaxStackSize() - dst.getCount());
+                    dst.grow(move);
+                    left.shrink(move);
+                }
+                if (!left.isEmpty()) items.add(left);
+            }
+
+            boolean execute() {
+                for (var e : cost.entrySet())
+                    if (ctl.getFluidAmount(e.getKey()) < e.getValue()) return false;
+                int distinctAfterCost = ctl.getDistinctFluidCount();
+                for (var e : cost.entrySet())
+                    if (e.getValue() >= ctl.getFluidAmount(e.getKey()) && ctl.getFluidAmount(e.getKey()) > 0)
+                        distinctAfterCost--;
+                for (var e : gain.entrySet()) {
+                    Fluid f = e.getKey();
+                    int room = ctl.getTankCapacityMb() - ctl.getFluidAmount(f)
+                            + cost.getOrDefault(f, 0);
+                    if (e.getValue() <= room) continue;
+                    if (!ctl.hasDisposalTank() || !disposable.contains(f)) return false;
+                    e.setValue(Math.max(0, room));
+                }
+                int newSpecies = 0;
+                for (var e : gain.entrySet()) {
+                    if (e.getValue() <= 0) continue;
+                    Fluid f = e.getKey();
+                    int remainingBeforeFill = ctl.getFluidAmount(f) - cost.getOrDefault(f, 0);
+                    if (remainingBeforeFill <= 0) newSpecies++;
+                }
+                if (distinctAfterCost + newSpecies > 24) return false;
+                if (items.stream().skip(32).filter(s -> !s.isEmpty()).count() > BUFFER_LIMIT)
+                    return false;
+                if (!ctl.insertOutputStacks(out, true)) return false;
+                int progress = key.equals(data.getString(JOB)) ? data.getInt(PROG) : 0;
+                int advance = Math.min(speed, ticks - Math.clamp(progress, 0, ticks - 1));
+                if (!ctl.spendEnergy(eu * advance)) return true;
+                data.putString(JOB, key);
+                data.putInt(PROG, progress + advance);
+                ctl.setChanged();
+                if (progress + advance < ticks) return true;
+                var inv = ctl.getItemInventory();
+                for (int i = 0; i < 32; i++)
+                    if ((i < 12 || i >= 24) && !ItemStack.matches(stock.get(i), items.get(i)))
+                        inv.setStackInSlot(i, items.get(i));
+                ListTag work = new ListTag();
+                for (int i = 32; i < items.size(); i++)
+                    if (!items.get(i).isEmpty()) work.add(items.get(i).save(level.registryAccess()));
+                data.put(WORK, work);
+                cost.forEach((f, amount) -> ctl.drainFluid(f, amount, false));
+                gain.forEach((f, amount) -> { if (amount > 0) ctl.fillFluid(f, amount, false); });
+                ctl.insertOutputStacks(out, false);
+                data.putInt(CAT, catalyst);
+                data.putInt(PROG, 0);
+                data.putLong(SEQ, data.getLong(SEQ) + 1);
+                data.putInt(CURSOR, index + 1);
+                ctl.addProcessed(1L);
+                ctl.setChanged();
+                return true;
+            }
+        }
+    }
+}

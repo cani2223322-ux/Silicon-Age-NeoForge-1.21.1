@@ -176,6 +176,7 @@ public final class SCDataGenerators {
             SCPhase3DataGen.addBlockTags(this::tag);
             SCPhase4DataGen.addBlockTags(this::tag);
             SCPhase5DataGen.addBlockTags(this::tag);
+            SCPhase6DataGen.addBlockTags(this::tag);
         }
     }
 
@@ -281,6 +282,7 @@ public final class SCDataGenerators {
                 );
                 SCPhase4DataGen.addLootTables(this::dropWithSavedMachine);
                 SCPhase5DataGen.addLootTables(this::dropSelf, this::dropWithSavedMachine);
+                SCPhase6DataGen.addLootTables(this::dropSelf, this::dropWithSavedMachine);
             }
 
             private void dropWithSavedMachine(Block block) {
@@ -346,6 +348,7 @@ public final class SCDataGenerators {
             SCPhase4DataGen.addCraftingRecipes(recipeOutput);
             SCPhase4ProcessRecipes.addProcessRecipes(recipeOutput);
             SCPhase5DataGen.addRecipes(recipeOutput);
+            SCPhase6DataGen.addRecipes(recipeOutput);
         }
 
         private void buildCraftingRecipes(RecipeOutput recipeOutput) {
@@ -586,6 +589,7 @@ public final class SCDataGenerators {
             SCPhase3DataGen.registerBlockStates(this);
             SCPhase4DataGen.registerBlockStates(this);
             SCPhase5DataGen.registerBlockStates(this);
+            SCPhase6DataGen.registerBlockStates(this);
         }
 
         private void registerMachine(

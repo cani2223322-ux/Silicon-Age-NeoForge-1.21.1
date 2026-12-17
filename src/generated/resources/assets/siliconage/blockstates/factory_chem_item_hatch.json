@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "mode=0": {
+      "model": "siliconage:block/factory_chem_item_hatch_auto"
+    },
+    "mode=1": {
+      "model": "siliconage:block/factory_chem_item_hatch_in"
+    },
+    "mode=2": {
+      "model": "siliconage:block/factory_chem_item_hatch_out"
+    }
+  }
+}
