@@ -39,7 +39,7 @@ public class GeneratorMenu extends AbstractContainerMenu
     private static final int HOTBAR_START = 34;
     private static final int PLAYER_END = 43;
 
-    private static final int STATE_SIZE = 14;
+    private static final int STATE_SIZE = 16;
     private static final int TANK_COUNT = 3;
     private static final double MAX_DISTANCE_SQR = 64.0D;
 
@@ -125,9 +125,31 @@ public class GeneratorMenu extends AbstractContainerMenu
                 ? generator.getUpgradeInventory()
                 : new ItemStackHandler(4);
 
-        addMachineSlot(items, 0, 46, 40);
-        addMachineSlot(items, 1, 46, 62);
-        addMachineSlot(items, 2, 152, 62);
+        GeneratorType initialType = generator != null
+                ? generator.getGeneratorType()
+                : GeneratorType.COMBUSTION;
+
+        if (initialType == GeneratorType.COMBUSTION) {
+            // Combustion generator uses a full fluid tank + battery charger slot in the bottom bar.
+            addMachineSlot(items, 0, -2000, -2000);
+            addMachineSlot(items, 1, -2000, -2000);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+        } else {
+            addMachineSlot(items, 0, 46, 40);
+            addMachineSlot(items, 1, 46, 62);
+            addMachineSlot(items, 2, 152, 62);
+        }
+
+        if (generator != null) {
+            syncedState[4] = initialType.ordinal();
+            syncedState[5] = generator.outputTier().ordinal();
+            syncedState[13] = generator.getTankCapacity();
+            syncedState[14] = generator.getRatedOutputEu();
+            syncedState[15] = generator.getFuelPercent();
+        } else {
+            syncedState[14] = initialType.euPerTick();
+            syncedState[15] = 100L;
+        }
 
         for (int i = 0; i < 4; i++) {
             addMachineSlot(
@@ -186,7 +208,9 @@ public class GeneratorMenu extends AbstractContainerMenu
                 generator.getLastOutputEu(),
                 generator.isStructureValid() ? 1L : 0L,
                 generator.getCreativeTier().ordinal(),
-                generator.getTankCapacity()
+                generator.getTankCapacity(),
+                generator.getRatedOutputEu(),
+                generator.getFuelPercent()
         };
 
         List<SimpleFluidContent> fluids = List.of(
@@ -296,6 +320,16 @@ public class GeneratorMenu extends AbstractContainerMenu
 
     public int getSyncedTankCapacity() {
         return Math.clamp(syncedState[13], 0, Integer.MAX_VALUE);
+    }
+
+    public long getSyncedRatedOutputEu() {
+        long rated = syncedState[14];
+        return rated > 0L ? rated : getSyncedGeneratorType().euPerTick();
+    }
+
+    public int getSyncedFuelPercent() {
+        long pct = syncedState[15];
+        return pct > 0L ? (int) Math.min(pct, 10_000L) : 100;
     }
 
     private Tier syncedTier(int index) {

@@ -92,6 +92,12 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         int y = topPos;
 
         GeneratorType type = menu.getSyncedGeneratorType();
+        if (type == GeneratorType.COMBUSTION) {
+            CombustionGeneratorViewSC.renderBg(
+                    g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
         long energy = menu.getSyncedEnergy();
         long capacity = menu.getSyncedMaxEnergy();
         long output = menu.getSyncedLastOutputEu();
@@ -333,6 +339,10 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             int mouseX,
             int mouseY
     ) {
+        if (menu.getSyncedGeneratorType() == GeneratorType.COMBUSTION) {
+            CombustionGeneratorViewSC.renderLabels(g, font, menu, playerInventoryTitle);
+            return;
+        }
         GuiBigSC.labels(
                 g,
                 font,
@@ -360,6 +370,12 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         double my = mouseY - topPos;
 
         GeneratorType type = menu.getSyncedGeneratorType();
+        if (type == GeneratorType.COMBUSTION) {
+            CombustionGeneratorViewSC.renderCustomTooltips(
+                    g, font, menu, powerWidget, mouseX, mouseY, mx, my
+            );
+            return;
+        }
         int tank = hoveredTank(mx, my);
 
         if (tank >= 0) {
@@ -520,6 +536,20 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
     ) {
         double mx = mouseX - leftPos;
         double my = mouseY - topPos;
+
+        if (menu.getSyncedGeneratorType() == GeneratorType.COMBUSTION) {
+            if (CombustionGeneratorViewSC.mouseClicked(
+                    menu, clearArm, mx, my, button, hasShiftDown(), this::sendButton
+            )) {
+                return true;
+            }
+            if (powerWidget.mouseClicked(
+                    mouseX, mouseY, button, leftPos, topPos, menu.containerId, menu.getBlockPos()
+            )) {
+                return true;
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
 
         if (button == 0) {
             for (int i = 0; i < TANK_X.length; i++) {

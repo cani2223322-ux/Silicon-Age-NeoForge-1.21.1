@@ -278,6 +278,58 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
                 - 15 * upgradeCount(UpgradeType.ECONOMIZER));
     }
 
+    public int getFuelPercent() {
+        return fuelPercent();
+    }
+
+    public long getRatedOutputEu() {
+        if (generatorType == GeneratorType.CREATIVE) {
+            return creativeTier.getVoltage();
+        }
+        return (long) generatorType.euPerTick()
+                * (100 + 25 * upgradeCount(UpgradeType.OVERDRIVE)) / 100;
+    }
+
+    public static int combustionEuPerMb(FluidStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return 0;
+        }
+        String path = BuiltInRegistries.FLUID.getKey(stack.getFluid()).getPath();
+        if (path.contains("diesel")) {
+            return 16;
+        }
+        if (path.contains("ethanol")) {
+            return 12;
+        }
+        if (path.equals("crude_oil")) {
+            return 8;
+        }
+        if (stack.is(FUELS) || path.contains("fuel")) {
+            return 16;
+        }
+        return 0;
+    }
+
+    private boolean consumeCombustionFuel() {
+        FluidStack stack = fuelTankA.getFluid();
+        int euPerMb = combustionEuPerMb(stack);
+        if (euPerMb <= 0 || fuelTankA.isEmpty()) {
+            return false;
+        }
+        // Base hundredths of mB/tick at 100% fuel rate: e.g. diesel 32/16 = 2.00 mB/t -> 200.
+        int baseHundredths = Math.max(1, (int) Math.round(generatorType.euPerTick() * 100.0D / euPerMb));
+        int raw = (baseHundredths * fuelPercent()) / 100 + fuelFractionA;
+        int needMb = raw / 100;
+        if (fuelTankA.getFluidAmount() < Math.max(1, needMb)) {
+            return false;
+        }
+        if (needMb > 0) {
+            fuelTankA.drain(needMb, EXECUTE);
+        }
+        fuelFractionA = raw % 100;
+        return true;
+    }
+
     private boolean consumeFluids(FluidTank a, int rateA, FluidTank b, int rateB) {
         int p = fuelPercent();
         int rawA = rateA * p + fuelFractionA;
@@ -482,9 +534,14 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
                     case SOLID -> solid(rated);
                     case RTG -> rtg();
                     case DUAL_FLUID -> dualFluid(rated);
-                    case FLUID_FUEL -> validFuel(fuelTankA.getFluid(), false)
-                            && consumeFluids(fuelTankA, generatorType.fuelRateMb(), fuelTankB, 0)
-                            ? rated : 0;
+                    case FLUID_FUEL -> {
+                        if (generatorType == GeneratorType.COMBUSTION) {
+                            yield validFuel(fuelTankA.getFluid(), false) && consumeCombustionFuel() ? rated : 0;
+                        }
+                        yield validFuel(fuelTankA.getFluid(), false)
+                                && consumeFluids(fuelTankA, generatorType.fuelRateMb(), fuelTankB, 0)
+                                ? rated : 0;
+                    }
                     case FUSION, EXO, SINGULAR -> reactor(server, rated);
                     default -> 0;
                 };
