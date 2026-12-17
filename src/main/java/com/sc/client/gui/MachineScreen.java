@@ -105,6 +105,12 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             );
             return;
         }
+        if (RollingMachineViewSC.handles(type)) {
+            RollingMachineViewSC.renderBg(
+                    g, font, menu, powerWidget, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
 
         long energy = menu.getSyncedEnergy();
         long capacity = menu.getSyncedMaxEnergy();
@@ -394,6 +400,15 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             }
             return;
         }
+        if (RollingMachineViewSC.handles(menu.getSyncedMachineType())) {
+            if (!RollingMachineViewSC.renderTooltip(
+                    g, font, menu, powerWidget, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            )) {
+                renderTooltip(g, mouseX, mouseY);
+            }
+            return;
+        }
 
         renderTooltip(g, mouseX, mouseY);
 
@@ -568,6 +583,20 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             )) {
                 return true;
             }
+            if (powerWidget.mouseClicked(
+                    mouseX,
+                    mouseY,
+                    button,
+                    leftPos,
+                    topPos,
+                    menu.containerId,
+                    menu.getBlockPos()
+            )) {
+                return true;
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
+        if (RollingMachineViewSC.handles(menu.getSyncedMachineType())) {
             if (powerWidget.mouseClicked(
                     mouseX,
                     mouseY,

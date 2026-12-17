@@ -134,11 +134,22 @@ public class MachineMenu extends AbstractContainerMenu
         }
 
         boolean electricFurnace = initialType == MachineType.ELECTRIC_FURNACE;
+        boolean rollingMachine = initialType == MachineType.ROLLING_MACHINE;
 
         for (int i = 0; i < 3; i++) {
             final int slotIndex = i;
-            int sx = electricFurnace ? (i == 0 ? 22 : -2000) : 44;
-            int sy = electricFurnace ? (i == 0 ? 30 : -2000) : 34 + i * 18;
+            int sx;
+            int sy;
+            if (electricFurnace) {
+                sx = i == 0 ? 22 : -2000;
+                sy = i == 0 ? 30 : -2000;
+            } else if (rollingMachine) {
+                sx = 14 + i * 20;
+                sy = 29;
+            } else {
+                sx = 44;
+                sy = 34 + i * 18;
+            }
             addSlot(new SlotItemHandler(items, slotIndex, sx, sy) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
@@ -151,8 +162,18 @@ public class MachineMenu extends AbstractContainerMenu
         }
 
         for (int i = 0; i < 3; i++) {
-            int sx = electricFurnace ? (i == 0 ? 22 : -2000) : 116;
-            int sy = electricFurnace ? (i == 0 ? 89 : -2000) : 34 + i * 18;
+            int sx;
+            int sy;
+            if (electricFurnace) {
+                sx = i == 0 ? 22 : -2000;
+                sy = i == 0 ? 89 : -2000;
+            } else if (rollingMachine) {
+                sx = 14 + i * 20;
+                sy = 89;
+            } else {
+                sx = 116;
+                sy = 34 + i * 18;
+            }
             addSlot(new SlotItemHandler(
                     items, OUTPUT_START + i, sx, sy
             ) {
@@ -163,8 +184,8 @@ public class MachineMenu extends AbstractContainerMenu
             });
         }
 
-        int batX = electricFurnace ? SCMenuLayout.BATTERY_X : 152;
-        int batY = electricFurnace ? SCMenuLayout.BATTERY_Y : 70;
+        int batX = (electricFurnace || rollingMachine) ? SCMenuLayout.BATTERY_X : 152;
+        int batY = (electricFurnace || rollingMachine) ? SCMenuLayout.BATTERY_Y : 70;
         addSlot(new SlotItemHandler(items, BATTERY_SLOT, batX, batY) {
             @Override
             public boolean mayPlace(ItemStack stack) {
