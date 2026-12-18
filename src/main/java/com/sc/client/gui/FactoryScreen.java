@@ -349,77 +349,83 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         int hw = sw - 8;
         int hh = 114;
         g.fill(hx - 1, hy - 1, hx + hw + 1, hy + hh + 1, CARD_BORDER);
-        g.blit(powered ? HALL_ON : HALL_OFF, hx, hy, hw, hh, 0.0F, 0.0F, 256, 112, 256, 112);
+        g.blit(powered ? HALL_ON : HALL_OFF, hx, hy, hw, hh, 0.0F, 0.0F, 384, 168, 384, 168);
 
-        // 2. Overhead water pipe to Stage 1 (for Ore plants with washer)
+        // 2. 3D-shaded overhead water pipe to Stage 1 (for Ore plants with washer)
         int waterMb = getFluidAmount(Fluids.WATER);
+        int step = 56;
+        int mStart = hx + 26;
+        int mW = 40;
+        int mH = 36;
+        int beltY = hy + 99;
+        int mY = beltY - mH - 1;
+
         if (isOrePlant() && menu.getStageCount(1) > 0) {
-            int pipeY = hy + 30;
-            int pipeEnd = hx + 96;
-            g.fill(hx + 12, pipeY, pipeEnd, pipeY + 4, 0xFF3E4E5A);
-            g.fill(pipeEnd - 4, pipeY, pipeEnd, pipeY + 18, 0xFF3E4E5A);
-            int waterCol = waterMb >= 1000 ? 0xFF3C98DC : 0xFF283844;
-            g.fill(hx + 12, pipeY + 1, pipeEnd - 1, pipeY + 3, waterCol);
-            g.fill(pipeEnd - 3, pipeY + 2, pipeEnd - 1, pipeY + 18, waterCol);
+            int pipeY = hy + 34;
+            int washerCenterX = mStart + step + mW / 2;
+            // Shaded horizontal pipe starting right from the glowing left fluid port
+            g.fill(hx + 22, pipeY - 1, washerCenterX + 3, pipeY + 5, 0xFF1A232C);
+            g.fill(hx + 22, pipeY, washerCenterX + 2, pipeY + 4, 0xFF5A6D7E);
+            g.fill(hx + 22, pipeY, washerCenterX + 2, pipeY + 1, 0xFF8CA4B8);
+            // Vertical drop into washer top
+            g.fill(washerCenterX - 2, pipeY, washerCenterX + 4, mY + 2, 0xFF1A232C);
+            g.fill(washerCenterX - 1, pipeY + 1, washerCenterX + 3, mY + 2, 0xFF5A6D7E);
+            // Water glass sight channel inside pipe
+            int waterCol = waterMb >= 1000 ? 0xFF3494DA : 0xFF23323E;
+            g.fill(hx + 24, pipeY + 1, washerCenterX + 1, pipeY + 3, waterCol);
+            g.fill(washerCenterX, pipeY + 2, washerCenterX + 2, mY + 1, waterCol);
             if (waterMb >= 1000 && powered) {
                 int shift = ((int) (anim * 2.0F)) % 10;
-                for (int px = hx + 14 + shift; px < pipeEnd - 4; px += 10) {
-                    g.fill(px, pipeY + 1, px + 3, pipeY + 3, 0xFF9CD8FF);
+                for (int px = hx + 25 + shift; px < washerCenterX - 2; px += 10) {
+                    g.fill(px, pipeY + 1, px + 3, pipeY + 3, 0xFFA6E0FF);
                 }
             }
-            if (GuiBigSC.isOver(hx - x + 12, pipeY - y - 2, pipeEnd - hx - 10, 8, rx, ry)) {
+            // Pipe flange above washer
+            g.fill(washerCenterX - 4, mY - 1, washerCenterX + 6, mY + 2, 0xFF28343E);
+            g.fill(washerCenterX - 3, mY, washerCenterX + 5, mY + 1, 0xFF7B8E9E);
+            if (GuiBigSC.isOver(hx - x + 22, pipeY - y - 2, washerCenterX - hx - 18, 8, rx, ry)) {
                 setHover("Вода для промывки: " + formatNum(waterMb) + " / " + formatNum(menu.getTankCapacityMb()) + " мБ");
             }
         }
 
-        // 3. Animated conveyor belt rollers & moving real items
-        int beltY = hy + 88;
+        // 3. Animated conveyor belt highlights & moving real items ONLY in open gaps between machines!
         if (working) {
-            int offset = ((int) (anim * 1.8F)) % 12;
-            for (int bx = hx + 14 + offset; bx < hx + hw - 16; bx += 12) {
-                g.fill(bx, beltY + 1, bx + 4, beltY + 3, 0xFF566B7A);
+            int offset = ((int) (anim * 1.6F)) % 12;
+            for (int bx = hx + 20 + offset; bx < hx + hw - 22; bx += 12) {
+                g.fill(bx, hy + 105, bx + 4, hy + 107, 0x887BA2BA);
             }
         }
 
-        // Render moving ItemStacks along the belt behind/between machines
-        int beltLeft = hx + 14;
-        int beltRight = hx + hw - 18;
-        int beltSpan = beltRight - beltLeft;
-        boolean hasAnySample = false;
-        for (int i = 0; i < 5; i++) {
-            if (!menu.getConveyorSample(i).isEmpty()) {
-                hasAnySample = true;
-                break;
-            }
-        }
-        if (hasAnySample) {
-            g.enableScissor(beltLeft, hy + 56, beltRight + 4, beltY + 4);
+        // Draw transformed items ONLY in the 5 open belt stretches (clipped cleanly at machine edges!)
+        int[][] gaps = {
+                {hx + 16, mStart - 1},
+                {mStart + mW + 1, mStart + step - 1},
+                {mStart + step + mW + 1, mStart + 2 * step - 1},
+                {mStart + 2 * step + mW + 1, mStart + 3 * step - 1},
+                {mStart + 3 * step + mW + 1, hx + hw - 16}
+        };
+        float phase = working ? ((anim * 0.030F) % 1.0F) : 0.45F;
+        for (int seg = 0; seg < 5; seg++) {
+            ItemStack sample = menu.getConveyorSample(seg);
+            if (sample.isEmpty()) continue;
+            int g0 = gaps[seg][0];
+            int g1 = gaps[seg][1];
+            if (g1 - g0 < 6) continue;
+            g.enableScissor(g0, beltY - 14, g1, beltY + 3);
             try {
-                float speedShift = working ? ((anim * 1.1F) % 48.0F) : 12.0F;
-                for (int k = -1; k * 48 < beltSpan; k++) {
-                    int px = beltLeft + (int) (k * 48 + speedShift);
-                    int seg = Math.clamp((px - beltLeft) * 5 / Math.max(1, beltSpan), 0, 4);
-                    ItemStack sample = pickBeltSample(seg);
-                    if (!sample.isEmpty()) {
-                        g.pose().pushPose();
-                        g.pose().translate(px, beltY - 12, 0.0F);
-                        g.pose().scale(0.75F, 0.75F, 1.0F);
-                        g.renderItem(sample, 0, 0);
-                        g.pose().popPose();
-                    }
-                }
+                float span = (g1 - g0) + 10.0F;
+                float ix = g0 - 9.0F + span * ((phase + seg * 0.17F) % 1.0F);
+                g.pose().pushPose();
+                g.pose().translate(ix, beltY - 10.0F, 0.0F);
+                g.pose().scale(0.65F, 0.65F, 1.0F);
+                g.renderItem(sample, 0, 0);
+                g.pose().popPose();
             } finally {
                 g.disableScissor();
             }
         }
 
         // 4. Four 2.5D animated machines standing on the conveyor + clickable nameplates
-        int step = 61;
-        int mStart = hx + 16;
-        int mW = 46;
-        int mH = 42;
-        int mY = beltY - mH + 2;
-
         for (int s = 0; s < 4; s++) {
             int mx = mStart + s * step;
             int cnt = menu.getStageCount(s);
@@ -429,26 +435,27 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             boolean slow = menu.getSlowStage() == s;
             boolean dry = isOrePlant() && s == 1 && installed && waterMb < 1000;
 
-            // Hover & frame
-            int cardX = mx - 6;
-            int cardW = 58;
-            boolean hovered = GuiBigSC.isOver(cardX - x, mY - y, cardW, mH + 26, rx, ry);
+            int cardX = hx + 6 + s * 62;
+            int cardW = 60;
+            boolean hovered = GuiBigSC.isOver(mx - x - 4, mY - y - 2, mW + 8, (hy + hh + 25) - mY, rx, ry)
+                    || GuiBigSC.isOver(cardX - x, hy + hh + 3 - y, cardW, 22, rx, ry);
 
             if (!installed) {
-                g.fill(mx + 2, mY + 4, mx + mW - 2, mY + mH - 2, 0x770A131B);
+                g.fill(mx + 2, mY + 4, mx + mW - 2, mY + mH - 2, 0x660A131B);
                 drawDashedBox(g, mx + 2, mY + 4, mW - 4, mH - 6, hovered ? ACCENT_CYAN : 0xFF334857);
                 TextFitSC.drawCentered(g, font, "Нет", mx + mW / 2, mY + mH / 2 - 4, mW - 8, TEXT_DIM);
             } else {
                 int jiggle = (s == 0 && stageRun && ((int) anim / 2) % 2 == 0) ? 1 : 0;
-                if (hovered || slow || dry) {
-                    int ring = hovered ? ACCENT_CYAN : SOFT_AMBER;
-                    g.fill(mx - 1, mY + jiggle - 1, mx + mW + 1, mY + mH + jiggle + 1, ring);
-                }
                 Gui25DSceneSC.draw(g, stageScene(s), 160, 112,
                         mx, mY + jiggle, mW, mH, stageRun, powered && !pastLast);
                 drawStageParticles(g, s, mx, mY, mW, mH, anim, stageRun, waterMb >= 1000);
                 if (pastLast) {
-                    g.fill(mx, mY, mx + mW, mY + mH, 0x88081018);
+                    g.fill(mx, mY, mx + mW, mY + mH, 0x77081018);
+                }
+                // Subtle 1px corner brackets on hover or warning (NEVER a solid yellow fill box!)
+                if (hovered || slow || dry) {
+                    int ring = hovered ? ACCENT_CYAN : SOFT_AMBER;
+                    drawCornerBrackets(g, mx - 2, mY + jiggle - 2, mW + 4, mH + 4, 5, ring);
                 }
             }
 
@@ -470,14 +477,17 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             String sub = installed ? ("x" + cnt + (q > 0 ? " Оч:" + q : "")) : "нет";
             TextFitSC.draw(g, font, sub, plateX + 3, plateY + 11, plateW - 6, installed ? 0xFFA4BCCB : TEXT_DIM);
 
-            // Mini segmented progress bar
+            // Segmented mini LED progress bar (Variant 1 aesthetic)
             int barX = plateX + 3;
             int barY = plateY + plateH - 3;
             int barW = plateW - 6;
-            g.fill(barX, barY, barX + barW, barY + 2, 0xFF16242E);
-            int fillW = Math.clamp(prog * barW / 100, 0, barW);
-            if (fillW > 0) {
-                g.fill(barX, barY, barX + fillW, barY + 2, slow || dry ? SOFT_AMBER : SOFT_GREEN);
+            int segs = 10;
+            int litSegs = Math.clamp((prog * segs + 50) / 100, 0, segs);
+            for (int k = 0; k < segs; k++) {
+                int bx0 = barX + (k * barW) / segs;
+                int bx1 = barX + ((k + 1) * barW) / segs - 1;
+                int col = k < litSegs ? (slow || dry ? SOFT_AMBER : SOFT_GREEN) : 0xFF16242E;
+                g.fill(bx0, barY, Math.max(bx0 + 1, bx1), barY + 2, col);
             }
 
             // Register invisible hit button covering machine + nameplate for zoom!
@@ -1176,6 +1186,17 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         for (int i = 0; i < Math.min(3, lines.size()); i++) {
             g.drawString(font, lines.get(i), x, y + i * 10, color, false);
         }
+    }
+
+    private static void drawCornerBrackets(GuiGraphics g, int x, int y, int w, int h, int len, int color) {
+        g.fill(x, y, x + len, y + 1, color);
+        g.fill(x, y, x + 1, y + len, color);
+        g.fill(x + w - len, y, x + w, y + 1, color);
+        g.fill(x + w - 1, y, x + w, y + len, color);
+        g.fill(x, y + h - 1, x + len, y + h, color);
+        g.fill(x, y + h - len, x + 1, y + h, color);
+        g.fill(x + w - len, y + h - 1, x + w, y + h, color);
+        g.fill(x + w - 1, y + h - len, x + w, y + h, color);
     }
 
     private static void drawDashedBox(GuiGraphics g, int x, int y, int w, int h, int color) {

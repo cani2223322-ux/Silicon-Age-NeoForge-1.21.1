@@ -364,6 +364,34 @@ public final class FactoryProcessEngineSC {
                 }
             }
 
+            // 1.7.10-style stage follow: derive transformed downstream samples for ore plants
+            if (ores) {
+                ItemStack cur = !samples[0].isEmpty() ? samples[0] : ItemStack.EMPTY;
+                if (!cur.isEmpty() && samples[1].isEmpty() && stageCounts[0] > 0) {
+                    ItemStack crushed = resolveCrushOutput(cur);
+                    if (!crushed.isEmpty()) samples[1] = crushed;
+                }
+                if (!samples[1].isEmpty() && samples[2].isEmpty() && stageCounts[1] > 0 && ctl.getLastStage() >= 1) {
+                    ItemStack washed = resolveMachineOutput(MachineType.ORE_WASHER, samples[1]);
+                    if (!washed.isEmpty()) samples[2] = washed;
+                }
+                if (!samples[2].isEmpty() && samples[3].isEmpty() && stageCounts[2] > 0 && ctl.getLastStage() >= 2) {
+                    ItemStack dust = resolveMachineOutput(MachineType.CENTRIFUGE, samples[2]);
+                    if (!dust.isEmpty()) samples[3] = dust;
+                }
+                ItemStack smeltIn = !samples[3].isEmpty() ? samples[3]
+                        : !samples[2].isEmpty() ? samples[2]
+                        : !samples[1].isEmpty() ? samples[1] : ItemStack.EMPTY;
+                if (!smeltIn.isEmpty() && samples[4].isEmpty() && stageCounts[3] > 0 && ctl.getLastStage() >= 3) {
+                    var found = level.getRecipeManager().getRecipeFor(
+                            RecipeType.SMELTING, new SingleRecipeInput(smeltIn), level);
+                    if (found.isPresent()) {
+                        ItemStack res = found.get().value().assemble(new SingleRecipeInput(smeltIn), level.registryAccess());
+                        if (!res.isEmpty()) samples[4] = res.copyWithCount(1);
+                    }
+                }
+            }
+
             // Detect bottleneck (stage with largest waiting queue among installed stages)
             int slow = -1;
             int maxQ = 8;
@@ -374,6 +402,29 @@ public final class FactoryProcessEngineSC {
                 }
             }
             ctl.updateStageTelemetry(stageCounts, progress, queue, running, samples, slow);
+        }
+
+        private ItemStack resolveCrushOutput(ItemStack in) {
+            var input = new SingleRecipeInput(in);
+            for (var h : crusherRecipes) {
+                if (h.value().matches(input, level)) return h.value().primaryOutput().copyWithCount(1);
+            }
+            var dyn = com.sc.recipe.DynamicCrusherCompatSC.findRecipe(level, in);
+            if (dyn != null && dyn.value().matches(input, level)) {
+                return dyn.value().primaryOutput().copyWithCount(1);
+            }
+            return ItemStack.EMPTY;
+        }
+
+        private ItemStack resolveMachineOutput(MachineType mt, ItemStack in) {
+            for (var h : recipes) {
+                var r = h.value();
+                if (r.machineType() != mt || r.itemInputs().isEmpty() || r.itemOutputs().isEmpty()) continue;
+                if (r.itemInputs().get(0).ingredient().test(in)) {
+                    return r.itemOutputs().get(0).copyWithCount(1);
+                }
+            }
+            return ItemStack.EMPTY;
         }
 
         private int classifyItemStage(ItemStack st) {
