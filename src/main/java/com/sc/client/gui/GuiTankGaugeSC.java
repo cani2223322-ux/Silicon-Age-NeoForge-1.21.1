@@ -89,6 +89,18 @@ public final class GuiTankGaugeSC {
             @Nullable Fluid pinned,
             boolean locked
     ) {
+        g.drawManaged(() -> drawImpl(g, x, y, stack, capacity, pinned, locked));
+    }
+
+    private static void drawImpl(
+            GuiGraphics g,
+            int x,
+            int y,
+            FluidStack stack,
+            int capacity,
+            @Nullable Fluid pinned,
+            boolean locked
+    ) {
         boolean has = stack != null && !stack.isEmpty() && stack.getAmount() > 0;
         Fluid shown = has ? stack.getFluid() : (pinned != null && pinned != Fluids.EMPTY ? pinned : null);
         float level = !has || capacity <= 0 ? 0F : Math.min(1F, (float) stack.getAmount() / capacity);
@@ -174,6 +186,19 @@ public final class GuiTankGaugeSC {
      * - Bottom recessed % digital readout (automatically included when w >= 16 and h >= 34)
      */
     public static void drawCompact(
+            GuiGraphics g,
+            int x,
+            int y,
+            int w,
+            int h,
+            FluidStack stack,
+            int capacity,
+            boolean unused
+    ) {
+        g.drawManaged(() -> drawCompactImpl(g, x, y, w, h, stack, capacity, unused));
+    }
+
+    private static void drawCompactImpl(
             GuiGraphics g,
             int x,
             int y,

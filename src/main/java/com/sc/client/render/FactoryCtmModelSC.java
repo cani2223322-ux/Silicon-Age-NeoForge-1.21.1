@@ -33,6 +33,7 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
 
     private static final ModelProperty<int[]> FACE_MASKS = new ModelProperty<>();
     private static final ModelProperty<int[]> FACE_EXTRAS = new ModelProperty<>();
+    private static final ModelProperty<boolean[]> FACE_HIDDEN = new ModelProperty<>();
     private static final Direction[] DIRECTIONS = Direction.values();
 
     private final PlantKind plantKind;
@@ -102,6 +103,8 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             }
         }
         int totalH = 1 + belowCount + aboveCount;
+        boolean selfIsWindow = false;
+        boolean selfIsCasing = partKind == PlantPartKind.CASING;
         for (Direction face : DIRECTIONS) {
             int mask = 0;
             if (face.getAxis().isHorizontal()) {
@@ -109,6 +112,13 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
                 if (connects(level, pos.below())) mask |= 2;
                 if (connects(level, pos.relative(face.getClockWise()))) mask |= 4;
                 if (connects(level, pos.relative(face.getCounterClockWise()))) mask |= 8;
+                if (selfIsCasing && mask == 15) {
+                    boolean isPipeTier = plantKind == PlantKind.ORES_ADV && totalH >= 4 && aboveCount == 1;
+                    boolean isPanelTier = plantKind == PlantKind.ORES_ADV && totalH >= 5 && belowCount == 1;
+                    if (!isPipeTier && !isPanelTier) {
+                        selfIsWindow = true;
+                    }
+                }
                 if (extras != null) {
                     int ex = -1;
                     if (mask == 15) {
@@ -153,8 +163,21 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             }
             masks[face.ordinal()] = mask;
         }
+        boolean[] hidden = null;
+        if (selfIsWindow) {
+            hidden = new boolean[6];
+            for (Direction face : DIRECTIONS) {
+                // Hide ONLY the window block's own faces that touch another factory block.
+                // Adjacent solid corner pillars, foundation, cornice, and hatches keep their
+                // faces 100% solid so viewing diagonally through glass NEVER shows grass or sky!
+                if (connects(level, pos.relative(face))) {
+                    hidden[face.ordinal()] = true;
+                }
+            }
+        }
         var builder = modelData.derive().with(FACE_MASKS, masks);
         if (extras != null) builder.with(FACE_EXTRAS, extras);
+        if (hidden != null) builder.with(FACE_HIDDEN, hidden);
         return builder.build();
     }
 
@@ -182,6 +205,7 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             return base;
         }
         int[] extras = extraData.get(FACE_EXTRAS);
+        boolean[] hidden = extraData.get(FACE_HIDDEN);
 
         Direction controllerFront = partKind == PlantPartKind.CONTROLLER
                 && state.hasProperty(BlockFactoryPartSC.FACING)
@@ -192,6 +216,9 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
         List<BakedQuad> out = new ArrayList<>(base.size());
         for (BakedQuad quad : base) {
             Direction face = quad.getDirection();
+            if (hidden != null && hidden[face.ordinal()]) {
+                continue;
+            }
             if (controllerFront != null && face == controllerFront) {
                 out.add(quad);
                 continue;

@@ -974,53 +974,35 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             TextFitSC.draw(g, font, "Утиль: " + (menu.hasDisposalTank() ? "Есть" : "Нет"), infoX + 6, sy + 77, infoW - 12,
                     menu.hasDisposalTank() ? SOFT_GREEN : TEXT_DIM);
         } else {
-            // CHEMISTRY (10 tanks: 2x5) or ELECTRONICS (7/8 tanks: 2x4) — compact named grid + inline port strip
-            int cols = specs.length > 8 ? 5 : 4;
-            int cellW = (sw - 12 - (cols - 1) * 3) / cols;
-            int cellH = 32;
-            TextFitSC.draw(g, font, "Баки цеха (" + specs.length + ")", sx + 6, sy + 5, 110, ACCENT_CYAN);
+            // CHEMISTRY (10 tanks) or ELECTRONICS (7/8 tanks) — 100% canonical vertical GuiTankGaugeSC.drawCompact!
+            int n = specs.length;
+            int tankW = n >= 10 ? 22 : 24;
+            int tankH = 56;
+            int gap = n >= 10 ? 3 : 6;
+            int step = tankW + gap;
+            int totalW = (n - 1) * step + tankW;
+            int startX = sx + (sw - totalW) / 2;
+            int tankY = sy + 15;
+
+            TextFitSC.draw(g, font, "Баки цеха (" + n + ")", sx + 6, sy + 4, 110, ACCENT_CYAN);
             TextFitSC.drawRight(g, font, "Люк:" + menu.getBoundHatchCount() + " Роз:" + menu.getBoundSocketCount()
-                    + " | " + (cap / 1000) + "в", sx + sw - 6, sy + 5, 150, TEXT_DIM);
+                    + " | " + formatNum(cap) + " мБ", sx + sw - 6, sy + 4, 152, TEXT_DIM);
 
-            g.drawManaged(() -> {
-                for (int i = 0; i < specs.length; i++) {
-                    TankSpec sp = specs[i];
-                    int col = i % cols;
-                    int row = i / cols;
-                    int tx = sx + 6 + col * (cellW + 3);
-                    int ty = sy + 16 + row * (cellH + 3);
-                    int snapIdx = findSnapshotIndex(sp.fluidId());
-                    int amt = snapIdx >= 0 ? fluids.get(snapIdx).getAmount() : 0;
-                    g.fill(tx, ty, tx + cellW, ty + cellH, CARD_BORDER);
-                    g.fill(tx + 1, ty + 1, tx + cellW - 1, ty + cellH - 1, CARD_BG);
-                    // Horizontal fill bar inside tank card
-                    int bx = tx + 3;
-                    int by = ty + 20;
-                    int bw = cellW - 6;
-                    g.fill(bx, by, bx + bw, by + 8, PANEL_DARK);
-                    int fillW = Math.clamp((int) ((long) bw * amt / cap), 0, bw);
-                    if (fillW > 0) g.fill(bx, by, bx + fillW, by + 8, sp.color());
-                }
-            });
-
-            for (int i = 0; i < specs.length; i++) {
+            for (int i = 0; i < n; i++) {
                 TankSpec sp = specs[i];
-                int col = i % cols;
-                int row = i / cols;
-                int tx = sx + 6 + col * (cellW + 3);
-                int ty = sy + 16 + row * (cellH + 3);
+                int tx = startX + i * step;
                 int snapIdx = findSnapshotIndex(sp.fluidId());
                 FluidStack fs = snapIdx >= 0 ? fluids.get(snapIdx).copy() : FluidStack.EMPTY;
-                TextFitSC.draw(g, font, sp.label(), tx + 3, ty + 3, cellW - 16, fs.isEmpty() ? TEXT_DIM : TEXT_MAIN);
-                TextFitSC.draw(g, font, (fs.getAmount() / 1000) + "в", tx + 3, ty + 11, cellW - 16,
-                        fs.isEmpty() ? 0xFF566B7A : sp.color());
+                GuiTankGaugeSC.drawCompact(g, tx, tankY, tankW, tankH, fs, cap, false);
+                TextFitSC.drawCentered(g, font, sp.label(), tx + tankW / 2, tankY + tankH + 2, step,
+                        fs.isEmpty() ? TEXT_DIM : TEXT_MAIN);
                 if (!fs.isEmpty()) {
-                    int cx = tx - x + cellW - 12;
-                    int cy = ty - y + 3;
+                    int cx = tx - x + (tankW - 10) / 2;
+                    int cy = tankY - y + tankH + 11;
                     GuiBigSC.drawClearButton(g, x + cx, y + cy, clearArm.isArmed(snapIdx),
                             GuiBigSC.isOverClear(cx, cy, rx, ry));
                 }
-                if (GuiBigSC.isOver(tx - x, ty - y, cellW, cellH, rx, ry)) {
+                if (GuiBigSC.isOver(tx - x, tankY - y, tankW, tankH + 10, rx, ry)) {
                     if (fs.isEmpty()) {
                         setHover(sp.label() + ": пусто", "Объём: " + formatNum(cap) + " мБ");
                     } else {
@@ -1033,12 +1015,12 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         }
 
         // Bottom: List of bound hatches with Auto/In/Out + Fluid Pin (for Chem) + Show button
-        int listY = specs.length > 2 ? sy + 90 : sy + 108;
+        int listY = specs.length > 2 ? sy + 96 : sy + 108;
         g.fill(sx + 4, listY - 2, sx + sw - 4, listY - 1, CARD_BORDER);
         List<FactoryMenu.HatchEntry> hatches = menu.getHatchEntries();
         TextFitSC.draw(g, font, "Люки завода (" + hatches.size() + ")", sx + 6, listY + 2, 160, TEXT_MAIN);
 
-        int maxVisible = specs.length > 2 ? 7 : 6;
+        int maxVisible = 6;
         int maxScroll = Math.max(0, hatches.size() - maxVisible);
         hatchScroll = Math.clamp(hatchScroll, 0, maxScroll);
 
@@ -1511,25 +1493,27 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                     }
                 }
             } else if (specs.length > 2) {
-                int cols = specs.length > 8 ? 5 : 4;
-                int cellW = (SCMenuLayout.Q_SCREEN_W - 12 - (cols - 1) * 3) / cols;
-                int cellH = 32;
-                for (int i = 0; i < specs.length; i++) {
+                int n = specs.length;
+                int tankW = n >= 10 ? 22 : 24;
+                int tankH = 56;
+                int gap = n >= 10 ? 3 : 6;
+                int step = tankW + gap;
+                int totalW = (n - 1) * step + tankW;
+                int startX = SCMenuLayout.Q_SCREEN_X + (SCMenuLayout.Q_SCREEN_W - totalW) / 2;
+                int tankY = SCMenuLayout.Q_SCREEN_Y + 15;
+                for (int i = 0; i < n; i++) {
                     int snapIdx = findSnapshotIndex(specs[i].fluidId());
                     if (snapIdx < 0) continue;
-                    int col = i % cols;
-                    int row = i / cols;
-                    int tx = SCMenuLayout.Q_SCREEN_X + 6 + col * (cellW + 3);
-                    int ty = SCMenuLayout.Q_SCREEN_Y + 16 + row * (cellH + 3);
-                    int cx = tx + cellW - 12;
-                    int cy = ty + 3;
+                    int tx = startX + i * step;
+                    int cx = tx + (tankW - 10) / 2;
+                    int cy = tankY + tankH + 11;
                     if (GuiBigSC.isOverClear(cx, cy, rx, ry)) {
                         if (clearArm.click(snapIdx)) {
                             SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), FactoryMenu.BTN_CLEAR_FLUID, snapIdx);
                         }
                         return true;
                     }
-                    if (hasShiftDown() && GuiBigSC.isOver(tx, ty, cellW, cellH, rx, ry)) {
+                    if (hasShiftDown() && GuiBigSC.isOver(tx, tankY, tankW, tankH + 10, rx, ry)) {
                         SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), FactoryMenu.BTN_CLEAR_FLUID, snapIdx);
                         return true;
                     }

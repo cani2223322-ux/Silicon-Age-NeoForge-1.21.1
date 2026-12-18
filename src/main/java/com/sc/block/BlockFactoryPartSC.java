@@ -132,14 +132,9 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
 
     @Override
     protected boolean skipRendering(BlockState state, BlockState adjacentState, Direction side) {
-        // ONLY hide horizontal seams between adjacent CASING blocks (never UP/DOWN, so roof & floor stay 100% solid!)
-        if (side.getAxis().isHorizontal()
-                && partKind == PlantPartKind.CASING
-                && adjacentState.getBlock() instanceof BlockFactoryPartSC other
-                && other.plantKind == plantKind
-                && other.partKind == PlantPartKind.CASING) {
-            return true;
-        }
+        // Never blindly cull adjacent casing faces: FactoryCtmModelSC selectively hides only
+        // a cutout window block's own inner seam faces while keeping solid corner pillars,
+        // foundation, cornice, and hatches 100% watertight when viewed diagonally through glass.
         return super.skipRendering(state, adjacentState, side);
     }
 
