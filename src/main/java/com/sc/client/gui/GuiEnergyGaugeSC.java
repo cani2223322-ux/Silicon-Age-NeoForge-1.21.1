@@ -44,32 +44,33 @@ public final class GuiEnergyGaugeSC {
         int cx = x + w / 2;
         int bloom = (col & 0xFFFFFF) | 0x30000000;
 
-        // Steel housing (Variant 1 — Classic 1.7.10).
-        g.fill(x, y, r, b, 0xFF1E2024);
-        g.fillGradient(x + 1, y + 1, r - 1, b - 1, 0xFFAAB0BA, 0xFF747A84);
-        g.fill(x + 1, y + 1, r - 1, y + 2, 0xFFD0D6E0);
-        g.fill(x + 1, y + 2, x + 2, b - 2, 0xFFC4CAD4);
-        g.fill(r - 2, y + 2, r - 1, b - 1, 0xFF5C6068);
-        g.fill(x + 2, b - 2, r - 2, b - 1, 0xFF565A62);
+        // Steel housing + brass nameplate (single managed batch).
+        g.drawManaged(() -> {
+            g.fill(x, y, r, b, 0xFF1E2024);
+            g.fillGradient(x + 1, y + 1, r - 1, b - 1, 0xFFAAB0BA, 0xFF747A84);
+            g.fill(x + 1, y + 1, r - 1, y + 2, 0xFFD0D6E0);
+            g.fill(x + 1, y + 2, x + 2, b - 2, 0xFFC4CAD4);
+            g.fill(r - 2, y + 2, r - 1, b - 1, 0xFF5C6068);
+            g.fill(x + 2, b - 2, r - 2, b - 1, 0xFF565A62);
 
-        // Brass nameplate with centered status LED and rivets.
-        g.fill(x + 2, y + 2, r - 2, y + 10, 0xFF5A4014);
-        g.fillGradient(x + 3, y + 3, r - 3, y + 9, 0xFFE6B84C, 0xFF9E6E24);
-        g.fill(x + 3, y + 3, r - 3, y + 4, 0xFFFFDF84);
-        g.fill(x + 3, y + 8, r - 3, y + 9, 0xFF7A5218);
+            g.fill(x + 2, y + 2, r - 2, y + 10, 0xFF5A4014);
+            g.fillGradient(x + 3, y + 3, r - 3, y + 9, 0xFFE6B84C, 0xFF9E6E24);
+            g.fill(x + 3, y + 3, r - 3, y + 4, 0xFFFFDF84);
+            g.fill(x + 3, y + 8, r - 3, y + 9, 0xFF7A5218);
 
-        g.fill(cx - 3, y + 3, cx + 3, y + 9, 0xFF2A241A);
-        g.fill(cx - 2, y + 4, cx + 2, y + 8, 0xFF12161C);
-        g.fill(cx - 3, y + 3, cx + 3, y + 9, bloom);
-        g.fill(cx - 1, y + 4, cx + 1, y + 7, col);
-        g.fill(cx - 1, y + 4, cx + 1, y + 5, 0xAAFFFFFF);
+            g.fill(cx - 3, y + 3, cx + 3, y + 9, 0xFF2A241A);
+            g.fill(cx - 2, y + 4, cx + 2, y + 8, 0xFF12161C);
+            g.fill(cx - 3, y + 3, cx + 3, y + 9, bloom);
+            g.fill(cx - 1, y + 4, cx + 1, y + 7, col);
+            g.fill(cx - 1, y + 4, cx + 1, y + 5, 0xAAFFFFFF);
 
-        if (w >= 20) {
-            rivet(g, x + 3, y + 5);
-            rivet(g, r - 6, y + 5);
-        }
+            if (w >= 20) {
+                rivet(g, x + 3, y + 5);
+                rivet(g, r - 6, y + 5);
+            }
+        });
 
-        // Recessed display.
+        // Recessed display (already batched inside GuiHoloSC.screen).
         int sx = x + 2;
         int sy = y + 11;
         int sw = w - 4;
@@ -90,56 +91,59 @@ public final class GuiEnergyGaugeSC {
         int filled = Math.round(height * value);
         int fillTop = bottom - filled;
 
-        // Two-pixel segments with one-pixel gaps.
-        if (filled > 0) {
-            g.fill(left - 1, fillTop, right + 1, bottom + 1, bloom);
-        }
-
-        for (int end = bottom; end > top; end -= 3) {
-            int start = Math.max(top, end - 2);
-            g.fill(left, start, right, end, 0xFF172832);
-
-            int litTop = Math.max(start, fillTop);
-            if (litTop >= end) continue;
-
-            g.fill(left - 1, litTop, right + 1, end, bloom);
-            g.fill(left, litTop, right, end, col);
-            g.fill(left, litTop, right, litTop + 1, 0x55FFFFFF);
-        }
-
-        // Gold major ticks and dark minor ticks.
-        int tickStep = Math.max(3, height / 10);
-        for (int i = 0; i <= 10; i++) {
-            int ty = bottom - 1 - i * (height - 1) / 10;
-            if (height < 30 && i % 2 != 0) continue;
-
-            boolean major = i % 5 == 0;
-            int len = major && w >= 20 ? 3 : 2;
-            g.fill(ir - len, ty, ir, ty + 1,
-                    major ? 0xFFFFD477 : 0xFF53616A);
-
-            if (major && ty + 1 < bottom && tickStep > 3) {
-                g.fill(ir - len, ty + 1, ir, ty + 2, 0xFF59431F);
+        // All segments + scale ticks in a single managed batch!
+        g.drawManaged(() -> {
+            if (filled > 0) {
+                g.fill(left - 1, fillTop, right + 1, bottom + 1, bloom);
             }
-        }
+
+            for (int end = bottom; end > top; end -= 3) {
+                int start = Math.max(top, end - 2);
+                g.fill(left, start, right, end, 0xFF172832);
+
+                int litTop = Math.max(start, fillTop);
+                if (litTop >= end) continue;
+
+                g.fill(left - 1, litTop, right + 1, end, bloom);
+                g.fill(left, litTop, right, end, col);
+                g.fill(left, litTop, right, litTop + 1, 0x55FFFFFF);
+            }
+
+            int tickStep = Math.max(3, height / 10);
+            for (int i = 0; i <= 10; i++) {
+                int ty = bottom - 1 - i * (height - 1) / 10;
+                if (height < 30 && i % 2 != 0) continue;
+
+                boolean major = i % 5 == 0;
+                int len = major && w >= 20 ? 3 : 2;
+                g.fill(ir - len, ty, ir, ty + 1,
+                        major ? 0xFFFFD477 : 0xFF53616A);
+
+                if (major && ty + 1 < bottom && tickStep > 3) {
+                    g.fill(ir - len, ty + 1, ir, ty + 2, 0xFF59431F);
+                }
+            }
+        });
 
         GuiHoloSC.glint(g, ix, iy, ir - ix, ib - iy);
 
-        // Percentage window.
-        int wy = b - 11;
-        int inset = w >= 26 ? 4 : 1;
+        // Percentage window + rivets (single managed batch).
+        g.drawManaged(() -> {
+            int wy = b - 11;
+            int inset = w >= 26 ? 4 : 1;
 
-        g.fill(x + inset, wy, r - inset, wy + 9, 0xFF343A42);
-        g.fillGradient(x + inset, wy + 1, r - inset, wy + 8,
-                0xFF08131C, 0xFF101E28);
-        g.fill(x + inset, wy + 8, r - inset, wy + 9, 0xFFB4BEC8);
+            g.fill(x + inset, wy, r - inset, wy + 9, 0xFF343A42);
+            g.fillGradient(x + inset, wy + 1, r - inset, wy + 8,
+                    0xFF08131C, 0xFF101E28);
+            g.fill(x + inset, wy + 8, r - inset, wy + 9, 0xFFB4BEC8);
 
-        percentage(g, cx, wy + 2, Math.round(value * 100.0F), col, w);
+            percentage(g, cx, wy + 2, Math.round(value * 100.0F), col, w);
 
-        if (w >= 26) {
-            rivet(g, x + 1, b - 8);
-            rivet(g, r - 4, b - 8);
-        }
+            if (w >= 26) {
+                rivet(g, x + 1, b - 8);
+                rivet(g, r - 4, b - 8);
+            }
+        });
     }
 
     private static void percentage(GuiGraphics g, int cx, int y,

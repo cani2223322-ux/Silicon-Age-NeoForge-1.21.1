@@ -35,73 +35,75 @@ public final class GuiBigSC {
             boolean hasUpgrades,
             int upgradeSlots
     ) {
-        int w = SCMenuLayout.W;
-        int h = SCMenuLayout.H;
+        g.drawManaged(() -> {
+            int w = SCMenuLayout.W;
+            int h = SCMenuLayout.H;
 
-        g.fill(x, y, x + w, y + h, BORDER);
+            g.fill(x, y, x + w, y + h, BORDER);
 
-        g.fillGradient(
-                x + 1, y + 1, x + w - 1, y + h - 1,
-                STEEL_TOP, STEEL_BOTTOM
-        );
+            g.fillGradient(
+                    x + 1, y + 1, x + w - 1, y + h - 1,
+                    STEEL_TOP, STEEL_BOTTOM
+            );
 
-        g.fill(x + 1, y + 1, x + w - 1, y + 3, LIGHT);
-        g.fill(x + 1, y + 3, x + 3, y + h - 3, LIGHT);
-        g.fill(x + w - 3, y + 3, x + w - 1, y + h - 1, SHADOW);
-        g.fill(x + 3, y + h - 3, x + w - 3, y + h - 1, SHADOW);
+            g.fill(x + 1, y + 1, x + w - 1, y + 3, LIGHT);
+            g.fill(x + 1, y + 3, x + 3, y + h - 3, LIGHT);
+            g.fill(x + w - 3, y + 3, x + w - 1, y + h - 1, SHADOW);
+            g.fill(x + 3, y + h - 3, x + w - 3, y + h - 1, SHADOW);
 
-        // Dark inset title bar.
-        frame(g, x + 4, y + 4, w - 8, 14);
+            // Dark inset title bar.
+            frame(g, x + 4, y + 4, w - 8, 14);
 
-        g.fillGradient(
-                x + 5, y + 5, x + w - 5, y + 17,
-                0xFF202C36, 0xFF394C59
-        );
+            g.fillGradient(
+                    x + 5, y + 5, x + w - 5, y + 17,
+                    0xFF202C36, 0xFF394C59
+            );
 
-        // Divider above player inventory.
-        int dividerY = y + SCMenuLayout.SEPARATOR_Y;
+            // Divider above player inventory.
+            int dividerY = y + SCMenuLayout.SEPARATOR_Y;
 
-        g.fill(
-                x + 7, dividerY,
-                x + w - 7, dividerY + 1,
-                SHADOW
-        );
+            g.fill(
+                    x + 7, dividerY,
+                    x + w - 7, dividerY + 1,
+                    SHADOW
+            );
 
-        g.fill(
-                x + 7, dividerY + 1,
-                x + w - 7, dividerY + 2,
-                LIGHT
-        );
+            g.fill(
+                    x + 7, dividerY + 1,
+                    x + w - 7, dividerY + 2,
+                    LIGHT
+            );
 
-        if (hasUpgrades) {
-            int count = upgradeSlotCount(upgradeSlots);
+            if (hasUpgrades) {
+                int count = upgradeSlotCount(upgradeSlots);
 
-            for (int col = 0; col < count; col++) {
-                pocket(
-                        g,
-                        x + SCMenuLayout.UPG_X + col * 18,
-                        y + SCMenuLayout.UPG_Y
-                );
+                for (int col = 0; col < count; col++) {
+                    pocket(
+                            g,
+                            x + SCMenuLayout.UPG_X + col * 18,
+                            y + SCMenuLayout.UPG_Y
+                    );
+                }
             }
-        }
 
-        for (int row = 0; row < 3; row++) {
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 9; col++) {
+                    pocket(
+                            g,
+                            x + SCMenuLayout.INV_X + col * 18,
+                            y + SCMenuLayout.INV_Y + row * 18
+                    );
+                }
+            }
+
             for (int col = 0; col < 9; col++) {
                 pocket(
                         g,
                         x + SCMenuLayout.INV_X + col * 18,
-                        y + SCMenuLayout.INV_Y + row * 18
+                        y + SCMenuLayout.HOTBAR_Y
                 );
             }
-        }
-
-        for (int col = 0; col < 9; col++) {
-            pocket(
-                    g,
-                    x + SCMenuLayout.INV_X + col * 18,
-                    y + SCMenuLayout.HOTBAR_Y
-            );
-        }
+        });
     }
 
     /**
@@ -114,39 +116,41 @@ public final class GuiBigSC {
             boolean hasUpgrades,
             int upgradeSlots
     ) {
-        int w = SCMenuLayout.W;
-        int h = SCMenuLayout.H_TALL;
+        g.drawManaged(() -> {
+            int w = SCMenuLayout.W;
+            int h = SCMenuLayout.H_TALL;
 
-        g.fill(x, y, x + w, y + h, BORDER);
-        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, STEEL_TOP, STEEL_BOTTOM);
+            g.fill(x, y, x + w, y + h, BORDER);
+            g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, STEEL_TOP, STEEL_BOTTOM);
 
-        g.fill(x + 1, y + 1, x + w - 1, y + 3, LIGHT);
-        g.fill(x + 1, y + 3, x + 3, y + h - 3, LIGHT);
-        g.fill(x + w - 3, y + 3, x + w - 1, y + h - 1, SHADOW);
-        g.fill(x + 3, y + h - 3, x + w - 3, y + h - 1, SHADOW);
+            g.fill(x + 1, y + 1, x + w - 1, y + 3, LIGHT);
+            g.fill(x + 1, y + 3, x + 3, y + h - 3, LIGHT);
+            g.fill(x + w - 3, y + 3, x + w - 1, y + h - 1, SHADOW);
+            g.fill(x + 3, y + h - 3, x + w - 3, y + h - 1, SHADOW);
 
-        frame(g, x + 4, y + 4, w - 8, 14);
-        g.fillGradient(x + 5, y + 5, x + w - 5, y + 17, 0xFF202C36, 0xFF394C59);
+            frame(g, x + 4, y + 4, w - 8, 14);
+            g.fillGradient(x + 5, y + 5, x + w - 5, y + 17, 0xFF202C36, 0xFF394C59);
 
-        int dividerY = y + SCMenuLayout.TALL_SEPARATOR_Y;
-        g.fill(x + 7, dividerY, x + w - 7, dividerY + 1, SHADOW);
-        g.fill(x + 7, dividerY + 1, x + w - 7, dividerY + 2, LIGHT);
+            int dividerY = y + SCMenuLayout.TALL_SEPARATOR_Y;
+            g.fill(x + 7, dividerY, x + w - 7, dividerY + 1, SHADOW);
+            g.fill(x + 7, dividerY + 1, x + w - 7, dividerY + 2, LIGHT);
 
-        if (hasUpgrades) {
-            int count = upgradeSlotCount(upgradeSlots);
-            for (int col = 0; col < count; col++) {
-                pocket(g, x + SCMenuLayout.UPG_X + col * 18, y + SCMenuLayout.TALL_UPG_Y);
+            if (hasUpgrades) {
+                int count = upgradeSlotCount(upgradeSlots);
+                for (int col = 0; col < count; col++) {
+                    pocket(g, x + SCMenuLayout.UPG_X + col * 18, y + SCMenuLayout.TALL_UPG_Y);
+                }
             }
-        }
 
-        for (int row = 0; row < 3; row++) {
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 9; col++) {
+                    pocket(g, x + SCMenuLayout.INV_X + col * 18, y + SCMenuLayout.TALL_INV_Y + row * 18);
+                }
+            }
             for (int col = 0; col < 9; col++) {
-                pocket(g, x + SCMenuLayout.INV_X + col * 18, y + SCMenuLayout.TALL_INV_Y + row * 18);
+                pocket(g, x + SCMenuLayout.INV_X + col * 18, y + SCMenuLayout.TALL_HOTBAR_Y);
             }
-        }
-        for (int col = 0; col < 9; col++) {
-            pocket(g, x + SCMenuLayout.INV_X + col * 18, y + SCMenuLayout.TALL_HOTBAR_Y);
-        }
+        });
     }
 
     /**
@@ -164,31 +168,33 @@ public final class GuiBigSC {
             int invY,
             int hotbarY
     ) {
-        g.fill(x, y, x + w, y + h, BORDER);
-        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, STEEL_TOP, STEEL_BOTTOM);
+        g.drawManaged(() -> {
+            g.fill(x, y, x + w, y + h, BORDER);
+            g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, STEEL_TOP, STEEL_BOTTOM);
 
-        g.fill(x + 1, y + 1, x + w - 1, y + 3, LIGHT);
-        g.fill(x + 1, y + 3, x + 3, y + h - 3, LIGHT);
-        g.fill(x + w - 3, y + 3, x + w - 1, y + h - 1, SHADOW);
-        g.fill(x + 3, y + h - 3, x + w - 3, y + h - 1, SHADOW);
+            g.fill(x + 1, y + 1, x + w - 1, y + 3, LIGHT);
+            g.fill(x + 1, y + 3, x + 3, y + h - 3, LIGHT);
+            g.fill(x + w - 3, y + 3, x + w - 1, y + h - 1, SHADOW);
+            g.fill(x + 3, y + h - 3, x + w - 3, y + h - 1, SHADOW);
 
-        frame(g, x + 4, y + 4, w - 8, 14);
-        g.fillGradient(x + 5, y + 5, x + w - 5, y + 17, 0xFF202C36, 0xFF394C59);
+            frame(g, x + 4, y + 4, w - 8, 14);
+            g.fillGradient(x + 5, y + 5, x + w - 5, y + 17, 0xFF202C36, 0xFF394C59);
 
-        if (showInventory) {
-            int dividerY = y + separatorY;
-            g.fill(x + 7, dividerY, x + w - 7, dividerY + 1, SHADOW);
-            g.fill(x + 7, dividerY + 1, x + w - 7, dividerY + 2, LIGHT);
+            if (showInventory) {
+                int dividerY = y + separatorY;
+                g.fill(x + 7, dividerY, x + w - 7, dividerY + 1, SHADOW);
+                g.fill(x + 7, dividerY + 1, x + w - 7, dividerY + 2, LIGHT);
 
-            for (int row = 0; row < 3; row++) {
+                for (int row = 0; row < 3; row++) {
+                    for (int col = 0; col < 9; col++) {
+                        pocket(g, x + invX + col * 18, y + invY + row * 18);
+                    }
+                }
                 for (int col = 0; col < 9; col++) {
-                    pocket(g, x + invX + col * 18, y + invY + row * 18);
+                    pocket(g, x + invX + col * 18, y + hotbarY);
                 }
             }
-            for (int col = 0; col < 9; col++) {
-                pocket(g, x + invX + col * 18, y + hotbarY);
-            }
-        }
+        });
     }
 
     public static void titleBarSized(
