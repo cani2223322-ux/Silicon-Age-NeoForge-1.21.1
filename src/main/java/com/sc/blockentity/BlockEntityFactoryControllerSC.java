@@ -6,6 +6,8 @@ import com.sc.block.BlockFactoryPartSC;
 import com.sc.block.BlockFactoryPartSC.HatchBlockEntity;
 import com.sc.block.BlockFactoryPartSC.SocketBlockEntity;
 import com.sc.block.BlockMachineSC;
+import com.sc.capability.SCCapabilities;
+import com.sc.energy.Tier;
 import com.sc.item.ItemToolSC;
 import com.sc.machine.*;
 import java.util.*;
@@ -31,11 +33,34 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     public interface PlantTicker {
         boolean tick(ServerLevel level, BlockEntityFactoryControllerSC controller);
     }
+
     public static volatile PlantTicker processTicker = (lvl, ctl) -> false;
+
     public static final int IN_SLOTS = 12, OUT_SLOTS = 12, TOOL_SLOTS = 8, TOTAL_SLOTS = 32;
+    public static final int STAGES = 4;
+
+    public static final int STATUS_UNFORMED = 0;
+    public static final int STATUS_OFF = 1;
+    public static final int STATUS_WORKING = 2;
+    public static final int STATUS_IDLE = 3;
+    public static final int STATUS_NO_ENERGY = 4;
+    public static final int STATUS_OUT_FULL = 5;
+    public static final int STATUS_NO_WATER = 6;
+
+    public static final int BAD_NONE = 0;
+    public static final int BAD_WALL = 1;
+    public static final int BAD_DUPLICATE_CTRL = 2;
+    public static final int BAD_INTERIOR = 3;
+    public static final int BAD_PART_OWNED = 4;
+    public static final int BAD_UNLOADED = 5;
+
+    private static final int MAX_BAD_POSITIONS = 16;
+
     private static final Set<BlockEntityFactoryControllerSC> LOADED =
             Collections.newSetFromMap(new WeakHashMap<>());
+
     public record InteriorStation(BlockPos pos, MachineType type, int overclockers, int quality, int heatSinks) {}
+
     private final PlantKind plantKind;
     private final LinkedHashMap<Fluid, Integer> fluidBank = new LinkedHashMap<>();
     private final ItemStackHandler itemInventory = new ItemStackHandler(TOTAL_SLOTS) {
@@ -44,36 +69,88 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             return slot < 24 || stack.getItem() instanceof ItemToolSC;
         }
     };
+    private final ItemStackHandler batteryInventory = new ItemStackHandler(1) {
+        @Override protected void onContentsChanged(int slot) { setChanged(); }
+        @Override public boolean isItemValid(int slot, ItemStack stack) {
+            return stack.getCapability(SCCapabilities.EU_ITEM) != null;
+        }
+    };
+
     private List<InteriorStation> stations = List.of();
     private List<HatchBlockEntity> hatches = List.of();
     private List<SocketBlockEntity> sockets = List.of();
-    private boolean formed, hasDisposalTank, scanDirty = true, lowEnergy;
-    private int formedHeight, radiatorCount, lastStage = 3, lineMask = 0xFFFF;
+
+    private boolean formed, hasDisposalTank, scanDirty = true, lowEnergy, outFullFlag, waterMissingFlag;
+    private int formedHeight, expectedHeight = 3, radiatorCount, lastStage = 3, lineMask = 0xFFFF;
+    private BlockPos boxOrigin = BlockPos.ZERO;
+    private int badReasonCode = BAD_NONE;
+    private String badSummary = "";
+    private List<BlockPos> badPositions = List.of();
+
     private long processedCount;
+    private long lastEuPerTick;
+    private int statusCode = STATUS_UNFORMED;
+    private int slowStage = -1;
+    private final int[] stageCount = new int[STAGES];
+    private final int[] stageProgress = new int[STAGES];
+    private final int[] stageQueue = new int[STAGES];
+    private final boolean[] stageRunning = new boolean[STAGES];
+    private final ItemStack[] conveyorSamples = {
+            ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY
+    };
+    private final ArrayDeque<Long> recentOps = new ArrayDeque<>();
+    private int perMinute;
 
     private static PlantKind resolveKind(BlockState state) {
         return ((BlockFactoryPartSC) state.getBlock()).getPlantKind();
     }
+
     public BlockEntityFactoryControllerSC(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state, resolveKind(state).baseTier(), 4);
         plantKind = resolveKind(state);
+        expectedHeight = plantKind.minHeight();
     }
+
     @Override public boolean isEnergySink(@Nullable Direction side) { return false; }
     @Override public boolean isEnergySource(@Nullable Direction side) { return false; }
+
+    @Override
+    public @Nullable Tier strongestAdjacentLineTier() {
+        Tier best = super.strongestAdjacentLineTier();
+        for (SocketBlockEntity s : sockets) {
+            if (s.isRemoved() || s.resolveController() != this) continue;
+            Tier t = s.strongestAdjacentLineTier();
+            if (t != null && (best == null || t.ordinal() > best.ordinal())) {
+                best = t;
+            }
+        }
+        return best;
+    }
+
+    @Override
+    public void applyPlacedFromItem(ItemStack stack) {
+        super.applyPlacedFromItem(stack);
+        this.powerOn = false;
+    }
+
     @Override public long getMaxEnergyStored() {
         return plantKind.baseEnergyBuffer() + (long) upgradeCount(UpgradeType.ENERGY_STORAGE) * 100_000L;
     }
+
     public int getTankCapacityMb() {
         return plantKind.baseTankCapacityMb() + 16_000 * Math.min(4, upgradeCount(UpgradeType.TANK_EXTENSION));
     }
+
     public int getDistinctFluidCount() { return fluidBank.size(); }
     public int getFluidAmount(Fluid f) { return fluidBank.getOrDefault(f, 0); }
+
     public int fillFluid(Fluid f, int mb, boolean simulate) {
         if (f == null || f == Fluids.EMPTY || mb <= 0 || (!fluidBank.containsKey(f) && fluidBank.size() >= 24)) return 0;
         int old = getFluidAmount(f), n = Math.min(mb, Math.max(0, getTankCapacityMb() - old));
         if (!simulate && n > 0) { fluidBank.put(f, old + n); setChanged(); }
         return n;
     }
+
     public int drainFluid(Fluid f, int mb, boolean simulate) {
         int old = getFluidAmount(f), n = Math.min(old, Math.max(0, mb));
         if (!simulate && n > 0) {
@@ -82,9 +159,20 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         }
         return n;
     }
+
+    public boolean clearFluidByIndex(int index) {
+        if (index < 0 || index >= fluidBank.size()) return false;
+        Fluid target = fluidBank.keySet().stream().skip(index).findFirst().orElse(null);
+        if (target == null) return false;
+        fluidBank.remove(target);
+        markDirtyAndSync();
+        return true;
+    }
+
     public List<FluidStack> getFluidSnapshot() {
         return fluidBank.entrySet().stream().limit(16).map(e -> new FluidStack(e.getKey(), e.getValue())).toList();
     }
+
     public IItemHandler getHatchItemHandler(int mode) {
         return new IItemHandler() {
             public int getSlots() { return TOTAL_SLOTS; }
@@ -101,6 +189,7 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             }
         };
     }
+
     public IFluidHandler getHatchFluidHandler(int mode, @Nullable ResourceLocation pin) {
         return new IFluidHandler() {
             private boolean matches(Fluid f) { return pin == null || pin.equals(BuiltInRegistries.FLUID.getKey(f)); }
@@ -129,16 +218,20 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             }
         };
     }
+
     @Override public void onLoad() {
         super.onLoad();
         if (level instanceof ServerLevel) { LOADED.add(this); scanDirty = true; }
     }
+
     private void detach() {
         LOADED.remove(this);
         if (level instanceof ServerLevel) bind(0, List.of(), List.of(), List.of(), 0, false);
     }
+
     @Override public void setRemoved() { detach(); super.setRemoved(); }
     @Override public void onChunkUnloaded() { detach(); super.onChunkUnloaded(); }
+
     public static void markNearbyDirty(Level level, BlockPos p) {
         if (!level.isClientSide) for (var c : LOADED) {
             int d = Math.max(Math.max(Math.abs(c.worldPosition.getX() - p.getX()),
@@ -147,6 +240,22 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             if (c.level == level && d <= 8) c.scanDirty = true;
         }
     }
+
+    public static @Nullable BlockEntityFactoryControllerSC findControllerContaining(Level level, BlockPos pos) {
+        if (level.isClientSide) return null;
+        for (var c : LOADED) {
+            if (c.level != level || c.isRemoved() || !c.formed) continue;
+            int side = c.plantKind.footprintSide();
+            BlockPos o = c.boxOrigin;
+            if (pos.getX() >= o.getX() && pos.getX() < o.getX() + side
+                    && pos.getY() >= o.getY() && pos.getY() < o.getY() + c.formedHeight
+                    && pos.getZ() >= o.getZ() && pos.getZ() < o.getZ() + side) {
+                return c;
+            }
+        }
+        return null;
+    }
+
     private void bind(int height, List<HatchBlockEntity> hs, List<SocketBlockEntity> ss,
                       List<InteriorStation> ms, int radiators, boolean disposal) {
         boolean formedChanged = formed != (height > 0);
@@ -165,59 +274,154 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         }
         if (sync && !isRemoved()) markDirtyAndSync();
     }
+
     private static int upgrades(@Nullable BlockEntityEnergyBase m, String name) {
         if (m == null) return 0;
         for (UpgradeType t : UpgradeType.values()) if (t.name().equals(name)) return m.upgradeCount(t);
         return 0;
     }
+
+    private static BlockPos minCorner(BlockPos worldPos, Direction right, Direction in, int lat, int side) {
+        BlockPos a = worldPos.relative(right, -lat).below(1);
+        BlockPos b = worldPos.relative(right, side - 1 - lat).below(1).relative(in, side - 1);
+        return new BlockPos(
+                Math.min(a.getX(), b.getX()),
+                a.getY(),
+                Math.min(a.getZ(), b.getZ())
+        );
+    }
+
     public void scanStructure(ServerLevel lvl) {
         scanDirty = false;
         Direction out = getBlockState().getValue(BlockFactoryPartSC.FACING);
         Direction in = out.getOpposite(), right = out.getClockWise();
         int side = plantKind.footprintSide();
+
+        int bestMatches = -1;
+        int bestHeight = plantKind.minHeight();
+        BlockPos bestOrigin = minCorner(worldPosition, right, in, side / 2, side);
+        int bestBadCode = BAD_WALL;
+        List<BlockPos> bestBadList = List.of();
+        boolean anyLoaded = false;
+
         for (int height = plantKind.maxHeight(); height >= 3; height--) {
-            candidate: for (int lat = 1; lat < side - 1; lat++) {
+            for (int lat = 1; lat < side - 1; lat++) {
                 BlockPos center = worldPosition.relative(in, side / 2).relative(right, side / 2 - lat).above(height / 2 - 1);
                 if (!lvl.isAreaLoaded(center, side)) continue;
+                anyLoaded = true;
                 List<HatchBlockEntity> hs = new ArrayList<>();
                 List<SocketBlockEntity> ss = new ArrayList<>();
                 List<InteriorStation> ms = new ArrayList<>();
-                int radiators = 0; boolean disposal = false;
-                for (int x = -lat; x < side - lat; x++) for (int y = -1; y <= height - 2; y++)
-                    for (int z = 0; z < side; z++) {
-                        BlockPos p = worldPosition.relative(right, x).above(y).relative(in, z);
-                        BlockState st = lvl.getBlockState(p);
-                        if (x == -lat || x == side - 1 - lat || y == -1 || y == height - 2 || z == 0 || z == side - 1) {
-                            if (!(st.getBlock() instanceof BlockFactoryPartSC b) || b.getPlantKind() != plantKind) continue candidate;
-                            PlantPartKind part = b.getPartKind();
-                            if ((part == PlantPartKind.CONTROLLER) != p.equals(worldPosition)) continue candidate;
-                            if (part == PlantPartKind.RADIATOR) radiators++;
-                            if (part.isHatch()) {
-                                if (!(lvl.getBlockEntity(p) instanceof HatchBlockEntity h)) continue candidate;
-                                var owner = h.resolveController();
-                                if (owner != null && owner != this) continue candidate;
-                                hs.add(h);
-                            } else if (part == PlantPartKind.SOCKET) {
-                                if (!(lvl.getBlockEntity(p) instanceof SocketBlockEntity s)) continue candidate;
-                                var owner = s.resolveController();
-                                if (owner != null && owner != this) continue candidate;
-                                ss.add(s);
+                List<BlockPos> bad = new ArrayList<>();
+                int firstBadCode = BAD_NONE;
+                int matches = 0;
+                int radiators = 0;
+                boolean disposal = false;
+
+                for (int x = -lat; x < side - lat; x++) {
+                    for (int y = -1; y <= height - 2; y++) {
+                        for (int z = 0; z < side; z++) {
+                            BlockPos p = worldPosition.relative(right, x).above(y).relative(in, z);
+                            BlockState st = lvl.getBlockState(p);
+                            boolean shell = x == -lat || x == side - 1 - lat || y == -1 || y == height - 2 || z == 0 || z == side - 1;
+                            if (shell) {
+                                if (!(st.getBlock() instanceof BlockFactoryPartSC b) || b.getPlantKind() != plantKind) {
+                                    if (firstBadCode == BAD_NONE) firstBadCode = BAD_WALL;
+                                    if (bad.size() < MAX_BAD_POSITIONS) bad.add(p.immutable());
+                                    continue;
+                                }
+                                PlantPartKind part = b.getPartKind();
+                                if ((part == PlantPartKind.CONTROLLER) != p.equals(worldPosition)) {
+                                    if (firstBadCode == BAD_NONE) firstBadCode = BAD_DUPLICATE_CTRL;
+                                    if (bad.size() < MAX_BAD_POSITIONS) bad.add(p.immutable());
+                                    continue;
+                                }
+                                if (part == PlantPartKind.RADIATOR) radiators++;
+                                if (part.isHatch()) {
+                                    if (!(lvl.getBlockEntity(p) instanceof HatchBlockEntity h)) {
+                                        if (firstBadCode == BAD_NONE) firstBadCode = BAD_PART_OWNED;
+                                        if (bad.size() < MAX_BAD_POSITIONS) bad.add(p.immutable());
+                                        continue;
+                                    }
+                                    var owner = h.resolveController();
+                                    if (owner != null && owner != this) {
+                                        if (firstBadCode == BAD_NONE) firstBadCode = BAD_PART_OWNED;
+                                        if (bad.size() < MAX_BAD_POSITIONS) bad.add(p.immutable());
+                                        continue;
+                                    }
+                                    hs.add(h);
+                                } else if (part == PlantPartKind.SOCKET) {
+                                    if (!(lvl.getBlockEntity(p) instanceof SocketBlockEntity s)) {
+                                        if (firstBadCode == BAD_NONE) firstBadCode = BAD_PART_OWNED;
+                                        if (bad.size() < MAX_BAD_POSITIONS) bad.add(p.immutable());
+                                        continue;
+                                    }
+                                    var owner = s.resolveController();
+                                    if (owner != null && owner != this) {
+                                        if (firstBadCode == BAD_NONE) firstBadCode = BAD_PART_OWNED;
+                                        if (bad.size() < MAX_BAD_POSITIONS) bad.add(p.immutable());
+                                        continue;
+                                    }
+                                    ss.add(s);
+                                }
+                                matches++;
+                            } else if (!st.isAir()) {
+                                if (st.getBlock() instanceof BlockDisposalTankSC) {
+                                    disposal = true;
+                                    matches++;
+                                    continue;
+                                }
+                                MachineType mType = st.getBlock() instanceof BlockMachineSC b ? b.getMachineType()
+                                        : st.getBlock() instanceof BlockCrusherSC ? MachineType.CRUSHER : null;
+                                if (mType == null || !plantKind.allowedInteriorMachines().contains(mType)) {
+                                    if (firstBadCode == BAD_NONE) firstBadCode = BAD_INTERIOR;
+                                    if (bad.size() < MAX_BAD_POSITIONS) bad.add(p.immutable());
+                                    continue;
+                                }
+                                var m = lvl.getBlockEntity(p) instanceof BlockEntityEnergyBase machine ? machine : null;
+                                ms.add(new InteriorStation(p.immutable(), mType, upgrades(m, "OVERCLOCKER"),
+                                        upgrades(m, "QUALITY"), upgrades(m, "HEAT_SINK")));
+                                matches++;
                             }
-                        } else if (!st.isAir()) {
-                            if (st.getBlock() instanceof BlockDisposalTankSC) { disposal = true; continue; }
-                            MachineType mType = st.getBlock() instanceof BlockMachineSC b ? b.getMachineType()
-                                    : st.getBlock() instanceof BlockCrusherSC ? MachineType.CRUSHER : null;
-                            if (mType == null || !plantKind.allowedInteriorMachines().contains(mType)) continue candidate;
-                            var m = lvl.getBlockEntity(p) instanceof BlockEntityEnergyBase machine ? machine : null;
-                            ms.add(new InteriorStation(p, mType, upgrades(m, "OVERCLOCKER"),
-                                    upgrades(m, "QUALITY"), upgrades(m, "HEAT_SINK")));
                         }
                     }
-                bind(height, hs, ss, ms, radiators, disposal); return;
+                }
+
+                if (bad.isEmpty()) {
+                    boxOrigin = minCorner(worldPosition, right, in, lat, side);
+                    expectedHeight = height;
+                    badReasonCode = BAD_NONE;
+                    badSummary = "";
+                    badPositions = List.of();
+                    bind(height, hs, ss, ms, radiators, disposal);
+                    return;
+                }
+
+                if (matches > bestMatches) {
+                    bestMatches = matches;
+                    bestHeight = height;
+                    bestOrigin = minCorner(worldPosition, right, in, lat, side);
+                    bestBadCode = firstBadCode;
+                    bestBadList = List.copyOf(bad);
+                }
             }
         }
+
+        boxOrigin = bestOrigin;
+        expectedHeight = bestHeight;
+        badReasonCode = anyLoaded ? bestBadCode : BAD_UNLOADED;
+        badPositions = anyLoaded ? bestBadList : List.of();
+        badSummary = switch (badReasonCode) {
+            case BAD_WALL -> "Не хватает блоков корпуса: " + badPositions.size();
+            case BAD_DUPLICATE_CTRL -> "Лишний контроллер в стене";
+            case BAD_INTERIOR -> "Чужой блок внутри цеха";
+            case BAD_PART_OWNED -> "Люк/розетка заняты другим заводом";
+            case BAD_UNLOADED -> "Чанки конструкции не загружены";
+            default -> "Структура не собрана";
+        };
         bind(0, List.of(), List.of(), List.of(), 0, false);
     }
+
     private static void transfer(IItemHandler src, IItemHandler dst) {
         for (int i = 0; i < src.getSlots(); i++) {
             ItemStack s = src.extractItem(i, 64, true);
@@ -229,6 +433,7 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             return;
         }
     }
+
     private void automate(ServerLevel lvl, boolean pull, boolean push) {
         for (var h : hatches) for (Direction d : Direction.values()) {
             BlockPos p = h.getBlockPos(), q = p.relative(d);
@@ -244,58 +449,246 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             }
         }
     }
+
+    private void dischargeBattery() {
+        ItemStack stack = batteryInventory.getStackInSlot(0);
+        if (stack.isEmpty()) return;
+        var cap = stack.getCapability(SCCapabilities.EU_ITEM);
+        if (cap == null) return;
+        long space = getMaxEnergyStored() - energyStored;
+        if (space <= 0L) return;
+        long rate = Math.min(space, inputTier().getVoltage() * 4L);
+        long pulled = cap.discharge(stack, rate, inputTier(), false);
+        if (pulled > 0L) {
+            addEnergyInternal(pulled);
+            setChanged();
+        }
+    }
+
+    public void sortInventory() {
+        sortRange(0, IN_SLOTS);
+        sortRange(IN_SLOTS, IN_SLOTS + OUT_SLOTS);
+        markDirtyAndSync();
+    }
+
+    private void sortRange(int from, int to) {
+        List<ItemStack> merged = new ArrayList<>();
+        for (int i = from; i < to; i++) {
+            ItemStack st = itemInventory.getStackInSlot(i);
+            if (st.isEmpty()) continue;
+            ItemStack copy = st.copy();
+            for (ItemStack existing : merged) {
+                if (ItemStack.isSameItemSameComponents(existing, copy) && existing.getCount() < existing.getMaxStackSize()) {
+                    int move = Math.min(copy.getCount(), existing.getMaxStackSize() - existing.getCount());
+                    existing.grow(move);
+                    copy.shrink(move);
+                    if (copy.isEmpty()) break;
+                }
+            }
+            if (!copy.isEmpty()) merged.add(copy);
+            itemInventory.setStackInSlot(i, ItemStack.EMPTY);
+        }
+        merged.sort(Comparator.comparing(s -> BuiltInRegistries.ITEM.getKey(s.getItem()).toString()));
+        for (int i = 0; i < merged.size() && from + i < to; i++) {
+            itemInventory.setStackInSlot(from + i, merged.get(i));
+        }
+    }
+
+    public int unloadOutputs(ServerLevel lvl) {
+        if (!formed) return 0;
+        int movedTotal = 0;
+        for (var h : hatches) {
+            if (h.isRemoved() || h.getMode() == HatchBlockEntity.MODE_IN) continue;
+            if (((BlockFactoryPartSC) h.getBlockState().getBlock()).getPartKind() != PlantPartKind.ITEM_HATCH) continue;
+            for (Direction d : Direction.values()) {
+                BlockPos q = h.getBlockPos().relative(d);
+                if (!lvl.hasChunkAt(q) || lvl.getBlockState(q).getBlock() instanceof BlockFactoryPartSC) continue;
+                IItemHandler dst = lvl.getCapability(Capabilities.ItemHandler.BLOCK, q, d.getOpposite());
+                if (dst == null) continue;
+                for (int i = IN_SLOTS; i < IN_SLOTS + OUT_SLOTS; i++) {
+                    ItemStack st = itemInventory.getStackInSlot(i);
+                    if (st.isEmpty()) continue;
+                    ItemStack rem = ItemHandlerHelper.insertItemStacked(dst, st.copy(), false);
+                    int moved = st.getCount() - rem.getCount();
+                    if (moved > 0) {
+                        itemInventory.setStackInSlot(i, rem);
+                        movedTotal += moved;
+                    }
+                }
+            }
+        }
+        if (movedTotal > 0) markDirtyAndSync();
+        return movedTotal;
+    }
+
+    public boolean setHatchMode(int hatchIndex, int mode) {
+        if (hatchIndex < 0 || hatchIndex >= hatches.size()) return false;
+        HatchBlockEntity h = hatches.get(hatchIndex);
+        if (h.isRemoved()) return false;
+        h.setMode(mode);
+        markDirtyAndSync();
+        return true;
+    }
+
+    public String describeHatchWall(HatchBlockEntity h) {
+        BlockPos p = h.getBlockPos();
+        int side = plantKind.footprintSide();
+        if (p.getY() == boxOrigin.getY()) return "Низ";
+        if (p.getY() == boxOrigin.getY() + Math.max(formedHeight, expectedHeight) - 1) return "Верх";
+        if (p.getZ() == boxOrigin.getZ()) return "Сев";
+        if (p.getZ() == boxOrigin.getZ() + side - 1) return "Юг";
+        if (p.getX() == boxOrigin.getX()) return "Зап";
+        if (p.getX() == boxOrigin.getX() + side - 1) return "Вост";
+        return "Стена";
+    }
+
     public static void serverTick(Level level, BlockPos pos, BlockState state, BlockEntityFactoryControllerSC be) {
         if (!(level instanceof ServerLevel lvl)) return;
+        if (!be.isRemoved()) LOADED.add(be);
         long time = lvl.getGameTime();
         if (be.scanDirty || time % 40 == 0) be.scanStructure(lvl);
+        while (!be.recentOps.isEmpty() && time - be.recentOps.peekFirst() > 1200L) {
+            be.recentOps.removeFirst();
+        }
+        be.perMinute = be.recentOps.size();
+        be.lastEuPerTick = 0L;
+        be.lowEnergy = false;
+        be.outFullFlag = false;
+        be.waterMissingFlag = false;
+
         int look = 0;
-        if (be.formed) {
+        if (!be.formed) {
+            be.statusCode = STATUS_UNFORMED;
+            be.clearRunningTelemetry();
+        } else {
             for (var s : be.sockets) {
                 long space = be.getMaxEnergyStored() - be.energyStored;
                 if (space <= 0) break;
                 if (!s.isRemoved() && s.resolveController() == be) be.addEnergyInternal(s.drainForController(space));
             }
-            if (be.isEffectivePowerOn()) {
+            if (!be.isEffectivePowerOn()) {
+                be.statusCode = STATUS_OFF;
+                be.clearRunningTelemetry();
+            } else {
+                be.dischargeBattery();
                 boolean pull = be.upgradeCount(UpgradeType.PULLER) > 0, push = be.upgradeCount(UpgradeType.EJECTOR) > 0;
                 if (time % 8 == 0 && (pull || push)) be.automate(lvl, pull, push);
-                be.lowEnergy = false;
                 boolean working = processTicker.tick(lvl, be);
-                look = !working && (be.lowEnergy || be.energyStored == 0 || be.stations.isEmpty()) ? 2 : 1;
+                if (working) {
+                    be.statusCode = STATUS_WORKING;
+                    look = 1;
+                } else if (be.lowEnergy || (be.energyStored == 0L && !be.stations.isEmpty())) {
+                    be.statusCode = STATUS_NO_ENERGY;
+                    look = 2;
+                } else if (be.waterMissingFlag) {
+                    be.statusCode = STATUS_NO_WATER;
+                    look = 2;
+                } else if (be.outFullFlag) {
+                    be.statusCode = STATUS_OUT_FULL;
+                    look = 2;
+                } else {
+                    be.statusCode = STATUS_IDLE;
+                    look = be.stations.isEmpty() ? 2 : 1;
+                }
             }
         }
         if (state.getValue(BlockFactoryPartSC.LOOK) != look && !be.isRemoved())
             lvl.setBlock(pos, state.setValue(BlockFactoryPartSC.LOOK, look), Block.UPDATE_CLIENTS);
     }
+
+    private void clearRunningTelemetry() {
+        Arrays.fill(stageRunning, false);
+        Arrays.fill(stageProgress, 0);
+        slowStage = -1;
+    }
+
+    public void updateStageTelemetry(int[] counts, int[] progress, int[] queue, boolean[] running,
+                                     ItemStack[] samples, int slow) {
+        for (int i = 0; i < STAGES; i++) {
+            stageCount[i] = counts[i];
+            stageProgress[i] = Math.clamp(progress[i], 0, 100);
+            stageQueue[i] = Math.max(0, queue[i]);
+            stageRunning[i] = running[i];
+        }
+        for (int i = 0; i < conveyorSamples.length; i++) {
+            conveyorSamples[i] = i < samples.length && samples[i] != null ? samples[i].copy() : ItemStack.EMPTY;
+        }
+        slowStage = slow;
+    }
+
+    public void markWaterMissing() { waterMissingFlag = true; }
+    public void markOutputFull() { outFullFlag = true; }
+
     public boolean insertOutputStacks(List<ItemStack> stacks, boolean simulate) {
         ItemStackHandler tmp = new ItemStackHandler(OUT_SLOTS);
         for (int i = 0; i < OUT_SLOTS; i++) tmp.setStackInSlot(i, itemInventory.getStackInSlot(i + 12).copy());
-        for (var s : stacks) if (!ItemHandlerHelper.insertItemStacked(tmp, s.copy(), false).isEmpty()) return false;
+        for (var s : stacks) if (!ItemHandlerHelper.insertItemStacked(tmp, s.copy(), false).isEmpty()) {
+            outFullFlag = true;
+            return false;
+        }
         if (!simulate) for (int i = 0; i < OUT_SLOTS; i++) itemInventory.setStackInSlot(i + 12, tmp.getStackInSlot(i));
         return true;
     }
+
     public PlantKind getPlantKind() { return plantKind; }
     public ItemStackHandler getItemInventory() { return itemInventory; }
+    public ItemStackHandler getBatteryInventory() { return batteryInventory; }
     public List<InteriorStation> getStations() { return stations; }
+    public List<HatchBlockEntity> getHatches() { return hatches; }
     public int getRadiatorCount() { return radiatorCount; }
     public boolean hasDisposalTank() { return hasDisposalTank; }
     public boolean isFormed() { return formed; }
     public int getFormedHeight() { return formedHeight; }
+    public int getExpectedHeight() { return formed ? formedHeight : expectedHeight; }
+    public BlockPos getBoxOrigin() { return boxOrigin; }
+    public int getBadReasonCode() { return badReasonCode; }
+    public String getBadSummary() { return badSummary; }
+    public List<BlockPos> getBadPositions() { return badPositions; }
     public int getBoundHatchCount() { return hatches.size(); }
     public int getBoundSocketCount() { return sockets.size(); }
     public int getLastStage() { return lastStage; }
     public void setLastStage(int v) { lastStage = Math.clamp(v, 0, 3); markDirtyAndSync(); }
     public boolean isLineEnabled(int i) { return i >= 0 && i < 16 && (lineMask & (1 << i)) != 0; }
+    public int getLineMask() { return lineMask; }
     public void toggleLine(int i) { if (i >= 0 && i < 16) { lineMask ^= 1 << i; markDirtyAndSync(); } }
     public long getProcessedCount() { return processedCount; }
-    public void addProcessed(long n) { if (n > 0) { processedCount += Math.min(n, Long.MAX_VALUE - processedCount); setChanged(); } }
+    public long getLastEuPerTick() { return lastEuPerTick; }
+    public int getStatusCode() { return statusCode; }
+    public int getSlowStage() { return slowStage; }
+    public int getPerMinute() { return perMinute; }
+    public int getStageCount(int s) { return s >= 0 && s < STAGES ? stageCount[s] : 0; }
+    public int getStageProgress(int s) { return s >= 0 && s < STAGES ? stageProgress[s] : 0; }
+    public int getStageQueue(int s) { return s >= 0 && s < STAGES ? stageQueue[s] : 0; }
+    public boolean isStageRunning(int s) { return s >= 0 && s < STAGES && stageRunning[s]; }
+    public ItemStack getConveyorSample(int i) { return i >= 0 && i < conveyorSamples.length ? conveyorSamples[i] : ItemStack.EMPTY; }
+
+    public void addProcessed(long n) {
+        if (n > 0) {
+            processedCount += Math.min(n, Long.MAX_VALUE - processedCount);
+            if (level instanceof ServerLevel sl) {
+                long now = sl.getGameTime();
+                for (long i = 0; i < Math.min(n, 16); i++) recentOps.addLast(now);
+            }
+            setChanged();
+        }
+    }
+
     public boolean spendEnergy(long n) {
         if (n < 0 || n > energyStored) { lowEnergy = true; return false; }
-        consumeEnergyInternal(n); return true;
+        consumeEnergyInternal(n);
+        lastEuPerTick += n;
+        return true;
     }
+
     public void dropLooseWorkingInventory(Level lvl, BlockPos pos) {
         if (!lvl.isClientSide) {
             for (int i = 0; i < TOTAL_SLOTS; i++) {
-                Block.popResource(lvl, pos, itemInventory.getStackInSlot(i)); itemInventory.setStackInSlot(i, ItemStack.EMPTY);
+                Block.popResource(lvl, pos, itemInventory.getStackInSlot(i));
+                itemInventory.setStackInSlot(i, ItemStack.EMPTY);
+            }
+            if (!batteryInventory.getStackInSlot(0).isEmpty()) {
+                Block.popResource(lvl, pos, batteryInventory.getStackInSlot(0));
+                batteryInventory.setStackInSlot(0, ItemStack.EMPTY);
             }
             ListTag work = getPersistentData().getList("scPlantWork", Tag.TAG_COMPOUND);
             for (int i = 0; i < work.size(); i++)
@@ -303,12 +696,14 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             getPersistentData().remove("scPlantWork");
         }
     }
+
     @Override protected void writeSavedExtra(CompoundTag t) {
         t.putInt("LastStage", lastStage); t.putInt("LineMask", lineMask); t.putLong("Processed", processedCount);
         CompoundTag bank = new CompoundTag();
         fluidBank.forEach((f, n) -> bank.putInt(BuiltInRegistries.FLUID.getKey(f).toString(), n));
         t.put("FluidBank", bank);
     }
+
     @Override protected void readSavedExtra(CompoundTag t) {
         lastStage = t.contains("LastStage") ? Math.clamp(t.getInt("LastStage"), 0, 3) : 3;
         lineMask = t.contains("LineMask") ? t.getInt("LineMask") & 0xFFFF : 0xFFFF;
@@ -321,12 +716,23 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             if (f != Fluids.EMPTY && bank.getInt(key) > 0) fluidBank.put(f, bank.getInt(key));
         }
     }
+
     @Override protected void saveAdditional(CompoundTag t, HolderLookup.Provider r) {
-        super.saveAdditional(t, r); writeSavedExtra(t); t.put("FactoryItems", itemInventory.serializeNBT(r));
+        super.saveAdditional(t, r);
+        writeSavedExtra(t);
+        t.put("FactoryItems", itemInventory.serializeNBT(r));
+        t.put("FactoryBattery", batteryInventory.serializeNBT(r));
     }
+
     @Override protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
-        super.loadAdditional(t, r); readSavedExtra(t);
+        super.loadAdditional(t, r);
+        readSavedExtra(t);
         CompoundTag items = t.getCompound("FactoryItems").copy(); items.putInt("Size", TOTAL_SLOTS);
-        itemInventory.deserializeNBT(r, items); scanDirty = true;
+        itemInventory.deserializeNBT(r, items);
+        if (t.contains("FactoryBattery")) {
+            CompoundTag bat = t.getCompound("FactoryBattery").copy(); bat.putInt("Size", 1);
+            batteryInventory.deserializeNBT(r, bat);
+        }
+        scanDirty = true;
     }
 }

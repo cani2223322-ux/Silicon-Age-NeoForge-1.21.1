@@ -1,834 +1,1208 @@
 package com.sc.client.gui;
 
-import com.sc.client.scene.GuiSceneSC;
+import com.sc.SiliconAgeMod;
+import com.sc.block.BlockCrusherSC;
+import com.sc.block.BlockDisposalTankSC;
+import com.sc.block.BlockFactoryPartSC;
+import com.sc.block.BlockMachineSC;
+import com.sc.blockentity.BlockEntityFactoryControllerSC;
+import com.sc.capability.SCCapabilities;
+import com.sc.client.render.FactoryHighlightRendererSC;
+import com.sc.energy.IEnergyItemSC;
 import com.sc.energy.Tier;
+import com.sc.machine.PlantKind;
+import com.sc.machine.PlantPartKind;
 import com.sc.menu.FactoryMenu;
 import com.sc.menu.SCMenuLayout;
 import com.sc.network.SCNetwork;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.SimpleFluidContent;
+import org.jetbrains.annotations.Nullable;
 
+/**
+ * Wide 316x264 5-tab (6-tab for Improved Chemical Plant) 2.5D Factory Controller GUI (Variant 1).
+ * Includes live animated 2.5D cutaway hall, clickable per-machine 2.5D zoom view, full 12+12 store,
+ * canonical fluid tanks + hatch manager with 3D world highlight, modules/tools, and layer-by-layer
+ * build blueprint with world highlight. Pure GuiGraphics rendering, calm low-glare industrial palette, 100% Russian.
+ */
 public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
 
-    private static final int SX = SCMenuLayout.SCREEN_X;
-    private static final int SY = SCMenuLayout.SCREEN_Y;
-    private static final int SW = SCMenuLayout.SCREEN_W;
-    private static final int SH = SCMenuLayout.SCREEN_H;
+    private static final ResourceLocation HALL_ON =
+            SiliconAgeMod.id("textures/gui/scenes/factory_hall_on.png");
+    private static final ResourceLocation HALL_OFF =
+            SiliconAgeMod.id("textures/gui/scenes/factory_hall_off.png");
 
-    private static final int STAGE_X = 68;
-    private static final int STAGE_Y = 74;
-    private static final int STAGE_W = 64;
-    private static final int STAGE_H = 14;
+    // Calm low-glare industrial palette (consistent with QuarryViewSC / FieldGeneratorViewSC)
+    private static final int ACCENT_CYAN = 0xFF72BED4;
+    private static final int SOFT_GREEN = 0xFF72C98A;
+    private static final int SOFT_AMBER = 0xFFDAB66E;
+    private static final int SOFT_RED = 0xFFD96C75;
+    private static final int TEXT_MAIN = 0xFFDCE8F0;
+    private static final int TEXT_DIM = 0xFF7E94A4;
+    private static final int PANEL_DARK = 0xFF0A141D;
+    private static final int CARD_BG = 0xFF0E1B26;
+    private static final int CARD_BORDER = 0xFF2B4150;
+    private static final int BTN_BG = 0xFF15222C;
+    private static final int BTN_HOVER = 0xFF1E3240;
+    private static final int BTN_ACTIVE = 0xFF193644;
+    private static final int BTN_BORDER = 0xFF3E5261;
 
-    private static final int FLUID_X = 68;
-    private static final int FLUID_Y = 55;
-    private static final int FLUID_W = 64;
-    private static final int FLUID_H = 7;
+    private static final int ACT_LOCAL_BACK = -10;
+    private static final int ACT_LOCAL_ZOOM_PREV = -11;
+    private static final int ACT_LOCAL_ZOOM_NEXT = -12;
+    private static final int ACT_LOCAL_ZOOM_STAGE = -20; // -20..-23
+    private static final int ACT_LOCAL_LAYER = -30;      // -30..-34
+    private static final int ACT_LOCAL_LIGHT_BUILD = -40;
+    private static final int ACT_LOCAL_SHOW_HATCH = -100; // -100 - idx
 
-    private static final int SCENE_X = 10;
-    private static final int SCENE_Y = 24;
-    private static final int SCENE_W = 48;
-    private static final int SCENE_H = 27;
+    private static final String[] ORE_STAGE_SHORT = {"Дробилка", "Промывщик", "Центрифуга", "Печь"};
+    private static final String[] ORE_STAGE_FULL = {"Дробилка руды", "Промывщик руды", "Центрифуга", "Электропечь"};
+    private static final String[] ORE_STAGE_STOP = {"Дробл.", "Промыв.", "Центриф.", "Слитки"};
+    private static final String[] ORE_SCENES = {"crusher", "ore_washer_chamber", "centrifuge", "electric_furnace"};
 
-    private static final int INFO_X = 61;
-    private static final int INFO_Y = 24;
-    private static final int INFO_W = 144;
+    private static final String[] CHEM_STAGE_SHORT = {"Воздух", "Электролиз", "Реактор", "Нефтепер."};
+    private static final String[] CHEM_STAGE_FULL = {"Разделитель воздуха", "Хлорщелочной электролизёр", "Химический реактор", "Нефтепереработка"};
+    private static final String[] CHEM_SCENES = {"air_separator", "chlor_alkali", "chem_reactor", "refinery"};
 
-    private static final int MACHINE_SLOT_COUNT = 20;
-    private static final int UPGRADE_START = 20;
-    private static final int UPGRADE_COUNT = 4;
+    private static final String[] ELEC_STAGE_SHORT = {"Резка", "Окисление", "Литограф", "Сборка"};
+    private static final String[] ELEC_STAGE_FULL = {"Проволочная пила", "Окисление и фоторезист", "Степпер / Имплантер", "Напыление и корпусировка"};
+    private static final String[] ELEC_SCENES = {"wire_saw", "photoresist_coater", "stepper", "packager"};
 
-    private static final int COLOR_TITLE = 0xFFEAF8FF;
-    private static final int COLOR_MUTED = 0xFF779BAE;
-    private static final int COLOR_TRACK = 0xFF102634;
-    private static final int COLOR_DIVIDER = 0xFF245064;
+    private static final String[] HATCH_MODES = {"Авто", "Вход", "Выход"};
 
-    private static final int[] FLUID_COLORS = {
-            0xFF42C9FF, 0xFF65E6A0,
-            0xFFFFB450, 0xFFCB85FF,
-            0xFFFF7474, 0xFF68E5DD,
-            0xFFDBE66A, 0xFF96AAFF
-    };
+    private record Btn(int x, int y, int w, int h, int action, int arg,
+                       String label, String tip, boolean active, boolean enabled) {
+        boolean hit(double mx, double my) {
+            return GuiBigSC.isOver(x, y, w, h, mx, my);
+        }
+    }
 
+    private final List<Btn> buttons = new ArrayList<>();
     private final GuiPowerSC power;
+    private final GuiBigSC.ClearArmState clearArm = new GuiBigSC.ClearArmState();
 
-    public FactoryScreen(
-            FactoryMenu menu,
-            Inventory inventory,
-            Component title
-    ) {
+    private int zoomStage = -1; // -1 = whole cutaway, 0..3 = zoomed into stage
+    private int selectedLayer = -1;
+    private int hatchScroll = 0;
+    private List<Component> hoverLines;
+
+    public FactoryScreen(FactoryMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-
-        imageWidth = SCMenuLayout.W;
-        imageHeight = SCMenuLayout.H;
+        imageWidth = SCMenuLayout.QW;
+        imageHeight = SCMenuLayout.QH;
 
         power = new GuiPowerSC(new GuiPowerSC.PowerView() {
-            @Override
-            public boolean isPowerOn() {
-                return menu.isPowerOn();
-            }
-
-            @Override
-            public int getRedstoneMode() {
-                return menu.getRedstoneMode();
-            }
-
-            @Override
-            public Tier inputTier() {
-                return menu.getSyncedInputTier();
-            }
-
-            @Override
-            public Tier lineTier() {
-                return menu.getSyncedLineTier();
-            }
-
-            @Override
-            public boolean acceptsAnyVoltage() {
-                return false;
-            }
+            @Override public boolean isPowerOn() { return menu.isPowerOn(); }
+            @Override public int getRedstoneMode() { return menu.getRedstoneMode(); }
+            @Override public Tier inputTier() { return menu.getSyncedInputTier(); }
+            @Override public @Nullable Tier lineTier() { return menu.getSyncedLineTier(); }
+            @Override public boolean acceptsAnyVoltage() { return false; }
         });
     }
 
-    private boolean hasStageButton() {
-        return switch (menu.getPlantKind().name()) {
-            case "ORES", "ORES_ADV" -> true;
-            default -> false;
+    private int powerShiftX() {
+        return SCMenuLayout.Q_GAUGE_X - SCMenuLayout.GAUGE_X;
+    }
+
+    private boolean isLineTooStrong() {
+        Tier line = menu.getSyncedLineTier();
+        Tier in = menu.getSyncedInputTier();
+        return line != null && in != null && in.excessTiersOf(line) > 0;
+    }
+
+    private boolean isOrePlant() {
+        PlantKind k = menu.getPlantKind();
+        return k == PlantKind.ORES || k == PlantKind.ORES_ADV;
+    }
+
+    private boolean isChemPlant() {
+        PlantKind k = menu.getPlantKind();
+        return k == PlantKind.CHEMISTRY || k == PlantKind.CHEMISTRY_ADV;
+    }
+
+    private boolean isElecPlant() {
+        PlantKind k = menu.getPlantKind();
+        return k == PlantKind.ELECTRONICS || k == PlantKind.ELECTRONICS_ADV;
+    }
+
+    private String stageShort(int s) {
+        int i = Math.clamp(s, 0, 3);
+        if (isChemPlant()) return CHEM_STAGE_SHORT[i];
+        if (isElecPlant()) return ELEC_STAGE_SHORT[i];
+        return ORE_STAGE_SHORT[i];
+    }
+
+    private String stageFull(int s) {
+        int i = Math.clamp(s, 0, 3);
+        if (isChemPlant()) return CHEM_STAGE_FULL[i];
+        if (isElecPlant()) return ELEC_STAGE_FULL[i];
+        return ORE_STAGE_FULL[i];
+    }
+
+    private String stageScene(int s) {
+        int i = Math.clamp(s, 0, 3);
+        if (isChemPlant()) return CHEM_SCENES[i];
+        if (isElecPlant()) return ELEC_SCENES[i];
+        return ORE_SCENES[i];
+    }
+
+    private String tabLabel(int tab) {
+        return switch (tab) {
+            case FactoryMenu.TAB_CHAIN -> menu.getPlantKind() == PlantKind.CHEMISTRY_ADV
+                    ? "Вещества"
+                    : (menu.getPlantKind() == PlantKind.ORES_ADV || menu.getPlantKind() == PlantKind.ELECTRONICS_ADV)
+                            ? "Линии" : "Цепочка";
+            case FactoryMenu.TAB_STORE -> "Склад";
+            case FactoryMenu.TAB_HATCHES -> "Люки";
+            case FactoryMenu.TAB_MODULES -> "Модули";
+            case FactoryMenu.TAB_BUILD -> "Постройка";
+            case FactoryMenu.TAB_TANKS -> "Баки";
+            default -> "";
         };
     }
 
-    private boolean isPlantPowered() {
-        return menu.isFormed()
-                && menu.isPowerOn()
-                && menu.getEnergyStored() > 0L;
+    private void addBtn(int x, int y, int w, int h, int action, int arg,
+                        String label, String tip, boolean active, boolean enabled) {
+        buttons.add(new Btn(x, y, w, h, action, arg, label, tip, active, enabled));
+    }
+
+    private void setHover(String... lines) {
+        List<Component> list = new ArrayList<>(lines.length);
+        for (int i = 0; i < lines.length; i++) {
+            list.add(Component.literal(lines[i]).withStyle(i == 0 ? ChatFormatting.WHITE : ChatFormatting.GRAY));
+        }
+        hoverLines = list;
     }
 
     @Override
-    protected void renderBg(
-            GuiGraphics g,
-            float partialTick,
-            int mx,
-            int my
-    ) {
+    protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
+        if (menu.tabShowsInventory(menu.getActiveTab())) {
+            g.drawString(font, playerInventoryTitle,
+                    SCMenuLayout.Q_INV_X, SCMenuLayout.Q_INV_Y - 10, 0xFF24313B, false);
+        }
+    }
+
+    @Override
+    protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
+        buttons.clear();
+        hoverLines = null;
+
         int x = leftPos;
         int y = topPos;
+        int rx = mouseX - x;
+        int ry = mouseY - y;
+        int tab = menu.getActiveTab();
+        boolean showInv = menu.tabShowsInventory(tab);
+        float anim = (Util.getMillis() % 3_600_000L) / 50.0F;
 
-        float animTime =
-                (System.currentTimeMillis() % 1_000_000L) / 50.0F;
+        GuiBigSC.windowSized(
+                g, x, y, SCMenuLayout.QW, SCMenuLayout.QH,
+                SCMenuLayout.Q_SEPARATOR_Y, showInv,
+                SCMenuLayout.Q_INV_X, SCMenuLayout.Q_INV_Y, SCMenuLayout.Q_HOTBAR_Y
+        );
+        GuiBigSC.titleBarSized(g, font, x, y, SCMenuLayout.QW, title, menu.getSyncedInputTier());
 
-        GuiBigSC.window(g, x, y, true, UPGRADE_COUNT);
-        GuiHoloSC.screen(g, x + SX, y + SY, SW, SH);
+        drawTabStrip(g, x, y, rx, ry);
+        drawRightColumn(g, x, y, mouseX, mouseY, rx, ry);
 
-        drawPlantScene(g, x, y, animTime);
-        drawReadouts(g, x, y);
-        drawMachineSlots(g, x, y);
-        drawFluids(g, x + FLUID_X, y + FLUID_Y);
-        drawFlow(g, x, y, animTime);
-        drawEnergy(g, x, y);
+        int sx = x + SCMenuLayout.Q_SCREEN_X;
+        int sy = y + SCMenuLayout.Q_SCREEN_Y;
+        int sw = SCMenuLayout.Q_SCREEN_W;
+        int sh = showInv ? SCMenuLayout.Q_SCREEN_H_SHORT : SCMenuLayout.Q_SCREEN_H_FULL;
 
-        if (hasStageButton()) {
-            drawStage(g, x, y, mx - x, my - y);
-        } else {
-            drawPlantStatus(g, x, y);
+        GuiHoloSC.screen(g, sx, sy, sw, sh);
+        GuiHoloSC.glint(g, sx + 2, sy + 2, sw - 4, sh - 4);
+
+        switch (tab) {
+            case FactoryMenu.TAB_CHAIN -> drawChainTab(g, x, y, sx, sy, sw, sh, rx, ry, anim);
+            case FactoryMenu.TAB_STORE -> drawStoreTab(g, x, y, sx, sy, sw, sh);
+            case FactoryMenu.TAB_HATCHES -> drawHatchesTab(g, x, y, sx, sy, sw, sh, rx, ry);
+            case FactoryMenu.TAB_MODULES -> drawModulesTab(g, x, y, sx, sy, sw, sh);
+            case FactoryMenu.TAB_BUILD -> drawBuildTab(g, x, y, sx, sy, sw, sh, rx, ry);
+            case FactoryMenu.TAB_TANKS -> drawTanksTab(g, x, y, sx, sy, sw, sh, rx, ry);
+            default -> drawChainTab(g, x, y, sx, sy, sw, sh, rx, ry, anim);
         }
 
-        drawToolStatus(g, x, y);
+        drawButtons(g, x, y, rx, ry);
 
-        power.drawButtons(g, x, y, mx, my);
-        power.drawGaugeOffOverlay(g, font, x, y);
-    }
-
-    private void drawMachineSlots(GuiGraphics g, int x, int y) {
-        for (int i = 0; i < MACHINE_SLOT_COUNT; i++) {
-            var slot = menu.slots.get(i);
-
-            GuiBigSC.pocket(
-                    g,
-                    x + slot.x,
-                    y + slot.y
+        if (!menu.isPowerOn() && isLineTooStrong()) {
+            power.drawOvervoltageWarning(
+                    g, font,
+                    sx + 10, sy + 46, sw - 20
             );
         }
     }
 
-    private void drawPlantScene(
-            GuiGraphics g,
-            int x,
-            int y,
-            float animTime
-    ) {
-        int left = x + SCENE_X;
-        int top = y + SCENE_Y;
+    private void drawTabStrip(GuiGraphics g, int x, int y, int rx, int ry) {
+        int count = menu.getTabCount();
+        int startX = SCMenuLayout.Q_SCREEN_X;
+        int totalW = SCMenuLayout.Q_SCREEN_W;
+        int tabY = SCMenuLayout.Q_TAB_Y;
+        int tabH = SCMenuLayout.Q_TAB_H;
+        int cur = menu.getActiveTab();
 
-        boolean formed = menu.isFormed();
-        boolean active = isPlantPowered();
+        for (int i = 0; i < count; i++) {
+            int tx0 = startX + (i * totalW) / count;
+            int tx1 = startX + ((i + 1) * totalW) / count - (i < count - 1 ? 1 : 0);
+            int tw = tx1 - tx0;
+            boolean active = i == cur;
+            boolean hot = GuiBigSC.isOver(tx0, tabY, tw, tabH, rx, ry);
 
-        float time = active ? animTime : 0.0F;
+            int gx = x + tx0;
+            int gy = y + tabY;
+            int border = active ? ACCENT_CYAN : hot ? 0xFF556E7E : BTN_BORDER;
+            int fill = active ? 0xFF142834 : hot ? BTN_HOVER : BTN_BG;
+            g.fill(gx, gy, gx + tw, gy + tabH, border);
+            g.fill(gx + 1, gy + 1, gx + tw - 1, gy + tabH - (active ? 0 : 1), fill);
+            if (active) {
+                g.fill(gx + 2, gy + 1, gx + tw - 2, gy + 2, ACCENT_CYAN);
+            }
+            TextFitSC.drawCentered(g, font, tabLabel(i), gx + tw / 2, gy + 3, tw - 4,
+                    active ? TEXT_MAIN : hot ? 0xFFC5D8E4 : TEXT_DIM);
+        }
+    }
 
-        int cx = left + SCENE_W / 2;
-        int cy = top + SCENE_H / 2;
+    private void drawRightColumn(GuiGraphics g, int x, int y, int mouseX, int mouseY, int rx, int ry) {
+        int shiftX = powerShiftX();
+        int gx = x + SCMenuLayout.Q_GAUGE_X;
+        int gy = y + SCMenuLayout.Q_SCREEN_Y;
+        int gw = SCMenuLayout.GAUGE_W;
+        int gh = SCMenuLayout.Q_GAUGE_H;
 
-        g.fillGradient(
-                left,
-                top,
-                left + SCENE_W,
-                top + SCENE_H,
-                0xFF071923,
-                0xFF0C2634
-        );
+        float frac = LVMachineViewHelperSC.fraction(menu.getEnergyStored(), menu.getMaxEnergyStored());
+        GuiEnergyGaugeSC.draw(g, gx, gy, gw, gh, frac);
+        power.drawButtons(g, x + shiftX, y, mouseX, mouseY);
 
-        g.enableScissor(
-                left,
-                top,
-                left + SCENE_W,
-                top + SCENE_H
-        );
+        if (!menu.isPowerOn()) {
+            g.fill(gx + 1, gy + 1, gx + gw - 1, gy + gh - 1, 0x990B121A);
+            String off = "OFF";
+            int tw = font.width(off);
+            g.drawString(font, off, gx + (gw - tw) / 2, gy + (gh - font.lineHeight) / 2,
+                    isLineTooStrong() ? SOFT_RED : 0xFFB0BDC7, false);
+        }
 
-        try {
-            int sx = left + 2;
-            int sy = top + 2;
-            int sw = Math.max(8, SCENE_W - 4);
-            int sh = Math.max(8, SCENE_H - 4);
-            float prog = active ? ((time * 0.03F) % 1.0F) : 0.0F;
-
-            GuiSceneSC.withGraphics(g, () -> {
-                switch (menu.getPlantKind().name()) {
-                    case "ORES" ->
-                            GuiSceneSC.crusher(sx, sy, sw, sh, time, active, prog);
-
-                    case "ORES_ADV" ->
-                            GuiSceneSC.centrifuge(sx, sy, sw, sh, time, active, prog, 0xFFFFCF57);
-
-                    case "CHEMISTRY" ->
-                            GuiSceneSC.electrolysisCell(sx, sy, sw, sh, time, active, 0xFF83D65A, 0xFF56CADA);
-
-                    case "CHEMISTRY_ADV" ->
-                            GuiSceneSC.refineryTower(sx, sy, sw, sh, time, active, active ? 3 : 0);
-
-                    case "ELECTRONICS" ->
-                            GuiSceneSC.stepperColumn(sx, sy, sw, sh, time, active, prog);
-
-                    case "ELECTRONICS_ADV" ->
-                            GuiSceneSC.euvColumn(sx, sy, sw, sh, time, active, prog);
-
-                    default ->
-                            GuiSceneSC.furnace(sx, sy, sw, sh, time, active, active ? 0.75F : 0.1F);
-                }
+        if (GuiBigSC.isOver(SCMenuLayout.Q_GAUGE_X, SCMenuLayout.Q_SCREEN_Y, gw, gh, rx, ry)) {
+            setHover(
+                    formatEu(menu.getEnergyStored()) + " / " + formatEu(menu.getMaxEnergyStored()) + " EU",
+                    "Уровень сети: " + menu.getSyncedInputTier().name()
+            );
+        } else if (GuiBigSC.isOver(SCMenuLayout.Q_GAUGE_X, SCMenuLayout.GAUGE_Y,
+                SCMenuLayout.POWER_W, SCMenuLayout.POWER_BTN_H, rx, ry)) {
+            setHover(menu.isPowerOn() ? "Отключить завод" : "Включить завод");
+        } else if (GuiBigSC.isOver(SCMenuLayout.Q_GAUGE_X + 16, SCMenuLayout.GAUGE_Y,
+                10, SCMenuLayout.POWER_BTN_H, rx, ry)) {
+            setHover("Красный камень: " + switch (menu.getRedstoneMode()) {
+                case 1 -> "Есть сигнал";
+                case 2 -> "Нет сигнала";
+                default -> "Игнорировать";
             });
-        } finally {
-            g.disableScissor();
         }
 
-        if (!formed) {
-            g.fill(
-                    left,
-                    top,
-                    left + SCENE_W,
-                    top + SCENE_H,
-                    0x660D1018
-            );
-        }
-
-        int stateColor = !formed
-                ? GuiHoloSC.BAD
-                : active ? GuiHoloSC.OK : COLOR_MUTED;
-
-        g.fill(
-                left,
-                top + SCENE_H - 1,
-                left + SCENE_W,
-                top + SCENE_H,
-                stateColor
-        );
-
-        g.fill(
-                left + SCENE_W + 1,
-                top,
-                left + SCENE_W + 2,
-                top + SCENE_H,
-                COLOR_DIVIDER
-        );
-    }
-
-    private void drawReadouts(GuiGraphics g, int x, int y) {
-        int tx = x + INFO_X;
-        int ty = y + INFO_Y;
-
-        boolean formed = menu.isFormed();
-
-        String formation = formed
-                ? "Formed  ?x" + menu.getFormedHeight() + "x?"
-                : "Unformed";
-
-        String stations = "ST " + menu.getStationCount();
-
-        TextFitSC.drawPair(
-                g,
-                font,
-                formation,
-                stations,
-                tx,
-                ty,
-                INFO_W,
-                formed ? GuiHoloSC.OK : GuiHoloSC.BAD,
-                GuiHoloSC.CYAN
-        );
-
-        String structure =
-                "H " + menu.getBoundHatchCount()
-                + "   S " + menu.getBoundSocketCount()
-                + "   R " + menu.getRadiatorCount();
-
-        TextFitSC.draw(
-                g,
-                font,
-                structure,
-                tx,
-                ty + 9,
-                INFO_W,
-                GuiHoloSC.VALUE
-        );
-
-        // FactoryMenu does not synchronize actual EU/t.
-        TextFitSC.drawPair(
-                g,
-                font,
-                "EU/t --",
-                "P " + menu.getProcessedCount(),
-                tx,
-                ty + 18,
-                INFO_W,
-                COLOR_MUTED,
-                GuiHoloSC.VALUE
-        );
-    }
-
-    private void drawFlow(
-            GuiGraphics g,
-            int x,
-            int y,
-            float animTime
-    ) {
-        int left = x + FLUID_X + 2;
-        int right = x + FLUID_X + FLUID_W - 2;
-        int centerY = y + 67;
-
-        boolean active = isPlantPowered();
-
-        int color = active
-                ? GuiHoloSC.CYAN
-                : COLOR_DIVIDER;
-
-        g.fill(
-                left,
-                centerY,
-                right - 3,
-                centerY + 1,
-                COLOR_DIVIDER
-        );
-
-        if (active) {
-            int offset = (int) (animTime * 1.5F) % 12;
-
-            for (int i = offset; i < right - left - 4; i += 12) {
-                int px = left + i;
-
-                g.fill(
-                        px,
-                        centerY,
-                        Math.min(px + 4, right - 3),
-                        centerY + 1,
-                        color
-                );
+        ItemStack bat = menu.getSlot(FactoryMenu.BATTERY_SLOT).getItem();
+        long charge = 0L, cap = 0L;
+        if (!bat.isEmpty()) {
+            IEnergyItemSC eu = bat.getCapability(SCCapabilities.EU_ITEM);
+            if (eu != null) {
+                charge = eu.getEnergy(bat);
+                cap = eu.getMaxEnergy(bat);
             }
         }
-
-        for (int i = 0; i < 4; i++) {
-            g.fill(
-                    right - 4 + i,
-                    centerY - 3 + i,
-                    right - 3 + i,
-                    centerY + 4 - i,
-                    color
-            );
-        }
+        boolean moving = menu.isPowerOn() && charge > 0L && menu.getEnergyStored() < menu.getMaxEnergyStored();
+        GuiBatterySlotSC.draw(g, x + shiftX, y + (SCMenuLayout.Q_BATTERY_Y - SCMenuLayout.BATTERY_Y),
+                bat, charge, cap, false, moving);
     }
 
-    private void drawPlantStatus(GuiGraphics g, int x, int y) {
-        int bx = x + STAGE_X;
-        int by = y + STAGE_Y;
+    // ------------------------------------------------------------------ Tab 0: Chain (Variant 1)
 
-        boolean formed = menu.isFormed();
-        boolean powered = isPlantPowered();
-
-        String text = !formed
-                ? "UNFORMED"
-                : powered ? "POWERED" : "STANDBY";
-
-        int color = !formed
-                ? GuiHoloSC.BAD
-                : powered ? GuiHoloSC.OK : COLOR_MUTED;
-
-        g.fill(
-                bx,
-                by,
-                bx + STAGE_W,
-                by + STAGE_H,
-                COLOR_TRACK
-        );
-
-        g.fill(
-                bx,
-                by,
-                bx + 2,
-                by + STAGE_H,
-                color
-        );
-
-        TextFitSC.draw(
-                g,
-                font,
-                text,
-                bx + 5,
-                by + 3,
-                STAGE_W - 8,
-                color
-        );
-    }
-
-    private void drawToolStatus(GuiGraphics g, int x, int y) {
-        int occupied = 0;
-
-        for (int i = 12; i < MACHINE_SLOT_COUNT; i++) {
-            if (menu.slots.get(i).hasItem()) {
-                occupied++;
-            }
-        }
-
-        TextFitSC.draw(
-                g,
-                font,
-                "T " + occupied + "/8",
-                x + 159,
-                y + 98,
-                45,
-                GuiHoloSC.VALUE
-        );
-    }
-
-    private void drawEnergy(GuiGraphics g, int x, int y) {
-        int gx = x + SCMenuLayout.GAUGE_X;
-        int gy = y + SCMenuLayout.POWER_GAUGE_Y;
-        int w = SCMenuLayout.GAUGE_W;
-        int h = SCMenuLayout.POWER_GAUGE_H;
-
-        long stored = menu.getEnergyStored();
-        long max = menu.getMaxEnergyStored();
-
-        float ratio = max > 0L
-                ? (float) Math.clamp((double) stored / max, 0D, 1D)
-                : 0.0F;
-
-        GuiEnergyGaugeSC.draw(g, gx, gy, w, h, ratio);
-    }
-
-    private void drawFluids(GuiGraphics g, int x, int y) {
-        GuiBigSC.frame(g, x, y, FLUID_W, FLUID_H);
-
-        var fluids = menu.getFluidSnapshot();
-
-        int width = FLUID_W - 2;
-        int capacity = Math.max(1, menu.getTankCapacityMb());
-
-        g.fill(
-                x + 1,
-                y + 1,
-                x + FLUID_W - 1,
-                y + FLUID_H - 1,
-                COLOR_TRACK
-        );
-
-        if (fluids.isEmpty()) {
+    private void drawChainTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh,
+                              int rx, int ry, float anim) {
+        if (zoomStage >= 0 && zoomStage < 4) {
+            drawMachineZoomView(g, x, y, sx, sy, sw, sh, rx, ry, anim);
             return;
         }
 
-        int count = fluids.size();
+        boolean formed = menu.isFormed();
+        boolean powered = formed && menu.isPowerOn() && menu.getEnergyStored() > 0L;
+        boolean working = menu.getStatusCode() == BlockEntityFactoryControllerSC.STATUS_WORKING;
 
-        for (int i = 0; i < count; i++) {
-            FluidStack fluid = fluids.get(i).copy();
+        // 1. 2.5D Factory Cutaway Hall (260x114)
+        int hx = sx + 4;
+        int hy = sy + 4;
+        int hw = sw - 8;
+        int hh = 114;
+        g.fill(hx - 1, hy - 1, hx + hw + 1, hy + hh + 1, CARD_BORDER);
+        g.blit(powered ? HALL_ON : HALL_OFF, hx, hy, hw, hh, 0.0F, 0.0F, 256, 112, 256, 112);
 
-            int left = x + 1 + width * i / count;
-            int right = x + 1 + width * (i + 1) / count;
+        // 2. Overhead water pipe to Stage 1 (for Ore plants with washer)
+        int waterMb = getFluidAmount(Fluids.WATER);
+        if (isOrePlant() && menu.getStageCount(1) > 0) {
+            int pipeY = hy + 30;
+            int pipeEnd = hx + 96;
+            g.fill(hx + 12, pipeY, pipeEnd, pipeY + 4, 0xFF3E4E5A);
+            g.fill(pipeEnd - 4, pipeY, pipeEnd, pipeY + 18, 0xFF3E4E5A);
+            int waterCol = waterMb >= 1000 ? 0xFF3C98DC : 0xFF283844;
+            g.fill(hx + 12, pipeY + 1, pipeEnd - 1, pipeY + 3, waterCol);
+            g.fill(pipeEnd - 3, pipeY + 2, pipeEnd - 1, pipeY + 18, waterCol);
+            if (waterMb >= 1000 && powered) {
+                int shift = ((int) (anim * 2.0F)) % 10;
+                for (int px = hx + 14 + shift; px < pipeEnd - 4; px += 10) {
+                    g.fill(px, pipeY + 1, px + 3, pipeY + 3, 0xFF9CD8FF);
+                }
+            }
+            if (GuiBigSC.isOver(hx - x + 12, pipeY - y - 2, pipeEnd - hx - 10, 8, rx, ry)) {
+                setHover("Вода для промывки: " + formatNum(waterMb) + " / " + formatNum(menu.getTankCapacityMb()) + " мБ");
+            }
+        }
 
-            if (i < count - 1) {
-                g.fill(
-                        right - 1,
-                        y + 1,
-                        right,
-                        y + FLUID_H - 1,
-                        0xFF06131D
+        // 3. Animated conveyor belt rollers & moving real items
+        int beltY = hy + 88;
+        if (working) {
+            int offset = ((int) (anim * 1.8F)) % 12;
+            for (int bx = hx + 14 + offset; bx < hx + hw - 16; bx += 12) {
+                g.fill(bx, beltY + 1, bx + 4, beltY + 3, 0xFF566B7A);
+            }
+        }
+
+        // Render moving ItemStacks along the belt behind/between machines
+        int beltLeft = hx + 14;
+        int beltRight = hx + hw - 18;
+        int beltSpan = beltRight - beltLeft;
+        boolean hasAnySample = false;
+        for (int i = 0; i < 5; i++) {
+            if (!menu.getConveyorSample(i).isEmpty()) {
+                hasAnySample = true;
+                break;
+            }
+        }
+        if (hasAnySample) {
+            g.enableScissor(beltLeft, hy + 56, beltRight + 4, beltY + 4);
+            try {
+                float speedShift = working ? ((anim * 1.1F) % 48.0F) : 12.0F;
+                for (int k = -1; k * 48 < beltSpan; k++) {
+                    int px = beltLeft + (int) (k * 48 + speedShift);
+                    int seg = Math.clamp((px - beltLeft) * 5 / Math.max(1, beltSpan), 0, 4);
+                    ItemStack sample = pickBeltSample(seg);
+                    if (!sample.isEmpty()) {
+                        g.pose().pushPose();
+                        g.pose().translate(px, beltY - 12, 0.0F);
+                        g.pose().scale(0.75F, 0.75F, 1.0F);
+                        g.renderItem(sample, 0, 0);
+                        g.pose().popPose();
+                    }
+                }
+            } finally {
+                g.disableScissor();
+            }
+        }
+
+        // 4. Four 2.5D animated machines standing on the conveyor + clickable nameplates
+        int step = 61;
+        int mStart = hx + 16;
+        int mW = 46;
+        int mH = 42;
+        int mY = beltY - mH + 2;
+
+        for (int s = 0; s < 4; s++) {
+            int mx = mStart + s * step;
+            int cnt = menu.getStageCount(s);
+            boolean pastLast = isOrePlant() && s > menu.getLastStage();
+            boolean installed = cnt > 0;
+            boolean stageRun = powered && installed && !pastLast && (menu.isStageRunning(s) || working);
+            boolean slow = menu.getSlowStage() == s;
+            boolean dry = isOrePlant() && s == 1 && installed && waterMb < 1000;
+
+            // Hover & frame
+            int cardX = mx - 6;
+            int cardW = 58;
+            boolean hovered = GuiBigSC.isOver(cardX - x, mY - y, cardW, mH + 26, rx, ry);
+
+            if (!installed) {
+                g.fill(mx + 2, mY + 4, mx + mW - 2, mY + mH - 2, 0x770A131B);
+                drawDashedBox(g, mx + 2, mY + 4, mW - 4, mH - 6, hovered ? ACCENT_CYAN : 0xFF334857);
+                TextFitSC.drawCentered(g, font, "Нет", mx + mW / 2, mY + mH / 2 - 4, mW - 8, TEXT_DIM);
+            } else {
+                int jiggle = (s == 0 && stageRun && ((int) anim / 2) % 2 == 0) ? 1 : 0;
+                if (hovered || slow || dry) {
+                    int ring = hovered ? ACCENT_CYAN : SOFT_AMBER;
+                    g.fill(mx - 1, mY + jiggle - 1, mx + mW + 1, mY + mH + jiggle + 1, ring);
+                }
+                Gui25DSceneSC.draw(g, stageScene(s), 160, 112,
+                        mx, mY + jiggle, mW, mH, stageRun, powered && !pastLast);
+                drawStageParticles(g, s, mx, mY, mW, mH, anim, stageRun, waterMb >= 1000);
+                if (pastLast) {
+                    g.fill(mx, mY, mx + mW, mY + mH, 0x88081018);
+                }
+            }
+
+            // Clickable nameplate below the machine (Variant 1 style)
+            int plateX = cardX;
+            int plateY = hy + hh + 3;
+            int plateW = cardW;
+            int plateH = 22;
+            int pBorder = hovered ? ACCENT_CYAN : (slow || dry) ? SOFT_AMBER : installed && !pastLast ? CARD_BORDER : 0xFF22303A;
+            g.fill(plateX, plateY, plateX + plateW, plateY + plateH, pBorder);
+            g.fill(plateX + 1, plateY + 1, plateX + plateW - 1, plateY + plateH - 1, hovered ? BTN_HOVER : CARD_BG);
+
+            String titleLine = stageShort(s);
+            TextFitSC.drawCentered(g, font, titleLine, plateX + plateW / 2, plateY + 2, plateW - 4,
+                    !installed || pastLast ? TEXT_DIM : (slow || dry) ? SOFT_AMBER : TEXT_MAIN);
+
+            int prog = menu.getStageProgress(s);
+            int q = menu.getStageQueue(s);
+            String sub = installed ? ("x" + cnt + (q > 0 ? " Оч:" + q : "")) : "нет";
+            TextFitSC.draw(g, font, sub, plateX + 3, plateY + 11, plateW - 6, installed ? 0xFFA4BCCB : TEXT_DIM);
+
+            // Mini segmented progress bar
+            int barX = plateX + 3;
+            int barY = plateY + plateH - 3;
+            int barW = plateW - 6;
+            g.fill(barX, barY, barX + barW, barY + 2, 0xFF16242E);
+            int fillW = Math.clamp(prog * barW / 100, 0, barW);
+            if (fillW > 0) {
+                g.fill(barX, barY, barX + fillW, barY + 2, slow || dry ? SOFT_AMBER : SOFT_GREEN);
+            }
+
+            // Register invisible hit button covering machine + nameplate for zoom!
+            addBtn(cardX - x, mY - y, cardW, (plateY + plateH) - mY,
+                    ACT_LOCAL_ZOOM_STAGE - s, s, "", "", false, true);
+
+            if (hovered) {
+                setHover(
+                        stageFull(s) + " (x" + cnt + ")",
+                        pastLast ? "Пропущено: выше финальной стадии"
+                                : !installed ? "Не установлена внутри цеха"
+                                : dry ? "Нет воды для промывки!"
+                                : slow ? "Узкое место (очередь: " + q + ")"
+                                : "Очередь: " + q + " | Прогресс: " + prog + "%",
+                        "ЛКМ: открыть подробный вид машины"
                 );
             }
+        }
 
-            if (fluid.isEmpty()) {
-                continue;
+        if (!formed) {
+            g.fill(hx, hy, hx + hw, hy + hh, 0x77091018);
+            TextFitSC.drawCentered(g, font, "Завод не собран — откройте вкладку Постройка",
+                    hx + hw / 2, hy + hh / 2 - 4, hw - 16, SOFT_RED);
+        }
+
+        // 5. Bottom Control & Telemetry Panel (sy + 144 .. sy + 218)
+        int py = sy + 144;
+        int px = sx + 4;
+        int pw = sw - 8;
+
+        // Row 1: Final stage selector (for Ore plants) or Line toggles (for ElecAdv)
+        if (isOrePlant()) {
+            g.fill(px, py, px + pw, py + 20, CARD_BORDER);
+            g.fill(px + 1, py + 1, px + pw - 1, py + 19, CARD_BG);
+            TextFitSC.draw(g, font, "Финал:", px + 5, py + 6, 38, TEXT_DIM);
+            int bx = px + 44;
+            int bw = (pw - 48) / 4;
+            for (int s = 0; s < 4; s++) {
+                boolean active = menu.getLastStage() == s;
+                addBtn(bx - x + s * bw, py - y + 3, bw - 2, 14,
+                        FactoryMenu.BTN_LAST_STAGE, s + 1, ORE_STAGE_STOP[s],
+                        "Останавливать переработку на стадии: " + ORE_STAGE_FULL[s], active, true);
             }
+        } else {
+            g.fill(px, py, px + pw, py + 20, CARD_BORDER);
+            g.fill(px + 1, py + 1, px + pw - 1, py + 19, CARD_BG);
+            String info = "Цех " + menu.getPlantKind().footprintSide() + "x" + menu.getFormedHeight() + "x" + menu.getPlantKind().footprintSide()
+                    + " | Машин: " + menu.getStationCount()
+                    + (isElecPlant() ? " | Радиаторов: " + menu.getRadiatorCount() : "");
+            TextFitSC.draw(g, font, info, px + 6, py + 6, pw - 12, TEXT_MAIN);
+        }
 
-            int segmentWidth = right - left
-                    - (i < count - 1 ? 1 : 0);
+        // Row 2: Live telemetry cards
+        int ty = py + 24;
+        int cardH = 48;
+        g.fill(px, ty, px + pw, ty + cardH, CARD_BORDER);
+        g.fill(px + 1, ty + 1, px + pw - 1, ty + cardH - 1, CARD_BG);
 
-            if (segmentWidth <= 0) {
-                continue;
+        int stColor = statusColor(menu.getStatusCode());
+        g.fill(px + 6, ty + 7, px + 11, ty + 12, stColor);
+        TextFitSC.draw(g, font, statusText(menu.getStatusCode()), px + 15, ty + 6, 120, stColor);
+        TextFitSC.drawRight(g, font, "Скорость: " + menu.getPerMinute() + " оп/мин", px + pw - 6, ty + 6, 120, TEXT_MAIN);
+
+        String euLine = menu.getLastEuPerTick() > 0
+                ? "Расход: -" + formatNum(menu.getLastEuPerTick()) + " EU/t"
+                : "Расход: 0 EU/t";
+        String bonusLine = isOrePlant()
+                ? ("Бонус выхода: +" + (menu.getPlantKind() == PlantKind.ORES_ADV ? 20 : 10) + "%")
+                : ("Люков: " + menu.getBoundHatchCount() + " | Розеток: " + menu.getBoundSocketCount());
+        TextFitSC.draw(g, font, euLine, px + 6, ty + 20, 128, TEXT_DIM);
+        TextFitSC.drawRight(g, font, bonusLine, px + pw - 6, ty + 20, 126, SOFT_GREEN);
+
+        String bottomLeft = isOrePlant()
+                ? ("Вода: " + formatNum(waterMb) + " / " + formatNum(menu.getTankCapacityMb()) + " мБ")
+                : ("Жидкостей: " + menu.getFluidSnapshot().size() + " | Бак: " + formatNum(menu.getTankCapacityMb()) + " мБ");
+        TextFitSC.draw(g, font, bottomLeft, px + 6, ty + 34, 145, waterMb < 1000 && isOrePlant() && menu.getStageCount(1) > 0 ? SOFT_AMBER : ACCENT_CYAN);
+        TextFitSC.drawRight(g, font, "Всего: " + formatNum(menu.getProcessedCount()), px + pw - 6, ty + 34, 108, TEXT_DIM);
+    }
+
+    private void drawMachineZoomView(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh,
+                                     int rx, int ry, float anim) {
+        int s = zoomStage;
+        int cnt = menu.getStageCount(s);
+        boolean formed = menu.isFormed();
+        boolean powered = formed && menu.isPowerOn() && menu.getEnergyStored() > 0L;
+        boolean pastLast = isOrePlant() && s > menu.getLastStage();
+        boolean running = powered && cnt > 0 && !pastLast
+                && (menu.isStageRunning(s) || menu.getStatusCode() == BlockEntityFactoryControllerSC.STATUS_WORKING);
+        int waterMb = getFluidAmount(Fluids.WATER);
+        boolean dry = isOrePlant() && s == 1 && cnt > 0 && waterMb < 1000;
+        boolean slow = menu.getSlowStage() == s;
+
+        // Top bar: Back button + Prev/Next + Machine title
+        addBtn(sx - x + 4, sy - y + 4, 72, 16, ACT_LOCAL_BACK, 0,
+                "<- Весь завод", "Вернуться к общему разрезу цеха", false, true);
+        addBtn(sx - x + sw - 46, sy - y + 4, 20, 16, ACT_LOCAL_ZOOM_PREV, 0,
+                "<", "Предыдущая стадия", false, true);
+        addBtn(sx - x + sw - 24, sy - y + 4, 20, 16, ACT_LOCAL_ZOOM_NEXT, 0,
+                ">", "Следующая стадия", false, true);
+        TextFitSC.drawCentered(g, font, stageFull(s), sx + sw / 2 + 12, sy + 8, 128, TEXT_MAIN);
+
+        // Left: Large 2.5D animated machine viewport (126x112)
+        int vx = sx + 6;
+        int vy = sy + 26;
+        int vw = 126;
+        int vh = 112;
+        g.fill(vx - 1, vy - 1, vx + vw + 1, vy + vh + 1, CARD_BORDER);
+        g.fill(vx, vy, vx + vw, vy + vh, PANEL_DARK);
+
+        if (cnt > 0) {
+            Gui25DSceneSC.draw(g, stageScene(s), 160, 112,
+                    vx + 4, vy + 8, vw - 8, vh - 24, running, powered && !pastLast);
+            drawStageParticles(g, s, vx + 4, vy + 8, vw - 8, vh - 24, anim, running, waterMb >= 1000);
+
+            // Moving item animation across the zoomed machine
+            ItemStack sample = pickBeltSample(s);
+            if (!sample.isEmpty()) {
+                float cycle = running ? ((anim * 0.025F) % 1.0F) : 0.5F;
+                int ix = vx + 10 + (int) ((vw - 36) * cycle);
+                int iy = vy + vh - 22;
+                g.renderItem(sample, ix, iy);
             }
+        } else {
+            TextFitSC.drawCentered(g, font, "Не установлена", vx + vw / 2, vy + vh / 2 - 4, vw - 12, TEXT_DIM);
+        }
 
-            float ratio = Math.clamp(
-                    (float) fluid.getAmount() / capacity,
-                    0F,
-                    1F
-            );
+        // Right: Telemetry card
+        int tx = vx + vw + 6;
+        int ty = vy;
+        int tw = sx + sw - 6 - tx;
+        int th = vh;
+        g.fill(tx - 1, ty - 1, tx + tw + 1, ty + th + 1, CARD_BORDER);
+        g.fill(tx, ty, tx + tw, ty + th, CARD_BG);
 
-            int fill = Math.clamp(
-                    Math.round(segmentWidth * ratio),
-                    1,
-                    segmentWidth
-            );
+        TextFitSC.draw(g, font, "Машин в цехе: x" + cnt, tx + 6, ty + 7, tw - 12, cnt > 0 ? TEXT_MAIN : SOFT_AMBER);
+        String stStr = cnt == 0 ? "Нет в цехе"
+                : pastLast ? "Отключена стадией"
+                : dry ? "Нет воды"
+                : running ? "В работе" : "Ожидание";
+        int stCol = cnt == 0 || pastLast ? TEXT_DIM : dry ? SOFT_AMBER : running ? SOFT_GREEN : ACCENT_CYAN;
+        TextFitSC.draw(g, font, "Состояние: " + stStr, tx + 6, ty + 21, tw - 12, stCol);
 
-            int color = FLUID_COLORS[i % FLUID_COLORS.length];
+        int prog = menu.getStageProgress(s);
+        TextFitSC.draw(g, font, "Прогресс: " + prog + "%", tx + 6, ty + 37, tw - 12, TEXT_DIM);
+        int bx = tx + 6;
+        int by = ty + 48;
+        int bw = tw - 12;
+        g.fill(bx, by, bx + bw, by + 8, 0xFF15222C);
+        int fw = Math.clamp(prog * (bw - 2) / 100, 0, bw - 2);
+        if (fw > 0) g.fill(bx + 1, by + 1, bx + 1 + fw, by + 7, slow || dry ? SOFT_AMBER : SOFT_GREEN);
 
-            g.fill(
-                    left,
-                    y + 1,
-                    left + fill,
-                    y + FLUID_H - 1,
-                    color
-            );
+        int queue = menu.getStageQueue(s);
+        TextFitSC.draw(g, font, "Очередь: " + queue + " шт.", tx + 6, ty + 64, tw - 12, slow ? SOFT_AMBER : TEXT_MAIN);
+        if (isOrePlant() && s == 1) {
+            TextFitSC.draw(g, font, "Вода: " + formatNum(waterMb) + " мБ", tx + 6, ty + 78, tw - 12,
+                    waterMb >= 1000 ? ACCENT_CYAN : SOFT_AMBER);
+        } else {
+            TextFitSC.draw(g, font, "Поток: " + menu.getPerMinute() + " оп/мин", tx + 6, ty + 78, tw - 12, TEXT_DIM);
+        }
 
-            g.fill(
-                    left,
-                    y + 1,
-                    left + fill,
-                    y + 2,
-                    0x66FFFFFF
-            );
+        // Bottom advice card
+        int ay = vy + vh + 8;
+        int ah = sy + sh - 6 - ay;
+        g.fill(vx - 1, ay - 1, sx + sw - 5, ay + ah + 1, CARD_BORDER);
+        g.fill(vx, ay, sx + sw - 6, ay + ah, CARD_BG);
+
+        String advice = cnt == 0
+                ? "Поставьте " + stageFull(s).toLowerCase(Locale.ROOT) + " внутрь корпуса завода, чтобы включить эту стадию."
+                : pastLast
+                ? "Стадия пропущена настройкой Финал на экране Цепочка."
+                : dry
+                ? "Промывка остановлена: подайте воду через жидкостный люк. Дроблёная руда ждёт в буфере."
+                : slow
+                ? "Узкое место! Добавьте ещё одну машину или ускорители внутрь машины, чтобы разгрузить очередь."
+                : "Стадия работает штатно. Промежуточное сырьё передаётся по очереди без потерь.";
+        TextFitSC.draw(g, font, "Рекомендация:", vx + 6, ay + 7, sw - 24, ACCENT_CYAN);
+        drawWrappedLine(g, advice, vx + 6, ay + 20, sw - 24, (dry || slow) ? SOFT_AMBER : TEXT_MAIN);
+    }
+
+    private void drawStageParticles(GuiGraphics g, int s, int x, int y, int w, int h,
+                                    float anim, boolean running, boolean hasWater) {
+        if (!running) return;
+        if (s == 0) {
+            Gui25DSceneSC.drawSparks(g, x + w / 2, y + h / 2 + 4, w / 3, h / 4, anim, 0xFFE6C88A, 5);
+        } else if (s == 1 && hasWater) {
+            for (int i = 0; i < 6; i++) {
+                int dx = x + 8 + ((i * 7) % Math.max(8, w - 16));
+                int dy = y + 6 + ((int) (anim * 2.2F + i * 5) % Math.max(8, h - 14));
+                g.fill(dx, dy, dx + 1, dy + 4, 0xCC70C8FF);
+            }
+        } else if (s == 2) {
+            Gui25DSceneSC.drawPulseAura(g, x + w / 2, y + h / 2, Math.min(w, h) / 4, anim, 0xFF64D2F0);
+            Gui25DSceneSC.drawSparks(g, x + w / 2, y + h / 2, w / 3, h / 4, anim * 1.4F, 0xFF8CE4FF, 5);
+        } else if (s == 3) {
+            Gui25DSceneSC.drawPulseAura(g, x + w / 2, y + h / 2, Math.min(w, h) / 4, anim, 0xFFF09640);
+            Gui25DSceneSC.drawSparks(g, x + w / 2, y + h / 2, w / 3, h / 4, anim, 0xFFFFB85C, 6);
         }
     }
 
-    private void drawStage(
-            GuiGraphics g,
-            int x,
-            int y,
-            int mx,
-            int my
-    ) {
-        boolean hover = GuiBigSC.isOver(
-                STAGE_X,
-                STAGE_Y,
-                STAGE_W,
-                STAGE_H,
-                mx,
-                my
-        );
+    private ItemStack pickBeltSample(int seg) {
+        ItemStack direct = menu.getConveyorSample(seg);
+        if (!direct.isEmpty()) return direct;
+        for (int i = seg; i >= 0; i--) {
+            ItemStack st = menu.getConveyorSample(i);
+            if (!st.isEmpty()) return st;
+        }
+        for (int i = 0; i < 5; i++) {
+            ItemStack st = menu.getConveyorSample(i);
+            if (!st.isEmpty()) return st;
+        }
+        return ItemStack.EMPTY;
+    }
 
-        int bx = x + STAGE_X;
-        int by = y + STAGE_Y;
+    // ------------------------------------------------------------------ Tab 1: Store (12+12 slots)
 
-        g.fill(
-                bx,
-                by,
-                bx + STAGE_W,
-                by + STAGE_H,
-                hover ? GuiHoloSC.CYAN : GuiHoloSC.CYAN_DIM
-        );
+    private void drawStoreTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh) {
+        TextFitSC.draw(g, font, "Вход (руда / полуфабрикаты)", x + FactoryMenu.STORE_IN_X, sy + 8, 120, ACCENT_CYAN);
+        TextFitSC.drawRight(g, font, "Выход", x + FactoryMenu.STORE_OUT_X + 70, sy + 8, 80, SOFT_GREEN);
 
-        g.fillGradient(
-                bx + 1,
-                by + 1,
-                bx + STAGE_W - 1,
-                by + STAGE_H - 1,
-                hover ? 0xFF26516A : 0xFF183548,
-                0xFF091823
-        );
+        for (int i = 0; i < FactoryMenu.INPUT_COUNT; i++) {
+            var sl = menu.getSlot(FactoryMenu.INPUT_START + i);
+            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+        }
+        for (int i = 0; i < FactoryMenu.OUTPUT_COUNT; i++) {
+            var sl = menu.getSlot(FactoryMenu.OUTPUT_START + i);
+            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+        }
 
-        String text = "Stage " + (menu.getLastStage() + 1) + " >";
+        // Center flow arrow + Unload / Sort buttons
+        int midX = sx + 92;
+        int midW = 84;
+        g.fill(midX + 10, sy + 36, midX + midW - 14, sy + 38, ACCENT_CYAN);
+        g.fill(midX + midW - 14, sy + 33, midX + midW - 10, sy + 41, ACCENT_CYAN);
 
-        int textWidth = Math.min(
-                font.width(text),
-                STAGE_W - 6
-        );
+        addBtn(midX - x + 4, sy - y + 46, midW - 8, 16, FactoryMenu.BTN_UNLOAD, 0,
+                "Выгрузить", "Выгрузить выход в соседние сундуки у люков", false, menu.isFormed());
+        addBtn(midX - x + 4, sy - y + 66, midW - 8, 16, FactoryMenu.BTN_SORT, 0,
+                "Сортировать", "Объединить и упорядочить вход и выход", false, true);
 
-        TextFitSC.draw(
-                g,
-                font,
-                text,
-                bx + (STAGE_W - textWidth) / 2,
-                by + 3,
-                STAGE_W - 6,
-                hover ? COLOR_TITLE : GuiHoloSC.CYAN
-        );
+        // Bottom counters inside short screen
+        int footerY = sy + sh - 17;
+        g.fill(sx + 4, footerY - 3, sx + sw - 4, footerY - 2, CARD_BORDER);
+        TextFitSC.draw(g, font, "Обработано: " + formatNum(menu.getProcessedCount()), sx + 8, footerY, 130, TEXT_MAIN);
+        TextFitSC.drawRight(g, font, "Скорость: " + menu.getPerMinute() + " оп/мин", sx + sw - 8, footerY, 115, TEXT_DIM);
+    }
+
+    // ------------------------------------------------------------------ Tab 2: Hatches & Tanks
+
+    private void drawHatchesTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
+        // Top/Left: Up to 4 canonical vertical fluid tanks (22x76)
+        List<SimpleFluidContent> fluids = menu.getFluidSnapshot();
+        int cap = Math.max(1, menu.getTankCapacityMb());
+        TextFitSC.draw(g, font, "Баки цеха (" + fluids.size() + ")", sx + 6, sy + 6, 120, ACCENT_CYAN);
+
+        int tankCount = 4;
+        for (int i = 0; i < tankCount; i++) {
+            int tx = sx + 8 + i * 26;
+            int ty = sy + 18;
+            FluidStack fs = i < fluids.size() ? fluids.get(i).copy() : FluidStack.EMPTY;
+            GuiTankGaugeSC.drawCompact(g, tx, ty, 20, 74, fs, cap, false);
+            if (!fs.isEmpty()) {
+                int cx = tx - x + 4;
+                int cy = ty - y + 77;
+                GuiBigSC.drawClearButton(g, x + cx, y + cy, clearArm.isArmed(i),
+                        GuiBigSC.isOverClear(cx, cy, rx, ry));
+            }
+            if (GuiBigSC.isOver(tx - x, ty - y, 20, 74, rx, ry)) {
+                if (fs.isEmpty()) {
+                    setHover("Бак " + (i + 1) + ": пуст", "Объём: " + formatNum(cap) + " мБ");
+                } else {
+                    setHover(fs.getHoverName().getString(),
+                            formatNum(fs.getAmount()) + " / " + formatNum(cap) + " мБ",
+                            "Shift+ЛКМ или кнопка X (2 клика): слить");
+                }
+            }
+        }
+
+        // Right summary next to tanks
+        int infoX = sx + 116;
+        int infoW = sw - 122;
+        g.fill(infoX, sy + 18, infoX + infoW, sy + 92, CARD_BORDER);
+        g.fill(infoX + 1, sy + 19, infoX + infoW - 1, sy + 91, CARD_BG);
+        TextFitSC.draw(g, font, "Сводка портов", infoX + 6, sy + 24, infoW - 12, TEXT_MAIN);
+        TextFitSC.draw(g, font, "Люков: " + menu.getBoundHatchCount(), infoX + 6, sy + 38, infoW - 12, ACCENT_CYAN);
+        TextFitSC.draw(g, font, "Розеток EU: " + menu.getBoundSocketCount(), infoX + 6, sy + 51, infoW - 12, SOFT_AMBER);
+        TextFitSC.draw(g, font, "Бак: " + formatNum(cap) + " мБ", infoX + 6, sy + 64, infoW - 12, TEXT_DIM);
+        TextFitSC.draw(g, font, "Утиль: " + (menu.hasDisposalTank() ? "Есть" : "Нет"), infoX + 6, sy + 77, infoW - 12,
+                menu.hasDisposalTank() ? SOFT_GREEN : TEXT_DIM);
+
+        // Bottom: List of bound hatches with Auto/In/Out + Show button
+        int listY = sy + 108;
+        g.fill(sx + 4, listY - 2, sx + sw - 4, listY - 1, CARD_BORDER);
+        List<FactoryMenu.HatchEntry> hatches = menu.getHatchEntries();
+        TextFitSC.draw(g, font, "Люки завода (" + hatches.size() + ")", sx + 6, listY + 2, 160, TEXT_MAIN);
+
+        int maxVisible = 6;
+        int maxScroll = Math.max(0, hatches.size() - maxVisible);
+        hatchScroll = Math.clamp(hatchScroll, 0, maxScroll);
+
+        if (hatches.isEmpty()) {
+            TextFitSC.drawCentered(g, font, "Люки не подключены или завод не собран",
+                    sx + sw / 2, listY + 40, sw - 16, TEXT_DIM);
+            return;
+        }
+
+        for (int row = 0; row < maxVisible && row + hatchScroll < hatches.size(); row++) {
+            var h = hatches.get(row + hatchScroll);
+            int ryPos = listY + 15 + row * 16;
+            g.fill(sx + 6, ryPos, sx + sw - 6, ryPos + 14, row % 2 == 0 ? 0xFF0E1B26 : 0xFF0B1620);
+
+            String label = (h.fluid() ? "Жидк." : "Предм.") + " [" + h.wall() + "]";
+            TextFitSC.draw(g, font, label, sx + 9, ryPos + 3, 76, h.fluid() ? ACCENT_CYAN : SOFT_AMBER);
+
+            for (int m = 0; m < 3; m++) {
+                int bx = sx + 88 + m * 36;
+                boolean active = h.mode() == m;
+                addBtn(bx - x, ryPos - y + 1, 34, 12, FactoryMenu.BTN_HATCH_MODE, h.index() * 4 + m,
+                        HATCH_MODES[m], "Режим люка: " + HATCH_MODES[m], active, true);
+            }
+            addBtn(sx - x + 198, ryPos - y + 1, 62, 12, ACT_LOCAL_SHOW_HATCH - h.index(), h.index(),
+                    "Показать", "Подсветить этот люк в мире на 10 сек", false, true);
+        }
+    }
+
+    // ------------------------------------------------------------------ Tab 3: Modules & Tools
+
+    private void drawModulesTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh) {
+        TextFitSC.draw(g, font, "Улучшения завода (4 слота)", sx + 8, sy + 10, 160, ACCENT_CYAN);
+        for (int i = 0; i < FactoryMenu.UPGRADE_COUNT; i++) {
+            var sl = menu.getSlot(FactoryMenu.UPGRADE_START + i);
+            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+        }
+
+        // Bonus summary right of upgrade slots
+        int bx = sx + 98;
+        int bw = sw - 104;
+        g.fill(bx, sy + 20, bx + bw, sy + 68, CARD_BORDER);
+        g.fill(bx + 1, sy + 21, bx + bw - 1, sy + 67, CARD_BG);
+        TextFitSC.draw(g, font, "Буфер: " + formatEu(menu.getMaxEnergyStored()) + " EU", bx + 5, sy + 26, bw - 10, TEXT_MAIN);
+        TextFitSC.draw(g, font, "Баки: " + formatNum(menu.getTankCapacityMb()) + " мБ", bx + 5, sy + 39, bw - 10, ACCENT_CYAN);
+        TextFitSC.draw(g, font, "Тир входа: " + menu.getSyncedInputTier().name(), bx + 5, sy + 52, bw - 10, SOFT_AMBER);
+
+        // 8 tool slots below
+        int occupiedTools = 0;
+        for (int i = 0; i < FactoryMenu.TOOL_COUNT; i++) {
+            var sl = menu.getSlot(FactoryMenu.TOOL_START + i);
+            if (sl.hasItem()) occupiedTools++;
+            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+        }
+        TextFitSC.draw(g, font, "Инструменты цеха (" + occupiedTools + "/8)", sx + 8, sy + 74, 180, TEXT_MAIN);
+        TextFitSC.draw(g, font, isElecPlant()
+                ? "Пилы, маски и инструмент для линий электроники"
+                : "Доп. слоты инструментов (используются в электронике)", sx + 8, sy + 112, sw - 16, TEXT_DIM);
+    }
+
+    // ------------------------------------------------------------------ Tab 4: Build Blueprint
+
+    private void drawBuildTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
+        int side = menu.getPlantKind().footprintSide();
+        int height = Math.max(3, menu.getFormedHeight());
+        BlockPos origin = menu.getBoxOrigin();
+        List<BlockPos> badList = menu.getBadPositions();
+        Set<BlockPos> badSet = new HashSet<>(badList);
+
+        if (selectedLayer < 0 || selectedLayer >= height) {
+            if (!badList.isEmpty()) {
+                selectedLayer = Math.clamp(badList.get(0).getY() - origin.getY(), 0, height - 1);
+            } else {
+                selectedLayer = Math.min(1, height - 1);
+            }
+        }
+
+        // Top layer selector buttons
+        TextFitSC.draw(g, font, "Слой:", sx + 6, sy + 8, 36, TEXT_DIM);
+        for (int l = 0; l < height; l++) {
+            boolean active = l == selectedLayer;
+            addBtn(sx - x + 42 + l * 24, sy - y + 5, 22, 14, ACT_LOCAL_LAYER - l, l,
+                    String.valueOf(l + 1), "Показать слой Y+" + l, active, true);
+        }
+
+        // Left: 2D layer blueprint grid (side x side)
+        int gridSize = 112;
+        int cell = gridSize / side;
+        int gx0 = sx + 8;
+        int gy0 = sy + 26;
+        g.fill(gx0 - 2, gy0 - 2, gx0 + cell * side + 2, gy0 + cell * side + 2, CARD_BORDER);
+        g.fill(gx0 - 1, gy0 - 1, gx0 + cell * side + 1, gy0 + cell * side + 1, PANEL_DARK);
+
+        Level level = Minecraft.getInstance().level;
+        for (int dz = 0; dz < side; dz++) {
+            for (int dx = 0; dx < side; dx++) {
+                BlockPos wp = origin.offset(dx, selectedLayer, dz);
+                int cx = gx0 + dx * cell;
+                int cy = gy0 + dz * cell;
+                boolean isBad = badSet.contains(wp);
+                boolean isShell = dx == 0 || dx == side - 1 || dz == 0 || dz == side - 1
+                        || selectedLayer == 0 || selectedLayer == height - 1;
+                BlockState st = level != null && level.hasChunkAt(wp) ? level.getBlockState(wp) : null;
+
+                int col;
+                String cellTip;
+                if (isBad) {
+                    col = 0xFF9E3842;
+                    cellTip = "Ошибка: нужен блок " + (isShell ? "корпуса завода" : "машины или воздух");
+                } else if (st != null && st.getBlock() instanceof BlockFactoryPartSC part) {
+                    col = switch (part.getPartKind()) {
+                        case CONTROLLER -> 0xFF3E9AB8;
+                        case ITEM_HATCH, FLUID_HATCH -> 0xFF42846E;
+                        case SOCKET -> 0xFFB89238;
+                        case RADIATOR -> 0xFF4E78A8;
+                        default -> 0xFF4D5A66;
+                    };
+                    cellTip = st.getBlock().getName().getString();
+                } else if (st != null && (st.getBlock() instanceof BlockMachineSC
+                        || st.getBlock() instanceof BlockCrusherSC
+                        || st.getBlock() instanceof BlockDisposalTankSC)) {
+                    col = 0xFF487898;
+                    cellTip = st.getBlock().getName().getString();
+                } else {
+                    col = isShell ? 0xFF28181E : 0xFF131F2A;
+                    cellTip = isShell ? "Пусто (нужен корпус)" : "Внутри цеха (свободно)";
+                }
+
+                g.fill(cx + 1, cy + 1, cx + cell - 1, cy + cell - 1, col);
+                if (GuiBigSC.isOver(cx - x, cy - y, cell, cell, rx, ry)) {
+                    setHover(cellTip, "X:" + wp.getX() + " Y:" + wp.getY() + " Z:" + wp.getZ());
+                }
+            }
+        }
+
+        // Right: Diagnostic checklist
+        int rx0 = gx0 + cell * side + 10;
+        int rw = sx + sw - 6 - rx0;
+        g.fill(rx0, gy0 - 2, rx0 + rw, gy0 + cell * side + 2, CARD_BORDER);
+        g.fill(rx0 + 1, gy0 - 1, rx0 + rw - 1, gy0 + cell * side + 1, CARD_BG);
+
+        boolean formed = menu.isFormed();
+        TextFitSC.draw(g, font, formed ? "Структура собрана" : "Не собрана",
+                rx0 + 6, gy0 + 5, rw - 12, formed ? SOFT_GREEN : SOFT_RED);
+        TextFitSC.draw(g, font, "Размер: " + side + "x" + height + "x" + side, rx0 + 6, gy0 + 19, rw - 12, TEXT_MAIN);
+        TextFitSC.draw(g, font, "Машин: " + menu.getStationCount(), rx0 + 6, gy0 + 32, rw - 12, ACCENT_CYAN);
+        TextFitSC.draw(g, font, "Люков: " + menu.getBoundHatchCount(), rx0 + 6, gy0 + 45, rw - 12, TEXT_DIM);
+        TextFitSC.draw(g, font, "Розеток: " + menu.getBoundSocketCount(), rx0 + 6, gy0 + 58, rw - 12, TEXT_DIM);
+        if (isElecPlant()) {
+            TextFitSC.draw(g, font, "Радиаторов: " + menu.getRadiatorCount(), rx0 + 6, gy0 + 71, rw - 12, TEXT_DIM);
+        }
+
+        if (!formed && !menu.getBadSummary().isEmpty()) {
+            drawWrappedLine(g, menu.getBadSummary(), rx0 + 6, gy0 + 84, rw - 12, SOFT_AMBER);
+        }
+
+        // Legend + Highlight in world button at bottom
+        int ly = gy0 + cell * side + 12;
+        TextFitSC.draw(g, font, "Синий: машины  |  Зелёный: люки  |  Красный: ошибка",
+                sx + 8, ly, sw - 16, TEXT_DIM);
+        addBtn(sx - x + 8, sy - y + sh - 24, sw - 16, 18, ACT_LOCAL_LIGHT_BUILD, 0,
+                formed ? "Подсветить контур и люки в мире" : "Подсветить проблемные блоки в мире",
+                "Включить 3D-подсветку блоков на 10 секунд", false, true);
+    }
+
+    // ------------------------------------------------------------------ Tab 5: Tanks (ChemAdv)
+
+    private void drawTanksTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
+        List<SimpleFluidContent> fluids = menu.getFluidSnapshot();
+        int cap = Math.max(1, menu.getTankCapacityMb());
+        TextFitSC.draw(g, font, "Хранилище жидкостей и газов (" + fluids.size() + "/16)", sx + 6, sy + 6, sw - 12, ACCENT_CYAN);
+
+        for (int i = 0; i < 16; i++) {
+            int col = i % 8;
+            int row = i / 8;
+            int tx = sx + 10 + col * 31;
+            int ty = sy + 20 + row * 96;
+            FluidStack fs = i < fluids.size() ? fluids.get(i).copy() : FluidStack.EMPTY;
+            GuiTankGaugeSC.drawCompact(g, tx, ty, 22, 74, fs, cap, false);
+            if (!fs.isEmpty()) {
+                int cx = tx - x + 5;
+                int cy = ty - y + 77;
+                GuiBigSC.drawClearButton(g, x + cx, y + cy, clearArm.isArmed(i),
+                        GuiBigSC.isOverClear(cx, cy, rx, ry));
+            }
+            if (GuiBigSC.isOver(tx - x, ty - y, 22, 74, rx, ry)) {
+                if (fs.isEmpty()) {
+                    setHover("Резервуар " + (i + 1) + ": пуст");
+                } else {
+                    setHover(fs.getHoverName().getString(),
+                            formatNum(fs.getAmount()) + " / " + formatNum(cap) + " мБ",
+                            "Shift+ЛКМ или кнопка X (2 клика): слить");
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Buttons & Input
+
+    private void drawButtons(GuiGraphics g, int x, int y, int rx, int ry) {
+        for (Btn b : buttons) {
+            if (b.label().isEmpty()) continue; // Invisible click region (e.g. machine cutaway)
+            boolean hot = b.enabled() && b.hit(rx, ry);
+            int bx = x + b.x();
+            int by = y + b.y();
+            int border = !b.enabled() ? 0xFF28343E : b.active() ? ACCENT_CYAN : hot ? 0xFF648094 : BTN_BORDER;
+            int fill = !b.enabled() ? 0xFF101820 : b.active() ? BTN_ACTIVE : hot ? BTN_HOVER : BTN_BG;
+            g.fill(bx, by, bx + b.w(), by + b.h(), border);
+            g.fill(bx + 1, by + 1, bx + b.w() - 1, by + b.h() - 1, fill);
+            TextFitSC.drawCentered(g, font, b.label(), bx + b.w() / 2, by + (b.h() - font.lineHeight) / 2,
+                    b.w() - 4, !b.enabled() ? TEXT_DIM : b.active() ? TEXT_MAIN : hot ? 0xFFF0F8FF : 0xFFC5D6E2);
+            if (hot && !b.tip().isEmpty()) {
+                setHover(b.tip());
+            }
+        }
     }
 
     @Override
-    protected void renderLabels(GuiGraphics g, int mx, int my) {
-        TextFitSC.draw(
-                g,
-                font,
-                title.getString(),
-                7,
-                6,
-                imageWidth - 14,
-                COLOR_TITLE
-        );
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+        int rx = (int) mouseX - leftPos;
+        int ry = (int) mouseY - topPos;
 
-        GuiBigSC.labels(
-                g,
-                font,
-                Component.translatable("sc.gui.upgrades"),
-                playerInventoryTitle
-        );
-
-        String[] upg = MachineSceneRendererSC.upgradeSummaryLines(menu, UPGRADE_START, UPGRADE_COUNT);
-        if (!upg[0].isEmpty()) {
-            GuiBigSC.drawUpgradeSummary(g, font, upg[0], upg[1]);
-        }
-    }
-
-    @Override
-    public void render(
-            GuiGraphics g,
-            int mx,
-            int my,
-            float partialTick
-    ) {
-        super.render(g, mx, my, partialTick);
-
-        renderTooltip(g, mx, my);
-
-        int rx = mx - leftPos;
-        int ry = my - topPos;
-
-        List<Component> tips =
-                new ArrayList<>(power.tooltip(rx, ry));
-
-        // Actual voltage tiers are absent from FactoryMenu.
-        if (tips.size() > 1
-                && rx < SCMenuLayout.GAUGE_X
-                + SCMenuLayout.POWER_W) {
-            tips.subList(1, tips.size()).clear();
-        }
-
-        if (GuiBigSC.isOver(
-                FLUID_X,
-                FLUID_Y,
-                FLUID_W,
-                FLUID_H,
-                rx,
-                ry
-        )) {
-            appendFluidTooltip(tips);
-
-        } else if (hasStageButton()
-                && GuiBigSC.isOver(
-                        STAGE_X,
-                        STAGE_Y,
-                        STAGE_W,
-                        STAGE_H,
-                        rx,
-                        ry
-                )) {
-            tips.add(
-                    Component.literal("Change final processing stage")
-                            .withStyle(ChatFormatting.AQUA)
-            );
-
-            tips.add(
-                    Component.literal(
-                            "Stage " + (menu.getLastStage() + 1) + " / 4"
-                    )
-            );
-
-        } else if (GuiBigSC.isOver(
-                SCMenuLayout.GAUGE_X,
-                SCMenuLayout.POWER_GAUGE_Y,
-                SCMenuLayout.GAUGE_W,
-                SCMenuLayout.POWER_GAUGE_H,
-                rx,
-                ry
-        )) {
-            appendEnergyTooltip(tips);
-
-        } else if (GuiBigSC.isOver(
-                SX,
-                SY,
-                SW,
-                31,
-                rx,
-                ry
-        )) {
-            appendPlantTooltip(tips);
-        }
-
-        if (!tips.isEmpty()) {
-            g.renderComponentTooltip(font, tips, mx, my);
-        }
-    }
-
-    private void appendFluidTooltip(List<Component> tips) {
-        tips.add(
-                Component.literal("Fluids")
-                        .withStyle(ChatFormatting.AQUA)
-        );
-
-        boolean empty = true;
-
-        for (var content : menu.getFluidSnapshot()) {
-            FluidStack fluid = content.copy();
-
-            if (fluid.isEmpty()) {
-                continue;
-            }
-
-            empty = false;
-
-            tips.add(
-                    fluid.getHoverName().copy()
-                            .append(" · " + fluid.getAmount() + " mB")
-            );
-        }
-
-        if (empty) {
-            tips.add(
-                    Component.literal("Empty")
-                            .withStyle(ChatFormatting.GRAY)
-            );
-        }
-
-        tips.add(
-                Component.literal(
-                        "Capacity: " + menu.getTankCapacityMb() + " mB"
-                ).withStyle(ChatFormatting.GRAY)
-        );
-    }
-
-    private void appendEnergyTooltip(List<Component> tips) {
-        long stored = menu.getEnergyStored();
-        long max = menu.getMaxEnergyStored();
-
-        tips.add(
-                Component.literal(stored + " / " + max + " EU")
-                        .withStyle(ChatFormatting.AQUA)
-        );
-
-        if (max > 0L) {
-            int percent = (int) Math.round(
-                    Math.clamp(
-                            (double) stored / max,
-                            0D,
-                            1D
-                    ) * 100D
-            );
-
-            tips.add(
-                    Component.literal(percent + "%")
-                            .withStyle(ChatFormatting.GRAY)
-            );
-        }
-    }
-
-    private void appendPlantTooltip(List<Component> tips) {
-        tips.add(
-                Component.literal(menu.getPlantKind().name())
-                        .withStyle(ChatFormatting.AQUA)
-        );
-
-        tips.add(
-                Component.literal(
-                        menu.isFormed() ? "Formed" : "Unformed"
-                ).withStyle(
-                        menu.isFormed()
-                                ? ChatFormatting.GREEN
-                                : ChatFormatting.RED
-                )
-        );
-
-        if (menu.isFormed()) {
-            tips.add(
-                    Component.literal(
-                            "Height: " + menu.getFormedHeight()
-                    )
-            );
-        }
-
-        tips.add(
-                Component.literal(
-                        "Stations: " + menu.getStationCount()
-                )
-        );
-
-        tips.add(
-                Component.literal(
-                        "Hatches: " + menu.getBoundHatchCount()
-                )
-        );
-
-        tips.add(
-                Component.literal(
-                        "Sockets: " + menu.getBoundSocketCount()
-                )
-        );
-
-        tips.add(
-                Component.literal(
-                        "Radiators: " + menu.getRadiatorCount()
-                )
-        );
-
-        tips.add(
-                Component.literal(
-                        "Processed: " + menu.getProcessedCount()
-                )
-        );
-    }
-
-    @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (power.mouseClicked(
-                mx,
-                my,
-                button,
-                leftPos,
-                topPos,
-                menu.containerId,
-                menu.getMenuBlockPos()
-        )) {
+        // 1. Power & Redstone buttons via standard GuiPowerSC (handles 2-click overvoltage)
+        if (power.mouseClicked(mouseX, mouseY, button, leftPos + powerShiftX(), topPos,
+                menu.containerId, menu.getMenuBlockPos())) {
             return true;
         }
 
-        if (button == 0
-                && hasStageButton()
-                && GuiBigSC.isOver(
-                        STAGE_X,
-                        STAGE_Y,
-                        STAGE_W,
-                        STAGE_H,
-                        mx - leftPos,
-                        my - topPos
-                )) {
+        // 2. Top tab strip
+        int count = menu.getTabCount();
+        int startX = SCMenuLayout.Q_SCREEN_X;
+        int totalW = SCMenuLayout.Q_SCREEN_W;
+        if (ry >= SCMenuLayout.Q_TAB_Y && ry < SCMenuLayout.Q_TAB_Y + SCMenuLayout.Q_TAB_H
+                && rx >= startX && rx < startX + totalW) {
+            int clickedTab = Math.clamp((rx - startX) * count / totalW, 0, count - 1);
+            if (clickedTab != menu.getActiveTab()) {
+                zoomStage = -1;
+                menu.setClientTab(clickedTab);
+                SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), FactoryMenu.BTN_TAB, clickedTab);
+                return true;
+            }
+        }
 
-            SCNetwork.sendButtonClick(
-                    menu.containerId,
-                    menu.getMenuBlockPos(),
-                    FactoryMenu.BTN_LAST_STAGE,
-                    0
-            );
-
+        // 3. Tank clear buttons & Shift+click on tanks (Hatches & Tanks tabs)
+        if (handleTankClearClicks(rx, ry)) {
             return true;
         }
 
-        return super.mouseClicked(mx, my, button);
+        // 4. Interactive buttons
+        for (Btn b : buttons) {
+            if (!b.enabled() || !b.hit(rx, ry)) continue;
+            if (b.action() == ACT_LOCAL_BACK) {
+                zoomStage = -1;
+                return true;
+            }
+            if (b.action() == ACT_LOCAL_ZOOM_PREV) {
+                zoomStage = (zoomStage + 3) % 4;
+                return true;
+            }
+            if (b.action() == ACT_LOCAL_ZOOM_NEXT) {
+                zoomStage = (zoomStage + 1) % 4;
+                return true;
+            }
+            if (b.action() <= ACT_LOCAL_ZOOM_STAGE && b.action() > ACT_LOCAL_LAYER) {
+                zoomStage = Math.clamp(b.arg(), 0, 3);
+                return true;
+            }
+            if (b.action() <= ACT_LOCAL_LAYER && b.action() > ACT_LOCAL_LIGHT_BUILD) {
+                selectedLayer = b.arg();
+                return true;
+            }
+            if (b.action() == ACT_LOCAL_LIGHT_BUILD) {
+                List<BlockPos> bad = menu.getBadPositions();
+                if (!bad.isEmpty()) {
+                    FactoryHighlightRendererSC.highlight(bad, 0xFFFF5A5A, 10_000L);
+                } else {
+                    List<BlockPos> pts = new ArrayList<>();
+                    pts.add(menu.getMenuBlockPos());
+                    for (var h : menu.getHatchEntries()) pts.add(h.pos());
+                    FactoryHighlightRendererSC.highlight(pts, 0xFF56CCE8, 10_000L);
+                }
+                onClose();
+                return true;
+            }
+            if (b.action() <= ACT_LOCAL_SHOW_HATCH) {
+                int hIdx = b.arg();
+                for (var h : menu.getHatchEntries()) {
+                    if (h.index() == hIdx) {
+                        FactoryHighlightRendererSC.highlight(List.of(h.pos()), 0xFF56CCE8, 10_000L);
+                        onClose();
+                        return true;
+                    }
+                }
+                return true;
+            }
+            SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), b.action(), b.arg());
+            return true;
+        }
+
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private boolean handleTankClearClicks(int rx, int ry) {
+        int tab = menu.getActiveTab();
+        List<SimpleFluidContent> fluids = menu.getFluidSnapshot();
+        if (tab == FactoryMenu.TAB_HATCHES) {
+            for (int i = 0; i < Math.min(4, fluids.size()); i++) {
+                int tx = SCMenuLayout.Q_SCREEN_X + 8 + i * 26;
+                int ty = SCMenuLayout.Q_SCREEN_Y + 18;
+                int cx = tx + 4;
+                int cy = ty + 77;
+                if (GuiBigSC.isOverClear(cx, cy, rx, ry)) {
+                    if (clearArm.click(i)) {
+                        SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), FactoryMenu.BTN_CLEAR_FLUID, i);
+                    }
+                    return true;
+                }
+                if (hasShiftDown() && GuiBigSC.isOver(tx, ty, 20, 74, rx, ry)) {
+                    SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), FactoryMenu.BTN_CLEAR_FLUID, i);
+                    return true;
+                }
+            }
+        } else if (tab == FactoryMenu.TAB_TANKS) {
+            for (int i = 0; i < Math.min(16, fluids.size()); i++) {
+                int col = i % 8;
+                int row = i / 8;
+                int tx = SCMenuLayout.Q_SCREEN_X + 10 + col * 31;
+                int ty = SCMenuLayout.Q_SCREEN_Y + 20 + row * 96;
+                int cx = tx + 5;
+                int cy = ty + 77;
+                if (GuiBigSC.isOverClear(cx, cy, rx, ry)) {
+                    if (clearArm.click(i)) {
+                        SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), FactoryMenu.BTN_CLEAR_FLUID, i);
+                    }
+                    return true;
+                }
+                if (hasShiftDown() && GuiBigSC.isOver(tx, ty, 22, 74, rx, ry)) {
+                    SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), FactoryMenu.BTN_CLEAR_FLUID, i);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (menu.getActiveTab() == FactoryMenu.TAB_HATCHES && scrollY != 0) {
+            int maxScroll = Math.max(0, menu.getHatchEntries().size() - 6);
+            hatchScroll = Math.clamp(hatchScroll + (scrollY < 0 ? 1 : -1), 0, maxScroll);
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
+        renderTooltip(g, mouseX, mouseY);
+        if (hoverLines != null && !hoverLines.isEmpty()) {
+            g.renderComponentTooltip(font, hoverLines, mouseX, mouseY);
+        }
+    }
+
+    // ------------------------------------------------------------------ Helpers
+
+    private int getFluidAmount(net.minecraft.world.level.material.Fluid fluid) {
+        for (SimpleFluidContent c : menu.getFluidSnapshot()) {
+            if (!c.isEmpty() && c.getFluid() == fluid) return c.getAmount();
+        }
+        return 0;
+    }
+
+    private static String statusText(int code) {
+        return switch (code) {
+            case BlockEntityFactoryControllerSC.STATUS_UNFORMED -> "Не собран";
+            case BlockEntityFactoryControllerSC.STATUS_OFF -> "Выключен";
+            case BlockEntityFactoryControllerSC.STATUS_WORKING -> "Работает";
+            case BlockEntityFactoryControllerSC.STATUS_IDLE -> "Ожидание сырья";
+            case BlockEntityFactoryControllerSC.STATUS_NO_ENERGY -> "Нет энергии";
+            case BlockEntityFactoryControllerSC.STATUS_OUT_FULL -> "Выход переполнен";
+            case BlockEntityFactoryControllerSC.STATUS_NO_WATER -> "Нет воды";
+            default -> "Ожидание";
+        };
+    }
+
+    private static int statusColor(int code) {
+        return switch (code) {
+            case BlockEntityFactoryControllerSC.STATUS_WORKING -> SOFT_GREEN;
+            case BlockEntityFactoryControllerSC.STATUS_UNFORMED,
+                 BlockEntityFactoryControllerSC.STATUS_NO_ENERGY -> SOFT_RED;
+            case BlockEntityFactoryControllerSC.STATUS_OUT_FULL,
+                 BlockEntityFactoryControllerSC.STATUS_NO_WATER -> SOFT_AMBER;
+            default -> TEXT_DIM;
+        };
+    }
+
+    private void drawWrappedLine(GuiGraphics g, String text, int x, int y, int maxW, int color) {
+        var lines = font.split(Component.literal(text), Math.max(24, maxW));
+        for (int i = 0; i < Math.min(3, lines.size()); i++) {
+            g.drawString(font, lines.get(i), x, y + i * 10, color, false);
+        }
+    }
+
+    private static void drawDashedBox(GuiGraphics g, int x, int y, int w, int h, int color) {
+        for (int i = 0; i < w; i += 6) {
+            g.fill(x + i, y, Math.min(x + i + 3, x + w), y + 1, color);
+            g.fill(x + i, y + h - 1, Math.min(x + i + 3, x + w), y + h, color);
+        }
+        for (int j = 0; j < h; j += 6) {
+            g.fill(x, y + j, x + 1, Math.min(y + j + 3, y + h), color);
+            g.fill(x + w - 1, y + j, x + w, Math.min(y + j + 3, y + h), color);
+        }
+    }
+
+    private static String formatNum(long n) {
+        String s = Long.toString(Math.max(0L, n));
+        StringBuilder sb = new StringBuilder(s.length() + 4);
+        for (int i = 0; i < s.length(); i++) {
+            if (i > 0 && (s.length() - i) % 3 == 0) sb.append(' ');
+            sb.append(s.charAt(i));
+        }
+        return sb.toString();
+    }
+
+    private static String formatEu(long n) {
+        if (n >= 1_000_000_000L) return String.format(Locale.ROOT, "%.2fG", n / 1e9);
+        if (n >= 1_000_000L) return String.format(Locale.ROOT, "%.2fM", n / 1e6);
+        if (n >= 10_000L) return String.format(Locale.ROOT, "%.1fk", n / 1e3);
+        return formatNum(n);
     }
 }

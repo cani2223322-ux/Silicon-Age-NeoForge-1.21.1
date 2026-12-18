@@ -1,14 +1,19 @@
 package com.sc.menu;
 
+import com.sc.block.BlockFactoryPartSC;
 import com.sc.blockentity.BlockEntityFactoryControllerSC;
+import com.sc.energy.Tier;
 import com.sc.machine.PlantKind;
+import com.sc.machine.PlantPartKind;
 import com.sc.network.ISyncedMenuSC;
 import com.sc.network.SCNetwork;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -18,29 +23,69 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.fluids.SimpleFluidContent;
+import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
+import org.jetbrains.annotations.Nullable;
 
 public final class FactoryMenu extends AbstractContainerMenu implements ISyncedMenuSC {
 
+    public static final int TAB_CHAIN = 0;
+    public static final int TAB_STORE = 1;
+    public static final int TAB_HATCHES = 2;
+    public static final int TAB_MODULES = 3;
+    public static final int TAB_BUILD = 4;
+    public static final int TAB_TANKS = 5;
+
     public static final int BTN_LAST_STAGE = 10;
     public static final int BTN_TOGGLE_LINE = 11;
+    public static final int BTN_TAB = 12;
+    public static final int BTN_UNLOAD = 13;
+    public static final int BTN_SORT = 14;
+    public static final int BTN_HATCH_MODE = 15;
+    public static final int BTN_CLEAR_FLUID = 16;
 
-    private static final int INPUT_START = 0;
-    private static final int OUTPUT_START = 6;
-    private static final int TOOL_START = 12;
-    private static final int UPGRADE_START = 20;
-    private static final int PLAYER_START = 24;
-    private static final int HOTBAR_START = PLAYER_START + 27;
-    private static final int PLAYER_END = PLAYER_START + 36;
-    private static final int STATE_SIZE = 16;
+    public static final int INPUT_START = 0;
+    public static final int INPUT_COUNT = 12;
+    public static final int OUTPUT_START = 12;
+    public static final int OUTPUT_COUNT = 12;
+    public static final int TOOL_START = 24;
+    public static final int TOOL_COUNT = 8;
+    public static final int UPGRADE_START = 32;
+    public static final int UPGRADE_COUNT = 4;
+    public static final int BATTERY_SLOT = 36;
+    public static final int PLAYER_START = 37;
+    public static final int HOTBAR_START = PLAYER_START + 27;
+    public static final int PLAYER_END = PLAYER_START + 36;
+
+    private static final int STATE_SIZE = 38;
     private static final int MAX_FLUIDS = 16;
+
+    // Slot coordinates inside the 316x264 wide console
+    public static final int STORE_IN_X = 16;
+    public static final int STORE_IN_Y = 58;
+    public static final int STORE_OUT_X = 196;
+    public static final int STORE_OUT_Y = 58;
+
+    public static final int MOD_UPG_X = 24;
+    public static final int MOD_UPG_Y = 62;
+    public static final int MOD_TOOL_X = 24;
+    public static final int MOD_TOOL_Y = 120;
 
     private final BlockEntityFactoryControllerSC controller;
     private final BlockPos pos;
     private final Player owner;
 
+    private final List<ToggleSlot> inputSlots = new ArrayList<>(INPUT_COUNT);
+    private final List<ToggleSlot> outputSlots = new ArrayList<>(OUTPUT_COUNT);
+    private final List<ToggleSlot> toolSlots = new ArrayList<>(TOOL_COUNT);
+    private final List<ToggleSlot> upgradeSlots = new ArrayList<>(UPGRADE_COUNT);
+    private final List<PlayerToggleSlot> playerSlots = new ArrayList<>(36);
+
+    private int activeTab = TAB_CHAIN;
     private long[] state = new long[STATE_SIZE];
     private List<SimpleFluidContent> fluids = List.of();
+    private List<String> extraStrings = List.of();
+    private List<ItemStack> extraItems = List.of();
     private boolean initialSync = true;
 
     public FactoryMenu(MenuType<FactoryMenu> type, int id, Inventory inv,
@@ -66,35 +111,92 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
 
         var items = controller.getItemInventory();
         var upgrades = controller.getUpgradeInventory();
+        var battery = controller.getBatteryInventory();
 
-        for (int i = 0; i < 6; i++) {
-            addSlot(new SlotItemHandler(items, i,
-                    12 + i % 3 * 18, 54 + i / 3 * 18));
+        // 0..11: 12 input slots (4 cols x 3 rows on Store tab)
+        for (int i = 0; i < INPUT_COUNT; i++) {
+            ToggleSlot s = new ToggleSlot(items, i,
+                    STORE_IN_X + (i % 4) * 18, STORE_IN_Y + (i / 4) * 18, false);
+            inputSlots.add(s);
+            addSlot(s);
         }
 
-        for (int i = 0; i < 6; i++) {
-            addSlot(new SlotItemHandler(items, 12 + i,
-                    136 + i % 3 * 18, 54 + i / 3 * 18) {
-                @Override
-                public boolean mayPlace(ItemStack stack) {
-                    return false;
-                }
-            });
+        // 12..23: 12 output slots (4 cols x 3 rows on Store tab)
+        for (int i = 0; i < OUTPUT_COUNT; i++) {
+            ToggleSlot s = new ToggleSlot(items, 12 + i,
+                    STORE_OUT_X + (i % 4) * 18, STORE_OUT_Y + (i / 4) * 18, true);
+            outputSlots.add(s);
+            addSlot(s);
         }
 
-        for (int i = 0; i < 8; i++) {
-            addSlot(new SlotItemHandler(items, 24 + i, 12 + i * 18, 94));
+        // 24..31: 8 tool slots (8 cols x 1 row on Modules tab)
+        for (int i = 0; i < TOOL_COUNT; i++) {
+            ToggleSlot s = new ToggleSlot(items, 24 + i,
+                    MOD_TOOL_X + i * 18, MOD_TOOL_Y, false);
+            toolSlots.add(s);
+            addSlot(s);
         }
 
-        for (int i = 0; i < 4; i++) {
-            addSlot(new SlotItemHandler(upgrades, i,
-                    SCMenuLayout.UPG_X + i * 18, SCMenuLayout.UPG_Y));
+        // 32..35: 4 upgrade slots (4 cols x 1 row on Modules tab)
+        for (int i = 0; i < UPGRADE_COUNT; i++) {
+            ToggleSlot s = new ToggleSlot(upgrades, i,
+                    MOD_UPG_X + i * 18, MOD_UPG_Y, false);
+            upgradeSlots.add(s);
+            addSlot(s);
         }
 
-        SCMenuLayout.addPlayerInventory(inv, SCMenuLayout.INV_X,
-                SCMenuLayout.INV_Y, SCMenuLayout.HOTBAR_Y, this::addSlot);
+        // 36: Battery slot (always visible in right panel under energy gauge)
+        addSlot(new SlotItemHandler(battery, 0, SCMenuLayout.Q_BATTERY_X, SCMenuLayout.Q_BATTERY_Y));
+
+        // 37..72: Player inventory (visible on Store & Modules tabs)
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 9; col++) {
+                PlayerToggleSlot ps = new PlayerToggleSlot(inv, 9 + row * 9 + col,
+                        SCMenuLayout.Q_INV_X + col * 18, SCMenuLayout.Q_INV_Y + row * 18);
+                playerSlots.add(ps);
+                addSlot(ps);
+            }
+        }
+        for (int col = 0; col < 9; col++) {
+            PlayerToggleSlot ps = new PlayerToggleSlot(inv, col,
+                    SCMenuLayout.Q_INV_X + col * 18, SCMenuLayout.Q_HOTBAR_Y);
+            playerSlots.add(ps);
+            addSlot(ps);
+        }
 
         state[4] = controller.getPlantKind().ordinal();
+        applyTabVisibility();
+    }
+
+    public int getTabCount() {
+        return getPlantKind() == PlantKind.CHEMISTRY_ADV ? 6 : 5;
+    }
+
+    public int getActiveTab() {
+        return activeTab;
+    }
+
+    public boolean tabShowsInventory(int tab) {
+        return tab == TAB_STORE || tab == TAB_MODULES;
+    }
+
+    public void setClientTab(int tab) {
+        int clamped = Math.clamp(tab, 0, getTabCount() - 1);
+        if (activeTab != clamped) {
+            activeTab = clamped;
+            applyTabVisibility();
+        }
+    }
+
+    private void applyTabVisibility() {
+        boolean store = activeTab == TAB_STORE;
+        boolean mods = activeTab == TAB_MODULES;
+        boolean showInv = tabShowsInventory(activeTab);
+        for (var s : inputSlots) s.setVisible(store);
+        for (var s : outputSlots) s.setVisible(store);
+        for (var s : toolSlots) s.setVisible(mods);
+        for (var s : upgradeSlots) s.setVisible(mods);
+        for (var s : playerSlots) s.setVisible(showInv);
     }
 
     @Override
@@ -110,7 +212,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                 && controller.getLevel() == player.level()
                 && player.level().isLoaded(pos)
                 && player.level().getBlockEntity(pos) == controller
-                && player.distanceToSqr(Vec3.atCenterOf(pos)) <= 64.0D;
+                && player.distanceToSqr(Vec3.atCenterOf(pos)) <= 144.0D;
     }
 
     @Override
@@ -121,6 +223,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             return;
         }
 
+        BlockPos origin = controller.getBoxOrigin();
         long[] next = {
                 controller.getEnergyStored(),
                 controller.getMaxEnergyStored(),
@@ -128,7 +231,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                 controller.getRedstoneMode(),
                 controller.getPlantKind().ordinal(),
                 controller.isFormed() ? 1L : 0L,
-                controller.getFormedHeight(),
+                controller.getExpectedHeight(),
                 controller.getStations().size(),
                 controller.getRadiatorCount(),
                 controller.getBoundHatchCount(),
@@ -137,7 +240,29 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                 controller.getProcessedCount(),
                 controller.getTankCapacityMb(),
                 controller.inputTier().ordinal(),
-                controller.strongestAdjacentLineTier() == null ? -1L : controller.strongestAdjacentLineTier().ordinal()
+                controller.strongestAdjacentLineTier() == null ? -1L : controller.strongestAdjacentLineTier().ordinal(),
+                controller.getStatusCode(),
+                controller.getLastEuPerTick(),
+                controller.getPerMinute(),
+                controller.getSlowStage(),
+                controller.getLineMask(),
+                controller.getBadReasonCode(),
+                origin.getX(),
+                origin.getY(),
+                origin.getZ(),
+                controller.getStageCount(0),
+                controller.getStageCount(1),
+                controller.getStageCount(2),
+                controller.getStageCount(3),
+                controller.getStageProgress(0),
+                controller.getStageProgress(1),
+                controller.getStageProgress(2),
+                controller.getStageProgress(3),
+                controller.getStageQueue(0),
+                controller.getStageQueue(1),
+                controller.getStageQueue(2),
+                controller.getStageQueue(3),
+                packRunningFlags()
         };
 
         List<SimpleFluidContent> nextFluids = controller.getFluidSnapshot()
@@ -146,12 +271,69 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                 .map(SimpleFluidContent::copyOf)
                 .toList();
 
-        if (initialSync || !Arrays.equals(state, next) || !fluids.equals(nextFluids)) {
+        List<String> nextStrings = buildExtraStrings();
+        List<ItemStack> nextItems = buildExtraItems();
+
+        boolean stateChanged = initialSync || !Arrays.equals(state, next) || !fluids.equals(nextFluids);
+        boolean extrasChanged = initialSync || !extraStrings.equals(nextStrings) || !sameItemLists(extraItems, nextItems);
+
+        if (stateChanged) {
             SCNetwork.sendMenuState(player, containerId, next, nextFluids);
             state = next;
             fluids = nextFluids;
-            initialSync = false;
         }
+        if (extrasChanged) {
+            SCNetwork.sendMenuExtras(player, containerId, nextStrings, nextItems);
+            extraStrings = nextStrings;
+            extraItems = nextItems;
+        }
+        initialSync = false;
+    }
+
+    private long packRunningFlags() {
+        long bits = 0L;
+        for (int i = 0; i < 4; i++) {
+            if (controller.isStageRunning(i)) bits |= 1L << i;
+        }
+        if (controller.hasDisposalTank()) bits |= 1L << 4;
+        return bits;
+    }
+
+    private List<String> buildExtraStrings() {
+        List<String> out = new ArrayList<>();
+        out.add("S|" + controller.getBadSummary());
+        var hatches = controller.getHatches();
+        for (int i = 0; i < hatches.size() && i < 16; i++) {
+            var h = hatches.get(i);
+            if (h.isRemoved()) continue;
+            var block = (BlockFactoryPartSC) h.getBlockState().getBlock();
+            String kind = block.getPartKind() == PlantPartKind.FLUID_HATCH ? "F" : "I";
+            BlockPos hp = h.getBlockPos();
+            out.add("H|" + i + "|" + kind + "|" + h.getMode() + "|" + hp.getX() + "|" + hp.getY() + "|" + hp.getZ()
+                    + "|" + controller.describeHatchWall(h));
+        }
+        var bad = controller.getBadPositions();
+        for (int i = 0; i < bad.size() && i < 16; i++) {
+            BlockPos bp = bad.get(i);
+            out.add("B|" + bp.getX() + "|" + bp.getY() + "|" + bp.getZ());
+        }
+        return List.copyOf(out);
+    }
+
+    private List<ItemStack> buildExtraItems() {
+        List<ItemStack> out = new ArrayList<>(5);
+        for (int i = 0; i < 5; i++) {
+            out.add(controller.getConveyorSample(i).copy());
+        }
+        return out;
+    }
+
+    private static boolean sameItemLists(List<ItemStack> a, List<ItemStack> b) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            if (!ItemStack.matches(a.get(i), b.get(i))) return false;
+        }
+        return true;
     }
 
     @Override
@@ -165,6 +347,13 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     }
 
     @Override
+    public void applySyncedExtras(List<String> strings, List<ItemStack> ghostItems) {
+        if (!owner.level().isClientSide) return;
+        this.extraStrings = List.copyOf(strings);
+        this.extraItems = List.copyOf(ghostItems);
+    }
+
+    @Override
     public void handleClientButton(ServerPlayer player, BlockPos pos,
                                    int buttonId, int arg) {
         if (player.containerMenu != this || !this.pos.equals(pos)
@@ -173,20 +362,53 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             return;
         }
 
-        if (buttonId != BTN_TOGGLE_LINE && arg != 0) {
-            return;
-        }
-
         switch (buttonId) {
-            case SCMenuLayout.BTN_POWER ->
-                    controller.setPowerOn(!controller.isPowerOn());
-            case SCMenuLayout.BTN_REDSTONE ->
-                    controller.setRedstoneMode((controller.getRedstoneMode() + 1) % 3);
-            case BTN_LAST_STAGE ->
+            case SCMenuLayout.BTN_POWER -> {
+                if (arg != 0) return;
+                controller.setPowerOn(!controller.isPowerOn());
+            }
+            case SCMenuLayout.BTN_REDSTONE -> {
+                if (arg != 0) return;
+                controller.setRedstoneMode((controller.getRedstoneMode() + 1) % 3);
+            }
+            case BTN_LAST_STAGE -> {
+                if (arg == 0) {
                     controller.setLastStage((controller.getLastStage() + 1) % 4);
+                } else if (arg >= 1 && arg <= 4) {
+                    controller.setLastStage(arg - 1);
+                } else {
+                    return;
+                }
+            }
             case BTN_TOGGLE_LINE -> {
                 if (arg < 0 || arg >= 16) return;
                 controller.toggleLine(arg);
+            }
+            case BTN_TAB -> {
+                int clamped = Math.clamp(arg, 0, getTabCount() - 1);
+                activeTab = clamped;
+                applyTabVisibility();
+                return;
+            }
+            case BTN_UNLOAD -> {
+                if (arg != 0) return;
+                if (controller.getLevel() instanceof ServerLevel sl) {
+                    controller.unloadOutputs(sl);
+                }
+            }
+            case BTN_SORT -> {
+                if (arg != 0) return;
+                controller.sortInventory();
+            }
+            case BTN_HATCH_MODE -> {
+                int hatchIdx = arg / 4;
+                int mode = arg % 4;
+                if (hatchIdx < 0 || mode < 0 || mode > 2) return;
+                controller.setHatchMode(hatchIdx, mode);
+            }
+            case BTN_CLEAR_FLUID -> {
+                if (arg < 0 || arg >= 16) return;
+                controller.clearFluidByIndex(arg);
             }
             default -> { return; }
         }
@@ -214,10 +436,14 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                 slot.onQuickCraft(stack, original);
             }
         } else {
-            moved = moveItemStackTo(stack, UPGRADE_START, PLAYER_START, false)
-                    || moveItemStackTo(stack, TOOL_START, UPGRADE_START, false)
-                    || moveItemStackTo(stack, INPUT_START, OUTPUT_START, false);
-
+            moved = moveItemStackTo(stack, BATTERY_SLOT, BATTERY_SLOT + 1, false);
+            if (!moved && activeTab == TAB_MODULES) {
+                moved = moveItemStackTo(stack, UPGRADE_START, UPGRADE_START + UPGRADE_COUNT, false)
+                        || moveItemStackTo(stack, TOOL_START, TOOL_START + TOOL_COUNT, false);
+            }
+            if (!moved && activeTab == TAB_STORE) {
+                moved = moveItemStackTo(stack, INPUT_START, OUTPUT_START, false);
+            }
             if (!moved) {
                 moved = index < HOTBAR_START
                         ? moveItemStackTo(stack, HOTBAR_START, PLAYER_END, false)
@@ -250,15 +476,97 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public int getLastStage() { return (int) state[11]; }
     public long getProcessedCount() { return state[12]; }
     public int getTankCapacityMb() { return (int) state[13]; }
-    public com.sc.energy.Tier getSyncedInputTier() {
-        int ord = (int) state[14];
-        com.sc.energy.Tier[] vals = com.sc.energy.Tier.values();
-        return ord >= 0 && ord < vals.length ? vals[ord] : getPlantKind().baseTier();
-    }
-    public com.sc.energy.Tier getSyncedLineTier() {
-        int ord = (int) state[15];
-        com.sc.energy.Tier[] vals = com.sc.energy.Tier.values();
-        return ord >= 0 && ord < vals.length ? vals[ord] : null;
-    }
+    public Tier getSyncedInputTier() { return Tier.byOrdinal((int) state[14]); }
+    public @Nullable Tier getSyncedLineTier() { return state[15] < 0L ? null : Tier.byOrdinal((int) state[15]); }
+    public int getStatusCode() { return (int) state[16]; }
+    public long getLastEuPerTick() { return state[17]; }
+    public int getPerMinute() { return (int) state[18]; }
+    public int getSlowStage() { return (int) state[19]; }
+    public int getLineMask() { return (int) state[20]; }
+    public int getBadReasonCode() { return (int) state[21]; }
+    public BlockPos getBoxOrigin() { return new BlockPos((int) state[22], (int) state[23], (int) state[24]); }
+    public int getStageCount(int s) { return s >= 0 && s < 4 ? (int) state[25 + s] : 0; }
+    public int getStageProgress(int s) { return s >= 0 && s < 4 ? (int) state[29 + s] : 0; }
+    public int getStageQueue(int s) { return s >= 0 && s < 4 ? (int) state[33 + s] : 0; }
+    public boolean isStageRunning(int s) { return s >= 0 && s < 4 && (state[37] & (1L << s)) != 0L; }
+    public boolean hasDisposalTank() { return (state[37] & (1L << 4)) != 0L; }
+
     public List<SimpleFluidContent> getFluidSnapshot() { return fluids; }
+    public List<String> getExtraStrings() { return extraStrings; }
+    public ItemStack getConveyorSample(int idx) {
+        return idx >= 0 && idx < extraItems.size() ? extraItems.get(idx) : ItemStack.EMPTY;
+    }
+
+    public String getBadSummary() {
+        for (String s : extraStrings) {
+            if (s.startsWith("S|")) return s.substring(2);
+        }
+        return "";
+    }
+
+    public record HatchEntry(int index, boolean fluid, int mode, BlockPos pos, String wall) {}
+
+    public List<HatchEntry> getHatchEntries() {
+        List<HatchEntry> list = new ArrayList<>();
+        for (String s : extraStrings) {
+            if (!s.startsWith("H|")) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 8) continue;
+            try {
+                list.add(new HatchEntry(
+                        Integer.parseInt(p[1]),
+                        "F".equals(p[2]),
+                        Integer.parseInt(p[3]),
+                        new BlockPos(Integer.parseInt(p[4]), Integer.parseInt(p[5]), Integer.parseInt(p[6])),
+                        p[7]
+                ));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return list;
+    }
+
+    public List<BlockPos> getBadPositions() {
+        List<BlockPos> list = new ArrayList<>();
+        for (String s : extraStrings) {
+            if (!s.startsWith("B|")) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 4) continue;
+            try {
+                list.add(new BlockPos(Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3])));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return list;
+    }
+
+    private static final class ToggleSlot extends SlotItemHandler {
+        private final boolean outputOnly;
+        private boolean visible = true;
+
+        ToggleSlot(IItemHandler handler, int index, int x, int y, boolean outputOnly) {
+            super(handler, index, x, y);
+            this.outputOnly = outputOnly;
+        }
+
+        void setVisible(boolean v) { this.visible = v; }
+
+        @Override public boolean isActive() { return visible; }
+
+        @Override public boolean mayPlace(ItemStack stack) {
+            return !outputOnly && super.mayPlace(stack);
+        }
+    }
+
+    private static final class PlayerToggleSlot extends Slot {
+        private boolean visible = true;
+
+        PlayerToggleSlot(Inventory inv, int index, int x, int y) {
+            super(inv, index, x, y);
+        }
+
+        void setVisible(boolean v) { this.visible = v; }
+
+        @Override public boolean isActive() { return visible; }
+    }
 }

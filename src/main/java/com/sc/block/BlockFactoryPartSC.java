@@ -147,9 +147,9 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
             if (!level.isClientSide && level.getBlockEntity(pos) instanceof HatchBlockEntity hatch) {
                 hatch.cycleMode();
                 String mode = switch (hatch.getMode()) {
-                    case HatchBlockEntity.MODE_IN -> "IN";
-                    case HatchBlockEntity.MODE_OUT -> "OUT";
-                    default -> "AUTO";
+                    case HatchBlockEntity.MODE_IN -> "Режим люка: Вход";
+                    case HatchBlockEntity.MODE_OUT -> "Режим люка: Выход";
+                    default -> "Режим люка: Авто";
                 };
                 player.displayClientMessage(Component.literal(mode), true);
             }
@@ -170,14 +170,15 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
             Player player, BlockHitResult hit) {
-        if (!partKind.hasBlockEntity()) return InteractionResult.PASS;
-        if (level.isClientSide) return InteractionResult.SUCCESS;
+        if (level.isClientSide) {
+            return partKind.hasBlockEntity() ? InteractionResult.SUCCESS : InteractionResult.sidedSuccess(true);
+        }
         if (!(player instanceof ServerPlayer serverPlayer)) return InteractionResult.PASS;
         BlockEntityFactoryControllerSC controller = switch (level.getBlockEntity(pos)) {
             case BlockEntityFactoryControllerSC c -> c;
             case HatchBlockEntity hatch -> hatch.resolveController();
             case SocketBlockEntity socket -> socket.resolveController();
-            case null, default -> null;
+            case null, default -> BlockEntityFactoryControllerSC.findControllerContaining(level, pos);
         };
         if (controller == null) return InteractionResult.PASS;
         var opener = menuOpener;

@@ -258,4 +258,117 @@ public final class Phase6GameTestsSC {
         check(h, chem.isFormed(), "Chemistry plant disturbed");
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void factoryStartsPowerOffOpensFromAnyBlockAndTracksBuildDiagnostics(GameTestHelper h) {
+        int side = 5, base = 1;
+        BlockPos front = new BlockPos(2, base + 1, 0);
+        for (int x = 0; x < side; x++)
+            for (int z = 0; z < side; z++)
+                for (int y = 0; y < 3; y++) {
+                    var p = new BlockPos(x, base + y, z);
+                    boolean shell = x == 0 || z == 0 || x == side - 1 || z == side - 1 || y != 1;
+                    if (!shell) {
+                        h.setBlock(p, Blocks.AIR);
+                    } else if (p.equals(front)) {
+                        h.setBlock(p, part(PlantKind.ORES, CONTROLLER).defaultBlockState()
+                                .setValue(BlockFactoryPartSC.FACING, Direction.NORTH));
+                    } else if (p.equals(front.west())) {
+                        h.setBlock(p, part(PlantKind.ORES, ITEM_HATCH));
+                    } else if (p.equals(front.below())) {
+                        h.setBlock(p, part(PlantKind.ORES, SOCKET));
+                    } else {
+                        h.setBlock(p, part(PlantKind.ORES, CASING));
+                    }
+                }
+
+        var c = (BlockEntityFactoryControllerSC) h.getLevel().getBlockEntity(h.absolutePos(front));
+        check(h, c != null, "Missing controller");
+        check(h, !c.isPowerOn(), "Factory controller must start with powerOn=false");
+        tick(c);
+        check(h, c.isFormed(), "Factory should form even while powerOn=false");
+        check(h, c.getStatusCode() == BlockEntityFactoryControllerSC.STATUS_OFF,
+                "Expected STATUS_OFF while switched off, got " + c.getStatusCode());
+
+        // Clicking/finding controller from ANY casing wall block
+        BlockPos cornerCasing = h.absolutePos(new BlockPos(0, base, 0));
+        BlockPos backCasing = h.absolutePos(new BlockPos(4, base + 2, 4));
+        check(h, BlockEntityFactoryControllerSC.findControllerContaining(h.getLevel(), cornerCasing) == c,
+                "Controller not found from corner casing");
+        check(h, BlockEntityFactoryControllerSC.findControllerContaining(h.getLevel(), backCasing) == c,
+                "Controller not found from back roof casing");
+
+        // Verify FactoryMenu 12+12 slots + tab visibility + hatch mode + sort
+        var inv = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL).getInventory();
+        var menu = new com.sc.menu.FactoryMenu(SCContent6.FACTORY_MENU.get(), 1, inv, c);
+        check(h, menu.slots.size() == com.sc.menu.FactoryMenu.PLAYER_END, "Unexpected FactoryMenu slot count");
+        menu.setClientTab(com.sc.menu.FactoryMenu.TAB_STORE);
+        check(h, menu.getSlot(0).isActive() && menu.getSlot(11).isActive()
+                && menu.getSlot(12).isActive() && menu.getSlot(23).isActive(),
+                "All 12+12 store slots must be active on Store tab");
+        check(h, !menu.getSlot(com.sc.menu.FactoryMenu.UPGRADE_START).isActive(),
+                "Upgrade slots should be hidden on Store tab");
+        menu.setClientTab(com.sc.menu.FactoryMenu.TAB_MODULES);
+        check(h, menu.getSlot(com.sc.menu.FactoryMenu.UPGRADE_START).isActive()
+                && menu.getSlot(com.sc.menu.FactoryMenu.TOOL_START).isActive(),
+                "Modules and tool slots must be active on Modules tab");
+        check(h, !menu.getSlot(0).isActive(), "Store slots should be hidden on Modules tab");
+        check(h, menu.getSlot(com.sc.menu.FactoryMenu.BATTERY_SLOT).isActive(),
+                "Battery slot must remain visible on all tabs");
+
+        check(h, c.setHatchMode(0, BlockFactoryPartSC.HatchBlockEntity.MODE_OUT), "Failed to set hatch mode");
+        check(h, c.getHatches().get(0).getMode() == BlockFactoryPartSC.HatchBlockEntity.MODE_OUT, "Hatch mode mismatch");
+
+        // Break one casing -> verify diagnostics capture the exact missing block
+        h.setBlock(new BlockPos(0, base + 1, 2), Blocks.AIR);
+        tick(c);
+        check(h, !c.isFormed(), "Factory should unform when wall block removed");
+        check(h, c.getBadPositions().contains(h.absolutePos(new BlockPos(0, base + 1, 2))),
+                "Missing block coordinate not reported in badPositions");
+        check(h, !c.getBadSummary().isEmpty(), "Missing Russian badSummary");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void factoryQueueHoldsIntermediatesWithoutWaterAndAcceptsMidStageOres(GameTestHelper h) {
+        var c = build(h, PlantKind.ORES, 1, CRUSHER, ORE_WASHER, CENTRIFUGE, ELECTRIC_FURNACE);
+        var inv = c.getItemInventory();
+        Item copperIngot = item(h, "ingot_copper");
+        Item crushedCopper = SCContent0.CRUSHED_ORE_COPPER.get();
+        Item purifiedCopper = item(h, "purified_crushed_ore_copper");
+
+        // 1. Feed raw chalcopyrite ore with ZERO water: must crush & hold in internal buffer, NEVER eject or smelt unwashed!
+        put(h, inv, 0, SCContent0.CHALCOPYRITE_ORE.get().asItem(), 2);
+        for (int i = 0; i < 1500; i++) {
+            c.setEnergyStoredDirect(c.getMaxEnergyStored());
+            tick(c);
+        }
+        check(h, output(inv, copperIngot) < 0, "Unwashed ore was illegally smelted without water");
+        check(h, output(inv, crushedCopper) < 0, "Crushed ore was illegally dumped to output instead of queued");
+        check(h, c.getStatusCode() == BlockEntityFactoryControllerSC.STATUS_NO_WATER,
+                "Expected STATUS_NO_WATER while waiting for water, got " + c.getStatusCode());
+        check(h, !c.getPersistentData().getList("scPlantWork", net.minecraft.nbt.Tag.TAG_COMPOUND).isEmpty(),
+                "Crushed ore missing from internal work queue");
+
+        // 2. Now add water: queued crushed ore must flow through Washer -> Centrifuge -> Furnace to copper ingot
+        check(h, c.fillFluid(Fluids.WATER, 8000, false) == 8000, "Water fill failed");
+        runUntil(h, c, () -> output(inv, copperIngot) >= 0, "Queued crushed ore did not resume after water added");
+
+        // Clear all outputs
+        for (int i = 12; i < 24; i++) inv.setStackInSlot(i, ItemStack.EMPTY);
+
+        // 3. Mid-stage intake: feed CRUSHED ore directly into input slot 0
+        put(h, inv, 0, crushedCopper, 2);
+        runUntil(h, c, () -> output(inv, copperIngot) >= 0, "Mid-stage crushed ore was not processed to ingot");
+
+        // Clear inputs, queue, and outputs before Step 4
+        for (int i = 0; i < 24; i++) inv.setStackInSlot(i, ItemStack.EMPTY);
+        c.getPersistentData().remove("scPlantWork");
+
+        // 4. Mid-stage intake: feed PURIFIED crushed ore directly into input slot 0
+        put(h, inv, 0, purifiedCopper, 1);
+        runUntil(h, c, () -> output(inv, copperIngot) >= 0, "Mid-stage purified crushed ore was not processed to ingot");
+
+        h.succeed();
+    }
 }

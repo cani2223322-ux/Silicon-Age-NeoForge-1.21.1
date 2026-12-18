@@ -308,7 +308,7 @@ public final class SCCompatInspector {
             lines.add(Component.literal(formed
                     ? "Завод: собран (высота: " + data.getInt("scPlantHeight")
                             + ", люков: " + data.getInt("scPlantHatches")
-                            + ", слотов: " + data.getInt("scPlantSockets")
+                            + ", розеток: " + data.getInt("scPlantSockets")
                             + ", обработано: " + data.getLong("scPlantProcessed") + ")"
                     : "Завод: структура не собрана"
             ).withStyle(formed ? ChatFormatting.GREEN : ChatFormatting.YELLOW));

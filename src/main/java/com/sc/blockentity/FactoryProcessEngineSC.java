@@ -16,7 +16,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.*;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -34,13 +33,38 @@ public final class FactoryProcessEngineSC {
     }
 
     private static boolean tickPlant(ServerLevel level, BlockEntityFactoryControllerSC ctl) {
-        if (ctl.getStations().isEmpty()) return false;
-        long before = ctl.getProcessedCount();
-        new Engine(ctl, level).run();
-        return ctl.getProcessedCount() != before;
+        Engine eng = new Engine(ctl, level);
+        if (ctl.getStations().isEmpty()) {
+            eng.publishTelemetry(-1, 0, ItemStack.EMPTY, false);
+            return false;
+        }
+        return eng.run();
     }
 
-    private static int stage(MachineType type) {
+    public static int stageFor(PlantKind kind, MachineType type) {
+        return switch (kind) {
+            case ORES, ORES_ADV -> switch (type) {
+                case CRUSHER -> 0;
+                case ORE_WASHER -> 1;
+                case CENTRIFUGE -> 2;
+                default -> 3; // ELECTRIC_FURNACE, INDUCTION_FURNACE, KILN, BLAST_FURNACE, etc.
+            };
+            case CHEMISTRY, CHEMISTRY_ADV -> switch (type) {
+                case AIR_SEPARATOR -> 0;
+                case CHLOR_ALKALI_ELECTROLYZER -> 1;
+                case CHEM_REACTOR -> 2;
+                default -> 3; // REFINERY
+            };
+            case ELECTRONICS, ELECTRONICS_ADV -> switch (type) {
+                case WIRE_SAW, ROLLING_MACHINE, KILN -> 0;
+                case OXIDATION_FURNACE, PHOTORESIST_COATER, CHEM_REACTOR -> 1;
+                case STEPPER, STEPPER_EV, EUV_LITHOGRAPH, ETCHING_BATH, ION_IMPLANTER -> 2;
+                default -> 3; // SPUTTERER, DICING_SAW, PACKAGER
+            };
+        };
+    }
+
+    private static int oreStage(MachineType type) {
         return switch (type) {
             case CRUSHER -> 0;
             case ORE_WASHER -> 1;
@@ -67,7 +91,9 @@ public final class FactoryProcessEngineSC {
         final boolean ores, electronics;
         final List<ItemStack> stock = new ArrayList<>();
         final List<RecipeHolder<MachineRecipe>> recipes;
+        final List<RecipeHolder<CrusherRecipe>> crusherRecipes;
         final Set<MachineType> installed = EnumSet.noneOf(MachineType.class);
+        final int[] stageCounts = new int[BlockEntityFactoryControllerSC.STAGES];
         final int heat;
         int speed = 1;
 
@@ -81,7 +107,9 @@ public final class FactoryProcessEngineSC {
             int h = 0;
             for (var s : ctl.getStations()) {
                 if (!kind.allowedInteriorMachines().contains(s.type())) continue;
-                if (ores && stage(s.type()) > ctl.getLastStage()) continue;
+                int st = stageFor(kind, s.type());
+                if (st >= 0 && st < stageCounts.length) stageCounts[st]++;
+                if (ores && oreStage(s.type()) > ctl.getLastStage()) continue;
                 installed.add(s.type());
                 speed += Math.max(0, s.overclockers());
                 if (hot(s.type())) h++;
@@ -99,9 +127,13 @@ public final class FactoryProcessEngineSC {
                     .sorted(Comparator.<RecipeHolder<MachineRecipe>>comparingInt(
                             r -> r.value().specificity()).reversed().thenComparing(r -> r.id().toString()))
                     .toList();
+            crusherRecipes = installed.contains(MachineType.CRUSHER)
+                    ? level.getRecipeManager().getAllRecipesFor(CrusherRecipe.TYPE_INSTANCE)
+                            .stream().sorted(Comparator.comparing(r -> r.id().toString())).toList()
+                    : List.of();
         }
 
-        void run() {
+        boolean run() {
             var stations = ctl.getStations();
             int start = Math.floorMod(data.getInt(CURSOR), stations.size());
             for (int n = 0; n < stations.size(); n++) {
@@ -109,11 +141,13 @@ public final class FactoryProcessEngineSC {
                 var s = stations.get(index);
                 MachineType t = s.type();
                 if (!installed.contains(t)) continue;
-                if (t == MachineType.ORE_WASHER && ctl.getFluidAmount(Fluids.WATER) < 1000)
+                if (t == MachineType.ORE_WASHER && ctl.getFluidAmount(Fluids.WATER) < 1000) {
+                    if (hasWasherWork()) ctl.markWaterMissing();
                     continue;
-                if (t == MachineType.CRUSHER && crush(index)) return;
+                }
+                if (t == MachineType.CRUSHER && crush(index)) return true;
                 if ((t == MachineType.ELECTRIC_FURNACE || t == MachineType.INDUCTION_FURNACE)
-                        && smelt(index)) return;
+                        && smelt(index)) return true;
                 for (var holder : recipes) {
                     var r = holder.value();
                     if (r.machineType() != t) continue;
@@ -140,9 +174,25 @@ public final class FactoryProcessEngineSC {
                         p.produce(r.fluidOutputA(), false);
                         p.produce(r.fluidOutputB(), true);
                     }
-                    if (p.execute()) return;
+                    if (p.execute()) return true;
                 }
             }
+            publishTelemetry(-1, 0, ItemStack.EMPTY, false);
+            return false;
+        }
+
+        private boolean hasWasherWork() {
+            for (int i = 0; i < stock.size(); i++) {
+                ItemStack st = stock.get(i);
+                if (st.isEmpty()) continue;
+                for (var h : recipes) {
+                    if (h.value().machineType() != MachineType.ORE_WASHER) continue;
+                    for (var req : h.value().itemInputs()) {
+                        if (req.ingredient().test(st)) return true;
+                    }
+                }
+            }
+            return false;
         }
 
         int slot(int i) {
@@ -151,18 +201,17 @@ public final class FactoryProcessEngineSC {
         }
 
         boolean crush(int index) {
-            var all = level.getRecipeManager().getAllRecipesFor(CrusherRecipe.TYPE_INSTANCE)
-                    .stream().sorted(Comparator.comparing(h -> h.id().toString())).toList();
             for (int i = 0; i < 12; i++) {
                 ItemStack st = stock.get(i);
                 if (st.isEmpty()) continue;
                 var input = new SingleRecipeInput(st);
                 var matched = false;
-                for (var h : all) {
+                for (var h : crusherRecipes) {
                     var r = h.value();
                     if (!r.matches(input, level)) continue;
                     matched = true;
                     Plan p = new Plan(index, h.id().toString(), r.ticks(), MachineType.CRUSHER);
+                    p.sampleInput = st.copyWithCount(1);
                     p.eu = r.euPerTick();
                     p.items.get(i).shrink(r.inputCount());
                     p.route(r.primaryOutput());
@@ -177,6 +226,7 @@ public final class FactoryProcessEngineSC {
                     if (dyn != null && dyn.value().matches(input, level)) {
                         var r = dyn.value();
                         Plan p = new Plan(index, dyn.id().toString(), r.ticks(), MachineType.CRUSHER);
+                        p.sampleInput = st.copyWithCount(1);
                         p.eu = r.euPerTick();
                         p.items.get(i).shrink(r.inputCount());
                         p.route(r.primaryOutput());
@@ -191,13 +241,24 @@ public final class FactoryProcessEngineSC {
             return false;
         }
 
+        /**
+         * Returns true if this item should be processed by an earlier ore stage (Crusher / Washer / Centrifuge)
+         * that is installed and within lastStage — even if water is temporarily missing (strict queue rule!).
+         */
         boolean hasEarlierOreStage(ItemStack item) {
             if (!ores) return false;
+            if (installed.contains(MachineType.CRUSHER)) {
+                var input = new SingleRecipeInput(item);
+                for (var h : crusherRecipes) {
+                    if (h.value().matches(input, level)) return true;
+                }
+                var dyn = com.sc.recipe.DynamicCrusherCompatSC.findRecipe(level, item);
+                if (dyn != null && dyn.value().matches(input, level)) return true;
+            }
             for (var h : recipes) {
                 var r = h.value();
                 MachineType next = r.machineType();
-                if (stage(next) >= 3) continue;
-                if (next == MachineType.ORE_WASHER && ctl.getFluidAmount(Fluids.WATER) < 1000) continue;
+                if (oreStage(next) >= 3) continue;
                 for (var req : r.itemInputs())
                     if (req.ingredient().test(item)) return true;
             }
@@ -207,13 +268,15 @@ public final class FactoryProcessEngineSC {
         boolean smelt(int index) {
             for (int i = 0; i < stock.size(); i++) {
                 int k = slot(i);
-                if (stock.get(k).isEmpty() || hasEarlierOreStage(stock.get(k))) continue;
-                var input = new SingleRecipeInput(stock.get(k));
+                ItemStack st = stock.get(k);
+                if (st.isEmpty() || hasEarlierOreStage(st)) continue;
+                var input = new SingleRecipeInput(st);
                 var found = level.getRecipeManager().getRecipeFor(RecipeType.SMELTING, input, level);
                 if (found.isEmpty()) continue;
                 var h = found.get();
                 Plan p = new Plan(index, h.id().toString(), h.value().getCookingTime(),
                         ctl.getStations().get(index).type());
+                p.sampleInput = st.copyWithCount(1);
                 p.items.get(k).shrink(1);
                 p.out.add(h.value().assemble(input, level.registryAccess()));
                 if (p.execute()) return true;
@@ -231,6 +294,11 @@ public final class FactoryProcessEngineSC {
             return false;
         }
 
+        /**
+         * Strict queue rule: if a downstream stage is installed and within lastStage,
+         * intermediate outputs MUST stay in the internal work buffer (never dumped to output!),
+         * even if water is temporarily absent or the next machine is busy.
+         */
         boolean intermediate(ItemStack item, MachineType source) {
             String name = id(item);
             if (electronics) {
@@ -240,20 +308,89 @@ public final class FactoryProcessEngineSC {
                         || name.equals("compound") || name.equals("ceramic_package");
                 return candidate && hasDownstreamRecipe(item, source);
             }
-            if (!ores) return false;
+            if (!ores) {
+                // Chemistry: keep intermediates in buffer if another installed machine can consume them
+                return hasDownstreamRecipe(item, source);
+            }
+            int srcStage = oreStage(source);
             for (var h : recipes) {
                 var r = h.value();
                 MachineType next = r.machineType();
-                if (next == source || stage(next) < stage(source)) continue;
-                if (next == MachineType.ORE_WASHER && ctl.getFluidAmount(Fluids.WATER) < 1000)
-                    continue;
+                if (next == source || oreStage(next) <= srcStage) continue;
+                if (oreStage(next) > ctl.getLastStage()) continue;
                 for (var req : r.itemInputs())
                     if (req.ingredient().test(item)) return true;
             }
-            return stage(source) < 3 && (installed.contains(MachineType.ELECTRIC_FURNACE)
+            return srcStage < 3 && ctl.getLastStage() >= 3
+                    && (installed.contains(MachineType.ELECTRIC_FURNACE)
                     || installed.contains(MachineType.INDUCTION_FURNACE))
                     && level.getRecipeManager().getRecipeFor(RecipeType.SMELTING,
                     new SingleRecipeInput(item), level).isPresent();
+        }
+
+        void publishTelemetry(int activeStage, int activePct, ItemStack activeSample, boolean runningNow) {
+            int[] progress = new int[4];
+            int[] queue = new int[4];
+            boolean[] running = new boolean[4];
+            ItemStack[] samples = {
+                    ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY
+            };
+
+            if (activeStage >= 0 && activeStage < 4) {
+                progress[activeStage] = Math.clamp(activePct, 0, 100);
+                running[activeStage] = runningNow;
+                if (!activeSample.isEmpty()) {
+                    samples[activeStage] = activeSample.copyWithCount(1);
+                }
+            }
+
+            // Estimate per-stage queue from input slots & internal work buffer
+            for (int i = 0; i < stock.size(); i++) {
+                ItemStack st = stock.get(i);
+                if (st.isEmpty() || (i >= 12 && i < 32)) continue;
+                int s = classifyItemStage(st);
+                if (s >= 0 && s < 4) {
+                    queue[s] += st.getCount();
+                    if (samples[s].isEmpty()) samples[s] = st.copyWithCount(1);
+                }
+            }
+            // Output sample for conveyor exit (index 4)
+            var inv = ctl.getItemInventory();
+            for (int i = 12; i < 24; i++) {
+                ItemStack st = inv.getStackInSlot(i);
+                if (!st.isEmpty()) {
+                    samples[4] = st.copyWithCount(1);
+                    break;
+                }
+            }
+
+            // Detect bottleneck (stage with largest waiting queue among installed stages)
+            int slow = -1;
+            int maxQ = 8;
+            for (int s = 0; s < 4; s++) {
+                if (stageCounts[s] > 0 && queue[s] > maxQ) {
+                    maxQ = queue[s];
+                    slow = s;
+                }
+            }
+            ctl.updateStageTelemetry(stageCounts, progress, queue, running, samples, slow);
+        }
+
+        private int classifyItemStage(ItemStack st) {
+            String path = id(st);
+            if (ores) {
+                if (path.startsWith("purified_") || path.startsWith("washed_")) return 2;
+                if (path.startsWith("crushed_") || path.contains("crushed")) return 1;
+                if (path.startsWith("dust_") || path.contains("dust")) return 3;
+                if (path.contains("ore") || path.startsWith("raw_")) return 0;
+                return installed.contains(MachineType.CRUSHER) ? 0 : 3;
+            }
+            for (var h : recipes) {
+                for (var req : h.value().itemInputs()) {
+                    if (req.ingredient().test(st)) return stageFor(kind, h.value().machineType());
+                }
+            }
+            return 0;
         }
 
         final class Plan {
@@ -264,6 +401,7 @@ public final class FactoryProcessEngineSC {
             final List<ItemStack> items = new ArrayList<>(), out = new ArrayList<>();
             final Map<Fluid, Integer> cost = new LinkedHashMap<>(), gain = new LinkedHashMap<>();
             final Set<Fluid> disposable = new HashSet<>();
+            ItemStack sampleInput = ItemStack.EMPTY;
             int catalyst = data.getInt(CAT);
             long eu = 8;
 
@@ -288,6 +426,7 @@ public final class FactoryProcessEngineSC {
                     if (k >= 24 && k < 32 && !tool) continue;
                     used[k] = true;
                     if (!match(r, n + 1, used)) { used[k] = false; continue; }
+                    if (sampleInput.isEmpty() && !tool) sampleInput = stack.copyWithCount(1);
                     var copy = items.get(k);
                     if (tool && !r.consumesToolsWhole()) {
                         copy.setDamageValue(copy.getDamageValue() + 1);
@@ -327,8 +466,12 @@ public final class FactoryProcessEngineSC {
             }
 
             boolean execute() {
-                for (var e : cost.entrySet())
-                    if (ctl.getFluidAmount(e.getKey()) < e.getValue()) return false;
+                for (var e : cost.entrySet()) {
+                    if (ctl.getFluidAmount(e.getKey()) < e.getValue()) {
+                        if (e.getKey() == Fluids.WATER) ctl.markWaterMissing();
+                        return false;
+                    }
+                }
                 int distinctAfterCost = ctl.getDistinctFluidCount();
                 for (var e : cost.entrySet())
                     if (e.getValue() >= ctl.getFluidAmount(e.getKey()) && ctl.getFluidAmount(e.getKey()) > 0)
@@ -351,14 +494,25 @@ public final class FactoryProcessEngineSC {
                 if (distinctAfterCost + newSpecies > 24) return false;
                 if (items.stream().skip(32).filter(s -> !s.isEmpty()).count() > BUFFER_LIMIT)
                     return false;
-                if (!ctl.insertOutputStacks(out, true)) return false;
+                if (!ctl.insertOutputStacks(out, true)) {
+                    ctl.markOutputFull();
+                    return false;
+                }
                 int progress = key.equals(data.getString(JOB)) ? data.getInt(PROG) : 0;
-                int advance = Math.min(speed, ticks - Math.clamp(progress, 0, ticks - 1));
-                if (!ctl.spendEnergy(eu * advance)) return true;
+                int advance = Math.min(speed, ticks - Math.clamp(progress, 0, Math.max(0, ticks - 1)));
+                int stIdx = stageFor(kind, type);
+                if (!ctl.spendEnergy(eu * advance)) {
+                    publishTelemetry(stIdx, ticks > 0 ? progress * 100 / ticks : 0, sampleInput, false);
+                    return false;
+                }
                 data.putString(JOB, key);
-                data.putInt(PROG, progress + advance);
+                int nextProg = progress + advance;
+                data.putInt(PROG, nextProg);
                 ctl.setChanged();
-                if (progress + advance < ticks) return true;
+                if (nextProg < ticks) {
+                    publishTelemetry(stIdx, ticks > 0 ? nextProg * 100 / ticks : 100, sampleInput, true);
+                    return true;
+                }
                 var inv = ctl.getItemInventory();
                 for (int i = 0; i < 32; i++)
                     if ((i < 12 || i >= 24) && !ItemStack.matches(stock.get(i), items.get(i)))
@@ -376,6 +530,7 @@ public final class FactoryProcessEngineSC {
                 data.putInt(CURSOR, index + 1);
                 ctl.addProcessed(1L);
                 ctl.setChanged();
+                publishTelemetry(stIdx, 100, sampleInput, true);
                 return true;
             }
         }

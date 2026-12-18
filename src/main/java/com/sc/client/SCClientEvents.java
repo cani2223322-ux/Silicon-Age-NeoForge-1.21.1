@@ -11,11 +11,15 @@ import com.sc.client.gui.MachineScreen;
 import com.sc.client.gui.SolidFuelGeneratorScreen;
 import com.sc.client.gui.WirelessScreen;
 import com.sc.client.render.ConduitBundleRendererSC;
+import com.sc.client.render.FactoryCtmModelSC;
 import com.sc.client.render.FieldRendererSC;
 import com.sc.client.render.QuarryRendererSC;
 import com.sc.client.render.TankRendererSC;
 import com.sc.client.render.WorkZoneRendererSC;
 import com.sc.init.SCContent5;
+import com.sc.init.SCContent6;
+import com.sc.machine.PlantKind;
+import com.sc.machine.PlantPartKind;
 import com.sc.init.SCContent0;
 import com.sc.init.SCContent2;
 import com.sc.init.SCContent3;
@@ -29,6 +33,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
 @EventBusSubscriber(modid = SiliconAgeMod.MODID, value = Dist.CLIENT)
@@ -192,6 +197,25 @@ public final class SCClientEvents {
                                     ? 1.0F : 0.0F
             );
         });
+    }
+
+    @SubscribeEvent
+    public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
+        var models = event.getModels();
+        for (PlantKind kind : PlantKind.values()) {
+            for (PlantPartKind part : new PlantPartKind[]{PlantPartKind.CASING, PlantPartKind.CONTROLLER}) {
+                var holder = SCContent6.plantBlock(kind, part);
+                if (holder == null) continue;
+                var block = holder.get();
+                for (var state : block.getStateDefinition().getPossibleStates()) {
+                    var loc = net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state);
+                    var existing = models.get(loc);
+                    if (existing != null) {
+                        models.put(loc, new FactoryCtmModelSC(existing, kind, part));
+                    }
+                }
+            }
+        }
     }
 
     @SubscribeEvent
