@@ -916,7 +916,12 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                 : "Доп. слоты инструментов (используются в электронике)", sx + 8, sy + 112, sw - 16, TEXT_DIM);
     }
 
-    // ------------------------------------------------------------------ Tab 4: Build Blueprint
+    // ------------------------------------------------------------------ Tab 4: Build Blueprint (1.7.10 Canon)
+
+    private static final String[] BUILD_ADV_KINDS = {
+            "Дробилка", "Промывщик", "Центриф.", "Печь",
+            "Обжиг", "Электрол.", "Реактор", "Доменная"
+    };
 
     private void drawBuildTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
         int side = menu.getPlantKind().footprintSide();
@@ -933,92 +938,187 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             }
         }
 
-        // Top layer selector buttons
-        TextFitSC.draw(g, font, "Слой:", sx + 6, sy + 8, 36, TEXT_DIM);
+        // Top layer selector buttons (1 = Низ, 2 = Машины, 3..5 = Верх)
+        TextFitSC.draw(g, font, "Слой:", sx + 6, sy + 8, 34, TEXT_DIM);
         for (int l = 0; l < height; l++) {
             boolean active = l == selectedLayer;
-            addBtn(sx - x + 42 + l * 24, sy - y + 5, 22, 14, ACT_LOCAL_LAYER - l, l,
-                    String.valueOf(l + 1), "Показать слой Y+" + l, active, true);
+            String lbl = String.valueOf(l + 1);
+            String tip = l == 0 ? "Слой 1 (пол / фундамент)"
+                    : l == height - 1 ? "Слой " + (l + 1) + " (крыша)"
+                    : "Слой " + (l + 1) + " (внутри: машины и люки)";
+            addBtn(sx - x + 40 + l * 22, sy - y + 5, 20, 14, ACT_LOCAL_LAYER - l, l,
+                    lbl, tip, active, true);
+        }
+        String layerHint = selectedLayer == 0 ? "Фундамент"
+                : selectedLayer == height - 1 ? "Крыша" : "Машины и стены";
+        TextFitSC.draw(g, font, layerHint, sx + 44 + height * 22, sy + 8, 96, ACCENT_CYAN);
+
+        // Determine controller facing so the controller's wall is ALWAYS at the bottom of the 2D grid (1.7.10 canon!)
+        Level level = Minecraft.getInstance().level;
+        net.minecraft.core.Direction facing = net.minecraft.core.Direction.NORTH;
+        if (level != null && level.hasChunkAt(menu.getMenuBlockPos())) {
+            BlockState cbs = level.getBlockState(menu.getMenuBlockPos());
+            if (cbs.hasProperty(BlockFactoryPartSC.FACING)) {
+                facing = cbs.getValue(BlockFactoryPartSC.FACING);
+            }
         }
 
-        // Left: 2D layer blueprint grid (side x side)
-        int gridSize = 112;
-        int cell = gridSize / side;
+        // Left: 2D layer blueprint grid (side x side) with real block/machine item icons!
+        int cell = side == 7 ? 17 : 22;
+        int gridPx = cell * side;
         int gx0 = sx + 8;
-        int gy0 = sy + 26;
-        g.fill(gx0 - 2, gy0 - 2, gx0 + cell * side + 2, gy0 + cell * side + 2, CARD_BORDER);
-        g.fill(gx0 - 1, gy0 - 1, gx0 + cell * side + 1, gy0 + cell * side + 1, PANEL_DARK);
+        int gy0 = sy + 24;
 
-        Level level = Minecraft.getInstance().level;
-        for (int dz = 0; dz < side; dz++) {
-            for (int dx = 0; dx < side; dx++) {
+        BlockPos[] cellPositions = new BlockPos[side * side];
+        BlockState[] cellStates = new BlockState[side * side];
+        boolean[] cellBad = new boolean[side * side];
+        boolean[] cellShell = new boolean[side * side];
+
+        for (int row = 0; row < side; row++) {
+            for (int col = 0; col < side; col++) {
+                int dx, dz;
+                switch (facing) {
+                    case SOUTH -> { dx = col; dz = row; }
+                    case EAST -> { dx = row; dz = side - 1 - col; }
+                    case WEST -> { dx = side - 1 - row; dz = col; }
+                    default -> { dx = side - 1 - col; dz = side - 1 - row; } // NORTH
+                }
+                int idx = row * side + col;
                 BlockPos wp = origin.offset(dx, selectedLayer, dz);
-                int cx = gx0 + dx * cell;
-                int cy = gy0 + dz * cell;
-                boolean isBad = badSet.contains(wp);
-                boolean isShell = dx == 0 || dx == side - 1 || dz == 0 || dz == side - 1
+                cellPositions[idx] = wp;
+                cellBad[idx] = badSet.contains(wp);
+                cellShell[idx] = dx == 0 || dx == side - 1 || dz == 0 || dz == side - 1
                         || selectedLayer == 0 || selectedLayer == height - 1;
-                BlockState st = level != null && level.hasChunkAt(wp) ? level.getBlockState(wp) : null;
+                cellStates[idx] = level != null && level.hasChunkAt(wp) ? level.getBlockState(wp) : null;
+            }
+        }
 
-                int col;
+        // Pass 1: batched cell frames & highlights (zero FPS drop!)
+        g.drawManaged(() -> {
+            g.fill(gx0 - 2, gy0 - 2, gx0 + gridPx + 2, gy0 + gridPx + 2, CARD_BORDER);
+            g.fill(gx0 - 1, gy0 - 1, gx0 + gridPx + 1, gy0 + gridPx + 1, PANEL_DARK);
+            for (int row = 0; row < side; row++) {
+                for (int col = 0; col < side; col++) {
+                    int idx = row * side + col;
+                    int cx = gx0 + col * cell;
+                    int cy = gy0 + row * cell;
+                    boolean bad = cellBad[idx];
+                    boolean isCtrl = cellPositions[idx].equals(menu.getMenuBlockPos());
+                    int frameCol = bad ? 0xFFE03C3C : isCtrl ? ACCENT_CYAN : 0xFF244052;
+                    int fillCol = bad ? 0xFF3A0E0E : isCtrl ? 0xFF143040 : 0xFF0E1A26;
+                    g.fill(cx, cy, cx + cell - 1, cy + cell - 1, frameCol);
+                    g.fill(cx + 1, cy + 1, cx + cell - 2, cy + cell - 2, fillCol);
+                }
+            }
+        });
+
+        // Pass 2: real block & machine textures/icons scaled neatly inside each cell!
+        float iconScale = (cell - 3) / 16.0F;
+        for (int row = 0; row < side; row++) {
+            for (int col = 0; col < side; col++) {
+                int idx = row * side + col;
+                int cx = gx0 + col * cell;
+                int cy = gy0 + row * cell;
+                BlockPos wp = cellPositions[idx];
+                BlockState st = cellStates[idx];
+                boolean bad = cellBad[idx];
+                boolean shell = cellShell[idx];
+
+                ItemStack icon = ItemStack.EMPTY;
                 String cellTip;
-                if (isBad) {
-                    col = 0xFF9E3842;
-                    cellTip = "Ошибка: нужен блок " + (isShell ? "корпуса завода" : "машины или воздух");
-                } else if (st != null && st.getBlock() instanceof BlockFactoryPartSC part) {
-                    col = switch (part.getPartKind()) {
-                        case CONTROLLER -> 0xFF3E9AB8;
-                        case ITEM_HATCH, FLUID_HATCH -> 0xFF42846E;
-                        case SOCKET -> 0xFFB89238;
-                        case RADIATOR -> 0xFF4E78A8;
-                        default -> 0xFF4D5A66;
-                    };
+                if (st != null && !st.isAir()) {
+                    icon = new ItemStack(st.getBlock().asItem());
                     cellTip = st.getBlock().getName().getString();
-                } else if (st != null && (st.getBlock() instanceof BlockMachineSC
-                        || st.getBlock() instanceof BlockCrusherSC
-                        || st.getBlock() instanceof BlockDisposalTankSC)) {
-                    col = 0xFF487898;
-                    cellTip = st.getBlock().getName().getString();
+                    if (bad) cellTip = "Ошибка: " + cellTip + " не подходит здесь";
                 } else {
-                    col = isShell ? 0xFF28181E : 0xFF131F2A;
-                    cellTip = isShell ? "Пусто (нужен корпус)" : "Внутри цеха (свободно)";
+                    cellTip = bad
+                            ? "Ошибка: нужен блок корпуса завода"
+                            : (shell ? "Пусто (нужен корпус)" : "Внутри цеха (свободно)");
                 }
 
-                g.fill(cx + 1, cy + 1, cx + cell - 1, cy + cell - 1, col);
-                if (GuiBigSC.isOver(cx - x, cy - y, cell, cell, rx, ry)) {
+                if (!icon.isEmpty()) {
+                    g.pose().pushPose();
+                    g.pose().translate(cx + 1.0F, cy + 1.0F, 0.0F);
+                    g.pose().scale(iconScale, iconScale, 1.0F);
+                    g.renderItem(icon, 0, 0);
+                    g.pose().popPose();
+                }
+
+                if (bad) {
+                    TextFitSC.drawCentered(g, font, "!", cx + cell / 2, cy + (cell - 8) / 2, cell, 0xFFFF5A5A);
+                }
+
+                if (GuiBigSC.isOver(cx - x, cy - y, cell - 1, cell - 1, rx, ry)) {
                     setHover(cellTip, "X:" + wp.getX() + " Y:" + wp.getY() + " Z:" + wp.getZ());
                 }
             }
         }
+        TextFitSC.drawCentered(g, font, "Контроллер (лицо)", gx0 + gridPx / 2, gy0 + gridPx + 4, gridPx + 4, TEXT_DIM);
 
-        // Right: Diagnostic checklist
-        int rx0 = gx0 + cell * side + 10;
+        // Right: 1.7.10-style checklist with colored status lamps!
+        int rx0 = gx0 + gridPx + 8;
         int rw = sx + sw - 6 - rx0;
-        g.fill(rx0, gy0 - 2, rx0 + rw, gy0 + cell * side + 2, CARD_BORDER);
-        g.fill(rx0 + 1, gy0 - 1, rx0 + rw - 1, gy0 + cell * side + 1, CARD_BG);
+        int cardH = Math.max(gridPx + 14, 134);
+        g.fill(rx0, gy0 - 2, rx0 + rw, gy0 + cardH, CARD_BORDER);
+        g.fill(rx0 + 1, gy0 - 1, rx0 + rw - 1, gy0 + cardH - 1, CARD_BG);
 
         boolean formed = menu.isFormed();
-        TextFitSC.draw(g, font, formed ? "Структура собрана" : "Не собрана",
-                rx0 + 6, gy0 + 5, rw - 12, formed ? SOFT_GREEN : SOFT_RED);
-        TextFitSC.draw(g, font, "Размер: " + side + "x" + height + "x" + side, rx0 + 6, gy0 + 19, rw - 12, TEXT_MAIN);
-        TextFitSC.draw(g, font, "Машин: " + menu.getStationCount(), rx0 + 6, gy0 + 32, rw - 12, ACCENT_CYAN);
-        TextFitSC.draw(g, font, "Люков: " + menu.getBoundHatchCount(), rx0 + 6, gy0 + 45, rw - 12, TEXT_DIM);
-        TextFitSC.draw(g, font, "Розеток: " + menu.getBoundSocketCount(), rx0 + 6, gy0 + 58, rw - 12, TEXT_DIM);
+        int ly = gy0 + 4;
+        ly = drawBuildCheck(g, rx0 + 5, ly, rw - 10,
+                formed || menu.getBadReasonCode() != BlockEntityFactoryControllerSC.BAD_WALL, true,
+                "Каркас " + side + "x" + height + "x" + side);
+        ly = drawBuildCheck(g, rx0 + 5, ly, rw - 10,
+                formed || menu.getBadReasonCode() != BlockEntityFactoryControllerSC.BAD_INTERIOR, true,
+                "Внутри без лишнего");
+
+        if (menu.getPlantKind() == PlantKind.ORES_ADV) {
+            int half = (rw - 10) / 2;
+            for (int k = 0; k < BlockEntityFactoryControllerSC.ADV_KINDS; k++) {
+                int cnt = menu.getAdvKind(k).count();
+                int colX = rx0 + 5 + (k % 2) * half;
+                int rowY = ly + (k / 2) * 11;
+                drawBuildCheck(g, colX, rowY, half - 2, cnt > 0, k == 0,
+                        BUILD_ADV_KINDS[k] + ": " + cnt);
+            }
+            ly += 46;
+        } else {
+            for (int s = 0; s < 4; s++) {
+                int cnt = menu.getStageCount(s);
+                drawBuildCheck(g, rx0 + 5, ly, rw - 10, cnt > 0, s == 0,
+                        stageShort(s) + ": " + cnt + (cnt == 0 && s > 0 ? " (проп.)" : ""));
+                ly += 11;
+            }
+        }
+
+        int itemsH = 0, fluidsH = 0;
+        for (var h : menu.getHatchEntries()) {
+            if (h.fluid()) fluidsH++; else itemsH++;
+        }
+        ly = drawBuildCheck(g, rx0 + 5, ly, rw - 10, itemsH > 0, false, "Люков предм.: " + itemsH);
+        ly = drawBuildCheck(g, rx0 + 5, ly, rw - 10, fluidsH > 0, false, "Люков жидк.: " + fluidsH);
+        ly = drawBuildCheck(g, rx0 + 5, ly, rw - 10, menu.getBoundSocketCount() > 0, false,
+                "Розеток EU: " + menu.getBoundSocketCount());
         if (isElecPlant()) {
-            TextFitSC.draw(g, font, "Радиаторов: " + menu.getRadiatorCount(), rx0 + 6, gy0 + 71, rw - 12, TEXT_DIM);
+            ly = drawBuildCheck(g, rx0 + 5, ly, rw - 10, menu.getRadiatorCount() > 0, false,
+                    "Радиаторов: " + menu.getRadiatorCount());
         }
 
-        if (!formed && !menu.getBadSummary().isEmpty()) {
-            drawWrappedLine(g, menu.getBadSummary(), rx0 + 6, gy0 + 84, rw - 12, SOFT_AMBER);
-        }
+        String statusLine = formed ? "Структура собрана"
+                : (!menu.getBadSummary().isEmpty() ? menu.getBadSummary() : "Проверьте каркас и машины");
+        TextFitSC.draw(g, font, statusLine, rx0 + 5, gy0 + cardH - 13, rw - 10,
+                formed ? SOFT_GREEN : SOFT_RED);
 
-        // Legend + Highlight in world button at bottom
-        int ly = gy0 + cell * side + 12;
-        TextFitSC.draw(g, font, "Синий: машины  |  Зелёный: люки  |  Красный: ошибка",
-                sx + 8, ly, sw - 16, TEXT_DIM);
         addBtn(sx - x + 8, sy - y + sh - 24, sw - 16, 18, ACT_LOCAL_LIGHT_BUILD, 0,
                 formed ? "Подсветить контур и люки в мире" : "Подсветить проблемные блоки в мире",
                 "Включить 3D-подсветку блоков на 10 секунд", false, true);
+    }
+
+    private int drawBuildCheck(GuiGraphics g, int x, int y, int maxW, boolean ok, boolean required, String text) {
+        int lamp = ok ? SOFT_GREEN : required ? SOFT_RED : TEXT_DIM;
+        int col = ok ? TEXT_MAIN : required ? SOFT_RED : TEXT_DIM;
+        g.fill(x, y + 2, x + 4, y + 6, lamp);
+        TextFitSC.draw(g, font, text, x + 7, y, Math.max(8, maxW - 7), col);
+        return y + 11;
     }
 
     // ------------------------------------------------------------------ Tab 5: Tanks (ChemAdv)
