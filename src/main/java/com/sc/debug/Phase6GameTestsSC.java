@@ -371,4 +371,65 @@ public final class Phase6GameTestsSC {
 
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void improvedFactoryFiveLinesOrdersReagentsAndDynamicLit(GameTestHelper h) {
+        // 0. Freshly placed ORES_ADV controller must start powered OFF
+        BlockPos freshPos = new BlockPos(0, 6, 0);
+        h.setBlock(freshPos, part(PlantKind.ORES_ADV, CONTROLLER).defaultBlockState()
+                .setValue(BlockFactoryPartSC.FACING, Direction.NORTH));
+        var fresh = (BlockEntityFactoryControllerSC) h.getLevel().getBlockEntity(h.absolutePos(freshPos));
+        check(h, fresh != null && !fresh.isPowerOn(), "ORES_ADV must start powered OFF on placement");
+        h.setBlock(freshPos, Blocks.AIR);
+
+        BlockEntityFactoryControllerSC c = build(h, PlantKind.ORES_ADV, 1,
+                CRUSHER, ORE_WASHER, CENTRIFUGE, ELECTRIC_FURNACE, KILN,
+                CHLOR_ALKALI_ELECTROLYZER, CHEM_REACTOR, BLAST_FURNACE);
+        check(h, c.isFormed(), "ORES_ADV did not form");
+        c.setPowerOn(false);
+        tick(c);
+
+        // Verify 1.7.10 default line mask: Ores/Mg/Al/Ti ON, Steel OFF
+        check(h, c.isLineEnabled(BlockEntityFactoryControllerSC.LINE_ORES), "ORES line must start ON");
+        check(h, c.isLineEnabled(BlockEntityFactoryControllerSC.LINE_MAGNESIUM), "MAGNESIUM line must start ON");
+        check(h, c.isLineEnabled(BlockEntityFactoryControllerSC.LINE_ALUMINIUM), "ALUMINIUM line must start ON");
+        check(h, !c.isLineEnabled(BlockEntityFactoryControllerSC.LINE_STEEL), "STEEL line must start OFF");
+        check(h, c.isLineEnabled(BlockEntityFactoryControllerSC.LINE_TITANIUM), "TITANIUM line must start ON");
+
+        // Verify orders (+16, recordMade -> L_DONE, -16 -> reset)
+        c.changeLineOrder(BlockEntityFactoryControllerSC.LINE_ALUMINIUM, 16);
+        check(h, c.getLineOrder(BlockEntityFactoryControllerSC.LINE_ALUMINIUM) == 16, "Order +16 failed");
+        c.recordLineMade(BlockEntityFactoryControllerSC.LINE_ALUMINIUM, 16);
+        check(h, c.isLineOrderDone(BlockEntityFactoryControllerSC.LINE_ALUMINIUM), "Order did not complete");
+        c.changeLineOrder(BlockEntityFactoryControllerSC.LINE_ALUMINIUM, -16);
+        check(h, c.getLineOrder(BlockEntityFactoryControllerSC.LINE_ALUMINIUM) == 0
+                && !c.isLineOrderDone(BlockEntityFactoryControllerSC.LINE_ALUMINIUM), "Order reset failed");
+
+        // Verify 6 dedicated reagent slots (32..37: Coal, Halite, Magnesium)
+        var inv = c.getItemInventory();
+        check(h, inv.isItemValid(32, new ItemStack(Items.COAL)), "Coal rejected from slot 32");
+        check(h, !inv.isItemValid(32, new ItemStack(Items.COPPER_ORE)), "Copper ore wrongly accepted in coal slot");
+        check(h, inv.isItemValid(34, new ItemStack(item(h, "halite_ore"))), "Halite rejected from slot 34");
+        check(h, inv.isItemValid(36, new ItemStack(item(h, "ingot_magnesium"))), "Magnesium rejected from slot 36");
+
+        // Verify dynamic LIT on ORES_ADV casing (OFF -> false, ON -> true, OFF -> false)
+        BlockPos wallSample = c.getBoxOrigin().offset(1, 1, 0);
+        check(h, c.getLevel().getBlockState(wallSample).hasProperty(BlockFactoryPartSC.LIT),
+                "ORES_ADV casing missing LIT property");
+        check(h, !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "ORES_ADV casing must be unlit when OFF");
+
+        c.setPowerOn(true);
+        c.setEnergyStoredDirect(c.getMaxEnergyStored());
+        tick(c);
+        check(h, c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "ORES_ADV casing must illuminate when ON");
+
+        c.setPowerOn(false);
+        tick(c);
+        check(h, !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "ORES_ADV casing must turn dark when switched OFF");
+
+        h.succeed();
+    }
 }

@@ -66,7 +66,8 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
     }
 
     public static boolean hasLitProperty(PlantKind kind, PlantPartKind part) {
-        return kind == PlantKind.ORES && (part == PlantPartKind.CASING || part == PlantPartKind.VENT);
+        return (kind == PlantKind.ORES || kind == PlantKind.ORES_ADV)
+                && (part == PlantPartKind.CASING || part == PlantPartKind.VENT);
     }
 
     public BlockFactoryPartSC(BlockBehaviour.Properties props, PlantKind plantKind,
@@ -144,7 +145,8 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
 
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
-        if (plantKind != PlantKind.ORES || partKind != PlantPartKind.CONTROLLER) return;
+        if ((plantKind != PlantKind.ORES && plantKind != PlantKind.ORES_ADV)
+                || partKind != PlantPartKind.CONTROLLER) return;
         if (state.getValue(LOOK) != 1 || random.nextInt(3) != 0) return;
         if (!(level.getBlockEntity(pos) instanceof BlockEntityFactoryControllerSC be) || !be.isFormed()) return;
         BlockPos o = be.getBoxOrigin();
@@ -152,20 +154,31 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
         int h = Math.max(3, be.getFormedHeight());
         Direction facing = state.getValue(FACING);
         double cx = o.getX() + side * 0.5;
-        double cy = o.getY() + h + 1.45;
         double cz = o.getZ() + side * 0.5;
-        // Offset chimney smoke to match FactoryStructureRendererSC right chimney (+1.20 local X, -0.34 local Z)
+        if (plantKind == PlantKind.ORES) {
+            spawnRoofSmoke(level, random, facing, cx, o.getY() + h + 1.45, cz, 1.20, -0.34);
+        } else {
+            // Twin tall HV chimneys on left-rear of the 7x7 roof (works at H=3, 4, 5)
+            spawnRoofSmoke(level, random, facing, cx, o.getY() + h + 1.85, cz, -2.05, -0.85);
+            if (random.nextBoolean()) {
+                spawnRoofSmoke(level, random, facing, cx, o.getY() + h + 1.65, cz, -1.25, -0.85);
+            }
+        }
+    }
+
+    private static void spawnRoofSmoke(Level level, RandomSource random, Direction facing,
+                                       double cx, double cy, double cz, double lx, double lz) {
         double rx = switch (facing) {
-            case SOUTH -> -1.20;
-            case WEST -> -0.34;
-            case EAST -> 0.34;
-            default -> 1.20;
+            case SOUTH -> -lx;
+            case WEST -> lz;
+            case EAST -> -lz;
+            default -> lx;
         };
         double rz = switch (facing) {
-            case SOUTH -> 0.34;
-            case WEST -> -1.20;
-            case EAST -> 1.20;
-            default -> -0.34;
+            case SOUTH -> -lz;
+            case WEST -> -lx;
+            case EAST -> lx;
+            default -> lz;
         };
         level.addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE,
                 cx + rx + (random.nextDouble() - 0.5) * 0.14,

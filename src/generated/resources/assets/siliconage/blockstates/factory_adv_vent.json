@@ -1,6 +1,9 @@
 {
   "variants": {
-    "": {
+    "lit=false": {
+      "model": "siliconage:block/factory_adv_vent"
+    },
+    "lit=true": {
       "model": "siliconage:block/factory_adv_vent"
     }
   }

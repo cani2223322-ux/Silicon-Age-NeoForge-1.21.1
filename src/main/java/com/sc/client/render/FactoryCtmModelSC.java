@@ -32,12 +32,16 @@ import org.jetbrains.annotations.Nullable;
 public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
 
     private static final ModelProperty<int[]> FACE_MASKS = new ModelProperty<>();
+    private static final ModelProperty<int[]> FACE_EXTRAS = new ModelProperty<>();
     private static final Direction[] DIRECTIONS = Direction.values();
 
     private final PlantKind plantKind;
     private final PlantPartKind partKind;
     private final TextureAtlasSprite[] wallSprites = new TextureAtlasSprite[16];
     private final TextureAtlasSprite[] roofSprites = new TextureAtlasSprite[16];
+    // Height-adaptive sprites for ORES_ADV (7x3x7, 7x4x7, 7x5x7):
+    // 0=win_mid, 1=win_left, 2=win_right, 3=win_single, 4=pipe_15, 5=panel_15
+    private final TextureAtlasSprite[] advExtraSprites = new TextureAtlasSprite[6];
     private boolean spritesResolved;
 
     public FactoryCtmModelSC(BakedModel original, PlantKind plantKind, PlantPartKind partKind) {
@@ -56,6 +60,15 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             wallSprites[mask] = atlas.apply(wId);
             roofSprites[mask] = atlas.apply(rId);
         }
+        if (plantKind == PlantKind.ORES_ADV) {
+            String base = "block/factory_ctm/" + prefix + "/";
+            advExtraSprites[0] = atlas.apply(SiliconAgeMod.id(base + "wall_win_mid"));
+            advExtraSprites[1] = atlas.apply(SiliconAgeMod.id(base + "wall_win_left"));
+            advExtraSprites[2] = atlas.apply(SiliconAgeMod.id(base + "wall_win_right"));
+            advExtraSprites[3] = atlas.apply(SiliconAgeMod.id(base + "wall_win_single"));
+            advExtraSprites[4] = atlas.apply(SiliconAgeMod.id(base + "wall_pipe_15"));
+            advExtraSprites[5] = atlas.apply(SiliconAgeMod.id(base + "wall_panel_15"));
+        }
         spritesResolved = true;
     }
 
@@ -72,6 +85,20 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             @NotNull ModelData modelData
     ) {
         int[] masks = new int[6];
+        int[] extras = plantKind == PlantKind.ORES_ADV ? new int[6] : null;
+        int belowCount = 0;
+        int aboveCount = 0;
+        if (plantKind == PlantKind.ORES_ADV) {
+            for (int dy = 1; dy <= 4; dy++) {
+                if (connects(level, pos.below(dy))) belowCount++;
+                else break;
+            }
+            for (int dy = 1; dy <= 4; dy++) {
+                if (connects(level, pos.above(dy))) aboveCount++;
+                else break;
+            }
+        }
+        int totalH = 1 + belowCount + aboveCount;
         for (Direction face : DIRECTIONS) {
             int mask = 0;
             if (face.getAxis().isHorizontal()) {
@@ -79,20 +106,60 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
                 if (connects(level, pos.below())) mask |= 2;
                 if (connects(level, pos.relative(face.getClockWise()))) mask |= 4;
                 if (connects(level, pos.relative(face.getCounterClockWise()))) mask |= 8;
+                if (extras != null) {
+                    int ex = -1;
+                    if (mask == 15) {
+                        // Height-adaptive facade tiers for 7x3x7, 7x4x7, 7x5x7:
+                        // H=3: y=1 window
+                        // H=4: y=1 window, y=2 upper exterior pipe belt
+                        // H=5: y=1 lower instrument panel, y=2 panoramic window, y=3 upper exterior pipe belt
+                        boolean isPipeTier = totalH >= 4 && aboveCount == 1;
+                        boolean isPanelTier = totalH >= 5 && belowCount == 1;
+                        if (isPipeTier) {
+                            ex = 4;
+                        } else if (isPanelTier) {
+                            ex = 5;
+                        } else {
+                            // Panoramic window row: detect whether left/right neighbors are outer pillars
+                            BlockPos leftPos = pos.relative(face.getCounterClockWise());
+                            BlockPos rightPos = pos.relative(face.getClockWise());
+                            boolean leftIsPillar = !connects(level, leftPos.relative(face.getCounterClockWise()));
+                            boolean rightIsPillar = !connects(level, rightPos.relative(face.getClockWise()));
+                            // Also frame neatly if an adjacent block is a non-casing port (controller/hatch)
+                            boolean leftIsCasing = isCasing(level, leftPos);
+                            boolean rightIsCasing = isCasing(level, rightPos);
+                            boolean openL = leftIsCasing && !leftIsPillar;
+                            boolean openR = rightIsCasing && !rightIsPillar;
+                            ex = openL && openR ? 0 : (!openL && openR ? 1 : (openL ? 2 : 3));
+                        }
+                    }
+                    extras[face.ordinal()] = ex;
+                }
             } else if (face == Direction.UP) {
                 if (connects(level, pos.north())) mask |= 1;
                 if (connects(level, pos.south())) mask |= 2;
                 if (connects(level, pos.west())) mask |= 4;
                 if (connects(level, pos.east())) mask |= 8;
+                if (extras != null) extras[face.ordinal()] = -1;
             } else {
                 if (connects(level, pos.south())) mask |= 1;
                 if (connects(level, pos.north())) mask |= 2;
                 if (connects(level, pos.west())) mask |= 4;
                 if (connects(level, pos.east())) mask |= 8;
+                if (extras != null) extras[face.ordinal()] = -1;
             }
             masks[face.ordinal()] = mask;
         }
-        return modelData.derive().with(FACE_MASKS, masks).build();
+        var builder = modelData.derive().with(FACE_MASKS, masks);
+        if (extras != null) builder.with(FACE_EXTRAS, extras);
+        return builder.build();
+    }
+
+    private boolean isCasing(BlockAndTintGetter level, BlockPos pos) {
+        BlockState st = level.getBlockState(pos);
+        return st.getBlock() instanceof BlockFactoryPartSC part
+                && part.getPlantKind() == plantKind
+                && part.getPartKind() == PlantPartKind.CASING;
     }
 
     @Override
@@ -111,6 +178,7 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
         if (masks == null) {
             return base;
         }
+        int[] extras = extraData.get(FACE_EXTRAS);
 
         Direction controllerFront = partKind == PlantPartKind.CONTROLLER
                 && state.hasProperty(BlockFactoryPartSC.FACING)
@@ -126,9 +194,17 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
                 continue;
             }
             int mask = masks[face.ordinal()] & 15;
-            TextureAtlasSprite target = face.getAxis().isHorizontal()
-                    ? wallSprites[mask]
-                    : roofSprites[mask];
+            TextureAtlasSprite target;
+            if (face.getAxis().isHorizontal()) {
+                int ex = extras != null ? extras[face.ordinal()] : -1;
+                if (ex >= 0 && ex < advExtraSprites.length && advExtraSprites[ex] != null) {
+                    target = advExtraSprites[ex];
+                } else {
+                    target = wallSprites[mask];
+                }
+            } else {
+                target = roofSprites[mask];
+            }
             if (target == null) {
                 out.add(quad);
             } else {

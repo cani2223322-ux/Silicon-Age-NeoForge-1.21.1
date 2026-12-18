@@ -207,18 +207,19 @@ public final class SCClientEvents {
     @SubscribeEvent
     public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
         var models = event.getModels();
-        // Currently CTM Variant 3 is authored specifically for the MV Ore Processing Plant (ORES).
-        // Other 5 plants will receive their own distinct architectures later.
-        PlantKind kind = PlantKind.ORES;
-        for (PlantPartKind part : new PlantPartKind[]{PlantPartKind.CASING, PlantPartKind.CONTROLLER}) {
-            var holder = SCContent6.plantBlock(kind, part);
-            if (holder == null) continue;
-            var block = holder.get();
-            for (var state : block.getStateDefinition().getPossibleStates()) {
-                var loc = net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state);
-                var existing = models.get(loc);
-                if (existing != null) {
-                    models.put(loc, new FactoryCtmModelSC(existing, kind, part));
+        // CTM architectures are authored per-plant: MV ORES (Variant 3) and HV ORES_ADV (Variant 3 HV).
+        // Other 4 plants keep their own textures until each gets its distinct architecture.
+        for (PlantKind kind : new PlantKind[]{PlantKind.ORES, PlantKind.ORES_ADV}) {
+            for (PlantPartKind part : new PlantPartKind[]{PlantPartKind.CASING, PlantPartKind.CONTROLLER}) {
+                var holder = SCContent6.plantBlock(kind, part);
+                if (holder == null) continue;
+                var block = holder.get();
+                for (var state : block.getStateDefinition().getPossibleStates()) {
+                    var loc = net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state);
+                    var existing = models.get(loc);
+                    if (existing != null) {
+                        models.put(loc, new FactoryCtmModelSC(existing, kind, part));
+                    }
                 }
             }
         }

@@ -36,8 +36,21 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
 
     public static volatile PlantTicker processTicker = (lvl, ctl) -> false;
 
-    public static final int IN_SLOTS = 12, OUT_SLOTS = 12, TOOL_SLOTS = 8, TOTAL_SLOTS = 32;
+    public static final int IN_SLOTS = 12, OUT_SLOTS = 12, TOOL_SLOTS = 8, REAGENT_SLOTS = 6, TOTAL_SLOTS = 38;
+    public static final int REAGENT_START = 32;
     public static final int STAGES = 4;
+
+    // 1.7.10 ORES_ADV 5-line dispatcher constants
+    public static final int ADV_LINES = 5;
+    public static final int LINE_ORES = 0, LINE_MAGNESIUM = 1, LINE_ALUMINIUM = 2, LINE_STEEL = 3, LINE_TITANIUM = 4;
+    public static final int ADV_KINDS = 8;
+    public static final int K_CRUSHER = 0, K_WASHER = 1, K_CENTRIFUGE = 2, K_FURNACE = 3,
+            K_KILN = 4, K_CELL = 5, K_REACTOR = 6, K_BLAST = 7;
+
+    // Line status codes (1-to-1 with 1.7.10 TileEntityFactoryAdvSC)
+    public static final int L_OFF = 0, L_DONE = 1, L_NO_MACHINE = 2, L_STOPPED = 3, L_NO_ENERGY = 4,
+            L_FULL = 5, L_NO_COAL = 6, L_NO_HALITE = 7, L_NO_WATER = 8, L_NO_MAGNESIUM = 9,
+            L_NO_IRON = 10, L_LYE = 11, L_SLOW = 12, L_WORK = 13, L_IDLE = 14, L_FOR_TITANIUM = 15;
 
     public static final int STATUS_UNFORMED = 0;
     public static final int STATUS_OFF = 1;
@@ -66,7 +79,9 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private final ItemStackHandler itemInventory = new ItemStackHandler(TOTAL_SLOTS) {
         @Override protected void onContentsChanged(int slot) { setChanged(); }
         @Override public boolean isItemValid(int slot, ItemStack stack) {
-            return slot < 24 || stack.getItem() instanceof ItemToolSC;
+            if (slot < 24) return true;
+            if (slot < REAGENT_START) return stack.getItem() instanceof ItemToolSC;
+            return isAdvReagentForSlot(slot - REAGENT_START, stack);
         }
     };
     private final ItemStackHandler batteryInventory = new ItemStackHandler(1) {
@@ -101,6 +116,33 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private final ArrayDeque<Long> recentOps = new ArrayDeque<>();
     private int perMinute;
 
+    // ORES_ADV 5-line dispatcher state & 8-kind station telemetry
+    private final int[] lineOrders = new int[ADV_LINES];
+    private final int[] lineMade = new int[ADV_LINES];
+    private final int[] lineStates = new int[ADV_LINES];
+    private final int[] lineRates = new int[ADV_LINES];
+    @SuppressWarnings("unchecked")
+    private final ArrayDeque<Long>[] recentLineOps = new ArrayDeque[ADV_LINES];
+    private final int[] kindCount = new int[ADV_KINDS];
+    private final int[] kindProgress = new int[ADV_KINDS];
+    private final int[] kindQueue = new int[ADV_KINDS];
+    private final boolean[] kindRunning = new boolean[ADV_KINDS];
+    private int euNeedEstimate;
+    private int euIncomeEstimate;
+    private long recentIncomeAcc;
+    private int recentIncomeTicks;
+
+    public static boolean isAdvReagentForSlot(int relSlot, ItemStack stack) {
+        if (stack.isEmpty() || relSlot < 0 || relSlot >= REAGENT_SLOTS) return false;
+        String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+        return switch (relSlot / 2) {
+            case 0 -> path.equals("coal") || path.equals("charcoal") || path.equals("dust_carbon") || path.equals("coal_coke");
+            case 1 -> path.contains("halite") || path.equals("salt") || path.equals("dust_salt");
+            case 2 -> path.equals("ingot_magnesium") || path.equals("magnesium_ingot");
+            default -> false;
+        };
+    }
+
     private static PlantKind resolveKind(BlockState state) {
         return ((BlockFactoryPartSC) state.getBlock()).getPlantKind();
     }
@@ -109,6 +151,13 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         super(type, pos, state, resolveKind(state).baseTier(), 4);
         plantKind = resolveKind(state);
         expectedHeight = plantKind.minHeight();
+        if (plantKind == PlantKind.ORES_ADV) {
+            // 1.7.10 default: Ores, Magnesium, Aluminium, Titanium ON; Steel OFF so iron isn't eaten unexpectedly
+            lineMask = 0b10111;
+        }
+        for (int i = 0; i < ADV_LINES; i++) {
+            recentLineOps[i] = new ArrayDeque<>();
+        }
     }
 
     @Override public boolean isEnergySink(@Nullable Direction side) { return false; }
@@ -179,7 +228,13 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             public ItemStack getStackInSlot(int i) { return itemInventory.getStackInSlot(i); }
             public int getSlotLimit(int i) { return itemInventory.getSlotLimit(i); }
             public boolean isItemValid(int i, ItemStack s) {
-                return formed && mode != 2 && (i < 12 || i >= 24 && s.getItem() instanceof ItemToolSC);
+                if (!formed || mode == 2) return false;
+                if (i < 12) return true;
+                if (i >= 24 && i < REAGENT_START) return s.getItem() instanceof ItemToolSC;
+                if (i >= REAGENT_START && i < TOTAL_SLOTS) {
+                    return plantKind == PlantKind.ORES_ADV && isAdvReagentForSlot(i - REAGENT_START, s);
+                }
+                return false;
             }
             public ItemStack insertItem(int i, ItemStack s, boolean sim) {
                 return isItemValid(i, s) ? itemInventory.insertItem(i, s, sim) : s;
@@ -227,7 +282,9 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private void detach() {
         LOADED.remove(this);
         if (level instanceof ServerLevel sl) {
-            if (plantKind == PlantKind.ORES && interiorLit) setInteriorLit(sl, false);
+            if ((plantKind == PlantKind.ORES || plantKind == PlantKind.ORES_ADV) && interiorLit) {
+                setInteriorLit(sl, false);
+            }
             bind(0, List.of(), List.of(), List.of(), 0, false);
         }
     }
@@ -554,6 +611,11 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             be.recentOps.removeFirst();
         }
         be.perMinute = be.recentOps.size();
+        for (int l = 0; l < ADV_LINES; l++) {
+            var q = be.recentLineOps[l];
+            while (!q.isEmpty() && time - q.peekFirst() > 1200L) q.removeFirst();
+            be.lineRates[l] = q.size();
+        }
         be.lastEuPerTick = 0L;
         be.lowEnergy = false;
         be.outFullFlag = false;
@@ -563,11 +625,25 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         if (!be.formed) {
             be.statusCode = STATUS_UNFORMED;
             be.clearRunningTelemetry();
+            be.euIncomeEstimate = 0;
+            be.euNeedEstimate = 0;
         } else {
+            long drainedTick = 0L;
             for (var s : be.sockets) {
                 long space = be.getMaxEnergyStored() - be.energyStored;
                 if (space <= 0) break;
-                if (!s.isRemoved() && s.resolveController() == be) be.addEnergyInternal(s.drainForController(space));
+                if (!s.isRemoved() && s.resolveController() == be) {
+                    long d = s.drainForController(space);
+                    be.addEnergyInternal(d);
+                    drainedTick += d;
+                }
+            }
+            be.recentIncomeAcc += drainedTick;
+            be.recentIncomeTicks++;
+            if (be.recentIncomeTicks >= 10) {
+                be.euIncomeEstimate = (int) Math.min(Integer.MAX_VALUE, be.recentIncomeAcc / be.recentIncomeTicks);
+                be.recentIncomeAcc = 0L;
+                be.recentIncomeTicks = 0;
             }
             if (!be.isEffectivePowerOn()) {
                 be.statusCode = STATUS_OFF;
@@ -598,8 +674,12 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         if (state.getValue(BlockFactoryPartSC.LOOK) != look && !be.isRemoved())
             lvl.setBlock(pos, state.setValue(BlockFactoryPartSC.LOOK, look), Block.UPDATE_CLIENTS);
         boolean wantLit = be.formed && look == 1;
-        if (be.plantKind == PlantKind.ORES && be.interiorLit != wantLit && !be.isRemoved()) {
+        if ((be.plantKind == PlantKind.ORES || be.plantKind == PlantKind.ORES_ADV)
+                && be.interiorLit != wantLit && !be.isRemoved()) {
             be.setInteriorLit(lvl, wantLit);
+        }
+        if (be.plantKind == PlantKind.ORES_ADV && (!be.formed || !be.isEffectivePowerOn())) {
+            be.refreshOfflineAdvLineStates();
         }
     }
 
@@ -628,8 +708,123 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private void clearRunningTelemetry() {
         Arrays.fill(stageRunning, false);
         Arrays.fill(stageProgress, 0);
+        Arrays.fill(kindRunning, false);
+        Arrays.fill(kindProgress, 0);
         slowStage = -1;
     }
+
+    private void refreshOfflineAdvLineStates() {
+        Arrays.fill(kindCount, 0);
+        for (var st : stations) {
+            int k = advKindFor(st.type());
+            if (k >= 0 && k < ADV_KINDS) kindCount[k]++;
+        }
+        for (int l = 0; l < ADV_LINES; l++) {
+            if (!isLineEnabled(l)) {
+                lineStates[l] = L_OFF;
+            } else if (isLineOrderDone(l)) {
+                lineStates[l] = L_DONE;
+            } else {
+                int miss = advMissingKind(l);
+                lineStates[l] = miss >= 0 ? (L_NO_MACHINE | (miss << 8)) : L_STOPPED;
+            }
+        }
+    }
+
+    public static int advKindFor(MachineType type) {
+        return switch (type) {
+            case CRUSHER -> K_CRUSHER;
+            case ORE_WASHER -> K_WASHER;
+            case CENTRIFUGE -> K_CENTRIFUGE;
+            case ELECTRIC_FURNACE, INDUCTION_FURNACE -> K_FURNACE;
+            case KILN -> K_KILN;
+            case CHLOR_ALKALI_ELECTROLYZER -> K_CELL;
+            case CHEM_REACTOR -> K_REACTOR;
+            case BLAST_FURNACE -> K_BLAST;
+            default -> -1;
+        };
+    }
+
+    public int advMissingKind(int line) {
+        int[] needs = switch (line) {
+            case LINE_ORES -> new int[]{K_CRUSHER};
+            case LINE_MAGNESIUM -> new int[]{K_CRUSHER, K_KILN, K_CELL};
+            case LINE_ALUMINIUM -> new int[]{K_CRUSHER, K_CENTRIFUGE, K_CELL};
+            case LINE_STEEL -> new int[]{K_CRUSHER, K_BLAST};
+            case LINE_TITANIUM -> new int[]{K_CRUSHER, K_CENTRIFUGE, K_CELL, K_REACTOR, K_BLAST};
+            default -> new int[0];
+        };
+        for (int k : needs) {
+            if (kindCount[k] == 0) return k;
+        }
+        return -1;
+    }
+
+    public boolean isLineOrderDone(int line) {
+        return line >= 0 && line < ADV_LINES && lineOrders[line] > 0 && lineMade[line] >= lineOrders[line];
+    }
+
+    public boolean isAdvLineAsked(int line) {
+        return line >= 0 && line < ADV_LINES && isLineEnabled(line) && !isLineOrderDone(line);
+    }
+
+    public boolean isAdvLineActive(int line) {
+        if (line < 0 || line >= ADV_LINES) return false;
+        if (advMissingKind(line) >= 0) return false;
+        if (isAdvLineAsked(line)) return true;
+        return line == LINE_MAGNESIUM && isAdvLineActive(LINE_TITANIUM);
+    }
+
+    public void changeLineOrder(int line, int delta) {
+        if (line < 0 || line >= ADV_LINES || delta == 0) return;
+        int cur = lineOrders[line];
+        int next = Math.clamp((long) cur + delta, 0, 9999);
+        lineOrders[line] = next;
+        if (next == 0) {
+            lineMade[line] = 0;
+        } else if (lineMade[line] > next) {
+            lineMade[line] = next;
+        }
+        markDirtyAndSync();
+    }
+
+    public void recordLineMade(int line, int count) {
+        if (line < 0 || line >= ADV_LINES || count <= 0) return;
+        if (lineOrders[line] > 0) {
+            lineMade[line] = Math.min(lineOrders[line], lineMade[line] + count);
+        }
+        if (level instanceof ServerLevel sl) {
+            long now = sl.getGameTime();
+            var q = recentLineOps[line];
+            for (int i = 0; i < Math.min(count, 16); i++) q.addLast(now);
+        }
+        setChanged();
+    }
+
+    public void updateAdvTelemetry(int[] kCounts, int[] kProg, int[] kQueue, boolean[] kRun,
+                                   int[] lStates, int needEu) {
+        for (int i = 0; i < ADV_KINDS; i++) {
+            kindCount[i] = kCounts[i];
+            kindProgress[i] = Math.clamp(kProg[i], 0, 100);
+            kindQueue[i] = Math.max(0, kQueue[i]);
+            kindRunning[i] = kRun[i];
+        }
+        for (int l = 0; l < ADV_LINES; l++) {
+            lineStates[l] = lStates[l];
+        }
+        euNeedEstimate = Math.max(0, needEu);
+    }
+
+    public int getLineOrder(int l) { return l >= 0 && l < ADV_LINES ? lineOrders[l] : 0; }
+    public int getLineMade(int l) { return l >= 0 && l < ADV_LINES ? lineMade[l] : 0; }
+    public int getLineState(int l) { return l >= 0 && l < ADV_LINES ? lineStates[l] : L_OFF; }
+    public int getLineRate(int l) { return l >= 0 && l < ADV_LINES ? lineRates[l] : 0; }
+    public int getKindCount(int k) { return k >= 0 && k < ADV_KINDS ? kindCount[k] : 0; }
+    public int getKindProgress(int k) { return k >= 0 && k < ADV_KINDS ? kindProgress[k] : 0; }
+    public int getKindQueue(int k) { return k >= 0 && k < ADV_KINDS ? kindQueue[k] : 0; }
+    public boolean isKindRunning(int k) { return k >= 0 && k < ADV_KINDS && kindRunning[k]; }
+    public int getEuNeedEstimate() { return euNeedEstimate; }
+    public int getEuIncomeEstimate() { return euIncomeEstimate; }
 
     public void updateStageTelemetry(int[] counts, int[] progress, int[] queue, boolean[] running,
                                      ItemStack[] samples, int slow) {
@@ -728,6 +923,10 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
 
     @Override protected void writeSavedExtra(CompoundTag t) {
         t.putInt("LastStage", lastStage); t.putInt("LineMask", lineMask); t.putLong("Processed", processedCount);
+        if (plantKind == PlantKind.ORES_ADV) {
+            t.putIntArray("LineOrders", lineOrders.clone());
+            t.putIntArray("LineMade", lineMade.clone());
+        }
         CompoundTag bank = new CompoundTag();
         fluidBank.forEach((f, n) -> bank.putInt(BuiltInRegistries.FLUID.getKey(f).toString(), n));
         t.put("FluidBank", bank);
@@ -735,8 +934,17 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
 
     @Override protected void readSavedExtra(CompoundTag t) {
         lastStage = t.contains("LastStage") ? Math.clamp(t.getInt("LastStage"), 0, 3) : 3;
-        lineMask = t.contains("LineMask") ? t.getInt("LineMask") & 0xFFFF : 0xFFFF;
+        lineMask = t.contains("LineMask") ? t.getInt("LineMask") & 0xFFFF
+                : (plantKind == PlantKind.ORES_ADV ? 0b10111 : 0xFFFF);
         processedCount = Math.max(0, t.getLong("Processed")); fluidBank.clear();
+        if (t.contains("LineOrders")) {
+            int[] arr = t.getIntArray("LineOrders");
+            for (int i = 0; i < Math.min(ADV_LINES, arr.length); i++) lineOrders[i] = Math.max(0, arr[i]);
+        }
+        if (t.contains("LineMade")) {
+            int[] arr = t.getIntArray("LineMade");
+            for (int i = 0; i < Math.min(ADV_LINES, arr.length); i++) lineMade[i] = Math.max(0, arr[i]);
+        }
         CompoundTag bank = t.getCompound("FluidBank");
         for (String key : bank.getAllKeys()) {
             ResourceLocation id = ResourceLocation.tryParse(key);

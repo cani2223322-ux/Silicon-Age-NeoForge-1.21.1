@@ -43,6 +43,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public static final int BTN_SORT = 14;
     public static final int BTN_HATCH_MODE = 15;
     public static final int BTN_CLEAR_FLUID = 16;
+    public static final int BTN_LINE_ORDER = 17;
 
     public static final int INPUT_START = 0;
     public static final int INPUT_COUNT = 12;
@@ -53,7 +54,9 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public static final int UPGRADE_START = 32;
     public static final int UPGRADE_COUNT = 4;
     public static final int BATTERY_SLOT = 36;
-    public static final int PLAYER_START = 37;
+    public static final int REAGENT_START = 37;
+    public static final int REAGENT_COUNT = 6;
+    public static final int PLAYER_START = 43;
     public static final int HOTBAR_START = PLAYER_START + 27;
     public static final int PLAYER_END = PLAYER_START + 36;
 
@@ -65,6 +68,8 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public static final int STORE_IN_Y = 58;
     public static final int STORE_OUT_X = 196;
     public static final int STORE_OUT_Y = 58;
+    public static final int STORE_REAGENT_X = 104;
+    public static final int STORE_REAGENT_Y = 58;
 
     public static final int MOD_UPG_X = 24;
     public static final int MOD_UPG_Y = 62;
@@ -79,6 +84,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     private final List<ToggleSlot> outputSlots = new ArrayList<>(OUTPUT_COUNT);
     private final List<ToggleSlot> toolSlots = new ArrayList<>(TOOL_COUNT);
     private final List<ToggleSlot> upgradeSlots = new ArrayList<>(UPGRADE_COUNT);
+    private final List<ToggleSlot> reagentSlots = new ArrayList<>(REAGENT_COUNT);
     private final List<PlayerToggleSlot> playerSlots = new ArrayList<>(36);
 
     private int activeTab = TAB_CHAIN;
@@ -148,7 +154,15 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         // 36: Battery slot (always visible in right panel under energy gauge)
         addSlot(new SlotItemHandler(battery, 0, SCMenuLayout.Q_BATTERY_X, SCMenuLayout.Q_BATTERY_Y));
 
-        // 37..72: Player inventory (visible on Store & Modules tabs)
+        // 37..42: 6 ORES_ADV reagent slots (2 cols x 3 rows: Coal, Halite, Magnesium) on Store tab
+        for (int i = 0; i < REAGENT_COUNT; i++) {
+            ToggleSlot s = new ToggleSlot(items, BlockEntityFactoryControllerSC.REAGENT_START + i,
+                    STORE_REAGENT_X + (i % 2) * 18, STORE_REAGENT_Y + (i / 2) * 18, false);
+            reagentSlots.add(s);
+            addSlot(s);
+        }
+
+        // 43..78: Player inventory (visible on Store & Modules tabs)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 PlayerToggleSlot ps = new PlayerToggleSlot(inv, 9 + row * 9 + col,
@@ -192,8 +206,10 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         boolean store = activeTab == TAB_STORE;
         boolean mods = activeTab == TAB_MODULES;
         boolean showInv = tabShowsInventory(activeTab);
+        boolean advStore = store && getPlantKind() == PlantKind.ORES_ADV;
         for (var s : inputSlots) s.setVisible(store);
         for (var s : outputSlots) s.setVisible(store);
+        for (var s : reagentSlots) s.setVisible(advStore);
         for (var s : toolSlots) s.setVisible(mods);
         for (var s : upgradeSlots) s.setVisible(mods);
         for (var s : playerSlots) s.setVisible(showInv);
@@ -317,6 +333,29 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             BlockPos bp = bad.get(i);
             out.add("B|" + bp.getX() + "|" + bp.getY() + "|" + bp.getZ());
         }
+        if (controller.getPlantKind() == PlantKind.ORES_ADV) {
+            for (int l = 0; l < BlockEntityFactoryControllerSC.ADV_LINES; l++) {
+                out.add("L|" + l
+                        + "|" + (controller.isLineEnabled(l) ? 1 : 0)
+                        + "|" + controller.getLineState(l)
+                        + "|" + controller.getLineRate(l)
+                        + "|" + controller.getLineOrder(l)
+                        + "|" + controller.getLineMade(l));
+            }
+            for (int k = 0; k < BlockEntityFactoryControllerSC.ADV_KINDS; k++) {
+                out.add("K|" + k
+                        + "|" + controller.getKindCount(k)
+                        + "|" + controller.getKindProgress(k)
+                        + "|" + controller.getKindQueue(k)
+                        + "|" + (controller.isKindRunning(k) ? 1 : 0));
+            }
+            int cl = controller.getFluidAmount(net.minecraft.core.registries.BuiltInRegistries.FLUID
+                    .get(com.sc.SiliconAgeMod.id("chlorine")));
+            int ticl4 = controller.getFluidAmount(net.minecraft.core.registries.BuiltInRegistries.FLUID
+                    .get(com.sc.SiliconAgeMod.id("ticl4")));
+            out.add("P|" + controller.getEuNeedEstimate() + "|" + controller.getEuIncomeEstimate()
+                    + "|" + cl + "|" + ticl4);
+        }
         return List.copyOf(out);
     }
 
@@ -410,6 +449,18 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                 if (arg < 0 || arg >= 16) return;
                 controller.clearFluidByIndex(arg);
             }
+            case BTN_LINE_ORDER -> {
+                int line = arg / 4;
+                int op = arg % 4;
+                if (line < 0 || line >= BlockEntityFactoryControllerSC.ADV_LINES || op < 0 || op > 3) return;
+                int delta = switch (op) {
+                    case 0 -> -16;
+                    case 1 -> 16;
+                    case 2 -> -64;
+                    default -> 64;
+                };
+                controller.changeLineOrder(line, delta);
+            }
             default -> { return; }
         }
 
@@ -442,7 +493,12 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                         || moveItemStackTo(stack, TOOL_START, TOOL_START + TOOL_COUNT, false);
             }
             if (!moved && activeTab == TAB_STORE) {
-                moved = moveItemStackTo(stack, INPUT_START, OUTPUT_START, false);
+                if (getPlantKind() == PlantKind.ORES_ADV) {
+                    moved = moveItemStackTo(stack, REAGENT_START, REAGENT_START + REAGENT_COUNT, false);
+                }
+                if (!moved) {
+                    moved = moveItemStackTo(stack, INPUT_START, OUTPUT_START, false);
+                }
             }
             if (!moved) {
                 moved = index < HOTBAR_START
@@ -524,6 +580,75 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             }
         }
         return list;
+    }
+
+    public record AdvLineEntry(int line, boolean on, int stateCode, int rate, int order, int made) {
+        public int baseState() { return stateCode & 255; }
+        public int missingKind() { return (stateCode >> 8) & 255; }
+    }
+
+    public record AdvKindEntry(int kind, int count, int progress, int queue, boolean running) {}
+
+    public record AdvPowerInfo(int needEu, int incomeEu, int chlorineMb, int ticl4Mb) {}
+
+    public AdvLineEntry getAdvLine(int line) {
+        String prefix = "L|" + line + "|";
+        for (String s : extraStrings) {
+            if (!s.startsWith(prefix)) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 7) continue;
+            try {
+                return new AdvLineEntry(
+                        line,
+                        Integer.parseInt(p[2]) != 0,
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]),
+                        Integer.parseInt(p[5]),
+                        Integer.parseInt(p[6])
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new AdvLineEntry(line, (getLineMask() & (1 << line)) != 0,
+                BlockEntityFactoryControllerSC.L_STOPPED, 0, 0, 0);
+    }
+
+    public AdvKindEntry getAdvKind(int kind) {
+        String prefix = "K|" + kind + "|";
+        for (String s : extraStrings) {
+            if (!s.startsWith(prefix)) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 6) continue;
+            try {
+                return new AdvKindEntry(
+                        kind,
+                        Integer.parseInt(p[2]),
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]),
+                        Integer.parseInt(p[5]) != 0
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new AdvKindEntry(kind, 0, 0, 0, false);
+    }
+
+    public AdvPowerInfo getAdvPowerInfo() {
+        for (String s : extraStrings) {
+            if (!s.startsWith("P|")) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 5) continue;
+            try {
+                return new AdvPowerInfo(
+                        Integer.parseInt(p[1]),
+                        Integer.parseInt(p[2]),
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4])
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new AdvPowerInfo(0, 0, 0, 0);
     }
 
     public List<BlockPos> getBadPositions() {

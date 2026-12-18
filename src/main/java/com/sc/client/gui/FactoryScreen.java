@@ -69,6 +69,7 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
     private static final int ACT_LOCAL_BACK = -10;
     private static final int ACT_LOCAL_ZOOM_PREV = -11;
     private static final int ACT_LOCAL_ZOOM_NEXT = -12;
+    private static final int ACT_LOCAL_ADV_ALL_LINES = -15;
     private static final int ACT_LOCAL_ZOOM_STAGE = -20; // -20..-23
     private static final int ACT_LOCAL_LAYER = -30;      // -30..-34
     private static final int ACT_LOCAL_LIGHT_BUILD = -40;
@@ -101,6 +102,7 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
     private final List<Btn> buttons = new ArrayList<>();
     private final GuiPowerSC power;
     private final GuiBigSC.ClearArmState clearArm = new GuiBigSC.ClearArmState();
+    private final AdvFactoryLinesViewSC advLinesView = new AdvFactoryLinesViewSC();
 
     private int zoomStage = -1; // -1 = whole cutaway, 0..3 = zoomed into stage
     private int selectedLayer = -1;
@@ -337,6 +339,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
 
     private void drawChainTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh,
                               int rx, int ry, float anim) {
+        if (menu.getPlantKind() == PlantKind.ORES_ADV && zoomStage < 0 && !advLinesView.isInStandardOreScheme()) {
+            advLinesView.render(g, font, menu, x, y, sx, sy, sw, sh, rx, ry, anim,
+                    hasShiftDown(), lines -> hoverLines = lines);
+            return;
+        }
         if (zoomStage >= 0 && zoomStage < 4) {
             drawMachineZoomView(g, x, y, sx, sy, sw, sh, rx, ry, anim);
             return;
@@ -551,6 +558,10 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             TextFitSC.drawCentered(g, font, "Завод не собран — откройте вкладку Постройка",
                     hx + hw / 2, hy + hh / 2 - 4, hw - 16, SOFT_RED);
         }
+        if (menu.getPlantKind() == PlantKind.ORES_ADV) {
+            addBtn(hx - x + 3, hy - y + 3, 72, 14, ACT_LOCAL_ADV_ALL_LINES, 0,
+                    "< Все линии", "Вернуться к списку 5 линий улучшенного завода", false, true);
+        }
 
         // 5. Bottom Control & Telemetry Panel (sy + 144 .. sy + 218)
         int py = sy + 144;
@@ -743,7 +754,12 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
     // ------------------------------------------------------------------ Tab 1: Store (12+12 slots)
 
     private void drawStoreTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh) {
-        TextFitSC.draw(g, font, "Вход (руда / полуфабрикаты)", x + FactoryMenu.STORE_IN_X, sy + 8, 120, ACCENT_CYAN);
+        boolean adv = menu.getPlantKind() == PlantKind.ORES_ADV;
+        TextFitSC.draw(g, font, adv ? "Вход (руды)" : "Вход (руда / полуфабрикаты)",
+                x + FactoryMenu.STORE_IN_X, sy + 8, adv ? 76 : 120, ACCENT_CYAN);
+        if (adv) {
+            TextFitSC.drawCentered(g, font, "Реагенты", x + FactoryMenu.STORE_REAGENT_X + 18, sy + 8, 68, SOFT_AMBER);
+        }
         TextFitSC.drawRight(g, font, "Выход", x + FactoryMenu.STORE_OUT_X + 70, sy + 8, 80, SOFT_GREEN);
 
         for (int i = 0; i < FactoryMenu.INPUT_COUNT; i++) {
@@ -755,16 +771,34 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
         }
 
-        // Center flow arrow + Unload / Sort buttons
-        int midX = sx + 92;
-        int midW = 84;
-        g.fill(midX + 10, sy + 36, midX + midW - 14, sy + 38, ACCENT_CYAN);
-        g.fill(midX + midW - 14, sy + 33, midX + midW - 10, sy + 41, ACCENT_CYAN);
+        if (adv) {
+            String[] rLabels = {"Уголь", "Галит", "Магний"};
+            for (int i = 0; i < FactoryMenu.REAGENT_COUNT; i++) {
+                var sl = menu.getSlot(FactoryMenu.REAGENT_START + i);
+                GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+            }
+            for (int row = 0; row < 3; row++) {
+                int ly = y + FactoryMenu.STORE_REAGENT_Y + row * 18 + 4;
+                TextFitSC.draw(g, font, rLabels[row], x + FactoryMenu.STORE_REAGENT_X + 38, ly, 42, TEXT_DIM);
+            }
+            // Place Unload / Sort buttons neatly under the slot grids above footer
+            int btnY = sy - y + 80;
+            addBtn(sx - x + 8, btnY, 120, 14, FactoryMenu.BTN_UNLOAD, 0,
+                    "Выгрузить выход", "Выгрузить выход в соседние сундуки у люков", false, menu.isFormed());
+            addBtn(sx - x + 136, btnY, 120, 14, FactoryMenu.BTN_SORT, 0,
+                    "Сортировать склад", "Объединить и упорядочить вход и выход", false, true);
+        } else {
+            // Center flow arrow + Unload / Sort buttons
+            int midX = sx + 92;
+            int midW = 84;
+            g.fill(midX + 10, sy + 36, midX + midW - 14, sy + 38, ACCENT_CYAN);
+            g.fill(midX + midW - 14, sy + 33, midX + midW - 10, sy + 41, ACCENT_CYAN);
 
-        addBtn(midX - x + 4, sy - y + 46, midW - 8, 16, FactoryMenu.BTN_UNLOAD, 0,
-                "Выгрузить", "Выгрузить выход в соседние сундуки у люков", false, menu.isFormed());
-        addBtn(midX - x + 4, sy - y + 66, midW - 8, 16, FactoryMenu.BTN_SORT, 0,
-                "Сортировать", "Объединить и упорядочить вход и выход", false, true);
+            addBtn(midX - x + 4, sy - y + 46, midW - 8, 16, FactoryMenu.BTN_UNLOAD, 0,
+                    "Выгрузить", "Выгрузить выход в соседние сундуки у люков", false, menu.isFormed());
+            addBtn(midX - x + 4, sy - y + 66, midW - 8, 16, FactoryMenu.BTN_SORT, 0,
+                    "Сортировать", "Объединить и упорядочить вход и выход", false, true);
+        }
 
         // Bottom counters inside short screen
         int footerY = sy + sh - 17;
@@ -1063,6 +1097,19 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                 menu.setClientTab(clickedTab);
                 SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), FactoryMenu.BTN_TAB, clickedTab);
                 return true;
+            } else if (clickedTab == FactoryMenu.TAB_CHAIN && menu.getPlantKind() == PlantKind.ORES_ADV) {
+                zoomStage = -1;
+                advLinesView.resetToLines();
+                return true;
+            }
+        }
+
+        // 2b. ORES_ADV Variant 3 Lines / 2.5D schemes / 8-kind zoom clicks
+        if (menu.getPlantKind() == PlantKind.ORES_ADV
+                && menu.getActiveTab() == FactoryMenu.TAB_CHAIN
+                && zoomStage < 0 && !advLinesView.isInStandardOreScheme()) {
+            if (advLinesView.mouseClicked(rx, ry)) {
+                return true;
             }
         }
 
@@ -1076,6 +1123,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             if (!b.enabled() || !b.hit(rx, ry)) continue;
             if (b.action() == ACT_LOCAL_BACK) {
                 zoomStage = -1;
+                return true;
+            }
+            if (b.action() == ACT_LOCAL_ADV_ALL_LINES) {
+                zoomStage = -1;
+                advLinesView.resetToLines();
                 return true;
             }
             if (b.action() == ACT_LOCAL_ZOOM_PREV) {
