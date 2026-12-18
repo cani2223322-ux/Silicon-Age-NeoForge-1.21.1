@@ -396,7 +396,7 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             }
         }
 
-        // Draw transformed items ONLY in the 5 open belt stretches (clipped cleanly at machine edges!)
+        // Draw transformed items ONLY inside the 5 open belt stretches (zero scissor flushes = 100% smooth mouse!)
         int[][] gaps = {
                 {hx + 16, mStart - 1},
                 {mStart + mW + 1, mStart + step - 1},
@@ -404,25 +404,27 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                 {mStart + 2 * step + mW + 1, mStart + 3 * step - 1},
                 {mStart + 3 * step + mW + 1, hx + hw - 16}
         };
-        float phase = working ? ((anim * 0.030F) % 1.0F) : 0.45F;
+        float phase = working ? ((anim * 0.030F) % 1.0F) : 0.50F;
         for (int seg = 0; seg < 5; seg++) {
             ItemStack sample = menu.getConveyorSample(seg);
             if (sample.isEmpty()) continue;
             int g0 = gaps[seg][0];
             int g1 = gaps[seg][1];
-            if (g1 - g0 < 6) continue;
-            g.enableScissor(g0, beltY - 14, g1, beltY + 3);
-            try {
-                float span = (g1 - g0) + 10.0F;
-                float ix = g0 - 9.0F + span * ((phase + seg * 0.17F) % 1.0F);
-                g.pose().pushPose();
-                g.pose().translate(ix, beltY - 10.0F, 0.0F);
-                g.pose().scale(0.65F, 0.65F, 1.0F);
-                g.renderItem(sample, 0, 0);
-                g.pose().popPose();
-            } finally {
-                g.disableScissor();
-            }
+            int gapW = g1 - g0;
+            if (gapW < 8) continue;
+            float p = working ? ((phase + seg * 0.19F) % 1.0F) : 0.50F;
+            // Smooth scale-in from left machine & scale-out into right machine without ever overlapping or calling scissor!
+            float edge = Math.min(p, 1.0F - p) * 5.0F;
+            float sc = 0.62F * Math.clamp(edge, 0.15F, 1.0F);
+            float itemPx = 16.0F * sc;
+            float travel = Math.max(0.0F, gapW - itemPx);
+            float ix = g0 + travel * p;
+            float iy = beltY - itemPx - 1.0F;
+            g.pose().pushPose();
+            g.pose().translate(ix, iy, 0.0F);
+            g.pose().scale(sc, sc, 1.0F);
+            g.renderItem(sample, 0, 0);
+            g.pose().popPose();
         }
 
         // 4. Four 2.5D animated machines standing on the conveyor + clickable nameplates

@@ -109,11 +109,16 @@ public final class SCContent6 {
             case CASING, VENT, RADIATOR -> null;
         };
 
+        BlockBehaviour.Properties props = BlockBehaviour.Properties.of()
+                .strength(5.0F, 6.0F)
+                .sound(SoundType.METAL)
+                .requiresCorrectToolForDrops();
+        if (kind == PlantKind.ORES) {
+            props = props.noOcclusion();
+        }
+
         return new BlockFactoryPartSC(
-                BlockBehaviour.Properties.of()
-                        .strength(5.0F, 6.0F)
-                        .sound(SoundType.METAL)
-                        .requiresCorrectToolForDrops(),
+                props,
                 kind, part, beType,
                 (sp, ctl) -> sp.openMenu(new SimpleMenuProvider(
                         (id, inv, p) -> new FactoryMenu(FACTORY_MENU.get(), id, inv, ctl),

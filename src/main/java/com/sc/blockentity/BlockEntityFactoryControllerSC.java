@@ -720,6 +720,9 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     @Override protected void saveAdditional(CompoundTag t, HolderLookup.Provider r) {
         super.saveAdditional(t, r);
         writeSavedExtra(t);
+        t.putBoolean("Formed", formed);
+        t.putInt("FormedHeight", formedHeight);
+        t.putLong("BoxOrigin", boxOrigin.asLong());
         t.put("FactoryItems", itemInventory.serializeNBT(r));
         t.put("FactoryBattery", batteryInventory.serializeNBT(r));
     }
@@ -727,6 +730,11 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     @Override protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
         super.loadAdditional(t, r);
         readSavedExtra(t);
+        formed = t.getBoolean("Formed");
+        formedHeight = t.contains("FormedHeight") ? Math.max(0, t.getInt("FormedHeight")) : 0;
+        if (t.contains("BoxOrigin")) {
+            boxOrigin = BlockPos.of(t.getLong("BoxOrigin"));
+        }
         CompoundTag items = t.getCompound("FactoryItems").copy(); items.putInt("Size", TOTAL_SLOTS);
         itemInventory.deserializeNBT(r, items);
         if (t.contains("FactoryBattery")) {

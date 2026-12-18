@@ -12,6 +12,7 @@ import com.sc.client.gui.SolidFuelGeneratorScreen;
 import com.sc.client.gui.WirelessScreen;
 import com.sc.client.render.ConduitBundleRendererSC;
 import com.sc.client.render.FactoryCtmModelSC;
+import com.sc.client.render.FactoryStructureRendererSC;
 import com.sc.client.render.FieldRendererSC;
 import com.sc.client.render.QuarryRendererSC;
 import com.sc.client.render.TankRendererSC;
@@ -148,6 +149,10 @@ public final class SCClientEvents {
         event.registerBlockEntityRenderer(
                 SCContent5.FIELD_GENERATOR_BE.get(),
                 FieldRendererSC::new
+        );
+        event.registerBlockEntityRenderer(
+                SCContent6.FACTORY_CONTROLLER_BE.get(),
+                FactoryStructureRendererSC::new
         );
     }
 

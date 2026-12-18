@@ -13,11 +13,13 @@ import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -113,6 +115,49 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
             if (be instanceof BlockEntityFactoryControllerSC controller)
                 BlockEntityFactoryControllerSC.serverTick(world, pos, bs, controller);
         };
+    }
+
+    @Override
+    protected boolean skipRendering(BlockState state, BlockState adjacentState, Direction side) {
+        if (partKind == PlantPartKind.CASING
+                && adjacentState.getBlock() instanceof BlockFactoryPartSC other
+                && other.plantKind == plantKind
+                && other.partKind == PlantPartKind.CASING) {
+            return true;
+        }
+        return super.skipRendering(state, adjacentState, side);
+    }
+
+    @Override
+    public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+        if (plantKind != PlantKind.ORES || partKind != PlantPartKind.CONTROLLER) return;
+        if (state.getValue(LOOK) != 1 || random.nextInt(3) != 0) return;
+        if (!(level.getBlockEntity(pos) instanceof BlockEntityFactoryControllerSC be) || !be.isFormed()) return;
+        BlockPos o = be.getBoxOrigin();
+        int side = plantKind.footprintSide();
+        int h = Math.max(3, be.getFormedHeight());
+        Direction facing = state.getValue(FACING);
+        double cx = o.getX() + side * 0.5;
+        double cy = o.getY() + h + 1.45;
+        double cz = o.getZ() + side * 0.5;
+        // Offset chimney smoke to match FactoryStructureRendererSC right chimney (+1.20 local X, -0.34 local Z)
+        double rx = switch (facing) {
+            case SOUTH -> -1.20;
+            case WEST -> -0.34;
+            case EAST -> 0.34;
+            default -> 1.20;
+        };
+        double rz = switch (facing) {
+            case SOUTH -> 0.34;
+            case WEST -> -1.20;
+            case EAST -> 1.20;
+            default -> -0.34;
+        };
+        level.addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                cx + rx + (random.nextDouble() - 0.5) * 0.14,
+                cy,
+                cz + rz + (random.nextDouble() - 0.5) * 0.14,
+                0.0, 0.045, 0.0);
     }
 
     @Override
