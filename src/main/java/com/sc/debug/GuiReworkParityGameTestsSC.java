@@ -741,4 +741,93 @@ public final class GuiReworkParityGameTestsSC {
         }
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void quarryAndExoMultiTabControlsTanksFilterAndPowerOffDefault(GameTestHelper h) {
+        var level = h.getLevel();
+        var q = place(h, 0, SCContent5.QUARRY_EV.get(), com.sc.block.BlockQuarrySC.QuarryBlockEntity.class);
+        var exo = place(h, 3, SCContent5.QUARRY_XV.get(), com.sc.block.BlockQuarrySC.QuarryBlockEntity.class);
+
+        // Mandatory standard: placed switched OFF, never display Integer.MIN_VALUE for Y
+        check(h, !q.isPowerOn() && !exo.isPowerOn(), "Quarry/Exo must be placed with powerOn=false");
+        check(h, q.getDisplayLayerY() != Integer.MIN_VALUE, "Quarry displayLayerY was Integer.MIN_VALUE");
+        check(h, q.getUnlockedPumpTanks() == 4 && exo.getUnlockedPumpTanks() == 0, "Pump tank unlock mismatch");
+        check(h, q.getUnlockedModuleSlots() == 18 && exo.getUnlockedLensSlots() == 4, "Slot unlock mismatch");
+
+        // Multi-tank pump + wash clear
+        var exec = net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
+        check(h, q.getPumpTank(0).fill(new FluidStack(Fluids.WATER, 2000), exec) == 2000, "Pump 0 fill");
+        check(h, q.getPumpTank(1).fill(new FluidStack(Fluids.LAVA, 3000), exec) == 3000, "Pump 1 fill");
+        check(h, q.getWashTank().fill(new FluidStack(Fluids.WATER, 4000), exec) == 4000, "Wash fill");
+        check(h, q.clearPumpTank(1) && q.getPumpTank(1).isEmpty(), "Pump 1 clear failed");
+        check(h, q.clearWashTank() && q.getWashTank().isEmpty(), "Wash clear failed");
+
+        // Zone, filter, powerMode, module toggle, trusted list & layer scan
+        q.adjustSizeX(-8);
+        q.adjustOffset(4, -4);
+        q.cycleShape();
+        q.cycleReplaceMode();
+        q.setShowZone(true);
+        q.cyclePowerMode();
+        q.setFilterGhostSlot(0, new ItemStack(Items.IRON_ORE));
+        q.cycleFilterMode();
+        q.cycleOutSide();
+        q.toggleModuleEnabled(com.sc.machine.QuarryModuleKind.SPEED.ordinal());
+        check(h, q.addTrusted("TesterPlayer") && q.getTrusted().contains("TesterPlayer"), "Add trusted failed");
+        q.scanCurrentLayer(level);
+
+        var regs = level.registryAccess();
+        var tag = q.saveWithoutMetadata(regs);
+        q.resetOffset();
+        q.setShowZone(false);
+        check(h, q.removeTrusted("TesterPlayer") && q.getTrusted().isEmpty(), "Remove trusted failed");
+        q.loadWithComponents(tag, regs);
+
+        check(h, q.getOffX() == 4 && q.getOffZ() == -4, "Quarry offset lost after NBT");
+        check(h, q.getShape() == 1 && q.getReplaceMode() == 1 && q.isShowZone(), "Quarry zone settings lost");
+        check(h, q.getFilterMode() == 1 && q.getFilterGhost().getStackInSlot(0).is(Items.IRON_ORE), "Filter ghost lost");
+        check(h, q.getTrusted().contains("TesterPlayer"), "Trusted player lost after NBT");
+        check(h, q.getPumpTank(0).getFluidAmount() == 2000, "Pump tank 0 lost after NBT");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void forceFieldMultiTabControlsOffsetsFlagsTrustedAndPowerOffDefault(GameTestHelper h) {
+        var level = h.getLevel();
+        var fg = place(h, 0, SCContent5.FIELD_GENERATOR.get(),
+                com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity.class);
+
+        check(h, !fg.isPowerOn(), "Field Generator must be placed with powerOn=false");
+        long baseMaint = fg.getMaintenanceEuPerTick();
+
+        fg.setRange(16);
+        fg.setCustomHeight(12);
+        fg.adjustOffset(3, 2, -4);
+        fg.setShowZone(true);
+        fg.setHealPlayers(true);
+        fg.setWirelessCharge(true);
+        fg.setEmpScreen(true);
+        fg.setPrivateZone(true);
+        fg.setPushStrangers(true);
+        fg.setNoSpawn(false);
+        fg.setNoEnder(false);
+        check(h, fg.addTrusted("AllyPlayer") && fg.getTrusted().contains("AllyPlayer"), "Add trusted failed");
+        check(h, fg.getMaintenanceEuPerTick() > baseMaint, "Maintenance did not increase with range/services");
+
+        var regs = level.registryAccess();
+        var tag = fg.saveWithoutMetadata(regs);
+        fg.resetOffset();
+        fg.setShowZone(false);
+        fg.setHealPlayers(false);
+        check(h, fg.removeTrusted("AllyPlayer") && fg.getTrusted().isEmpty(), "Remove trusted failed");
+        fg.loadWithComponents(tag, regs);
+
+        check(h, fg.getRange() == 16 && fg.getCustomHeight() == 12, "Range/height lost after NBT");
+        check(h, fg.getOffX() == 3 && fg.getOffY() == 2 && fg.getOffZ() == -4, "Offsets lost after NBT");
+        check(h, fg.isShowZone() && fg.isHealPlayers() && fg.isWirelessCharge() && fg.isEmpScreen()
+                && fg.isPrivateZone() && fg.isPushStrangers() && !fg.isNoSpawn() && !fg.isNoEnder(),
+                "Field flags lost after NBT");
+        check(h, fg.getTrusted().contains("AllyPlayer"), "Field trusted player lost after NBT");
+        h.succeed();
+    }
 }

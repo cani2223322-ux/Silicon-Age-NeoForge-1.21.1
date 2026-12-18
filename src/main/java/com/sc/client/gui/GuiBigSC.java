@@ -105,6 +105,51 @@ public final class GuiBigSC {
     }
 
     /**
+     * Draws the extended 248x256 tabbed console window (Quarry, Exo Drill, Force Field).
+     */
+    public static void windowTall(
+            GuiGraphics g,
+            int x,
+            int y,
+            boolean hasUpgrades,
+            int upgradeSlots
+    ) {
+        int w = SCMenuLayout.W;
+        int h = SCMenuLayout.H_TALL;
+
+        g.fill(x, y, x + w, y + h, BORDER);
+        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, STEEL_TOP, STEEL_BOTTOM);
+
+        g.fill(x + 1, y + 1, x + w - 1, y + 3, LIGHT);
+        g.fill(x + 1, y + 3, x + 3, y + h - 3, LIGHT);
+        g.fill(x + w - 3, y + 3, x + w - 1, y + h - 1, SHADOW);
+        g.fill(x + 3, y + h - 3, x + w - 3, y + h - 1, SHADOW);
+
+        frame(g, x + 4, y + 4, w - 8, 14);
+        g.fillGradient(x + 5, y + 5, x + w - 5, y + 17, 0xFF202C36, 0xFF394C59);
+
+        int dividerY = y + SCMenuLayout.TALL_SEPARATOR_Y;
+        g.fill(x + 7, dividerY, x + w - 7, dividerY + 1, SHADOW);
+        g.fill(x + 7, dividerY + 1, x + w - 7, dividerY + 2, LIGHT);
+
+        if (hasUpgrades) {
+            int count = upgradeSlotCount(upgradeSlots);
+            for (int col = 0; col < count; col++) {
+                pocket(g, x + SCMenuLayout.UPG_X + col * 18, y + SCMenuLayout.TALL_UPG_Y);
+            }
+        }
+
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 9; col++) {
+                pocket(g, x + SCMenuLayout.INV_X + col * 18, y + SCMenuLayout.TALL_INV_Y + row * 18);
+            }
+        }
+        for (int col = 0; col < 9; col++) {
+            pocket(g, x + SCMenuLayout.INV_X + col * 18, y + SCMenuLayout.TALL_HOTBAR_Y);
+        }
+    }
+
+    /**
      * Draws a recessed frame using outer rectangle coordinates.
      */
     public static void frame(
@@ -212,6 +257,33 @@ public final class GuiBigSC {
                 inventoryLabel,
                 SCMenuLayout.INV_X,
                 SCMenuLayout.INV_Y - 10,
+                LABEL_TEXT,
+                false
+        );
+    }
+
+    public static void labelsTall(
+            GuiGraphics g,
+            Font font,
+            @Nullable Component upgradesLabel,
+            Component inventoryLabel
+    ) {
+        if (upgradesLabel != null) {
+            TextFitSC.draw(
+                    g,
+                    font,
+                    upgradesLabel.getString(),
+                    SCMenuLayout.UPG_LABEL_X,
+                    SCMenuLayout.TALL_UPG_Y + 4,
+                    SCMenuLayout.UPG_X - SCMenuLayout.UPG_LABEL_X - 3,
+                    LABEL_TEXT
+            );
+        }
+        g.drawString(
+                font,
+                inventoryLabel,
+                SCMenuLayout.INV_X,
+                SCMenuLayout.TALL_INV_Y - 10,
                 LABEL_TEXT,
                 false
         );

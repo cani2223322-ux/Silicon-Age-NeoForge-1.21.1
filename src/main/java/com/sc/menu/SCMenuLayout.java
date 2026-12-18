@@ -42,6 +42,19 @@ public final class SCMenuLayout {
     public static final int INV_Y = 155;
     public static final int HOTBAR_Y = 213;
 
+    // Extended 248x256 tabbed console layout (Quarry, Exo Drill, Force Field).
+    public static final int H_TALL = 256;
+    public static final int TAB_Y = 20;
+    public static final int TAB_H = 13;
+    public static final int TALL_SCREEN_Y = 33;
+    public static final int TALL_SCREEN_H = 108;
+    public static final int TALL_POWER_GAUGE_H = 108;
+    public static final int TALL_UPG_Y = 146;
+    public static final int TALL_BATTERY_Y = 146;
+    public static final int TALL_SEPARATOR_Y = 166;
+    public static final int TALL_INV_Y = 180;
+    public static final int TALL_HOTBAR_Y = 236;
+
     public static final int BTN_POWER = 1;
     public static final int BTN_REDSTONE = 2;
 

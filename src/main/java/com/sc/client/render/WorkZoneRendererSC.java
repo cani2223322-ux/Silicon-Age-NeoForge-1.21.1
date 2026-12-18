@@ -3,7 +3,11 @@ package com.sc.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.sc.block.BlockFarmSC;
+import com.sc.block.BlockFieldGeneratorSC;
+import com.sc.block.BlockQuarrySC;
 import com.sc.blockentity.BlockEntityMachineSC;
+import com.sc.blockentity.FieldShapeSC;
+import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -11,6 +15,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 
@@ -72,6 +77,54 @@ public final class WorkZoneRendererSC<T extends BlockEntity>
                     return new Zone(
                             new AABB(x - 4, -1, z - 4, x + 5, 17, z + 5),
                             0.05F, 1.0F, 0.72F, true
+                    );
+                }
+        );
+    }
+
+    public static WorkZoneRendererSC<BlockQuarrySC.QuarryBlockEntity> forQuarry(
+            BlockEntityRendererProvider.Context context
+    ) {
+        return new WorkZoneRendererSC<>(
+                be -> !be.isExo() && be.isShowZone(),
+                be -> {
+                    int[] b = be.computeEffectiveBounds(be.getLevel());
+                    BlockPos pos = be.getBlockPos();
+                    double minX = b[0] - pos.getX();
+                    double minZ = b[1] - pos.getZ();
+                    double maxX = minX + b[2];
+                    double maxZ = minZ + b[3];
+                    double minY = b[4] - pos.getY();
+                    double maxY = b[5] - pos.getY() + 1.0D;
+                    return new Zone(
+                            new AABB(minX, minY, minZ, maxX, maxY, maxZ),
+                            1.0F, 0.72F, 0.16F, false
+                    );
+                }
+        );
+    }
+
+    public static WorkZoneRendererSC<BlockFieldGeneratorSC.FieldGeneratorBlockEntity> forFieldGenerator(
+            BlockEntityRendererProvider.Context context
+    ) {
+        return new WorkZoneRendererSC<>(
+                BlockFieldGeneratorSC.FieldGeneratorBlockEntity::isShowZone,
+                be -> {
+                    BlockPos pos = be.getBlockPos();
+                    List<BlockPos> shifted = be.getShiftedNodes(be.getActiveClusterNodes());
+                    int minW = be.getLevel() != null ? be.getLevel().getMinBuildHeight() : -64;
+                    int maxW = be.getLevel() != null ? be.getLevel().getMaxBuildHeight() : 320;
+                    AABB worldBox = FieldShapeSC.bounds(
+                            be.getFieldMode(), shifted, be.getRange(), be.getCustomHeight(), minW, maxW
+                    );
+                    AABB local = worldBox.move(-pos.getX(), -pos.getY(), -pos.getZ());
+                    boolean active = be.isFieldActive();
+                    return new Zone(
+                            local,
+                            active ? 0.18F : 0.45F,
+                            active ? 0.92F : 0.68F,
+                            1.0F,
+                            false
                     );
                 }
         );
@@ -169,7 +222,7 @@ public final class WorkZoneRendererSC<T extends BlockEntity>
 
     @Override
     public AABB getRenderBoundingBox(T be) {
-        return new AABB(be.getBlockPos()).inflate(20.0D, 36.0D, 20.0D);
+        return new AABB(be.getBlockPos()).inflate(96.0D, 128.0D, 96.0D);
     }
 
     @Override
@@ -179,6 +232,6 @@ public final class WorkZoneRendererSC<T extends BlockEntity>
 
     @Override
     public int getViewDistance() {
-        return 96;
+        return 128;
     }
 }

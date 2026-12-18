@@ -35,4 +35,15 @@ public interface ISyncedMenuSC {
             int slot,
             ItemStack sample
     ) {}
+
+    default void applySyncedExtras(List<String> strings, List<ItemStack> ghostItems) {}
+
+    default void handleExtraAction(
+            ServerPlayer player,
+            BlockPos pos,
+            int action,
+            int slot,
+            String text,
+            ItemStack sample
+    ) {}
 }

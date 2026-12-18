@@ -189,19 +189,9 @@ public final class Phase5ScreensSC {
         }
     }
 
-    public static final class FieldGeneratorScreen extends Base<FieldGeneratorMenu> {
+    public static final class FieldGeneratorScreen extends FieldGeneratorViewSC {
         public FieldGeneratorScreen(FieldGeneratorMenu menu, Inventory inv, Component title) {
-            super(menu, inv, title, true);
-        }
-        @Override void panel(GuiGraphics g) {
-            text(g, 12, 24, 132, (on(10) ? "Поле активно" : "Ожидание")
-                    + " · " + v(11), on(10) ? GREEN : DIM);
-            button(12, 37, 62, "Режим " + v(4), "Режим поля", BTN_MODE, 0, true, true);
-            adjust(g, 78, 37, 62, 5, BTN_RANGE);
-            toggle(12, 53, 62, "Мобы", BTN_MOB, 6);
-            toggle(78, 53, 62, "Снаряды", BTN_PROJECTILE, 7);
-            toggle(12, 69, 62, "Взрывы", BTN_EXPLOSION, 8);
-            toggle(78, 69, 62, "Радиация", BTN_RADIATION, 9);
+            super(menu, inv, title);
         }
     }
 
@@ -217,17 +207,9 @@ public final class Phase5ScreensSC {
         }
     }
 
-    public static final class QuarryScreen extends Base<QuarryMenu> {
+    public static final class QuarryScreen extends QuarryViewSC {
         public QuarryScreen(QuarryMenu menu, Inventory inv, Component title) {
-            super(menu, inv, title, false);
-        }
-        @Override void panel(GuiGraphics g) {
-            tank(g, 147, 25, 19, 58, 0, "Насос");
-            tank(g, 170, 25, 19, 58, 1, "Промывка");
-            text(g, 15, 67, 125, (on(0) ? "EXO " : "") + "Y " + v(3)
-                    + " · " + v(4), on(2) ? GOLD : CYAN);
-            button(15, 76, 80, on(2) ? "Готово" : on(1) ? "Стоп" : "Запуск",
-                    "Управление карьером", BTN_RUN, 0, on(1), !on(2));
+            super(menu, inv, title);
         }
     }
 }

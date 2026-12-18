@@ -290,12 +290,18 @@ public final class SCCapabilityRegistrar {
                 Capabilities.FluidHandler.BLOCK,
                 com.sc.init.SCContent5.QUARRY_BE.get(),
                 (be, side) -> new net.neoforged.neoforge.fluids.capability.IFluidHandler() {
-                    @Override public int getTanks() { return 2; }
+                    @Override public int getTanks() { return 1 + be.getUnlockedPumpTanks(); }
                     @Override public net.neoforged.neoforge.fluids.FluidStack getFluidInTank(int t) {
-                        return (t == 0 ? be.getWashTank() : be.getPumpTank()).getFluid().copy();
+                        if (t == 0) return be.getWashTank().getFluid().copy();
+                        int p = t - 1;
+                        return p >= 0 && p < be.getUnlockedPumpTanks()
+                                ? be.getPumpTank(p).getFluid().copy()
+                                : net.neoforged.neoforge.fluids.FluidStack.EMPTY;
                     }
                     @Override public int getTankCapacity(int t) {
-                        return (t == 0 ? be.getWashTank() : be.getPumpTank()).getCapacity();
+                        if (t == 0) return be.getWashTank().getCapacity();
+                        int p = t - 1;
+                        return p >= 0 && p < be.getUnlockedPumpTanks() ? be.getPumpTank(p).getCapacity() : 0;
                     }
                     @Override public boolean isFluidValid(int t, net.neoforged.neoforge.fluids.FluidStack s) {
                         return t == 0 && be.getWashTank().isFluidValid(s);
@@ -304,10 +310,20 @@ public final class SCCapabilityRegistrar {
                         return be.getWashTank().fill(r, a);
                     }
                     @Override public net.neoforged.neoforge.fluids.FluidStack drain(net.neoforged.neoforge.fluids.FluidStack r, FluidAction a) {
-                        return be.getPumpTank().drain(r, a);
+                        int n = be.getUnlockedPumpTanks();
+                        for (int i = 0; i < n; i++) {
+                            var out = be.getPumpTank(i).drain(r, a);
+                            if (!out.isEmpty()) return out;
+                        }
+                        return net.neoforged.neoforge.fluids.FluidStack.EMPTY;
                     }
                     @Override public net.neoforged.neoforge.fluids.FluidStack drain(int maxDrain, FluidAction a) {
-                        return be.getPumpTank().drain(maxDrain, a);
+                        int n = be.getUnlockedPumpTanks();
+                        for (int i = 0; i < n; i++) {
+                            var out = be.getPumpTank(i).drain(maxDrain, a);
+                            if (!out.isEmpty()) return out;
+                        }
+                        return net.neoforged.neoforge.fluids.FluidStack.EMPTY;
                     }
                 }
         );

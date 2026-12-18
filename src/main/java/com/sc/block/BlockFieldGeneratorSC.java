@@ -5,12 +5,16 @@ import com.sc.blockentity.BlockEntityEnergyBase;
 import com.sc.blockentity.FieldShapeSC;
 import com.sc.component.SCDataComponents;
 import com.sc.energy.FieldMode;
+import com.sc.energy.IEnergyItemSC;
 import com.sc.energy.Tier;
 import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -31,6 +35,7 @@ import net.minecraft.world.phys.*;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.Nullable;
 
 public class BlockFieldGeneratorSC extends Block implements EntityBlock {
@@ -95,6 +100,13 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         return InteractionResult.sidedSuccess(l.isClientSide);
     }
 
+    @Override protected void onRemove(BlockState s, Level l, BlockPos p, BlockState next, boolean moving) {
+        if (!s.is(next.getBlock()) && !l.isClientSide && l.getBlockEntity(p) instanceof FieldGeneratorBlockEntity g) {
+            popResource(l, p, g.batteryInventory.extractItem(0, Integer.MAX_VALUE, false));
+        }
+        super.onRemove(s, l, p, next, moving);
+    }
+
     @EventBusSubscriber(modid = SiliconAgeMod.MODID)
     public static class Events {
         @SubscribeEvent public static void onExplosionDetonate(ExplosionEvent.Detonate event) {
@@ -106,20 +118,37 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
 
     public static class FieldGeneratorBlockEntity extends BlockEntityEnergyBase {
         public static final int MAX_NODES = 16, MAX_LINK_DISTANCE = 64, RAD_EU_PER_LEVEL = 300;
+        public static final int MAX_TRUSTED = 16;
         private static final Map<ResourceKey<Level>, Set<BlockPos>> ACTIVE = new HashMap<>();
         private FieldMode fieldMode = FieldMode.UNION;
         private int range = 8, customHeight;
+        private int offX, offY, offZ;
+        private boolean showZone;
         private boolean mobRepel = true, projectileDeflect = true;
         private boolean explosionShield = true, radiationShield = true;
+        private boolean noSpawn = true, noEnder = true;
+        private boolean healPlayers, wirelessCharge;
+        private boolean privateZone, pushStrangers, empScreen;
         private String ownerName = "";
         private @Nullable UUID ownerId;
+        private final List<String> trusted = new ArrayList<>();
         private final List<BlockPos> linkedNodes = new ArrayList<>();
         private @Nullable BlockPos masterPos;
         private boolean active;
+        private long lastMaintenanceEu;
+        private final ItemStackHandler batteryInventory = new ItemStackHandler(1) {
+            @Override public int getSlotLimit(int slot) { return 1; }
+            @Override public boolean isItemValid(int slot, ItemStack stack) {
+                return stack.getItem() instanceof IEnergyItemSC;
+            }
+            @Override protected void onContentsChanged(int slot) { setChanged(); }
+        };
 
         public FieldGeneratorBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
             super(type, pos, state, Tier.HV, 4);
         }
+
+        public ItemStackHandler getBatteryInventory() { return batteryInventory; }
 
         @Override public boolean isEnergySink(@Nullable Direction side) { return true; }
         @Override public boolean isEnergySource(@Nullable Direction side) { return false; }
@@ -129,8 +158,38 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                     && !g.isRemoved() ? g : null;
         }
 
-        private boolean access(@Nullable Player p) {
-            return p == null || ownerId == null || ownerId.equals(p.getUUID()) || p.hasPermissions(2);
+        public boolean access(@Nullable Player p) {
+            if (p == null || ownerId == null || ownerId.equals(p.getUUID()) || p.hasPermissions(2)) return true;
+            return isTrusted(p);
+        }
+
+        public boolean isTrusted(@Nullable Player p) {
+            if (p == null) return false;
+            if (ownerId != null && ownerId.equals(p.getUUID())) return true;
+            String name = p.getGameProfile().getName();
+            for (String t : trusted) {
+                if (t.equalsIgnoreCase(name)) return true;
+            }
+            return false;
+        }
+
+        public List<String> getTrusted() { return List.copyOf(trusted); }
+
+        public boolean addTrusted(String name) {
+            if (name == null) return false;
+            String clean = name.trim();
+            if (clean.isEmpty() || clean.length() > 32 || trusted.size() >= MAX_TRUSTED) return false;
+            for (String t : trusted) if (t.equalsIgnoreCase(clean)) return false;
+            trusted.add(clean);
+            markDirtyAndSync();
+            return true;
+        }
+
+        public boolean removeTrusted(String name) {
+            if (name == null) return false;
+            boolean ok = trusted.removeIf(t -> t.equalsIgnoreCase(name.trim()));
+            if (ok) markDirtyAndSync();
+            return ok;
         }
 
         public List<BlockPos> getActiveClusterNodes() {
@@ -144,19 +203,32 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             return nodes;
         }
 
+        public List<BlockPos> getShiftedNodes(List<BlockPos> nodes) {
+            if (offX == 0 && offY == 0 && offZ == 0) return nodes;
+            List<BlockPos> shifted = new ArrayList<>(nodes.size());
+            for (BlockPos p : nodes) shifted.add(p.offset(offX, offY, offZ));
+            return shifted;
+        }
+
         private long maintenance(int count) {
-            return (long) Math.ceil((double) range * FieldShapeSC.heightOf(range, customHeight)
+            long base = (long) Math.ceil((double) range * FieldShapeSC.heightOf(range, customHeight)
                     * count * fieldMode.costMultiplier());
+            long extra = 0;
+            if (healPlayers) extra += 12;
+            if (wirelessCharge) extra += 16;
+            if (empScreen) extra += 10;
+            return base + extra;
         }
 
         public long getMaintenanceEuPerTick() { return maintenance(getActiveClusterNodes().size()); }
+        public long getLastMaintenanceEu() { return lastMaintenanceEu; }
         public boolean isFieldActive() {
             return level != null && (level.isClientSide ? getBlockState().getValue(LIT)
                     : active && masterPos == null && isEffectivePowerOn());
         }
 
         private boolean contains(List<BlockPos> nodes, double x, double y, double z) {
-            return FieldShapeSC.contains(fieldMode, nodes, range, customHeight,
+            return FieldShapeSC.contains(fieldMode, getShiftedNodes(nodes), range, customHeight,
                     level.getMinBuildHeight(), level.getMaxBuildHeight(), x, y, z);
         }
 
@@ -270,8 +342,22 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             return LinkResult.LINKED;
         }
 
+        private void dischargeBattery() {
+            ItemStack stack = batteryInventory.getStackInSlot(0);
+            if (stack.isEmpty() || !(stack.getItem() instanceof IEnergyItemSC battery)) return;
+            long space = getMaxEnergyStored() - energyStored;
+            if (space <= 0) return;
+            Tier targetTier = inputTier();
+            long got = battery.discharge(stack, Math.min(space, targetTier.getVoltage()), targetTier, false);
+            if (got > 0) {
+                addEnergyInternal(got);
+                setChanged();
+            }
+        }
+
         public void serverTick() {
             if (!(level instanceof ServerLevel sl)) return;
+            dischargeBattery();
             if (masterPos != null && sl.hasChunkAt(masterPos)) {
                 var master = at(sl, masterPos);
                 if (master == null || !master.linkedNodes.contains(worldPosition)) {
@@ -286,32 +372,70 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             })) setChanged();
 
             List<BlockPos> nodes = getActiveClusterNodes();
-            boolean on = masterPos == null && isEffectivePowerOn() && pay(nodes, maintenance(nodes.size()));
+            long maint = maintenance(nodes.size());
+            boolean on = masterPos == null && isEffectivePowerOn() && pay(nodes, maint);
+            lastMaintenanceEu = on ? maint : 0L;
             activate(on);
             BlockState state = getBlockState();
             if (state.getValue(LIT) != on) sl.setBlock(worldPosition, state.setValue(LIT, on), 3);
-            if (!on || (!mobRepel && !projectileDeflect)) return;
+            if (!on) return;
 
-            AABB box = FieldShapeSC.bounds(fieldMode, nodes, range, customHeight,
+            List<BlockPos> shifted = getShiftedNodes(nodes);
+            AABB box = FieldShapeSC.bounds(fieldMode, shifted, range, customHeight,
                     sl.getMinBuildHeight(), sl.getMaxBuildHeight());
-            for (Entity e : sl.getEntities((Entity) null, box, e ->
-                    (mobRepel && e instanceof Monster) || (projectileDeflect && e instanceof Projectile))) {
-                if (e instanceof Projectile p && p.getOwner() != null
-                        && p.getOwner().getUUID().equals(ownerId)) continue;
-                Vec3 point = e.position();
-                if (!contains(nodes, point.x, point.y, point.z)) continue;
-                Vec3 center = fieldMode.perNode()
-                        ? Vec3.atCenterOf(Collections.min(nodes,
-                        Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(point))))
-                        : box.getCenter();
-                Vec3 out = point.subtract(center);
-                if (e instanceof Monster) out = new Vec3(out.x, 0, out.z);
-                if (out.lengthSqr() < 1E-8) out = new Vec3(1, 0, 0);
-                out = out.normalize();
-                if (e instanceof Projectile)
-                    e.setDeltaMovement(out.scale(Math.max(1.5, e.getDeltaMovement().length())));
-                else e.setDeltaMovement(out.scale(.65).add(0, .15, 0));
-                e.hurtMarked = true;
+
+            if (mobRepel || projectileDeflect) {
+                for (Entity e : sl.getEntities((Entity) null, box, e ->
+                        (mobRepel && e instanceof Monster) || (projectileDeflect && e instanceof Projectile))) {
+                    if (e instanceof Projectile p && p.getOwner() != null
+                            && p.getOwner().getUUID().equals(ownerId)) continue;
+                    Vec3 point = e.position();
+                    if (!contains(nodes, point.x, point.y, point.z)) continue;
+                    Vec3 center = fieldMode.perNode()
+                            ? Vec3.atCenterOf(Collections.min(shifted,
+                            Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(point))))
+                            : box.getCenter();
+                    Vec3 out = point.subtract(center);
+                    if (e instanceof Monster) out = new Vec3(out.x, 0, out.z);
+                    if (out.lengthSqr() < 1E-8) out = new Vec3(1, 0, 0);
+                    out = out.normalize();
+                    if (e instanceof Projectile)
+                        e.setDeltaMovement(out.scale(Math.max(1.5, e.getDeltaMovement().length())));
+                    else e.setDeltaMovement(out.scale(.65).add(0, .15, 0));
+                    e.hurtMarked = true;
+                }
+            }
+
+            if (healPlayers || wirelessCharge || (privateZone && pushStrangers)) {
+                for (Player pl : sl.getEntitiesOfClass(Player.class, box)) {
+                    if (!contains(nodes, pl.getX(), pl.getY(), pl.getZ())) continue;
+                    boolean allowed = access(pl);
+                    if (allowed) {
+                        if (healPlayers && sl.getGameTime() % 20 == 0 && pl.getHealth() < pl.getMaxHealth()
+                                && pay(nodes, 80L)) {
+                            pl.heal(1.0F);
+                        }
+                        if (wirelessCharge) {
+                            long budget = 256L;
+                            for (int i = 0; i < pl.getInventory().getContainerSize() && budget > 0; i++) {
+                                ItemStack st = pl.getInventory().getItem(i);
+                                if (st.isEmpty() || !(st.getItem() instanceof IEnergyItemSC eu)) continue;
+                                long need = eu.charge(st, budget, Tier.HV, true);
+                                if (need > 0 && pay(nodes, need)) {
+                                    eu.charge(st, need, Tier.HV, false);
+                                    budget -= need;
+                                }
+                            }
+                        }
+                    } else if (privateZone && pushStrangers && !pl.isCreative() && !pl.isSpectator()) {
+                        Vec3 center = box.getCenter();
+                        Vec3 out = pl.position().subtract(center);
+                        out = new Vec3(out.x, 0, out.z);
+                        if (out.lengthSqr() < 1E-6) out = new Vec3(1, 0, 0);
+                        pl.setDeltaMovement(out.normalize().scale(0.6).add(0, 0.12, 0));
+                        pl.hurtMarked = true;
+                    }
+                }
             }
         }
 
@@ -321,6 +445,21 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         public void setRange(int v) { range = FieldShapeSC.clampRange(v); markDirtyAndSync(); }
         public int getCustomHeight() { return customHeight; }
         public void setCustomHeight(int v) { customHeight = Math.clamp(v, 0, 64); markDirtyAndSync(); }
+        public int getOffX() { return offX; }
+        public int getOffY() { return offY; }
+        public int getOffZ() { return offZ; }
+        public void adjustOffset(int dx, int dy, int dz) {
+            offX = Math.clamp(offX + dx, -32, 32);
+            offY = Math.clamp(offY + dy, -32, 32);
+            offZ = Math.clamp(offZ + dz, -32, 32);
+            markDirtyAndSync();
+        }
+        public void resetOffset() {
+            offX = 0; offY = 0; offZ = 0;
+            markDirtyAndSync();
+        }
+        public boolean isShowZone() { return showZone; }
+        public void setShowZone(boolean v) { showZone = v; markDirtyAndSync(); }
         public boolean isMobRepel() { return mobRepel; }
         public void setMobRepel(boolean v) { mobRepel = v; markDirtyAndSync(); }
         public boolean isProjectileDeflect() { return projectileDeflect; }
@@ -329,6 +468,20 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         public void setExplosionShield(boolean v) { explosionShield = v; markDirtyAndSync(); }
         public boolean isRadiationShield() { return radiationShield; }
         public void setRadiationShield(boolean v) { radiationShield = v; markDirtyAndSync(); }
+        public boolean isNoSpawn() { return noSpawn; }
+        public void setNoSpawn(boolean v) { noSpawn = v; markDirtyAndSync(); }
+        public boolean isNoEnder() { return noEnder; }
+        public void setNoEnder(boolean v) { noEnder = v; markDirtyAndSync(); }
+        public boolean isHealPlayers() { return healPlayers; }
+        public void setHealPlayers(boolean v) { healPlayers = v; markDirtyAndSync(); }
+        public boolean isWirelessCharge() { return wirelessCharge; }
+        public void setWirelessCharge(boolean v) { wirelessCharge = v; markDirtyAndSync(); }
+        public boolean isPrivateZone() { return privateZone; }
+        public void setPrivateZone(boolean v) { privateZone = v; markDirtyAndSync(); }
+        public boolean isPushStrangers() { return pushStrangers; }
+        public void setPushStrangers(boolean v) { pushStrangers = v; markDirtyAndSync(); }
+        public boolean isEmpScreen() { return empScreen; }
+        public void setEmpScreen(boolean v) { empScreen = v; markDirtyAndSync(); }
         public String getOwnerName() { return ownerName; }
         public @Nullable UUID getOwnerId() { return ownerId; }
         public @Nullable BlockPos getMasterPos() { return masterPos; }
@@ -338,27 +491,53 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             t.putInt("FieldMode", fieldMode.ordinal());
             t.putInt("Range", range);
             t.putInt("Height", customHeight);
+            t.putInt("OffX", offX);
+            t.putInt("OffY", offY);
+            t.putInt("OffZ", offZ);
+            t.putBoolean("ShowZone", showZone);
             t.putBoolean("MobRepel", mobRepel);
             t.putBoolean("ProjectileDeflect", projectileDeflect);
             t.putBoolean("ExplosionShield", explosionShield);
             t.putBoolean("RadiationShield", radiationShield);
+            t.putBoolean("NoSpawn", noSpawn);
+            t.putBoolean("NoEnder", noEnder);
+            t.putBoolean("HealPlayers", healPlayers);
+            t.putBoolean("WirelessCharge", wirelessCharge);
+            t.putBoolean("PrivateZone", privateZone);
+            t.putBoolean("PushStrangers", pushStrangers);
+            t.putBoolean("EmpScreen", empScreen);
         }
 
         @Override protected void readSavedExtra(CompoundTag t) {
             fieldMode = FieldMode.byOrdinal(t.getInt("FieldMode"));
             range = t.contains("Range") ? FieldShapeSC.clampRange(t.getInt("Range")) : 8;
             customHeight = Math.clamp(t.getInt("Height"), 0, 64);
+            offX = Math.clamp(t.getInt("OffX"), -32, 32);
+            offY = Math.clamp(t.getInt("OffY"), -32, 32);
+            offZ = Math.clamp(t.getInt("OffZ"), -32, 32);
+            showZone = t.getBoolean("ShowZone");
             mobRepel = !t.contains("MobRepel") || t.getBoolean("MobRepel");
             projectileDeflect = !t.contains("ProjectileDeflect") || t.getBoolean("ProjectileDeflect");
             explosionShield = !t.contains("ExplosionShield") || t.getBoolean("ExplosionShield");
             radiationShield = !t.contains("RadiationShield") || t.getBoolean("RadiationShield");
+            noSpawn = !t.contains("NoSpawn") || t.getBoolean("NoSpawn");
+            noEnder = !t.contains("NoEnder") || t.getBoolean("NoEnder");
+            healPlayers = t.getBoolean("HealPlayers");
+            wirelessCharge = t.getBoolean("WirelessCharge");
+            privateZone = t.getBoolean("PrivateZone");
+            pushStrangers = t.getBoolean("PushStrangers");
+            empScreen = t.getBoolean("EmpScreen");
         }
 
         @Override protected void saveAdditional(CompoundTag t, HolderLookup.Provider r) {
             super.saveAdditional(t, r);
             writeSavedExtra(t);
+            t.put("Battery", batteryInventory.serializeNBT(r));
             if (ownerId != null) t.putUUID("OwnerId", ownerId);
             t.putString("OwnerName", ownerName);
+            ListTag tl = new ListTag();
+            for (String s : trusted) tl.add(StringTag.valueOf(s));
+            t.put("Trusted", tl);
             if (masterPos != null) t.putLong("MasterPos", masterPos.asLong());
             t.putLongArray("LinkedNodes", linkedNodes.stream().mapToLong(BlockPos::asLong).toArray());
         }
@@ -366,8 +545,15 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         @Override protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
             super.loadAdditional(t, r);
             readSavedExtra(t);
+            if (t.contains("Battery")) batteryInventory.deserializeNBT(r, t.getCompound("Battery"));
             ownerId = t.hasUUID("OwnerId") ? t.getUUID("OwnerId") : null;
             ownerName = t.getString("OwnerName");
+            trusted.clear();
+            ListTag tl = t.getList("Trusted", Tag.TAG_STRING);
+            for (int i = 0; i < Math.min(tl.size(), MAX_TRUSTED); i++) {
+                String v = tl.getString(i).trim();
+                if (!v.isEmpty()) trusted.add(v);
+            }
             masterPos = t.contains("MasterPos") ? BlockPos.of(t.getLong("MasterPos")) : null;
             if (worldPosition.equals(masterPos)) masterPos = null;
             linkedNodes.clear();

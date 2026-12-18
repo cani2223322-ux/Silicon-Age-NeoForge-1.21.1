@@ -134,6 +134,14 @@ public final class SCClientEvents {
                 SCContent4.MACHINE_BE.get(),
                 WorkZoneRendererSC::forMachine
         );
+        event.registerBlockEntityRenderer(
+                SCContent5.QUARRY_BE.get(),
+                WorkZoneRendererSC::forQuarry
+        );
+        event.registerBlockEntityRenderer(
+                SCContent5.FIELD_GENERATOR_BE.get(),
+                WorkZoneRendererSC::forFieldGenerator
+        );
     }
 
     @SubscribeEvent
