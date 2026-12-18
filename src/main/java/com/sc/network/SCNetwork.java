@@ -27,7 +27,7 @@ public final class SCNetwork {
 
     private static final int MAX_LONGS = 128;
     private static final int MAX_FLUIDS = 16;
-    private static final int MAX_STRINGS = 64;
+    private static final int MAX_STRINGS = 128;
     private static final int MAX_GHOSTS = 32;
     private static final int MAX_STRING_LEN = 128;
     private static final double MAX_DISTANCE_SQR = 64.0D * 64.0D;

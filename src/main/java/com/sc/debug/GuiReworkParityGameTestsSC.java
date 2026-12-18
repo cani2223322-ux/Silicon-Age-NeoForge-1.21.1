@@ -803,6 +803,19 @@ public final class GuiReworkParityGameTestsSC {
         check(h, q.getFilterMode() == 1 && q.getFilterGhost().getStackInSlot(0).is(Items.IRON_ORE), "Filter ghost lost");
         check(h, q.getTrusted().contains("TesterPlayer"), "Trusted player lost after NBT");
         check(h, q.getPumpTank(0).getFluidAmount() == 2000, "Pump tank 0 lost after NBT");
+
+        // Verify Exo Rig ore probability table & lens boost math
+        var baseChances = exo.computeExoChances();
+        check(h, baseChances.size() >= 20, "Exo chance pool too small: " + baseChances.size());
+        exo.getItemInventory().setStackInSlot(48,
+                com.sc.item.QuarryItemsSC.ItemOreLensSC.ofBlock(
+                        SCContent5.ORE_LENS.get(), net.minecraft.world.level.block.Blocks.DIAMOND_ORE));
+        var boosted = exo.computeExoChances();
+        check(h, !boosted.isEmpty()
+                        && boosted.getFirst().block() == net.minecraft.world.level.block.Blocks.DIAMOND_ORE
+                        && boosted.getFirst().lensCount() == 1
+                        && boosted.getFirst().multiplier() == 5,
+                "Diamond lens did not boost Exo chance to top x5");
         h.succeed();
     }
 

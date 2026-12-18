@@ -150,6 +150,71 @@ public final class GuiBigSC {
     }
 
     /**
+     * Draws a variable-size Silicon Age chassis window with optional player inventory section.
+     */
+    public static void windowSized(
+            GuiGraphics g,
+            int x,
+            int y,
+            int w,
+            int h,
+            int separatorY,
+            boolean showInventory,
+            int invX,
+            int invY,
+            int hotbarY
+    ) {
+        g.fill(x, y, x + w, y + h, BORDER);
+        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, STEEL_TOP, STEEL_BOTTOM);
+
+        g.fill(x + 1, y + 1, x + w - 1, y + 3, LIGHT);
+        g.fill(x + 1, y + 3, x + 3, y + h - 3, LIGHT);
+        g.fill(x + w - 3, y + 3, x + w - 1, y + h - 1, SHADOW);
+        g.fill(x + 3, y + h - 3, x + w - 3, y + h - 1, SHADOW);
+
+        frame(g, x + 4, y + 4, w - 8, 14);
+        g.fillGradient(x + 5, y + 5, x + w - 5, y + 17, 0xFF202C36, 0xFF394C59);
+
+        if (showInventory) {
+            int dividerY = y + separatorY;
+            g.fill(x + 7, dividerY, x + w - 7, dividerY + 1, SHADOW);
+            g.fill(x + 7, dividerY + 1, x + w - 7, dividerY + 2, LIGHT);
+
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 9; col++) {
+                    pocket(g, x + invX + col * 18, y + invY + row * 18);
+                }
+            }
+            for (int col = 0; col < 9; col++) {
+                pocket(g, x + invX + col * 18, y + hotbarY);
+            }
+        }
+    }
+
+    public static void titleBarSized(
+            GuiGraphics g,
+            Font font,
+            int x,
+            int y,
+            int w,
+            Component title,
+            Tier tier
+    ) {
+        String badge = tier.name();
+        int badgeWidth = font.width(badge) + 10;
+        int badgeX = x + w - 7 - badgeWidth;
+        int badgeY = y + 5;
+
+        g.fill(badgeX, badgeY, badgeX + badgeWidth, badgeY + 11, 0xFF14232D);
+        int color = tierColor(tier);
+        g.fill(badgeX, badgeY, badgeX + 2, badgeY + 11, color);
+        g.drawString(font, badge, badgeX + 6, y + 6, color, false);
+
+        int room = Math.max(0, w - 7 - badgeWidth - 7 - 4);
+        TextFitSC.draw(g, font, title.getString(), x + 7, y + 6, room, TITLE_TEXT);
+    }
+
+    /**
      * Draws a recessed frame using outer rectangle coordinates.
      */
     public static void frame(

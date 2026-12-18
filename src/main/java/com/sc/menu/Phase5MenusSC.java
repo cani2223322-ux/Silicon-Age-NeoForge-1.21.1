@@ -116,6 +116,18 @@ public final class Phase5MenusSC {
         }
     }
 
+    public static class PlayerTabSlot extends Slot {
+        private boolean visible = true;
+
+        public PlayerTabSlot(Inventory inv, int index, int x, int y) {
+            super(inv, index, x, y);
+        }
+
+        public void setVisible(boolean v) { this.visible = v; }
+
+        @Override public boolean isActive() { return visible; }
+    }
+
     public abstract static class Base<T extends BlockEntity>
             extends AbstractContainerMenu implements ISyncedMenuSC {
         protected final T be;
@@ -157,6 +169,10 @@ public final class Phase5MenusSC {
             grid(upgrades, 0, 4, 4, UPG_X, TALL_UPG_Y, false);
             machineSlots = slots.size();
             SCMenuLayout.addPlayerInventory(inv, INV_X, TALL_INV_Y, TALL_HOTBAR_Y, this::addSlot);
+        }
+
+        protected final void setMachineSlotsCount(int count) {
+            this.machineSlots = count;
         }
 
         protected abstract long[] snapshot();
@@ -590,11 +606,14 @@ public final class Phase5MenusSC {
         public static final int TAB_MAIN = 0, TAB_ZONE = 1, TAB_MAP_LENS = 2,
                 TAB_OUTPUT = 3, TAB_FUNCS = 4, TAB_MODULES = 5, TAB_TANKS = 6;
 
-        // Slot coordinates (inside 248x256 window, holo screen x=7..209, y=33..141)
-        public static final int OUT_X = 27, OUT_Y = 82;
-        public static final int MOD_X = 27, MOD_Y = 50;
-        public static final int HEAD_X = 45, SCANNER_X = 99, CARD_X = 153, TOOLS_Y = 108;
-        public static final int LENS_X = 18, LENS_Y = 56;
+        // Wide 316x264 slot coordinates (holo screen x=8..276, short y=34..170)
+        public static final int OUT_X = 61, OUT_Y = 108;
+        public static final int MOD_X = 61, MOD_Y = 52;
+        public static final int HEAD_X = 24, SCANNER_X = 68, CARD_X = 112, TOOLS_Y = 128;
+        public static final int Q_UPG_X = 186, Q_UPG_Y = 128;
+        public static final int LENS_X = 16, LENS_Y = 54;
+        public static final int SLOT_BATTERY = 56;
+        public static final int FIRST_UPGRADE_SLOT = 57;
 
         // Snapshot indices
         public static final int Q_ENERGY = 0, Q_MAX_ENERGY = 1, Q_POWER = 2, Q_REDSTONE = 3,
@@ -618,6 +637,8 @@ public final class Phase5MenusSC {
         private final TabSlot scannerSlot;
         private final TabSlot cardSlot;
         private final List<TabSlot> lensSlots = new ArrayList<>(8);
+        private final List<TabSlot> upgradeSlots = new ArrayList<>(4);
+        private final List<PlayerTabSlot> playerSlots = new ArrayList<>(36);
         private int activeTab = TAB_MAIN;
 
         public QuarryMenu(MenuType<?> type, int id, Inventory inv, FriendlyByteBuf buf) {
@@ -652,9 +673,30 @@ public final class Phase5MenusSC {
                 lensSlots.add(s);
                 addSlot(s);
             }
-            // Battery slot always visible on right column
-            addSlot(new SlotItemHandler(be.getBatteryInventory(), 0, BATTERY_X, TALL_BATTERY_Y));
-            finishTall(inv, be.getUpgradeInventory());
+            // 56: Battery slot always visible under right gauge column
+            addSlot(new SlotItemHandler(be.getBatteryInventory(), 0, Q_BATTERY_X, Q_BATTERY_Y));
+            // 57..60: 4 machine upgrade slots on TAB_MODULES
+            IItemHandler upgs = be.getUpgradeInventory();
+            for (int i = 0; i < 4; i++) {
+                TabSlot s = new TabSlot(upgs, i, Q_UPG_X + i * 18, Q_UPG_Y, false);
+                upgradeSlots.add(s);
+                addSlot(s);
+            }
+            setMachineSlotsCount(slots.size());
+            // Player inventory shown only on tabs that host item slots (like 1.7.10)
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 9; col++) {
+                    PlayerTabSlot ps = new PlayerTabSlot(inv, 9 + row * 9 + col,
+                            Q_INV_X + col * 18, Q_INV_Y + row * 18);
+                    playerSlots.add(ps);
+                    addSlot(ps);
+                }
+            }
+            for (int col = 0; col < 9; col++) {
+                PlayerTabSlot ps = new PlayerTabSlot(inv, col, Q_INV_X + col * 18, Q_HOTBAR_Y);
+                playerSlots.add(ps);
+                addSlot(ps);
+            }
             setActiveTab(TAB_MAIN);
         }
 
@@ -662,12 +704,27 @@ public final class Phase5MenusSC {
         public Tier getBaseTier() { return be.getBaseTier(); }
         public int getActiveTab() { return activeTab; }
 
+        public boolean showsInventoryOnTab(int tab) {
+            return tab == TAB_OUTPUT || tab == TAB_MODULES || (tab == TAB_MAP_LENS && be.isExo());
+        }
+
+        public List<QuarryBlockEntity.ExoOreChance> computeExoChancesClient() {
+            long inst = value(Q_INSTALLED_MASK);
+            long dis = value(Q_DISABLED_MASK);
+            boolean deep = ((inst & (1L << com.sc.machine.QuarryModuleKind.DEEP_SCAN.ordinal())) != 0L)
+                    && ((dis & (1L << com.sc.machine.QuarryModuleKind.DEEP_SCAN.ordinal())) == 0L);
+            boolean stab = ((inst & (1L << com.sc.machine.QuarryModuleKind.STABILIZER.ordinal())) != 0L)
+                    && ((dis & (1L << com.sc.machine.QuarryModuleKind.STABILIZER.ordinal())) == 0L);
+            int unlocked = (int) Math.max(4, value(Q_UNLOCKED_LENSES));
+            return be.computeExoChances(deep, stab, unlocked);
+        }
+
         public void setActiveTab(int tab) {
             int maxTab = be.isExo() ? TAB_MODULES : TAB_TANKS;
             this.activeTab = Math.clamp(tab, TAB_MAIN, maxTab);
             boolean exo = be.isExo();
-            int unlockedMods = be.getUnlockedModuleSlots();
-            int unlockedLenses = be.getUnlockedLensSlots();
+            int unlockedMods = (int) (value(Q_UNLOCKED_MODS) > 0 ? value(Q_UNLOCKED_MODS) : be.getUnlockedModuleSlots());
+            int unlockedLenses = (int) (value(Q_UNLOCKED_LENSES) > 0 ? value(Q_UNLOCKED_LENSES) : be.getUnlockedLensSlots());
             for (TabSlot s : outputSlots) s.setVisible(activeTab == TAB_OUTPUT);
             for (int i = 0; i < moduleSlots.size(); i++) {
                 moduleSlots.get(i).setVisible(activeTab == TAB_MODULES && i < unlockedMods);
@@ -677,6 +734,13 @@ public final class Phase5MenusSC {
             cardSlot.setVisible(activeTab == TAB_MODULES && !exo);
             for (int i = 0; i < lensSlots.size(); i++) {
                 lensSlots.get(i).setVisible(activeTab == TAB_MAP_LENS && exo && i < unlockedLenses);
+            }
+            for (TabSlot s : upgradeSlots) {
+                s.setVisible(activeTab == TAB_MODULES);
+            }
+            boolean showInv = showsInventoryOnTab(activeTab);
+            for (PlayerTabSlot ps : playerSlots) {
+                ps.setVisible(showInv);
             }
         }
 
@@ -751,6 +815,14 @@ public final class Phase5MenusSC {
             List<String> list = new ArrayList<>();
             list.add("o:" + be.getOwnerName());
             for (String t : be.getTrusted()) list.add("t:" + t);
+            List<Map.Entry<net.minecraft.resources.ResourceLocation, Integer>> hauled =
+                    new ArrayList<>(be.getOreCounts().entrySet());
+            hauled.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
+            int cap = Math.min(80, hauled.size());
+            for (int i = 0; i < cap; i++) {
+                var e = hauled.get(i);
+                list.add("h:" + e.getKey() + "=" + e.getValue());
+            }
             return list;
         }
 

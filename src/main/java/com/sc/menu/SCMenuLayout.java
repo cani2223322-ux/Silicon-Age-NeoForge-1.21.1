@@ -55,6 +55,25 @@ public final class SCMenuLayout {
     public static final int TALL_INV_Y = 180;
     public static final int TALL_HOTBAR_Y = 236;
 
+    // Wide 316x264 Quarry / Exo Drill console (1.7.10 full-height / short-height tabs).
+    public static final int QW = 316;
+    public static final int QH = 264;
+    public static final int Q_SCREEN_X = 8;
+    public static final int Q_TAB_Y = 20;
+    public static final int Q_TAB_H = 14;
+    public static final int Q_SCREEN_Y = 34;
+    public static final int Q_SCREEN_W = 268;
+    public static final int Q_SCREEN_H_FULL = 222;
+    public static final int Q_SCREEN_H_SHORT = 136;
+    public static final int Q_GAUGE_X = 282;
+    public static final int Q_GAUGE_H = 136;
+    public static final int Q_BATTERY_X = Q_GAUGE_X + 4;
+    public static final int Q_BATTERY_Y = 178;
+    public static final int Q_SEPARATOR_Y = 174;
+    public static final int Q_INV_X = 77;
+    public static final int Q_INV_Y = 186;
+    public static final int Q_HOTBAR_Y = 242;
+
     public static final int BTN_POWER = 1;
     public static final int BTN_REDSTONE = 2;
 

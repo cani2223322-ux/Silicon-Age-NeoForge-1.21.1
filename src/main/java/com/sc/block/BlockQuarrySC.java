@@ -180,6 +180,9 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         private int lastScannedOres;
         private long mapBitsLo, mapBitsHi;
         private int water;
+        private final Map<ResourceLocation, Integer> oreCounts = new LinkedHashMap<>();
+
+        public record ExoOreChance(Block block, long weight, int lensCount, int multiplier) {}
 
         private final FluidTank[] pumpTanks = new FluidTank[PUMP_TANK_COUNT];
         private final FluidTank washTank = new FluidTank(32000, f -> f.getFluid() == Fluids.WATER) {
@@ -460,6 +463,7 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         public int getLastScannedOres() { return lastScannedOres; }
         public long getMapBitsLo() { return mapBitsLo; }
         public long getMapBitsHi() { return mapBitsHi; }
+        public Map<ResourceLocation, Integer> getOreCounts() { return Collections.unmodifiableMap(oreCounts); }
         public String getOwnerName() { return ownerName; }
         public List<String> getTrusted() { return List.copyOf(trusted); }
         public boolean hasAccess(@Nullable Player player) {
@@ -669,7 +673,15 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             return pick;
         }
 
-        private Block haul(ServerLevel s) {
+        /**
+         * Builds the deterministic Exo Rig ore probability table using the exact same
+         * weights, deep-scan rules, and lens/stabilizer multipliers as server-side haul().
+         */
+        public List<ExoOreChance> computeExoChances() {
+            return computeExoChances(isModuleActive(DEEP_SCAN), isModuleActive(STABILIZER), getUnlockedLensSlots());
+        }
+
+        public List<ExoOreChance> computeExoChances(boolean deep, boolean stab, int unlockedLenses) {
             Map<Block, Long> pool = new LinkedHashMap<>();
             for (var o : OreEntry.values()) pool.put(SCContent1.stoneOre(o).get(), 1L);
             for (var b : List.of(
@@ -677,24 +689,45 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                     Blocks.GOLD_ORE, Blocks.REDSTONE_ORE, Blocks.LAPIS_ORE, Blocks.DIAMOND_ORE, Blocks.EMERALD_ORE)) {
                 pool.put(b, 1L);
             }
-            boolean deep = isModuleActive(DEEP_SCAN);
             if (deep) {
                 for (var b : BuiltInRegistries.BLOCK) {
                     if (b.defaultBlockState().is(ORES) && b.asItem() != Items.AIR) pool.putIfAbsent(b, 1L);
                 }
             }
-            boolean stab = isModuleActive(STABILIZER);
-            for (int i = 48; i < 52 + moduleCount(RESONATOR); i++) {
+            Map<Block, Integer> lensCounts = new HashMap<>();
+            int factor = stab ? 7 : 5;
+            int endSlot = Math.min(56, 48 + Math.clamp(unlockedLenses, 0, 8));
+            for (int i = 48; i < endSlot; i++) {
                 var lens = items.getStackInSlot(i);
                 if (lens.isEmpty()) continue;
                 var b = ItemOreLensSC.targetBlockOf(lens);
-                if (b != null && (deep || !ItemOreLensSC.isForeignModOre(lens))) {
-                    pool.computeIfPresent(b, (k, v) -> v * (stab ? 7 : 5));
+                if (b != null && (deep || !ItemOreLensSC.isForeignModOre(lens)) && pool.containsKey(b)) {
+                    pool.computeIfPresent(b, (k, v) -> v * factor);
+                    lensCounts.merge(b, 1, Integer::sum);
                 }
             }
-            long r = (long) (s.random.nextDouble() * pool.values().stream().mapToLong(Long::longValue).sum());
+            List<ExoOreChance> list = new ArrayList<>(pool.size());
             for (var e : pool.entrySet()) {
-                if ((r -= e.getValue()) < 0) return e.getKey();
+                int lc = lensCounts.getOrDefault(e.getKey(), 0);
+                int mult = 1;
+                for (int k = 0; k < lc; k++) mult *= factor;
+                list.add(new ExoOreChance(e.getKey(), e.getValue(), lc, mult));
+            }
+            list.sort((a, b) -> {
+                int cmp = Long.compare(b.weight(), a.weight());
+                if (cmp != 0) return cmp;
+                return Integer.compare(b.lensCount(), a.lensCount());
+            });
+            return list;
+        }
+
+        private Block haul(ServerLevel s) {
+            List<ExoOreChance> table = computeExoChances();
+            long total = 0L;
+            for (var e : table) total += e.weight();
+            long r = (long) (s.random.nextDouble() * Math.max(1L, total));
+            for (var e : table) {
+                if ((r -= e.weight()) < 0) return e.block();
             }
             return Blocks.IRON_ORE;
         }
@@ -851,7 +884,13 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                 washTank.drain(washTank.getFluidAmount() - water, FluidAction.EXECUTE);
                 if (pump && targetTank >= 0) pumpTanks[targetTank].fill(fluid, FluidAction.EXECUTE);
                 for (var a : kept) insertIntoBuffer(a, false);
-                if (b.is(ORES)) storedXp = Math.min(100_000, storedXp + 1 + s.random.nextInt(3));
+                if (isExo() || b.is(ORES)) {
+                    storedXp = Math.min(100_000, storedXp + 1 + s.random.nextInt(3));
+                    ResourceLocation bid = BuiltInRegistries.BLOCK.getKey(b.getBlock());
+                    if (bid != null) {
+                        oreCounts.merge(bid, 1, Integer::sum);
+                    }
+                }
             } finally {
                 inMineTransaction = false;
             }
@@ -1008,6 +1047,11 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             ListTag tl = new ListTag();
             for (String s : trusted) tl.add(StringTag.valueOf(s));
             t.put("Trusted", tl);
+            CompoundTag oc = new CompoundTag();
+            for (var e : oreCounts.entrySet()) {
+                oc.putInt(e.getKey().toString(), e.getValue());
+            }
+            t.put("OreCounts", oc);
         }
 
         private void readState(CompoundTag t) {
@@ -1053,6 +1097,15 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             for (int i = 0; i < Math.min(tl.size(), MAX_TRUSTED); i++) {
                 String v = tl.getString(i).trim();
                 if (!v.isEmpty()) trusted.add(v);
+            }
+            oreCounts.clear();
+            if (t.contains("OreCounts", Tag.TAG_COMPOUND)) {
+                CompoundTag oc = t.getCompound("OreCounts");
+                for (String k : oc.getAllKeys()) {
+                    ResourceLocation id = ResourceLocation.tryParse(k);
+                    int cnt = oc.getInt(k);
+                    if (id != null && cnt > 0) oreCounts.put(id, cnt);
+                }
             }
         }
 
