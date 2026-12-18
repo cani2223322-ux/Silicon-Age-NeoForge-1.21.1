@@ -1,9 +1,14 @@
 package com.sc.client.gui;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.sc.SiliconAgeMod;
+import com.sc.fluid.SCFluidId;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.material.Fluid;
@@ -61,6 +66,17 @@ public final class GuiTankGaugeSC {
     private static final int PERCENT = 0b101_001_010_100_101;
     private static final int DASH = 0b000_000_111_000_000;
 
+    private static final Map<String, Integer> SC_FLUID_COLORS = buildFluidColorMap();
+
+    private static Map<String, Integer> buildFluidColorMap() {
+        Map<String, Integer> map = new HashMap<>();
+        for (SCFluidId id : SCFluidId.values()) {
+            map.put(id.id(), id.colorArgb());
+            map.put(id.flowingId(), id.colorArgb());
+        }
+        return map;
+    }
+
     private GuiTankGaugeSC() {
     }
 
@@ -89,7 +105,29 @@ public final class GuiTankGaugeSC {
             @Nullable Fluid pinned,
             boolean locked
     ) {
+        boolean has = stack != null && !stack.isEmpty() && stack.getAmount() > 0;
+        float level = !has || capacity <= 0 ? 0F : Math.min(1F, (float) stack.getAmount() / capacity);
+        // Pass 1: batched frame, header, dark glass well, OFF slots, ticks, chevron & LCD readout
         g.drawManaged(() -> drawImpl(g, x, y, stack, capacity, pinned, locked));
+        // Pass 2 (after Pass 1 flushes!): vibrant fluid sprites + 3D cylindrical specular highlights on top!
+        if (!locked && has) {
+            int wellX = x + 3;
+            int wellY = y + 9;
+            int wellH = FH - 11;
+            int top = wellY + 1;
+            int bottom = wellY + wellH - 1;
+            float seg = (bottom - top) / 10F;
+            float filled = level * 10F;
+            for (int i = 0; i < 10; i++) {
+                if (i >= filled) break;
+                int b = Math.round(bottom - i * seg);
+                int t = Math.round(bottom - (i + 1) * seg) + 1;
+                int sh = Math.max(1, b - t);
+                float part = Math.min(1F, filled - i);
+                int hh = Math.max(1, Math.round(sh * part));
+                drawGlossyFluid(g, wellX + 1, b - hh, 10, hh, stack);
+            }
+        }
     }
 
     private static void drawImpl(
@@ -150,11 +188,7 @@ public final class GuiTankGaugeSC {
             int t = Math.round(bottom - (i + 1) * seg) + 1;
             int sh = Math.max(1, b - t);
             rect(g, wellX + 1, t, 10, sh, OFF);
-            if (has && i < filled) {
-                float part = Math.min(1F, filled - i);
-                int hh = Math.max(1, Math.round(sh * part));
-                drawGlossyFluid(g, wellX + 1, b - hh, 10, hh, stack);
-            } else if (!has && shown != null) {
+            if (!has && shown != null) {
                 drawStripes(g, shown, wellX + 1, t, 10, sh);
             }
             rect(g, wellX + 12, t, 3, sh, has && i < filled ? LEVEL_COLS[i] : OFF);
@@ -195,7 +229,43 @@ public final class GuiTankGaugeSC {
             int capacity,
             boolean unused
     ) {
+        // Pass 1: batched frame, header, glass chamber, OFF slots, ticks, chevron & LCD readout
         g.drawManaged(() -> drawCompactImpl(g, x, y, w, h, stack, capacity, unused));
+        // Pass 2 (after Pass 1 flushes!): vibrant fluid sprites + 3D cylindrical specular highlights on top!
+        if (w < 7 || h < 12 || unused) return;
+        boolean has = stack != null && !stack.isEmpty() && stack.getAmount() > 0;
+        if (!has || capacity <= 0) return;
+        float level = Math.min(1F, (float) stack.getAmount() / capacity);
+        int hdrH = h >= 44 ? 6 : 5;
+        boolean showPct = w >= 15 && h >= 34;
+        int lcdH = showPct ? 7 : 0;
+        int sx = x + 2;
+        int sy = y + 2 + hdrH + 1;
+        int sw = w - 4;
+        int sh = h - (2 + hdrH + 1) - (showPct ? lcdH + 3 : 2);
+        if (sh < 6) {
+            sh = Math.max(4, h - (2 + hdrH + 1) - 2);
+        }
+        int top = sy + 1;
+        int bottom = sy + sh - 1;
+        int tickW = sw >= 14 ? 2 : 1;
+        int lvlW = sw >= 17 ? 3 : (sw >= 12 ? 2 : 1);
+        int left = sx + 1;
+        int tickX = sx + sw - 1 - tickW;
+        int colX = tickX - 1 - lvlW;
+        int fw = Math.max(2, colX - 1 - left);
+        int n = sh >= 36 ? 10 : Math.max(4, (bottom - top) / 3);
+        float seg = (bottom - top) / (float) n;
+        float filled = level * n;
+        for (int i = 0; i < n; i++) {
+            if (i >= filled) break;
+            int b = Math.round(bottom - i * seg);
+            int t = Math.round(bottom - (i + 1) * seg) + 1;
+            int segH = Math.max(1, b - t);
+            float part = Math.min(1F, filled - i);
+            int hh = Math.max(1, Math.round(segH * part));
+            drawGlossyFluid(g, left, b - hh, fw, hh, stack);
+        }
     }
 
     private static void drawCompactImpl(
@@ -282,11 +352,6 @@ public final class GuiTankGaugeSC {
             int segH = Math.max(1, b - t);
             boolean on = has && i < filled;
             rect(g, left, t, fw, segH, OFF);
-            if (on) {
-                float part = Math.min(1F, filled - i);
-                int hh = Math.max(1, Math.round(segH * part));
-                drawGlossyFluid(g, left, b - hh, fw, hh, stack);
-            }
             int li = Math.min(LEVEL_COLS.length - 1, i * LEVEL_COLS.length / n);
             rect(g, colX, t, lvlW, segH, on ? LEVEL_COLS[li] : OFF);
         }
@@ -383,6 +448,13 @@ public final class GuiTankGaugeSC {
         if (fluid == Fluids.LAVA) {
             return 0xFFFF6818;
         }
+        ResourceLocation key = BuiltInRegistries.FLUID.getKey(fluid);
+        if (SiliconAgeMod.MODID.equals(key.getNamespace())) {
+            Integer scCol = SC_FLUID_COLORS.get(key.getPath());
+            if (scCol != null) {
+                return 0xFF000000 | (scCol & 0xFFFFFF);
+            }
+        }
         int tint = IClientFluidTypeExtensions.of(fluid).getTintColor();
         return (tint & 0xFFFFFF) == 0xFFFFFF ? 0xFF66CCE0 : (0xFF000000 | (tint & 0xFFFFFF));
     }
@@ -437,15 +509,17 @@ public final class GuiTankGaugeSC {
     }
 
     private static void drawGlossyFluid(GuiGraphics g, int fx, int fy, int fw, int fh, FluidStack stack) {
+        // Vibrant base fill guarantees even translucent gases (O2, Ar, H2, Cl2) glow clearly in dark glass chambers
+        rect(g, fx, fy, fw, fh, colourOf(stack.getFluid()));
         drawFluid(g, fx, fy, fw, fh, stack);
         if (fw >= 4) {
             // Subtle 3D cylindrical glass specular highlight on left & depth shadow on right.
-            rect(g, fx, fy, 1, fh, 0x44FFFFFF);
-            rect(g, fx + 1, fy, 1, fh, 0x22FFFFFF);
+            rect(g, fx, fy, 1, fh, 0x48FFFFFF);
+            rect(g, fx + 1, fy, 1, fh, 0x24FFFFFF);
             rect(g, fx + fw - 1, fy, 1, fh, 0x38000000);
         }
         if (fh >= 2) {
-            rect(g, fx, fy, fw, 1, 0x28FFFFFF);
+            rect(g, fx, fy, fw, 1, 0x34FFFFFF);
         }
     }
 
@@ -462,6 +536,8 @@ public final class GuiTankGaugeSC {
                     .getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
                     .apply(still);
 
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
             RenderSystem.setShaderColor(
                     ((tint >> 16) & 255) / 255F,
                     ((tint >> 8) & 255) / 255F,
@@ -472,9 +548,8 @@ public final class GuiTankGaugeSC {
                 g.blit(fx, fy, 0, fw, fh, sprite);
             } finally {
                 RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+                RenderSystem.disableBlend();
             }
-        } else {
-            rect(g, fx, fy, fw, fh, 0xFF000000 | (tint & 0xFFFFFF));
         }
     }
 
