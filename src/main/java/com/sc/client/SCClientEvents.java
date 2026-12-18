@@ -11,6 +11,7 @@ import com.sc.client.gui.MachineScreen;
 import com.sc.client.gui.SolidFuelGeneratorScreen;
 import com.sc.client.gui.WirelessScreen;
 import com.sc.client.render.ConduitBundleRendererSC;
+import com.sc.client.render.QuarryRendererSC;
 import com.sc.client.render.TankRendererSC;
 import com.sc.client.render.WorkZoneRendererSC;
 import com.sc.init.SCContent5;
@@ -136,7 +137,7 @@ public final class SCClientEvents {
         );
         event.registerBlockEntityRenderer(
                 SCContent5.QUARRY_BE.get(),
-                WorkZoneRendererSC::forQuarry
+                QuarryRendererSC::new
         );
         event.registerBlockEntityRenderer(
                 SCContent5.FIELD_GENERATOR_BE.get(),

@@ -767,7 +767,13 @@ public final class GuiReworkParityGameTestsSC {
         q.adjustOffset(4, -4);
         q.cycleShape();
         q.cycleReplaceMode();
-        q.setShowZone(true);
+        check(h, q.getShowMode() == com.sc.block.BlockQuarrySC.QuarryBlockEntity.SHOW_ALWAYS,
+                "Quarry must default to SHOW_ALWAYS like 1.7.10");
+        q.cycleShowMode();
+        q.toggleVflag(com.sc.block.BlockQuarrySC.QuarryBlockEntity.V_DASH);
+        q.cycleBrightness();
+        q.cycleColorFrame();
+        q.cycleColorPlane();
         q.cyclePowerMode();
         q.setFilterGhostSlot(0, new ItemStack(Items.IRON_ORE));
         q.cycleFilterMode();
@@ -775,6 +781,12 @@ public final class GuiReworkParityGameTestsSC {
         q.toggleModuleEnabled(com.sc.machine.QuarryModuleKind.SPEED.ordinal());
         check(h, q.addTrusted("TesterPlayer") && q.getTrusted().contains("TesterPlayer"), "Add trusted failed");
         q.scanCurrentLayer(level);
+
+        int savedShow = q.getShowMode();
+        int savedVflags = q.getVflags();
+        int savedBright = q.getBrightness();
+        int savedCFrame = q.getColorFrame();
+        int savedCPlane = q.getColorPlane();
 
         var regs = level.registryAccess();
         var tag = q.saveWithoutMetadata(regs);
@@ -784,7 +796,10 @@ public final class GuiReworkParityGameTestsSC {
         q.loadWithComponents(tag, regs);
 
         check(h, q.getOffX() == 4 && q.getOffZ() == -4, "Quarry offset lost after NBT");
-        check(h, q.getShape() == 1 && q.getReplaceMode() == 1 && q.isShowZone(), "Quarry zone settings lost");
+        check(h, q.getShape() == 1 && q.getReplaceMode() == 1 && q.getShowMode() == savedShow
+                && q.getVflags() == savedVflags && q.getBrightness() == savedBright
+                && q.getColorFrame() == savedCFrame && q.getColorPlane() == savedCPlane,
+                "Quarry zone & 1.7.10 renderer visual settings lost");
         check(h, q.getFilterMode() == 1 && q.getFilterGhost().getStackInSlot(0).is(Items.IRON_ORE), "Filter ghost lost");
         check(h, q.getTrusted().contains("TesterPlayer"), "Trusted player lost after NBT");
         check(h, q.getPumpTank(0).getFluidAmount() == 2000, "Pump tank 0 lost after NBT");

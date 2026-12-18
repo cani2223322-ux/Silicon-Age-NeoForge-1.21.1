@@ -135,6 +135,12 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         public static final int PUMP_TANK_COUNT = 4;
         public static final int FILTER_SLOTS = 9;
         public static final int MAX_TRUSTED = 16;
+        public static final int SHOW_ALWAYS = 0, SHOW_WRENCH = 1, SHOW_MENU = 2, SHOW_NEVER = 3;
+        public static final int V_DASH = 1, V_PLANE = 2;
+        public static final int[] PALETTE = {
+                0xFFB020, 0x9CF03A, 0x40D8FF, 0xFF4040,
+                0xB070FF, 0xFFFFFF, 0xFF70C0, 0xFF8A20
+        };
 
         private static final TagKey<Block> ORES = BlockTags.create(ResourceLocation.fromNamespaceAndPath("c", "ores"));
         private static final Set<Item> JUNK = Set.of(
@@ -152,7 +158,11 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         private int offX, offZ;
         private int shape; // 0 = square, 1 = circle
         private int replaceMode; // 0 = air, 1 = cobble, 2 = dirt, 3 = glass
-        private boolean showZone;
+        private int showMode = SHOW_ALWAYS;
+        private int vflags = V_DASH | V_PLANE;
+        private int brightness = 3; // 1..4 (25..100%)
+        private int colorFrame = PALETTE[0];
+        private int colorPlane = PALETTE[2];
         private int bottomY = Integer.MIN_VALUE;
         private int layerY = Integer.MIN_VALUE;
         private int cursor;
@@ -248,6 +258,10 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                 pumpTanks[i] = new FluidTank(32000) {
                     @Override protected void onContentsChanged() { setChanged(); }
                 };
+            }
+            if (isExo()) {
+                colorFrame = PALETTE[4];
+                colorPlane = PALETTE[6];
             }
             resize();
         }
@@ -354,10 +368,44 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             replaceMode = (replaceMode + 1) % 4;
             markDirtyAndSync();
         }
-        public boolean isShowZone() { return showZone; }
+        public boolean isShowZone() { return showMode != SHOW_NEVER; }
         public void setShowZone(boolean v) {
-            showZone = v;
+            showMode = v ? SHOW_ALWAYS : SHOW_NEVER;
             markDirtyAndSync();
+        }
+        public int getShowMode() { return showMode; }
+        public void cycleShowMode() {
+            showMode = (showMode + 1) % 4;
+            markDirtyAndSync();
+        }
+        public int getVflags() { return vflags; }
+        public void toggleVflag(int bit) {
+            vflags ^= (bit & (V_DASH | V_PLANE));
+            markDirtyAndSync();
+        }
+        public int getBrightness() { return brightness; }
+        public void cycleBrightness() {
+            brightness = (brightness % 4) + 1;
+            markDirtyAndSync();
+        }
+        public int getColorFrame() { return colorFrame; }
+        public void cycleColorFrame() {
+            colorFrame = nextPaletteColor(colorFrame);
+            markDirtyAndSync();
+        }
+        public int getColorPlane() { return colorPlane; }
+        public void cycleColorPlane() {
+            colorPlane = nextPaletteColor(colorPlane);
+            markDirtyAndSync();
+        }
+        private static int nextPaletteColor(int current) {
+            for (int i = 0; i < PALETTE.length; i++) {
+                if (PALETTE[i] == current) return PALETTE[(i + 1) % PALETTE.length];
+            }
+            return PALETTE[0];
+        }
+        public boolean usesAreaCard(@Nullable Level lvl) {
+            return lvl != null && ItemAreaCardSC.getArea(items.getStackInSlot(SLOT_CARD), lvl.dimension()) != null;
         }
         public int getPowerMode() { return powerMode; }
         public void cyclePowerMode() {
@@ -913,6 +961,7 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                 if (++cursor >= (long) dx * dz) {
                     cursor = 0;
                     layerY--;
+                    markDirtyAndSync();
                 }
                 if (stack.isEmpty()) break;
             }
@@ -939,7 +988,12 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             t.putInt("OffZ", offZ);
             t.putInt("Shape", shape);
             t.putInt("ReplaceMode", replaceMode);
-            t.putBoolean("ShowZone", showZone);
+            t.putInt("ShowMode", showMode);
+            t.putInt("VFlags", vflags);
+            t.putInt("Brightness", brightness);
+            t.putInt("ColorFrame", colorFrame);
+            t.putInt("ColorPlane", colorPlane);
+            t.putBoolean("ShowZone", showMode != SHOW_NEVER);
             t.putInt("PowerMode", powerMode);
             t.putInt("StoredXp", storedXp);
             t.putInt("FilterMode", filterMode);
@@ -970,7 +1024,19 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             offZ = Math.clamp(t.getInt("OffZ"), -64, 64);
             shape = Math.clamp(t.getInt("Shape"), 0, 1);
             replaceMode = Math.clamp(t.getInt("ReplaceMode"), 0, 3);
-            showZone = t.getBoolean("ShowZone");
+            if (t.contains("ShowMode")) {
+                showMode = Math.clamp(t.getInt("ShowMode"), 0, 3);
+            } else if (t.contains("ShowZone")) {
+                showMode = t.getBoolean("ShowZone") ? SHOW_ALWAYS : SHOW_NEVER;
+            } else {
+                showMode = SHOW_ALWAYS;
+            }
+            vflags = t.contains("VFlags") ? (t.getInt("VFlags") & (V_DASH | V_PLANE)) : (V_DASH | V_PLANE);
+            brightness = t.contains("Brightness") ? Math.clamp(t.getInt("Brightness"), 1, 4) : 3;
+            colorFrame = t.contains("ColorFrame") ? (t.getInt("ColorFrame") & 0xFFFFFF)
+                    : (isExo() ? PALETTE[4] : PALETTE[0]);
+            colorPlane = t.contains("ColorPlane") ? (t.getInt("ColorPlane") & 0xFFFFFF)
+                    : (isExo() ? PALETTE[6] : PALETTE[2]);
             powerMode = t.contains("PowerMode") ? Math.clamp(t.getInt("PowerMode"), 0, 2) : 1;
             storedXp = Math.max(0, t.getInt("StoredXp"));
             filterMode = Math.clamp(t.getInt("FilterMode"), 0, 2);

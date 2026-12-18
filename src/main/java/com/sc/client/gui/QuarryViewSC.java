@@ -67,6 +67,9 @@ public class QuarryViewSC extends AbstractContainerScreen<Phase5MenusSC.QuarryMe
     private static final String[] FILTER_MODES = {"Выкл", "Белый", "Чёрный"};
     private static final String[] OUT_SIDES = {"Авто", "Низ", "Верх", "Север", "Юг", "Запад", "Восток"};
     private static final String[] REPLACE_MODES = {"Воздух", "Булыж.", "Земля", "Стекло"};
+    private static final String[] SHOW_MODES = {"Всегда", "Ключ", "В меню", "Скрыт"};
+
+    public static net.minecraft.core.BlockPos openPos;
 
     private record Btn(int x, int y, int w, int h, int id, int arg,
                        String label, String tip, boolean active, boolean enabled, boolean riveted) {
@@ -99,12 +102,21 @@ public class QuarryViewSC extends AbstractContainerScreen<Phase5MenusSC.QuarryMe
     @Override
     protected void init() {
         super.init();
+        openPos = menu.getMenuBlockPos();
         trustInput = new EditBox(font, leftPos + 14, topPos + 118, 128, 12, Component.literal("Ник"));
         trustInput.setMaxLength(32);
         trustInput.setBordered(true);
         trustInput.setVisible(false);
         addRenderableWidget(trustInput);
         menu.setActiveTab(menu.getActiveTab());
+    }
+
+    @Override
+    public void removed() {
+        if (menu.getMenuBlockPos().equals(openPos)) {
+            openPos = null;
+        }
+        super.removed();
     }
 
     @Override
@@ -495,44 +507,72 @@ public class QuarryViewSC extends AbstractContainerScreen<Phase5MenusSC.QuarryMe
     }
 
     private void drawZoneTab(GuiGraphics g, int x, int y, int rx, int ry) {
+        int showMode = Math.clamp(v(Q_SHOW_MODE), 0, 3);
+        int vflags = (int) v(Q_VFLAGS);
+        boolean dashOn = (vflags & 1) != 0;
+        boolean planeOn = (vflags & 2) != 0;
+        int brightPct = Math.clamp(v(Q_BRIGHTNESS), 1, 4) * 25;
+        int colFrame = (int) (v(Q_COLOR_FRAME) & 0xFFFFFF);
+        int colPlane = (int) (v(Q_COLOR_PLANE) & 0xFFFFFF);
+
         if (exo()) {
-            TextFitSC.draw(g, font, "Параметры квантового луча XV", x + 12, y + 38, 190, VIOLET);
+            TextFitSC.draw(g, font, "Параметры квантового луча XV", x + 12, y + 37, 190, VIOLET);
             int pm = Math.clamp(v(Q_POWER_MODE), 0, 2);
-            drawLcdRow(g, x + 12, y + 50, 192, "Режим мощности", POWER_MODES[pm], AMBER);
-            drawLcdRow(g, x + 12, y + 63, 192, "Активные линзы", v(Q_UNLOCKED_LENSES) + " слотов", VIOLET);
+            drawLcdRow(g, x + 12, y + 48, 192, "Режим мощности", POWER_MODES[pm], AMBER);
+            drawLcdRow(g, x + 12, y + 60, 192, "Активные линзы", v(Q_UNLOCKED_LENSES) + " слотов", VIOLET);
             boolean stab = isInstalled(QuarryModuleKind.STABILIZER) && !isDisabled(QuarryModuleKind.STABILIZER);
             boolean deep = isInstalled(QuarryModuleKind.DEEP_SCAN) && !isDisabled(QuarryModuleKind.DEEP_SCAN);
-            drawLcdRow(g, x + 12, y + 76, 192, "Стабилизатор", stab ? "x7 шанс (+50% EU)" : "Нет (x5)", stab ? GREEN : DIM);
-            drawLcdRow(g, x + 12, y + 89, 192, "Глубокий скан", deep ? "Руды всех модов" : "Только база", deep ? CYAN : DIM);
-            addBtn(12, 112, 92, 14, BTN_Q_POWER_MODE, 0, "Режим: " + POWER_MODES[pm],
-                    "Переключить режим мощности", pm == 2, true, true);
-            addBtn(110, 112, 94, 14, BTN_Q_RESET, 0, "Сброс цикла",
-                    "Сбросить накопленный прогресс цикла", false, true, true);
+            drawLcdRow(g, x + 12, y + 72, 192, "Стабилизатор", stab ? "x7 шанс (+50% EU)" : "Нет (x5)", stab ? GREEN : DIM);
+            drawLcdRow(g, x + 12, y + 84, 192, "Глубокий скан", deep ? "Руды всех модов" : "Только база", deep ? CYAN : DIM);
+
+            addBtn(12, 99, 62, 12, BTN_Q_POWER_MODE, 0, POWER_MODES[pm],
+                    "Режим мощности луча", pm == 2, true, true);
+            addBtn(76, 99, 62, 12, BTN_Q_RESET, 0, "Сброс цикла",
+                    "Сбросить прогресс цикла", false, true, true);
+            addBtn(140, 99, 64, 12, BTN_Q_SHOW_ZONE, 0, "Луч: " + SHOW_MODES[showMode],
+                    "Когда показывать луч: " + SHOW_MODES[showMode], showMode != 3, true, true);
+
+            addBtn(12, 114, 42, 12, BTN_Q_VFLAG, 1, "Кольца", "Бегущие кольца по лучу", dashOn, true, false);
+            addBtn(56, 114, 40, 12, BTN_Q_VFLAG, 2, "Ореол", "Широкое свечение луча", planeOn, true, false);
+            addBtn(98, 114, 42, 12, BTN_Q_BRIGHT, 0, "Ярк " + brightPct + "%",
+                    "Яркость луча: " + brightPct + "%", true, true, false);
+            addBtn(142, 114, 30, 12, BTN_Q_COLOR_FRAME, 0, "Клц", "Цвет колец луча", false, true, false);
+            addBtn(174, 114, 30, 12, BTN_Q_COLOR_PLANE, 0, "Ядр", "Цвет ядра луча", false, true, false);
+            g.fill(x + 143, y + 127, x + 171, y + 131, 0xFF000000 | colFrame);
+            g.fill(x + 175, y + 127, x + 203, y + 131, 0xFF000000 | colPlane);
             return;
         }
 
         if (on(Q_HAS_CARD)) {
-            TextFitSC.draw(g, font, "Активна Карта зоны (переопределяет размеры)", x + 12, y + 36, 192, AMBER);
+            TextFitSC.draw(g, font, "Карта зоны (переопределяет размеры)", x + 12, y + 36, 192, AMBER);
         } else {
             TextFitSC.draw(g, font, "Область: " + v(Q_SIZE_X) + "x" + v(Q_SIZE_Z)
                     + " (макс " + v(Q_MAX_SIZE) + ")", x + 12, y + 36, 192, CYAN);
         }
 
-        drawStepperRow(g, x, y, 47, "Ширина X", v(Q_SIZE_X), BTN_Q_SIZE_X, 8, 1);
-        drawStepperRow(g, x, y, 61, "Длина Z", v(Q_SIZE_Z), BTN_Q_SIZE_Z, 8, 1);
-        drawStepperRow(g, x, y, 75, "Смещ. X", v(Q_OFF_X), BTN_Q_OFF_X, 8, 1);
-        drawStepperRow(g, x, y, 89, "Смещ. Z", v(Q_OFF_Z), BTN_Q_OFF_Z, 8, 1);
-        drawStepperRow(g, x, y, 103, "Дно Y", v(Q_BOTTOM_Y), BTN_Q_BOTTOM_Y, 16, 1);
+        drawStepperRow(g, x, y, 46, "Ширина X", v(Q_SIZE_X), BTN_Q_SIZE_X, 8, 1);
+        drawStepperRow(g, x, y, 59, "Длина Z", v(Q_SIZE_Z), BTN_Q_SIZE_Z, 8, 1);
+        drawStepperRow(g, x, y, 72, "Смещ. X", v(Q_OFF_X), BTN_Q_OFF_X, 8, 1);
+        drawStepperRow(g, x, y, 85, "Смещ. Z", v(Q_OFF_Z), BTN_Q_OFF_Z, 8, 1);
+        drawStepperRow(g, x, y, 98, "Дно Y", v(Q_BOTTOM_Y), BTN_Q_BOTTOM_Y, 16, 1);
 
-        addBtn(12, 120, 38, 14, BTN_Q_RESET_OFF, 0, "Центр", "Сбросить смещение X/Z", false, true, true);
+        addBtn(12, 112, 36, 12, BTN_Q_RESET_OFF, 0, "Центр", "Сбросить смещение X/Z", false, true, true);
         String shapeLbl = v(Q_SHAPE) == 0 ? "Квадрат" : "Круг";
-        addBtn(52, 120, 48, 14, BTN_Q_SHAPE, 0, shapeLbl, "Форма выработки: " + shapeLbl, true, true, true);
+        addBtn(50, 112, 46, 12, BTN_Q_SHAPE, 0, shapeLbl, "Форма выработки: " + shapeLbl, true, true, true);
         int rep = Math.clamp(v(Q_REPLACE), 0, 3);
-        addBtn(102, 120, 52, 14, BTN_Q_REPLACE, 0, REPLACE_MODES[rep],
+        addBtn(98, 112, 48, 12, BTN_Q_REPLACE, 0, REPLACE_MODES[rep],
                 "Замена блоков: " + REPLACE_MODES[rep], rep != 0, true, true);
-        boolean show = on(Q_SHOW_ZONE);
-        addBtn(156, 120, 48, 14, BTN_Q_SHOW_ZONE, 0, show ? "3D: Вкл" : "3D: Выкл",
-                "Показать голограмму зоны в мире", show, true, true);
+        addBtn(148, 112, 56, 12, BTN_Q_SHOW_ZONE, 0, "3D:" + SHOW_MODES[showMode],
+                "Показ зоны 1.7.10: " + SHOW_MODES[showMode], showMode != 3, true, true);
+
+        addBtn(12, 126, 44, 12, BTN_Q_VFLAG, 1, "Пунктир", "Бегущий пунктир по рёбрам", dashOn, true, false);
+        addBtn(58, 126, 38, 12, BTN_Q_VFLAG, 2, "Сетка", "Плоскость-сканер на текущем слое", planeOn, true, false);
+        addBtn(98, 126, 42, 12, BTN_Q_BRIGHT, 0, "Ярк " + brightPct + "%",
+                "Яркость голограммы: " + brightPct + "%", true, true, false);
+        addBtn(142, 126, 30, 12, BTN_Q_COLOR_FRAME, 0, "Рам", "Цвет лазерной рамки и ромбов", false, true, false);
+        addBtn(174, 126, 30, 12, BTN_Q_COLOR_PLANE, 0, "Слй", "Цвет плоскости-сканера", false, true, false);
+        g.fill(x + 143, y + 138, x + 171, y + 140, 0xFF000000 | colFrame);
+        g.fill(x + 175, y + 138, x + 203, y + 140, 0xFF000000 | colPlane);
     }
 
     private void drawStepperRow(GuiGraphics g, int x, int y, int rowY,

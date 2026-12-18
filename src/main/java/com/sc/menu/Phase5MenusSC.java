@@ -56,7 +56,11 @@ public final class Phase5MenusSC {
             BTN_Q_TOGGLE_MOD = 66,
             BTN_Q_FORTUNE = 67,
             BTN_Q_CLEAR_PUMP = 68,
-            BTN_Q_CLEAR_WASH = 69;
+            BTN_Q_CLEAR_WASH = 69,
+            BTN_Q_VFLAG = 70,
+            BTN_Q_BRIGHT = 71,
+            BTN_Q_COLOR_FRAME = 72,
+            BTN_Q_COLOR_PLANE = 73;
 
     // Force Field Generator extended button IDs
     public static final int BTN_F_HEIGHT = 110,
@@ -604,7 +608,9 @@ public final class Phase5MenusSC {
                 Q_PUMP_CAP = 31, Q_WASH_CAP = 32, Q_SCAN_ORES = 33,
                 Q_MAP_LO = 34, Q_MAP_HI = 35, Q_WORK_PCT = 36,
                 Q_HAS_HEAD = 37, Q_HAS_SCANNER = 38, Q_HAS_CARD = 39,
-                Q_INSTALLED_MASK = 40, Q_FORTUNE_MODS = 41, Q_BLOCK_Y = 42;
+                Q_INSTALLED_MASK = 40, Q_FORTUNE_MODS = 41, Q_BLOCK_Y = 42,
+                Q_SHOW_MODE = 43, Q_VFLAGS = 44, Q_BRIGHTNESS = 45,
+                Q_COLOR_FRAME = 46, Q_COLOR_PLANE = 47;
 
         private final List<TabSlot> outputSlots = new ArrayList<>(27);
         private final List<TabSlot> moduleSlots = new ArrayList<>(18);
@@ -722,7 +728,12 @@ public final class Phase5MenusSC {
                     flag(!be.getItemInventory().getStackInSlot(QuarryBlockEntity.SLOT_CARD).isEmpty()),
                     be.getInstalledModulesMask(),
                     be.moduleCount(com.sc.machine.QuarryModuleKind.FORTUNE),
-                    be.getBlockPos().getY()
+                    be.getBlockPos().getY(),
+                    be.getShowMode(),
+                    be.getVflags(),
+                    be.getBrightness(),
+                    be.getColorFrame(),
+                    be.getColorPlane()
             };
         }
 
@@ -784,7 +795,11 @@ public final class Phase5MenusSC {
                 case BTN_Q_BOTTOM_Y -> be.setBottomY(be.getBottomY() + Math.clamp(arg, -32, 32));
                 case BTN_Q_SHAPE -> be.cycleShape();
                 case BTN_Q_REPLACE -> be.cycleReplaceMode();
-                case BTN_Q_SHOW_ZONE -> be.setShowZone(!be.isShowZone());
+                case BTN_Q_SHOW_ZONE -> be.cycleShowMode();
+                case BTN_Q_VFLAG -> be.toggleVflag(arg);
+                case BTN_Q_BRIGHT -> be.cycleBrightness();
+                case BTN_Q_COLOR_FRAME -> be.cycleColorFrame();
+                case BTN_Q_COLOR_PLANE -> be.cycleColorPlane();
                 case BTN_Q_SCAN -> {
                     if (be.getLevel() instanceof ServerLevel sl) {
                         be.scanCurrentLayer(sl);
