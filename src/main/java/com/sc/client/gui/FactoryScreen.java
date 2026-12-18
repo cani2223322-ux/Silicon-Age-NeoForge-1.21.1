@@ -1,5 +1,6 @@
 package com.sc.client.gui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.sc.SiliconAgeMod;
 import com.sc.block.BlockCrusherSC;
 import com.sc.block.BlockDisposalTankSC;
@@ -77,6 +78,8 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
     private static final String[] ORE_STAGE_FULL = {"Дробилка руды", "Промывщик руды", "Центрифуга", "Электропечь"};
     private static final String[] ORE_STAGE_STOP = {"Дробл.", "Промыв.", "Центриф.", "Слитки"};
     private static final String[] ORE_SCENES = {"crusher", "ore_washer_chamber", "centrifuge", "electric_furnace"};
+    private static final int[] ORE_SCENE_W = {192, 192, 160, 160};
+    private static final int[] ORE_SCENE_H = {128, 128, 96, 128};
 
     private static final String[] CHEM_STAGE_SHORT = {"Воздух", "Электролиз", "Реактор", "Нефтепер."};
     private static final String[] CHEM_STAGE_FULL = {"Разделитель воздуха", "Хлорщелочной электролизёр", "Химический реактор", "Нефтепереработка"};
@@ -388,7 +391,7 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             }
         }
 
-        // 3. Animated conveyor belt highlights & moving real items ONLY in open gaps between machines!
+        // 3. Animated conveyor belt highlights
         if (working) {
             int offset = ((int) (anim * 1.6F)) % 12;
             for (int bx = hx + 20 + offset; bx < hx + hw - 22; bx += 12) {
@@ -396,38 +399,47 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             }
         }
 
-        // Draw transformed items ONLY inside the 5 open belt stretches (zero scissor flushes = 100% smooth mouse!)
-        int[][] gaps = {
-                {hx + 16, mStart - 1},
-                {mStart + mW + 1, mStart + step - 1},
-                {mStart + step + mW + 1, mStart + 2 * step - 1},
-                {mStart + 2 * step + mW + 1, mStart + 3 * step - 1},
-                {mStart + 3 * step + mW + 1, hx + hw - 16}
-        };
-        float phase = working ? ((anim * 0.030F) % 1.0F) : 0.50F;
-        for (int seg = 0; seg < 5; seg++) {
-            ItemStack sample = menu.getConveyorSample(seg);
-            if (sample.isEmpty()) continue;
-            int g0 = gaps[seg][0];
-            int g1 = gaps[seg][1];
-            int gapW = g1 - g0;
-            if (gapW < 8) continue;
-            float p = working ? ((phase + seg * 0.19F) % 1.0F) : 0.50F;
-            // Smooth scale-in from left machine & scale-out into right machine without ever overlapping or calling scissor!
-            float edge = Math.min(p, 1.0F - p) * 5.0F;
-            float sc = 0.62F * Math.clamp(edge, 0.15F, 1.0F);
-            float itemPx = 16.0F * sc;
-            float travel = Math.max(0.0F, gapW - itemPx);
-            float ix = g0 + travel * p;
-            float iy = beltY - itemPx - 1.0F;
-            g.pose().pushPose();
-            g.pose().translate(ix, iy, 0.0F);
-            g.pose().scale(sc, sc, 1.0F);
-            g.renderItem(sample, 0, 0);
-            g.pose().popPose();
+        // 4. Four 2.5D animated machines drawn in ONE contiguous blended pass (zero pipeline stalls!)
+        boolean[] stageHovered = new boolean[4];
+        boolean[] plateHovered = new boolean[4];
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        try {
+            for (int s = 0; s < 4; s++) {
+                int mx = mStart + s * step;
+                int cnt = menu.getStageCount(s);
+                boolean pastLast = isOrePlant() && s > menu.getLastStage();
+                boolean installed = cnt > 0;
+                boolean stageRun = powered && installed && !pastLast && (menu.isStageRunning(s) || working);
+
+                int cardX = hx + 6 + s * 62;
+                int cardW = 60;
+                boolean overPlate = GuiBigSC.isOver(cardX - x, hy + hh + 3 - y, cardW, 22, rx, ry);
+                boolean overMachine = GuiBigSC.isOver(mx - x - 4, mY - y - 2, mW + 8, mH + 4, rx, ry);
+                plateHovered[s] = overPlate;
+                stageHovered[s] = overPlate || overMachine;
+
+                if (installed) {
+                    int jiggle = (s == 0 && stageRun && ((int) anim / 2) % 2 == 0) ? 1 : 0;
+                    int srcW = isOrePlant() ? ORE_SCENE_W[s] : 160;
+                    int srcH = isOrePlant() ? ORE_SCENE_H[s] : 112;
+                    float scale = Math.min((float) mW / srcW, (float) mH / srcH);
+                    int dw = Math.max(1, Math.round(srcW * scale));
+                    int dh = Math.max(1, Math.round(srcH * scale));
+                    int dx = mx + (mW - dw) / 2;
+                    int dy = mY + jiggle + (mH - dh) / 2;
+                    boolean lit = powered && !pastLast;
+                    if (!lit) RenderSystem.setShaderColor(0.68F, 0.72F, 0.80F, 1.0F);
+                    g.blit(Gui25DSceneSC.tex(stageScene(s), stageRun), dx, dy, dw, dh, 0.0F, 0.0F, srcW, srcH, srcW, srcH);
+                    if (!lit) RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+                }
+            }
+        } finally {
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderSystem.disableBlend();
         }
 
-        // 4. Four 2.5D animated machines standing on the conveyor + clickable nameplates
+        // Particles, brackets & clickable nameplates
         for (int s = 0; s < 4; s++) {
             int mx = mStart + s * step;
             int cnt = menu.getStageCount(s);
@@ -436,11 +448,9 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             boolean stageRun = powered && installed && !pastLast && (menu.isStageRunning(s) || working);
             boolean slow = menu.getSlowStage() == s;
             boolean dry = isOrePlant() && s == 1 && installed && waterMb < 1000;
-
             int cardX = hx + 6 + s * 62;
             int cardW = 60;
-            boolean hovered = GuiBigSC.isOver(mx - x - 4, mY - y - 2, mW + 8, (hy + hh + 25) - mY, rx, ry)
-                    || GuiBigSC.isOver(cardX - x, hy + hh + 3 - y, cardW, 22, rx, ry);
+            boolean hovered = stageHovered[s];
 
             if (!installed) {
                 g.fill(mx + 2, mY + 4, mx + mW - 2, mY + mH - 2, 0x660A131B);
@@ -448,13 +458,10 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                 TextFitSC.drawCentered(g, font, "Нет", mx + mW / 2, mY + mH / 2 - 4, mW - 8, TEXT_DIM);
             } else {
                 int jiggle = (s == 0 && stageRun && ((int) anim / 2) % 2 == 0) ? 1 : 0;
-                Gui25DSceneSC.draw(g, stageScene(s), 160, 112,
-                        mx, mY + jiggle, mW, mH, stageRun, powered && !pastLast);
                 drawStageParticles(g, s, mx, mY, mW, mH, anim, stageRun, waterMb >= 1000);
                 if (pastLast) {
                     g.fill(mx, mY, mx + mW, mY + mH, 0x77081018);
                 }
-                // Subtle 1px corner brackets on hover or warning (NEVER a solid yellow fill box!)
                 if (hovered || slow || dry) {
                     int ring = hovered ? ACCENT_CYAN : SOFT_AMBER;
                     drawCornerBrackets(g, mx - 2, mY + jiggle - 2, mW + 4, mH + 4, 5, ring);
@@ -479,24 +486,22 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             String sub = installed ? ("x" + cnt + (q > 0 ? " Оч:" + q : "")) : "нет";
             TextFitSC.draw(g, font, sub, plateX + 3, plateY + 11, plateW - 6, installed ? 0xFFA4BCCB : TEXT_DIM);
 
-            // Segmented mini LED progress bar (Variant 1 aesthetic)
+            // Clean progress bar (2 fills instead of 10 individual segments)
             int barX = plateX + 3;
             int barY = plateY + plateH - 3;
             int barW = plateW - 6;
-            int segs = 10;
-            int litSegs = Math.clamp((prog * segs + 50) / 100, 0, segs);
-            for (int k = 0; k < segs; k++) {
-                int bx0 = barX + (k * barW) / segs;
-                int bx1 = barX + ((k + 1) * barW) / segs - 1;
-                int col = k < litSegs ? (slow || dry ? SOFT_AMBER : SOFT_GREEN) : 0xFF16242E;
-                g.fill(bx0, barY, Math.max(bx0 + 1, bx1), barY + 2, col);
+            g.fill(barX, barY, barX + barW, barY + 2, 0xFF16242E);
+            int fillW = Math.clamp(prog * barW / 100, 0, barW);
+            if (fillW > 0) {
+                g.fill(barX, barY, barX + fillW, barY + 2, slow || dry ? SOFT_AMBER : SOFT_GREEN);
             }
 
             // Register invisible hit button covering machine + nameplate for zoom!
             addBtn(cardX - x, mY - y, cardW, (plateY + plateH) - mY,
                     ACT_LOCAL_ZOOM_STAGE - s, s, "", "", false, true);
 
-            if (hovered) {
+            // Show floating tooltip ONLY on nameplate hover (keeps mouse over the hall 100% lag-free!)
+            if (plateHovered[s]) {
                 setHover(
                         stageFull(s) + " (x" + cnt + ")",
                         pastLast ? "Пропущено: выше финальной стадии"
@@ -506,6 +511,38 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                                 : "Очередь: " + q + " | Прогресс: " + prog + "%",
                         "ЛКМ: открыть подробный вид машины"
                 );
+            }
+        }
+
+        // 5. Draw transformed items AFTER all 2D sprites (batched at the end, zero interleaved 2D/3D flushes!)
+        int[][] gaps = {
+                {hx + 16, mStart - 1},
+                {mStart + mW + 1, mStart + step - 1},
+                {mStart + step + mW + 1, mStart + 2 * step - 1},
+                {mStart + 2 * step + mW + 1, mStart + 3 * step - 1},
+                {mStart + 3 * step + mW + 1, hx + hw - 16}
+        };
+        if (working) {
+            float phase = (anim * 0.030F) % 1.0F;
+            for (int seg = 0; seg < 5; seg++) {
+                ItemStack sample = menu.getConveyorSample(seg);
+                if (sample.isEmpty()) continue;
+                int g0 = gaps[seg][0];
+                int g1 = gaps[seg][1];
+                int gapW = g1 - g0;
+                if (gapW < 8) continue;
+                float p = (phase + seg * 0.19F) % 1.0F;
+                float edge = Math.min(p, 1.0F - p) * 5.0F;
+                float sc = 0.62F * Math.clamp(edge, 0.15F, 1.0F);
+                float itemPx = 16.0F * sc;
+                float travel = Math.max(0.0F, gapW - itemPx);
+                float ix = g0 + travel * p;
+                float iy = beltY - itemPx - 1.0F;
+                g.pose().pushPose();
+                g.pose().translate(ix, iy, 0.0F);
+                g.pose().scale(sc, sc, 1.0F);
+                g.renderItem(sample, 0, 0);
+                g.pose().popPose();
             }
         }
 

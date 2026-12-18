@@ -26,6 +26,25 @@ public final class FactoryProcessEngineSC {
     private static final String JOB = "scPlantJob", CURSOR = "scPlantCursor";
     private static final int BUFFER_LIMIT = 128;
 
+    // Cache sorted recipe lists per RecipeManager to avoid re-sorting 2,000+ recipes 20 times/sec!
+    private static volatile RecipeManager cachedManager;
+    private static volatile List<RecipeHolder<MachineRecipe>> cachedMachineRecipes = List.of();
+    private static volatile List<RecipeHolder<CrusherRecipe>> cachedCrusherRecipes = List.of();
+
+    private static void ensureRecipeCache(RecipeManager rm) {
+        if (cachedManager == rm) return;
+        cachedMachineRecipes = rm.getAllRecipesFor(MachineRecipe.TYPE_INSTANCE)
+                .stream()
+                .sorted(Comparator.<RecipeHolder<MachineRecipe>>comparingInt(
+                        r -> r.value().specificity()).reversed().thenComparing(r -> r.id().toString()))
+                .toList();
+        cachedCrusherRecipes = rm.getAllRecipesFor(CrusherRecipe.TYPE_INSTANCE)
+                .stream()
+                .sorted(Comparator.comparing(r -> r.id().toString()))
+                .toList();
+        cachedManager = rm;
+    }
+
     private FactoryProcessEngineSC() {}
 
     public static void installHook() {
@@ -122,15 +141,12 @@ public final class FactoryProcessEngineSC {
             ListTag list = data.getList(WORK, Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++)
                 ItemStack.parse(level.registryAccess(), list.getCompound(i)).ifPresent(stock::add);
-            recipes = level.getRecipeManager().getAllRecipesFor(MachineRecipe.TYPE_INSTANCE)
-                    .stream().filter(r -> installed.contains(r.value().machineType()))
-                    .sorted(Comparator.<RecipeHolder<MachineRecipe>>comparingInt(
-                            r -> r.value().specificity()).reversed().thenComparing(r -> r.id().toString()))
+            ensureRecipeCache(level.getRecipeManager());
+            recipes = cachedMachineRecipes.stream()
+                    .filter(r -> installed.contains(r.value().machineType()))
                     .toList();
             crusherRecipes = installed.contains(MachineType.CRUSHER)
-                    ? level.getRecipeManager().getAllRecipesFor(CrusherRecipe.TYPE_INSTANCE)
-                            .stream().sorted(Comparator.comparing(r -> r.id().toString())).toList()
-                    : List.of();
+                    ? cachedCrusherRecipes : List.of();
         }
 
         boolean run() {

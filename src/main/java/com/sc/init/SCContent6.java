@@ -116,6 +116,11 @@ public final class SCContent6 {
         if (kind == PlantKind.ORES) {
             props = props.noOcclusion();
         }
+        if (part == PlantPartKind.CONTROLLER) {
+            props = props.lightLevel(st -> st.getValue(BlockFactoryPartSC.LOOK) == 1 ? 13 : 0);
+        } else if (BlockFactoryPartSC.hasLitProperty(kind, part)) {
+            props = props.lightLevel(st -> st.getValue(BlockFactoryPartSC.LIT) ? 13 : 0);
+        }
 
         return new BlockFactoryPartSC(
                 props,

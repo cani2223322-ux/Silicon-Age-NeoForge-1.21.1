@@ -37,6 +37,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
@@ -49,22 +50,29 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final IntegerProperty LOOK = IntegerProperty.create("look", 0, 2);
     public static final IntegerProperty MODE = IntegerProperty.create("mode", 0, 2);
+    public static final BooleanProperty LIT = BlockStateProperties.LIT;
     private static final ThreadLocal<PlantPartKind> INIT_PART = new ThreadLocal<>();
+    private static final ThreadLocal<PlantKind> INIT_KIND = new ThreadLocal<>();
 
     private final PlantKind plantKind;
     private final PlantPartKind partKind;
     @Nullable private final Supplier<BlockEntityType<?>> beTypeSupplier;
     @Nullable private final BiConsumer<ServerPlayer, BlockEntityFactoryControllerSC> menuOpener;
 
-    private static BlockBehaviour.Properties withPart(PlantPartKind part, BlockBehaviour.Properties props) {
+    private static BlockBehaviour.Properties withPart(PlantKind kind, PlantPartKind part, BlockBehaviour.Properties props) {
+        INIT_KIND.set(Objects.requireNonNull(kind));
         INIT_PART.set(Objects.requireNonNull(part));
         return props;
+    }
+
+    public static boolean hasLitProperty(PlantKind kind, PlantPartKind part) {
+        return kind == PlantKind.ORES && (part == PlantPartKind.CASING || part == PlantPartKind.VENT);
     }
 
     public BlockFactoryPartSC(BlockBehaviour.Properties props, PlantKind plantKind,
             PlantPartKind partKind, @Nullable Supplier<BlockEntityType<?>> beTypeSupplier,
             @Nullable BiConsumer<ServerPlayer, BlockEntityFactoryControllerSC> menuOpener) {
-        super(withPart(partKind, props));
+        super(withPart(plantKind, partKind, props));
         this.plantKind = Objects.requireNonNull(plantKind);
         this.partKind = partKind;
         this.beTypeSupplier = beTypeSupplier;
@@ -73,15 +81,19 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
         if (partKind == PlantPartKind.CONTROLLER)
             state = state.setValue(FACING, Direction.NORTH).setValue(LOOK, 0);
         else if (partKind.isHatch()) state = state.setValue(MODE, 0);
+        else if (hasLitProperty(plantKind, partKind)) state = state.setValue(LIT, false);
         registerDefaultState(state);
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        PlantKind kind = INIT_KIND.get();
         PlantPartKind part = INIT_PART.get();
+        INIT_KIND.remove();
         INIT_PART.remove();
         if (part == PlantPartKind.CONTROLLER) builder.add(FACING, LOOK);
         else if (part != null && part.isHatch()) builder.add(MODE);
+        else if (kind != null && part != null && hasLitProperty(kind, part)) builder.add(LIT);
     }
 
     public PlantKind getPlantKind() { return plantKind; }
@@ -119,7 +131,9 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
 
     @Override
     protected boolean skipRendering(BlockState state, BlockState adjacentState, Direction side) {
-        if (partKind == PlantPartKind.CASING
+        // ONLY hide horizontal seams between adjacent CASING blocks (never UP/DOWN, so roof & floor stay 100% solid!)
+        if (side.getAxis().isHorizontal()
+                && partKind == PlantPartKind.CASING
                 && adjacentState.getBlock() instanceof BlockFactoryPartSC other
                 && other.plantKind == plantKind
                 && other.partKind == PlantPartKind.CASING) {

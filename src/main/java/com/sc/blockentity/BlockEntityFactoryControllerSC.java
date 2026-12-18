@@ -80,7 +80,7 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private List<HatchBlockEntity> hatches = List.of();
     private List<SocketBlockEntity> sockets = List.of();
 
-    private boolean formed, hasDisposalTank, scanDirty = true, lowEnergy, outFullFlag, waterMissingFlag;
+    private boolean formed, hasDisposalTank, scanDirty = true, lowEnergy, outFullFlag, waterMissingFlag, interiorLit;
     private int formedHeight, expectedHeight = 3, radiatorCount, lastStage = 3, lineMask = 0xFFFF;
     private BlockPos boxOrigin = BlockPos.ZERO;
     private int badReasonCode = BAD_NONE;
@@ -226,7 +226,10 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
 
     private void detach() {
         LOADED.remove(this);
-        if (level instanceof ServerLevel) bind(0, List.of(), List.of(), List.of(), 0, false);
+        if (level instanceof ServerLevel sl) {
+            if (plantKind == PlantKind.ORES && interiorLit) setInteriorLit(sl, false);
+            bind(0, List.of(), List.of(), List.of(), 0, false);
+        }
     }
 
     @Override public void setRemoved() { detach(); super.setRemoved(); }
@@ -594,6 +597,32 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         }
         if (state.getValue(BlockFactoryPartSC.LOOK) != look && !be.isRemoved())
             lvl.setBlock(pos, state.setValue(BlockFactoryPartSC.LOOK, look), Block.UPDATE_CLIENTS);
+        boolean wantLit = be.formed && look == 1;
+        if (be.plantKind == PlantKind.ORES && be.interiorLit != wantLit && !be.isRemoved()) {
+            be.setInteriorLit(lvl, wantLit);
+        }
+    }
+
+    private void setInteriorLit(ServerLevel lvl, boolean lit) {
+        interiorLit = lit;
+        int side = plantKind.footprintSide();
+        int h = Math.max(3, formedHeight > 0 ? formedHeight : expectedHeight);
+        // Light the roof & middle-row shell blocks so the entire factory interior illuminates cleanly
+        for (int y = 1; y < h; y++) {
+            for (int x = 0; x < side; x++) {
+                for (int z = 0; z < side; z++) {
+                    if (y < h - 1 && x > 0 && x < side - 1 && z > 0 && z < side - 1) continue;
+                    BlockPos p = boxOrigin.offset(x, y, z);
+                    if (!lvl.hasChunkAt(p)) continue;
+                    BlockState bs = lvl.getBlockState(p);
+                    if (bs.getBlock() instanceof BlockFactoryPartSC
+                            && bs.hasProperty(BlockFactoryPartSC.LIT)
+                            && bs.getValue(BlockFactoryPartSC.LIT) != lit) {
+                        lvl.setBlock(p, bs.setValue(BlockFactoryPartSC.LIT, lit), Block.UPDATE_CLIENTS);
+                    }
+                }
+            }
+        }
     }
 
     private void clearRunningTelemetry() {
