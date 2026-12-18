@@ -75,7 +75,15 @@ public final class Phase5MenusSC {
             BTN_F_CHARGE = 119,
             BTN_F_PRIVATE = 120,
             BTN_F_PUSH = 121,
-            BTN_F_EMP = 122;
+            BTN_F_EMP = 122,
+            BTN_F_TAB = 123,
+            BTN_F_OUTLINE = 124,
+            BTN_F_DASH = 125,
+            BTN_F_ANIM = 126,
+            BTN_F_BRIGHT = 127,
+            BTN_F_BEAMS = 128,
+            BTN_F_COLOR_SHELL = 129,
+            BTN_F_COLOR_OUTLINE = 130;
 
     // Extra action IDs (MenuExtraActionPayload)
     public static final int EXTRA_ADD_TRUST = 1,
@@ -329,13 +337,26 @@ public final class Phase5MenusSC {
     }
 
     public static final class FieldGeneratorMenu extends Base<FieldGeneratorBlockEntity> {
+        public static final int TAB_FIELD = 0, TAB_FUNCS = 1, TAB_ACCESS = 2,
+                TAB_MAP = 3, TAB_UPGRADES = 4, TAB_ZONE = 5;
+
+        public static final int SLOT_BATTERY = 0;
+        public static final int FIRST_UPGRADE_SLOT = 1;
+        public static final int FG_UPG_X = 106, FG_UPG_Y = 58;
+
         public static final int FG_ENERGY = 0, FG_MAX_ENERGY = 1, FG_POWER = 2, FG_REDSTONE = 3,
                 FG_MODE = 4, FG_RANGE = 5, FG_MOB = 6, FG_PROJ = 7, FG_EXPLOSION = 8,
                 FG_RAD = 9, FG_ACTIVE = 10, FG_NODES = 11, FG_HEIGHT = 12,
                 FG_OFF_X = 13, FG_OFF_Y = 14, FG_OFF_Z = 15, FG_SHOW = 16,
                 FG_MAINT_EU = 17, FG_NO_SPAWN = 18, FG_NO_ENDER = 19, FG_HEAL = 20,
                 FG_CHARGE = 21, FG_PRIVATE = 22, FG_PUSH = 23, FG_EMP = 24,
-                FG_IS_SLAVE = 25, FG_UPG_ENERGY = 26, FG_UPG_TRANS = 27, FG_UPG_UNIV = 28;
+                FG_IS_SLAVE = 25, FG_UPG_ENERGY = 26, FG_UPG_TRANS = 27, FG_UPG_UNIV = 28,
+                FG_OUTLINE_MODE = 29, FG_DASH = 30, FG_ANIM = 31, FG_BRIGHT = 32,
+                FG_BEAMS = 33, FG_COLOR_SHELL = 34, FG_COLOR_OUTLINE = 35;
+
+        private final List<TabSlot> upgradeSlots = new ArrayList<>(4);
+        private final List<PlayerTabSlot> playerSlots = new ArrayList<>(36);
+        private int activeTab = TAB_FIELD;
 
         public FieldGeneratorMenu(MenuType<?> type, int id, Inventory inv, FriendlyByteBuf buf) {
             this(type, id, inv, readBE(inv, buf, FieldGeneratorBlockEntity.class));
@@ -344,8 +365,44 @@ public final class Phase5MenusSC {
         public FieldGeneratorMenu(MenuType<?> type, int id, Inventory inv,
                                   FieldGeneratorBlockEntity be) {
             super(type, id, inv, be);
-            addSlot(new SlotItemHandler(be.getBatteryInventory(), 0, BATTERY_X, TALL_BATTERY_Y));
-            finishTall(inv, be.getUpgradeInventory());
+            // Slot 0: battery always visible under right gauge column (316x264 layout)
+            addSlot(new SlotItemHandler(be.getBatteryInventory(), 0, Q_BATTERY_X, Q_BATTERY_Y));
+            // Slots 1..4: 4 upgrades visible on TAB_UPGRADES (like 1.7.10)
+            IItemHandler upgs = be.getUpgradeInventory();
+            for (int i = 0; i < 4; i++) {
+                TabSlot s = new TabSlot(upgs, i, FG_UPG_X + i * 18, FG_UPG_Y, false);
+                upgradeSlots.add(s);
+                addSlot(s);
+            }
+            setMachineSlotsCount(slots.size());
+            // Player inventory visible ONLY on TAB_UPGRADES (like 1.7.10)
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 9; col++) {
+                    PlayerTabSlot ps = new PlayerTabSlot(inv, 9 + row * 9 + col,
+                            Q_INV_X + col * 18, Q_INV_Y + row * 18);
+                    playerSlots.add(ps);
+                    addSlot(ps);
+                }
+            }
+            for (int col = 0; col < 9; col++) {
+                PlayerTabSlot ps = new PlayerTabSlot(inv, col, Q_INV_X + col * 18, Q_HOTBAR_Y);
+                playerSlots.add(ps);
+                addSlot(ps);
+            }
+            setActiveTab(TAB_FIELD);
+        }
+
+        public int getActiveTab() { return activeTab; }
+
+        public boolean showsInventoryOnTab(int tab) {
+            return tab == TAB_UPGRADES;
+        }
+
+        public void setActiveTab(int tab) {
+            this.activeTab = Math.clamp(tab, TAB_FIELD, TAB_ZONE);
+            boolean show = showsInventoryOnTab(activeTab);
+            for (TabSlot s : upgradeSlots) s.setVisible(show);
+            for (PlayerTabSlot ps : playerSlots) ps.setVisible(show);
         }
 
         @Override protected long[] snapshot() {
@@ -366,7 +423,7 @@ public final class Phase5MenusSC {
                     be.getOffX(),
                     be.getOffY(),
                     be.getOffZ(),
-                    flag(be.isShowZone()),
+                    flag(be.isShowShell()),
                     be.isFieldActive() ? be.getLastMaintenanceEu() : be.getMaintenanceEuPerTick(),
                     flag(be.isNoSpawn()),
                     flag(be.isNoEnder()),
@@ -378,7 +435,14 @@ public final class Phase5MenusSC {
                     flag(be.getMasterPos() != null),
                     be.upgradeCount(UpgradeType.ENERGY_STORAGE),
                     be.upgradeCount(UpgradeType.TRANSFORMER),
-                    be.upgradeCount(UpgradeType.UNIVERSAL_TRANSFORMER)
+                    be.upgradeCount(UpgradeType.UNIVERSAL_TRANSFORMER),
+                    be.getOutlineMode(),
+                    flag(be.isOutlineDash()),
+                    be.getAnimMode(),
+                    be.getBrightness(),
+                    flag(be.isShowBeams()),
+                    be.getColorShell(),
+                    be.getColorOutline()
             };
         }
 
@@ -415,7 +479,18 @@ public final class Phase5MenusSC {
                 case BTN_F_OFF_Y -> be.adjustOffset(0, Math.clamp(arg, -16, 16), 0);
                 case BTN_F_OFF_Z -> be.adjustOffset(0, 0, Math.clamp(arg, -16, 16));
                 case BTN_F_RESET_OFF -> be.resetOffset();
-                case BTN_F_SHOW -> be.setShowZone(!be.isShowZone());
+                case BTN_F_SHOW -> be.setShowShell(!be.isShowShell());
+                case BTN_F_TAB -> {
+                    setActiveTab(arg);
+                    return false;
+                }
+                case BTN_F_OUTLINE -> be.cycleOutlineMode();
+                case BTN_F_DASH -> be.setOutlineDash(!be.isOutlineDash());
+                case BTN_F_ANIM -> be.cycleAnimMode();
+                case BTN_F_BRIGHT -> be.cycleBrightness();
+                case BTN_F_BEAMS -> be.setShowBeams(!be.isShowBeams());
+                case BTN_F_COLOR_SHELL -> be.cycleColorShell();
+                case BTN_F_COLOR_OUTLINE -> be.cycleColorOutline();
                 case BTN_MOB -> be.setMobRepel(!be.isMobRepel());
                 case BTN_PROJECTILE -> be.setProjectileDeflect(!be.isProjectileDeflect());
                 case BTN_EXPLOSION -> be.setExplosionShield(!be.isExplosionShield());

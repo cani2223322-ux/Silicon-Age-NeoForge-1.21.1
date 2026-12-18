@@ -831,7 +831,15 @@ public final class GuiReworkParityGameTestsSC {
         fg.setRange(16);
         fg.setCustomHeight(12);
         fg.adjustOffset(3, 2, -4);
-        fg.setShowZone(true);
+        check(h, fg.isShowShell(), "Field shell must be visible by default like 1.7.10");
+        fg.setShowShell(false);
+        fg.cycleOutlineMode();
+        fg.setOutlineDash(true);
+        fg.cycleAnimMode();
+        fg.cycleBrightness();
+        fg.setShowBeams(false);
+        fg.cycleColorShell();
+        fg.cycleColorOutline();
         fg.setHealPlayers(true);
         fg.setWirelessCharge(true);
         fg.setEmpScreen(true);
@@ -842,19 +850,29 @@ public final class GuiReworkParityGameTestsSC {
         check(h, fg.addTrusted("AllyPlayer") && fg.getTrusted().contains("AllyPlayer"), "Add trusted failed");
         check(h, fg.getMaintenanceEuPerTick() > baseMaint, "Maintenance did not increase with range/services");
 
+        int savedOut = fg.getOutlineMode();
+        int savedAnim = fg.getAnimMode();
+        int savedBr = fg.getBrightness();
+        int savedCS = fg.getColorShell();
+        int savedCO = fg.getColorOutline();
+
         var regs = level.registryAccess();
         var tag = fg.saveWithoutMetadata(regs);
         fg.resetOffset();
-        fg.setShowZone(false);
+        fg.setShowShell(true);
         fg.setHealPlayers(false);
         check(h, fg.removeTrusted("AllyPlayer") && fg.getTrusted().isEmpty(), "Remove trusted failed");
         fg.loadWithComponents(tag, regs);
 
         check(h, fg.getRange() == 16 && fg.getCustomHeight() == 12, "Range/height lost after NBT");
         check(h, fg.getOffX() == 3 && fg.getOffY() == 2 && fg.getOffZ() == -4, "Offsets lost after NBT");
-        check(h, fg.isShowZone() && fg.isHealPlayers() && fg.isWirelessCharge() && fg.isEmpScreen()
+        check(h, !fg.isShowShell() && fg.isOutlineDash() && !fg.isShowBeams()
+                && fg.getOutlineMode() == savedOut && fg.getAnimMode() == savedAnim
+                && fg.getBrightness() == savedBr && fg.getColorShell() == savedCS
+                && fg.getColorOutline() == savedCO
+                && fg.isHealPlayers() && fg.isWirelessCharge() && fg.isEmpScreen()
                 && fg.isPrivateZone() && fg.isPushStrangers() && !fg.isNoSpawn() && !fg.isNoEnder(),
-                "Field flags lost after NBT");
+                "Field flags & 1.7.10 visual settings lost after NBT");
         check(h, fg.getTrusted().contains("AllyPlayer"), "Field trusted player lost after NBT");
         h.succeed();
     }

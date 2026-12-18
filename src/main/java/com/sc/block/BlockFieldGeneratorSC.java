@@ -119,11 +119,24 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
     public static class FieldGeneratorBlockEntity extends BlockEntityEnergyBase {
         public static final int MAX_NODES = 16, MAX_LINK_DISTANCE = 64, RAD_EU_PER_LEVEL = 300;
         public static final int MAX_TRUSTED = 16;
+        public static final int OUTLINE_WITH_SHELL = 0, OUTLINE_ALWAYS = 1, OUTLINE_WRENCH = 2, OUTLINE_NEVER = 3;
+        public static final int ANIM_PULSE = 0, ANIM_WAVES = 1, ANIM_STATIC = 2;
+        public static final int[] PALETTE = {
+                0x59E6FF, 0x6BFF9E, 0xFFB84D, 0xFF5C6C,
+                0xC07CFF, 0xFFFFFF, 0xFF7AC6, 0x5C8CFF
+        };
         private static final Map<ResourceKey<Level>, Set<BlockPos>> ACTIVE = new HashMap<>();
         private FieldMode fieldMode = FieldMode.UNION;
         private int range = 8, customHeight;
         private int offX, offY, offZ;
-        private boolean showZone;
+        private boolean showShell = true;
+        private boolean showBeams = true;
+        private boolean outlineDash = false;
+        private int outlineMode = OUTLINE_WITH_SHELL;
+        private int animMode = ANIM_PULSE;
+        private int brightness = 100; // 25, 50, 75, 100
+        private int colorShell = PALETTE[0];
+        private int colorOutline = PALETTE[0];
         private boolean mobRepel = true, projectileDeflect = true;
         private boolean explosionShield = true, radiationShield = true;
         private boolean noSpawn = true, noEnder = true;
@@ -458,8 +471,33 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             offX = 0; offY = 0; offZ = 0;
             markDirtyAndSync();
         }
-        public boolean isShowZone() { return showZone; }
-        public void setShowZone(boolean v) { showZone = v; markDirtyAndSync(); }
+        public boolean isShowZone() { return showShell; }
+        public void setShowZone(boolean v) { showShell = v; markDirtyAndSync(); }
+        public boolean isShowShell() { return showShell; }
+        public void setShowShell(boolean v) { showShell = v; markDirtyAndSync(); }
+        public boolean isShowBeams() { return showBeams; }
+        public void setShowBeams(boolean v) { showBeams = v; markDirtyAndSync(); }
+        public boolean isOutlineDash() { return outlineDash; }
+        public void setOutlineDash(boolean v) { outlineDash = v; markDirtyAndSync(); }
+        public int getOutlineMode() { return outlineMode; }
+        public void cycleOutlineMode() { outlineMode = (outlineMode + 1) % 4; markDirtyAndSync(); }
+        public int getAnimMode() { return animMode; }
+        public void cycleAnimMode() { animMode = (animMode + 1) % 3; markDirtyAndSync(); }
+        public int getBrightness() { return brightness; }
+        public void cycleBrightness() {
+            brightness = brightness >= 100 ? 25 : brightness + 25;
+            markDirtyAndSync();
+        }
+        public int getColorShell() { return colorShell; }
+        public void cycleColorShell() { colorShell = nextPalette(colorShell); markDirtyAndSync(); }
+        public int getColorOutline() { return colorOutline; }
+        public void cycleColorOutline() { colorOutline = nextPalette(colorOutline); markDirtyAndSync(); }
+        private static int nextPalette(int cur) {
+            for (int i = 0; i < PALETTE.length; i++) {
+                if (PALETTE[i] == cur) return PALETTE[(i + 1) % PALETTE.length];
+            }
+            return PALETTE[0];
+        }
         public boolean isMobRepel() { return mobRepel; }
         public void setMobRepel(boolean v) { mobRepel = v; markDirtyAndSync(); }
         public boolean isProjectileDeflect() { return projectileDeflect; }
@@ -494,7 +532,15 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             t.putInt("OffX", offX);
             t.putInt("OffY", offY);
             t.putInt("OffZ", offZ);
-            t.putBoolean("ShowZone", showZone);
+            t.putBoolean("ShowZone", showShell);
+            t.putBoolean("ShowShell", showShell);
+            t.putBoolean("ShowBeams", showBeams);
+            t.putBoolean("OutlineDash", outlineDash);
+            t.putInt("OutlineMode", outlineMode);
+            t.putInt("AnimMode", animMode);
+            t.putInt("Brightness", brightness);
+            t.putInt("ColorShell", colorShell);
+            t.putInt("ColorOutline", colorOutline);
             t.putBoolean("MobRepel", mobRepel);
             t.putBoolean("ProjectileDeflect", projectileDeflect);
             t.putBoolean("ExplosionShield", explosionShield);
@@ -515,7 +561,15 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             offX = Math.clamp(t.getInt("OffX"), -32, 32);
             offY = Math.clamp(t.getInt("OffY"), -32, 32);
             offZ = Math.clamp(t.getInt("OffZ"), -32, 32);
-            showZone = t.getBoolean("ShowZone");
+            showShell = t.contains("ShowShell") ? t.getBoolean("ShowShell")
+                    : (!t.contains("ShowZone") || t.getBoolean("ShowZone"));
+            showBeams = !t.contains("ShowBeams") || t.getBoolean("ShowBeams");
+            outlineDash = t.getBoolean("OutlineDash");
+            outlineMode = t.contains("OutlineMode") ? Math.clamp(t.getInt("OutlineMode"), 0, 3) : OUTLINE_WITH_SHELL;
+            animMode = t.contains("AnimMode") ? Math.clamp(t.getInt("AnimMode"), 0, 2) : ANIM_PULSE;
+            brightness = t.contains("Brightness") ? Math.clamp(t.getInt("Brightness"), 25, 100) : 100;
+            colorShell = t.contains("ColorShell") ? (t.getInt("ColorShell") & 0xFFFFFF) : PALETTE[0];
+            colorOutline = t.contains("ColorOutline") ? (t.getInt("ColorOutline") & 0xFFFFFF) : PALETTE[0];
             mobRepel = !t.contains("MobRepel") || t.getBoolean("MobRepel");
             projectileDeflect = !t.contains("ProjectileDeflect") || t.getBoolean("ProjectileDeflect");
             explosionShield = !t.contains("ExplosionShield") || t.getBoolean("ExplosionShield");
