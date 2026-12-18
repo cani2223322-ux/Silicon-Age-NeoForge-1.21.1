@@ -432,4 +432,77 @@ public final class Phase6GameTestsSC {
 
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void chemPlantSevenLinesTargetsSpillAndDynamicLit(GameTestHelper h) {
+        // 0. Freshly placed CHEMISTRY controller must start powered OFF
+        BlockPos freshPos = new BlockPos(0, 6, 0);
+        h.setBlock(freshPos, part(PlantKind.CHEMISTRY, CONTROLLER).defaultBlockState()
+                .setValue(BlockFactoryPartSC.FACING, Direction.NORTH));
+        var fresh = (BlockEntityFactoryControllerSC) h.getLevel().getBlockEntity(h.absolutePos(freshPos));
+        check(h, fresh != null && !fresh.isPowerOn(), "CHEMISTRY must start powered OFF on placement");
+        h.setBlock(freshPos, Blocks.AIR);
+
+        BlockEntityFactoryControllerSC c = build(h, PlantKind.CHEMISTRY, 1,
+                AIR_SEPARATOR, CHLOR_ALKALI_ELECTROLYZER, CHEM_REACTOR, REFINERY);
+        check(h, c.isFormed(), "CHEMISTRY did not form");
+        c.setPowerOn(false);
+        tick(c);
+
+        // Stage counts must be populated even while OFF (fixes Build/Chain tab showing 0!)
+        check(h, c.getStageCount(0) == 1 && c.getStageCount(1) == 1
+                        && c.getStageCount(2) == 1 && c.getStageCount(3) == 1,
+                "CHEMISTRY stageCounts must reflect installed machines while OFF");
+
+        // Verify 1.7.10 default 7-fluid mask: O2..BCl3 ON, HCl OFF
+        for (int i = 0; i < 6; i++) {
+            check(h, c.isLineEnabled(i), "Chem line " + i + " must start ON");
+        }
+        check(h, !c.isLineEnabled(6), "Chem HCl line (6) must start OFF");
+
+        // Verify target buckets +4 / -4
+        int baseTarget = c.getChemTargetBuckets(0);
+        c.changeChemTarget(0, 4);
+        check(h, c.getChemTargetBuckets(0) == baseTarget + 4, "Chem target +4 failed");
+        c.changeChemTarget(0, -4);
+        check(h, c.getChemTargetBuckets(0) == baseTarget, "Chem target -4 failed");
+
+        // Verify byproduct spill switches
+        check(h, !c.isChemSpillEnabled(0) && !c.isChemSpillEnabled(4), "Chem spills must start OFF");
+        c.toggleChemSpill(0);
+        c.toggleChemSpill(4);
+        check(h, c.isChemSpillEnabled(0) && c.isChemSpillEnabled(4), "Chem spill toggle ON failed");
+        c.toggleChemSpill(0);
+        check(h, !c.isChemSpillEnabled(0), "Chem spill toggle OFF failed");
+
+        // Verify fluid hatch pinning cycles cleanly (null -> minecraft:water -> siliconage:oxygen)
+        check(h, c.getBoundHatchCount() == 1, "Expected 1 fluid hatch");
+        check(h, c.getHatches().get(0).getPinnedFluid() == null, "Fluid hatch must start unpinned");
+        check(h, c.cycleHatchFluidPin(0), "Failed to cycle fluid hatch pin 1");
+        check(h, ResourceLocation.parse("minecraft:water").equals(c.getHatches().get(0).getPinnedFluid()),
+                "First pin must be minecraft:water");
+        check(h, c.cycleHatchFluidPin(0), "Failed to cycle fluid hatch pin 2");
+        check(h, ResourceLocation.parse("siliconage:oxygen").equals(c.getHatches().get(0).getPinnedFluid()),
+                "Second pin must be siliconage:oxygen");
+
+        // Verify dynamic LIT on CHEMISTRY casing (OFF -> false, ON -> true, OFF -> false)
+        BlockPos wallSample = c.getBoxOrigin().offset(1, 1, 0);
+        check(h, c.getLevel().getBlockState(wallSample).hasProperty(BlockFactoryPartSC.LIT),
+                "CHEMISTRY casing missing LIT property");
+        check(h, !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "CHEMISTRY casing must be unlit when OFF");
+
+        c.setPowerOn(true);
+        c.setEnergyStoredDirect(c.getMaxEnergyStored());
+        tick(c);
+        check(h, c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "CHEMISTRY casing must illuminate when ON");
+
+        c.setPowerOn(false);
+        tick(c);
+        check(h, !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "CHEMISTRY casing must turn dark when switched OFF");
+
+        h.succeed();
+    }
 }

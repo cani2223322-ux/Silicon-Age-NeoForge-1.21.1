@@ -40,6 +40,15 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
     private static final ResourceLocation TEX_ADV_DARK =
             SiliconAgeMod.id("textures/block/factory_ctm/factory_adv/roof_0.png");
 
+    private static final ResourceLocation TEX_CHEM_VESSEL =
+            SiliconAgeMod.id("textures/block/factory_chem_vessel.png");
+    private static final ResourceLocation TEX_CHEM_COPPER =
+            SiliconAgeMod.id("textures/block/factory_chem_copper.png");
+    private static final ResourceLocation TEX_CHEM_VENT =
+            SiliconAgeMod.id("textures/block/factory_chem_vent.png");
+    private static final ResourceLocation TEX_CHEM_DARK =
+            SiliconAgeMod.id("textures/block/factory_ctm/factory_chem/roof_0.png");
+
     public FactoryStructureRendererSC(BlockEntityRendererProvider.Context ctx) {
     }
 
@@ -71,7 +80,7 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
             int packedOverlay
     ) {
         PlantKind kind = be.getPlantKind();
-        if ((kind != PlantKind.ORES && kind != PlantKind.ORES_ADV) || !be.isFormed()) {
+        if ((kind != PlantKind.ORES && kind != PlantKind.ORES_ADV && kind != PlantKind.CHEMISTRY) || !be.isFormed()) {
             return;
         }
         var level = be.getLevel();
@@ -109,8 +118,10 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
 
             if (kind == PlantKind.ORES) {
                 renderOresRoof(pose, buffers, roofLight);
-            } else {
+            } else if (kind == PlantKind.ORES_ADV) {
                 renderOresAdvRoof(pose, buffers, roofLight);
+            } else {
+                renderChemRoof(pose, buffers, roofLight);
             }
         } finally {
             pose.popPose();
@@ -195,6 +206,63 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
         drawBox(pose, dark, -2.24F, 1.82F, -1.04F, -1.86F, 1.86F, -0.66F, roofLight);
         drawBox(pose, dark, -1.42F, 1.62F, -1.02F, -1.08F, 1.66F, -0.68F, roofLight);
         drawBox(pose, dark,  1.33F, 1.10F, -1.17F,  1.67F, 1.14F, -0.83F, roofLight);
+    }
+
+    /**
+     * 3D rooftop assembly for HV Chemical Plant (Variant 2, 5x3x5):
+     * pale mint-steel spherical gas holder on 4 dark legs with copper equatorial rings,
+     * copper overhead pipe bridge, horizontal condenser/chiller drum, and tall distillation tower.
+     */
+    private static void renderChemRoof(PoseStack pose, MultiBufferSource buffers, int roofLight) {
+        VertexConsumer vessel = buffers.getBuffer(RenderType.entitySolid(TEX_CHEM_VESSEL));
+        VertexConsumer copper = buffers.getBuffer(RenderType.entitySolid(TEX_CHEM_COPPER));
+        VertexConsumer vent = buffers.getBuffer(RenderType.entitySolid(TEX_CHEM_VENT));
+        VertexConsumer dark = buffers.getBuffer(RenderType.entitySolid(TEX_CHEM_DARK));
+
+        // 1. Left-rear Spherical Gas Holder (3-tier chamfered sphere silhouette, -1.55..-0.45 X, -1.25..-0.15 Z)
+        // 4 dark steel support legs
+        drawBox(pose, dark, -1.42F, 0.00F, -1.12F, -1.26F, 0.42F, -0.96F, roofLight);
+        drawBox(pose, dark, -0.74F, 0.00F, -1.12F, -0.58F, 0.42F, -0.96F, roofLight);
+        drawBox(pose, dark, -1.42F, 0.00F, -0.44F, -1.26F, 0.42F, -0.28F, roofLight);
+        drawBox(pose, dark, -0.74F, 0.00F, -0.44F, -0.58F, 0.42F, -0.28F, roofLight);
+        // Chamfered mint-steel gas sphere
+        drawBox(pose, vessel, -1.36F, 0.24F, -1.06F, -0.64F, 1.24F, -0.34F, roofLight);
+        drawBox(pose, vessel, -1.52F, 0.40F, -1.22F, -0.48F, 1.08F, -0.18F, roofLight);
+        drawBox(pose, vessel, -1.24F, 1.24F, -0.94F, -0.76F, 1.38F, -0.46F, roofLight);
+        // Copper equatorial pressure band + top pressure relief dome
+        drawBox(pose, copper, -1.56F, 0.68F, -1.26F, -0.44F, 0.80F, -0.14F, roofLight);
+        drawBox(pose, copper, -1.10F, 1.38F, -0.80F, -0.90F, 1.54F, -0.60F, roofLight);
+
+        // 2. Central Copper Overhead Pipe Bridge (gas holder -> condenser -> distillation tower)
+        drawBox(pose, copper, -0.48F, 0.72F, -0.82F,  0.98F, 0.88F, -0.66F, roofLight);
+        drawBox(pose, copper, -0.48F, 0.48F, -0.56F,  0.98F, 0.60F, -0.44F, roofLight);
+        // Vertical riser legs supporting the pipe bridge
+        drawBox(pose, dark,   -0.06F, 0.00F, -0.86F,  0.10F, 0.90F, -0.40F, roofLight);
+        drawBox(pose, dark,    0.44F, 0.00F, -0.86F,  0.60F, 0.90F, -0.40F, roofLight);
+
+        // 3. Front-center Horizontal Condenser / Heat-Exchanger Drum + Chiller Box
+        drawBox(pose, dark,   -0.46F, 0.00F,  0.34F,  0.64F, 0.16F,  1.06F, roofLight);
+        drawBox(pose, vessel, -0.42F, 0.16F,  0.40F,  0.60F, 0.62F,  1.00F, roofLight);
+        drawBox(pose, copper, -0.26F, 0.14F,  0.38F, -0.16F, 0.64F,  1.02F, roofLight);
+        drawBox(pose, copper,  0.34F, 0.14F,  0.38F,  0.44F, 0.64F,  1.02F, roofLight);
+        // Copper feed pipe from condenser back to overhead manifold
+        drawBox(pose, copper,  0.04F, 0.62F, -0.50F,  0.18F, 0.74F,  0.66F, roofLight);
+        // Front-left compact louver vent unit
+        drawBox(pose, dark,   -1.45F, 0.00F,  0.35F, -0.75F, 0.42F,  1.15F, roofLight);
+        drawBox(pose, vent,   -1.47F, 0.06F,  0.42F, -0.73F, 0.36F,  1.08F, roofLight);
+
+        // 4. Right-rear Tall Distillation Column / Rectification Tower (+1.28 X, -0.80 Z)
+        drawBox(pose, dark,    0.88F, 0.00F, -1.20F,  1.68F, 0.24F, -0.40F, roofLight);
+        drawBox(pose, vessel,  0.96F, 0.24F, -1.12F,  1.60F, 1.62F, -0.48F, roofLight);
+        // 3 Copper rectification flange rings
+        drawBox(pose, copper,  0.92F, 0.56F, -1.16F,  1.64F, 0.66F, -0.44F, roofLight);
+        drawBox(pose, copper,  0.92F, 1.02F, -1.16F,  1.64F, 1.12F, -0.44F, roofLight);
+        drawBox(pose, copper,  0.92F, 1.48F, -1.16F,  1.64F, 1.60F, -0.44F, roofLight);
+        // Top vapor cap & dark flue bore (matches animateTick steam coordinates +1.28 X, -0.80 Z!)
+        drawBox(pose, vessel,  1.04F, 1.62F, -1.04F,  1.52F, 1.78F, -0.56F, roofLight);
+        drawBox(pose, dark,    1.12F, 1.76F, -0.96F,  1.44F, 1.82F, -0.64F, roofLight);
+        // Side maintenance service rail
+        drawBox(pose, dark,    1.60F, 0.24F, -0.88F,  1.70F, 1.56F, -0.72F, roofLight);
     }
 
     private static void drawBox(

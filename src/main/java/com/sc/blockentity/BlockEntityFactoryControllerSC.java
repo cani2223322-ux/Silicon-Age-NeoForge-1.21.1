@@ -52,6 +52,20 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             L_FULL = 5, L_NO_COAL = 6, L_NO_HALITE = 7, L_NO_WATER = 8, L_NO_MAGNESIUM = 9,
             L_NO_IRON = 10, L_LYE = 11, L_SLOW = 12, L_WORK = 13, L_IDLE = 14, L_FOR_TITANIUM = 15;
 
+    // 1.7.10 CHEMISTRY 7-fluid dispatcher constants
+    public static final int CHEM_LINES = 7;
+    public static final int CHEM_SPILL_COUNT = 5; // 0=O2, 1=Ar, 2=NaOH, 3=Cl2, 4=Plates
+    public static final String[] CHEM_LINE_FLUIDS = {
+            "oxygen", "argon", "photoresist", "developer", "hf", "bcl3", "hcl"
+    };
+    public static final String[] CHEM_TANK_FLUIDS = {
+            "minecraft:water", "siliconage:oxygen", "siliconage:argon", "siliconage:photoresist",
+            "siliconage:developer", "siliconage:hf", "siliconage:bcl3", "siliconage:hcl",
+            "siliconage:naoh", "siliconage:chlorine"
+    };
+    public static final int C_OFF = 0, C_FULL = 1, C_STOPPED = 2, C_NO_ENERGY = 3, C_PLATES = 4,
+            C_WAIT = 5, C_LACKS = 6, C_QUEUE = 7, C_WORK = 8;
+
     public static final int STATUS_UNFORMED = 0;
     public static final int STATUS_OFF = 1;
     public static final int STATUS_WORKING = 2;
@@ -132,6 +146,11 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private long recentIncomeAcc;
     private int recentIncomeTicks;
 
+    // CHEMISTRY 7-fluid dispatcher state (target stock in buckets, line states, byproduct spill switches)
+    private final int[] chemTargets = {8, 8, 8, 8, 8, 8, 4};
+    private final int[] chemStates = new int[CHEM_LINES];
+    private int chemSpillMask;
+
     public static boolean isAdvReagentForSlot(int relSlot, ItemStack stack) {
         if (stack.isEmpty() || relSlot < 0 || relSlot >= REAGENT_SLOTS) return false;
         String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
@@ -154,6 +173,9 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         if (plantKind == PlantKind.ORES_ADV) {
             // 1.7.10 default: Ores, Magnesium, Aluminium, Titanium ON; Steel OFF so iron isn't eaten unexpectedly
             lineMask = 0b10111;
+        } else if (plantKind == PlantKind.CHEMISTRY) {
+            // 1.7.10 default: O2, Ar, Photoresist, Developer, HF, BCl3 ON; HCl OFF
+            lineMask = 0b0111111;
         }
         for (int i = 0; i < ADV_LINES; i++) {
             recentLineOps[i] = new ArrayDeque<>();
@@ -282,7 +304,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private void detach() {
         LOADED.remove(this);
         if (level instanceof ServerLevel sl) {
-            if ((plantKind == PlantKind.ORES || plantKind == PlantKind.ORES_ADV) && interiorLit) {
+            if ((plantKind == PlantKind.ORES || plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.CHEMISTRY)
+                    && interiorLit) {
                 setInteriorLit(sl, false);
             }
             bind(0, List.of(), List.of(), List.of(), 0, false);
@@ -328,6 +351,15 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         }
         formed = height > 0; formedHeight = height; radiatorCount = radiators; hasDisposalTank = disposal;
         stations = List.copyOf(ms); hatches = List.copyOf(hs); sockets = List.copyOf(ss);
+        // Always refresh installed station counts immediately (so Build/Chain tabs show real counts even when OFF!)
+        Arrays.fill(stageCount, 0);
+        Arrays.fill(kindCount, 0);
+        for (var st : stations) {
+            int sIdx = FactoryProcessEngineSC.stageFor(plantKind, st.type());
+            if (sIdx >= 0 && sIdx < STAGES) stageCount[sIdx]++;
+            int kIdx = advKindFor(st.type());
+            if (kIdx >= 0 && kIdx < ADV_KINDS) kindCount[kIdx]++;
+        }
         if (changed && formed) {
             hatches.forEach(h -> { h.bind(worldPosition); if (formedChanged) h.forceInvalidate(); });
             sockets.forEach(s -> { s.bind(worldPosition); if (formedChanged) s.forceInvalidate(); });
@@ -590,6 +622,30 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         return true;
     }
 
+    public boolean cycleHatchFluidPin(int hatchIndex) {
+        if (hatchIndex < 0 || hatchIndex >= hatches.size()) return false;
+        HatchBlockEntity h = hatches.get(hatchIndex);
+        if (h.isRemoved()) return false;
+        if (((BlockFactoryPartSC) h.getBlockState().getBlock()).getPartKind() != PlantPartKind.FLUID_HATCH) {
+            return false;
+        }
+        ResourceLocation cur = h.getPinnedFluid();
+        String[] pool = CHEM_TANK_FLUIDS;
+        ResourceLocation next;
+        if (cur == null) {
+            next = ResourceLocation.tryParse(pool[0]);
+        } else {
+            int found = -1;
+            for (int i = 0; i < pool.length; i++) {
+                if (cur.toString().equals(pool[i])) { found = i; break; }
+            }
+            next = (found < 0 || found + 1 >= pool.length) ? null : ResourceLocation.tryParse(pool[found + 1]);
+        }
+        h.setPinnedFluid(next);
+        markDirtyAndSync();
+        return true;
+    }
+
     public String describeHatchWall(HatchBlockEntity h) {
         BlockPos p = h.getBlockPos();
         int side = plantKind.footprintSide();
@@ -674,12 +730,15 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         if (state.getValue(BlockFactoryPartSC.LOOK) != look && !be.isRemoved())
             lvl.setBlock(pos, state.setValue(BlockFactoryPartSC.LOOK, look), Block.UPDATE_CLIENTS);
         boolean wantLit = be.formed && look == 1;
-        if ((be.plantKind == PlantKind.ORES || be.plantKind == PlantKind.ORES_ADV)
+        if ((be.plantKind == PlantKind.ORES || be.plantKind == PlantKind.ORES_ADV || be.plantKind == PlantKind.CHEMISTRY)
                 && be.interiorLit != wantLit && !be.isRemoved()) {
             be.setInteriorLit(lvl, wantLit);
         }
         if (be.plantKind == PlantKind.ORES_ADV && (!be.formed || !be.isEffectivePowerOn())) {
             be.refreshOfflineAdvLineStates();
+        }
+        if (be.plantKind == PlantKind.CHEMISTRY && (!be.formed || !be.isEffectivePowerOn())) {
+            be.refreshOfflineChemStates();
         }
     }
 
@@ -826,6 +885,55 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     public int getEuNeedEstimate() { return euNeedEstimate; }
     public int getEuIncomeEstimate() { return euIncomeEstimate; }
 
+    private void refreshOfflineChemStates() {
+        for (int l = 0; l < CHEM_LINES; l++) {
+            if (!isLineEnabled(l)) {
+                chemStates[l] = C_OFF;
+            } else if (getChemLineFluidMb(l) >= chemTargets[l] * 1000) {
+                chemStates[l] = C_FULL;
+            } else {
+                chemStates[l] = C_STOPPED;
+            }
+        }
+    }
+
+    public int getChemLineFluidMb(int line) {
+        if (line < 0 || line >= CHEM_LINES) return 0;
+        Fluid f = BuiltInRegistries.FLUID.get(ResourceLocation.fromNamespaceAndPath("siliconage", CHEM_LINE_FLUIDS[line]));
+        return f == Fluids.EMPTY ? 0 : getFluidAmount(f);
+    }
+
+    public int getChemTargetBuckets(int line) {
+        return line >= 0 && line < CHEM_LINES ? chemTargets[line] : 0;
+    }
+
+    public void changeChemTarget(int line, int deltaBuckets) {
+        if (line < 0 || line >= CHEM_LINES || deltaBuckets == 0) return;
+        int maxBuckets = Math.max(1, getTankCapacityMb() / 1000);
+        chemTargets[line] = Math.clamp(chemTargets[line] + deltaBuckets, 0, maxBuckets);
+        markDirtyAndSync();
+    }
+
+    public int getChemLineState(int line) {
+        return line >= 0 && line < CHEM_LINES ? chemStates[line] : C_OFF;
+    }
+
+    public int getChemSpillMask() { return chemSpillMask; }
+    public boolean isChemSpillEnabled(int idx) {
+        return idx >= 0 && idx < CHEM_SPILL_COUNT && (chemSpillMask & (1 << idx)) != 0;
+    }
+    public void toggleChemSpill(int idx) {
+        if (idx >= 0 && idx < CHEM_SPILL_COUNT) {
+            chemSpillMask ^= 1 << idx;
+            markDirtyAndSync();
+        }
+    }
+
+    public void updateChemTelemetry(int[] states, int needEu) {
+        for (int i = 0; i < CHEM_LINES; i++) chemStates[i] = states[i];
+        euNeedEstimate = Math.max(0, needEu);
+    }
+
     public void updateStageTelemetry(int[] counts, int[] progress, int[] queue, boolean[] running,
                                      ItemStack[] samples, int slow) {
         for (int i = 0; i < STAGES; i++) {
@@ -926,6 +1034,9 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         if (plantKind == PlantKind.ORES_ADV) {
             t.putIntArray("LineOrders", lineOrders.clone());
             t.putIntArray("LineMade", lineMade.clone());
+        } else if (plantKind == PlantKind.CHEMISTRY) {
+            t.putIntArray("ChemTargets", chemTargets.clone());
+            t.putInt("ChemSpill", chemSpillMask);
         }
         CompoundTag bank = new CompoundTag();
         fluidBank.forEach((f, n) -> bank.putInt(BuiltInRegistries.FLUID.getKey(f).toString(), n));
@@ -935,7 +1046,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     @Override protected void readSavedExtra(CompoundTag t) {
         lastStage = t.contains("LastStage") ? Math.clamp(t.getInt("LastStage"), 0, 3) : 3;
         lineMask = t.contains("LineMask") ? t.getInt("LineMask") & 0xFFFF
-                : (plantKind == PlantKind.ORES_ADV ? 0b10111 : 0xFFFF);
+                : (plantKind == PlantKind.ORES_ADV ? 0b10111
+                : (plantKind == PlantKind.CHEMISTRY ? 0b0111111 : 0xFFFF));
         processedCount = Math.max(0, t.getLong("Processed")); fluidBank.clear();
         if (t.contains("LineOrders")) {
             int[] arr = t.getIntArray("LineOrders");
@@ -945,6 +1057,11 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             int[] arr = t.getIntArray("LineMade");
             for (int i = 0; i < Math.min(ADV_LINES, arr.length); i++) lineMade[i] = Math.max(0, arr[i]);
         }
+        if (t.contains("ChemTargets")) {
+            int[] arr = t.getIntArray("ChemTargets");
+            for (int i = 0; i < Math.min(CHEM_LINES, arr.length); i++) chemTargets[i] = Math.max(0, arr[i]);
+        }
+        chemSpillMask = t.getInt("ChemSpill") & 0x1F;
         CompoundTag bank = t.getCompound("FluidBank");
         for (String key : bank.getAllKeys()) {
             ResourceLocation id = ResourceLocation.tryParse(key);

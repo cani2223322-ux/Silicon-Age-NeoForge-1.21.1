@@ -66,7 +66,7 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
     }
 
     public static boolean hasLitProperty(PlantKind kind, PlantPartKind part) {
-        return (kind == PlantKind.ORES || kind == PlantKind.ORES_ADV)
+        return (kind == PlantKind.ORES || kind == PlantKind.ORES_ADV || kind == PlantKind.CHEMISTRY)
                 && (part == PlantPartKind.CASING || part == PlantPartKind.VENT);
     }
 
@@ -145,7 +145,7 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
 
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
-        if ((plantKind != PlantKind.ORES && plantKind != PlantKind.ORES_ADV)
+        if ((plantKind != PlantKind.ORES && plantKind != PlantKind.ORES_ADV && plantKind != PlantKind.CHEMISTRY)
                 || partKind != PlantPartKind.CONTROLLER) return;
         if (state.getValue(LOOK) != 1 || random.nextInt(3) != 0) return;
         if (!(level.getBlockEntity(pos) instanceof BlockEntityFactoryControllerSC be) || !be.isFormed()) return;
@@ -157,12 +157,15 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
         double cz = o.getZ() + side * 0.5;
         if (plantKind == PlantKind.ORES) {
             spawnRoofSmoke(level, random, facing, cx, o.getY() + h + 1.45, cz, 1.20, -0.34);
-        } else {
+        } else if (plantKind == PlantKind.ORES_ADV) {
             // Twin tall HV chimneys on left-rear of the 7x7 roof (works at H=3, 4, 5)
             spawnRoofSmoke(level, random, facing, cx, o.getY() + h + 1.85, cz, -2.05, -0.85);
             if (random.nextBoolean()) {
                 spawnRoofSmoke(level, random, facing, cx, o.getY() + h + 1.65, cz, -1.25, -0.85);
             }
+        } else {
+            // Light chemical vapor puff from rooftop distillation tower (+1.28 X, -0.80 Z)
+            spawnRoofSmoke(level, random, facing, cx, o.getY() + h + 1.75, cz, 1.28, -0.80);
         }
     }
 

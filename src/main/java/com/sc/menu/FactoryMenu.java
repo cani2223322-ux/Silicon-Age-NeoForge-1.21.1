@@ -44,6 +44,9 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public static final int BTN_HATCH_MODE = 15;
     public static final int BTN_CLEAR_FLUID = 16;
     public static final int BTN_LINE_ORDER = 17;
+    public static final int BTN_CHEM_TARGET = 18;
+    public static final int BTN_CHEM_SPILL = 19;
+    public static final int BTN_HATCH_PIN = 20;
 
     public static final int INPUT_START = 0;
     public static final int INPUT_COUNT = 12;
@@ -325,8 +328,9 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             var block = (BlockFactoryPartSC) h.getBlockState().getBlock();
             String kind = block.getPartKind() == PlantPartKind.FLUID_HATCH ? "F" : "I";
             BlockPos hp = h.getBlockPos();
+            String pin = h.getPinnedFluid() == null ? "" : h.getPinnedFluid().toString();
             out.add("H|" + i + "|" + kind + "|" + h.getMode() + "|" + hp.getX() + "|" + hp.getY() + "|" + hp.getZ()
-                    + "|" + controller.describeHatchWall(h));
+                    + "|" + controller.describeHatchWall(h) + "|" + pin);
         }
         var bad = controller.getBadPositions();
         for (int i = 0; i < bad.size() && i < 16; i++) {
@@ -355,6 +359,17 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                     .get(com.sc.SiliconAgeMod.id("ticl4")));
             out.add("P|" + controller.getEuNeedEstimate() + "|" + controller.getEuIncomeEstimate()
                     + "|" + cl + "|" + ticl4);
+        } else if (controller.getPlantKind() == PlantKind.CHEMISTRY) {
+            for (int l = 0; l < BlockEntityFactoryControllerSC.CHEM_LINES; l++) {
+                out.add("C|" + l
+                        + "|" + (controller.isLineEnabled(l) ? 1 : 0)
+                        + "|" + controller.getChemLineState(l)
+                        + "|" + controller.getChemLineFluidMb(l)
+                        + "|" + controller.getChemTargetBuckets(l));
+            }
+            out.add("X|" + controller.getChemSpillMask()
+                    + "|" + controller.getEuNeedEstimate()
+                    + "|" + controller.getEuIncomeEstimate());
         }
         return List.copyOf(out);
     }
@@ -461,6 +476,26 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                 };
                 controller.changeLineOrder(line, delta);
             }
+            case BTN_CHEM_TARGET -> {
+                int line = arg / 4;
+                int op = arg % 4;
+                if (line < 0 || line >= BlockEntityFactoryControllerSC.CHEM_LINES || op < 0 || op > 3) return;
+                int delta = switch (op) {
+                    case 0 -> -1;
+                    case 1 -> 1;
+                    case 2 -> -4;
+                    default -> 4;
+                };
+                controller.changeChemTarget(line, delta);
+            }
+            case BTN_CHEM_SPILL -> {
+                if (arg < 0 || arg >= BlockEntityFactoryControllerSC.CHEM_SPILL_COUNT) return;
+                controller.toggleChemSpill(arg);
+            }
+            case BTN_HATCH_PIN -> {
+                if (arg < 0 || arg >= 16) return;
+                controller.cycleHatchFluidPin(arg);
+            }
             default -> { return; }
         }
 
@@ -560,13 +595,13 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         return "";
     }
 
-    public record HatchEntry(int index, boolean fluid, int mode, BlockPos pos, String wall) {}
+    public record HatchEntry(int index, boolean fluid, int mode, BlockPos pos, String wall, String pinnedFluid) {}
 
     public List<HatchEntry> getHatchEntries() {
         List<HatchEntry> list = new ArrayList<>();
         for (String s : extraStrings) {
             if (!s.startsWith("H|")) continue;
-            String[] p = s.split("\\|");
+            String[] p = s.split("\\|", -1);
             if (p.length < 8) continue;
             try {
                 list.add(new HatchEntry(
@@ -574,12 +609,59 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                         "F".equals(p[2]),
                         Integer.parseInt(p[3]),
                         new BlockPos(Integer.parseInt(p[4]), Integer.parseInt(p[5]), Integer.parseInt(p[6])),
-                        p[7]
+                        p[7],
+                        p.length >= 9 ? p[8] : ""
                 ));
             } catch (NumberFormatException ignored) {
             }
         }
         return list;
+    }
+
+    public record ChemLineEntry(int line, boolean on, int stateCode, int haveMb, int targetBuckets) {}
+    public record ChemExtraInfo(int spillMask, int needEu, int incomeEu) {
+        public boolean isSpillOn(int idx) {
+            return idx >= 0 && idx < BlockEntityFactoryControllerSC.CHEM_SPILL_COUNT
+                    && (spillMask & (1 << idx)) != 0;
+        }
+    }
+
+    public ChemLineEntry getChemLine(int line) {
+        String prefix = "C|" + line + "|";
+        for (String s : extraStrings) {
+            if (!s.startsWith(prefix)) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 6) continue;
+            try {
+                return new ChemLineEntry(
+                        line,
+                        Integer.parseInt(p[2]) != 0,
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]),
+                        Integer.parseInt(p[5])
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new ChemLineEntry(line, (getLineMask() & (1 << line)) != 0,
+                BlockEntityFactoryControllerSC.C_STOPPED, 0, line == 6 ? 4 : 8);
+    }
+
+    public ChemExtraInfo getChemExtra() {
+        for (String s : extraStrings) {
+            if (!s.startsWith("X|")) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 4) continue;
+            try {
+                return new ChemExtraInfo(
+                        Integer.parseInt(p[1]),
+                        Integer.parseInt(p[2]),
+                        Integer.parseInt(p[3])
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new ChemExtraInfo(0, 0, 0);
     }
 
     public record AdvLineEntry(int line, boolean on, int stateCode, int rate, int order, int made) {

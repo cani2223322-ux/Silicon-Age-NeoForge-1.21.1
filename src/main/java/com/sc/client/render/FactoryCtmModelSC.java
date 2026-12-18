@@ -60,14 +60,16 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             wallSprites[mask] = atlas.apply(wId);
             roofSprites[mask] = atlas.apply(rId);
         }
-        if (plantKind == PlantKind.ORES_ADV) {
+        if (plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.CHEMISTRY) {
             String base = "block/factory_ctm/" + prefix + "/";
             advExtraSprites[0] = atlas.apply(SiliconAgeMod.id(base + "wall_win_mid"));
             advExtraSprites[1] = atlas.apply(SiliconAgeMod.id(base + "wall_win_left"));
             advExtraSprites[2] = atlas.apply(SiliconAgeMod.id(base + "wall_win_right"));
             advExtraSprites[3] = atlas.apply(SiliconAgeMod.id(base + "wall_win_single"));
-            advExtraSprites[4] = atlas.apply(SiliconAgeMod.id(base + "wall_pipe_15"));
-            advExtraSprites[5] = atlas.apply(SiliconAgeMod.id(base + "wall_panel_15"));
+            if (plantKind == PlantKind.ORES_ADV) {
+                advExtraSprites[4] = atlas.apply(SiliconAgeMod.id(base + "wall_pipe_15"));
+                advExtraSprites[5] = atlas.apply(SiliconAgeMod.id(base + "wall_panel_15"));
+            }
         }
         spritesResolved = true;
     }
@@ -85,7 +87,8 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             @NotNull ModelData modelData
     ) {
         int[] masks = new int[6];
-        int[] extras = plantKind == PlantKind.ORES_ADV ? new int[6] : null;
+        boolean useExtras = plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.CHEMISTRY;
+        int[] extras = useExtras ? new int[6] : null;
         int belowCount = 0;
         int aboveCount = 0;
         if (plantKind == PlantKind.ORES_ADV) {
@@ -113,8 +116,8 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
                         // H=3: y=1 window
                         // H=4: y=1 window, y=2 upper exterior pipe belt
                         // H=5: y=1 lower instrument panel, y=2 panoramic window, y=3 upper exterior pipe belt
-                        boolean isPipeTier = totalH >= 4 && aboveCount == 1;
-                        boolean isPanelTier = totalH >= 5 && belowCount == 1;
+                        boolean isPipeTier = plantKind == PlantKind.ORES_ADV && totalH >= 4 && aboveCount == 1;
+                        boolean isPanelTier = plantKind == PlantKind.ORES_ADV && totalH >= 5 && belowCount == 1;
                         if (isPipeTier) {
                             ex = 4;
                         } else if (isPanelTier) {
