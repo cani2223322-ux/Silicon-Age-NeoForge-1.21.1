@@ -66,7 +66,8 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
     }
 
     public static boolean hasLitProperty(PlantKind kind, PlantPartKind part) {
-        return (kind == PlantKind.ORES || kind == PlantKind.ORES_ADV || kind == PlantKind.CHEMISTRY)
+        return (kind == PlantKind.ORES || kind == PlantKind.ORES_ADV
+                || kind == PlantKind.CHEMISTRY || kind == PlantKind.ELECTRONICS)
                 && (part == PlantPartKind.CASING || part == PlantPartKind.VENT);
     }
 

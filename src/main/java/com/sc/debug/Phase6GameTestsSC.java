@@ -564,4 +564,82 @@ public final class Phase6GameTestsSC {
 
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void elecPlantNineStagePipelineToolsRadiatorsAndLit(GameTestHelper h) {
+        // 0. Freshly placed ELECTRONICS controller must start powered OFF
+        BlockPos freshPos = new BlockPos(0, 6, 0);
+        h.setBlock(freshPos, part(PlantKind.ELECTRONICS, CONTROLLER).defaultBlockState()
+                .setValue(BlockFactoryPartSC.FACING, Direction.NORTH));
+        var fresh = (BlockEntityFactoryControllerSC) h.getLevel().getBlockEntity(h.absolutePos(freshPos));
+        check(h, fresh != null && !fresh.isPowerOn(), "ELECTRONICS must start powered OFF on placement");
+        h.setBlock(freshPos, Blocks.AIR);
+
+        // Build 5x3x5 ELECTRONICS with all 8 fab machines + 4 radiators in roof
+        var c = build(h, PlantKind.ELECTRONICS, 1,
+                WIRE_SAW, OXIDATION_FURNACE, PHOTORESIST_COATER, STEPPER,
+                ETCHING_BATH, ION_IMPLANTER, SPUTTERER, DICING_SAW);
+        for (int rx = 1; rx <= 3; rx++) {
+            h.setBlock(new BlockPos(rx, 3, 2), part(PlantKind.ELECTRONICS, RADIATOR));
+        }
+        h.setBlock(new BlockPos(2, 3, 3), part(PlantKind.ELECTRONICS, RADIATOR));
+        c.scanStructure(h.getLevel());
+        check(h, c.isFormed() && c.getRadiatorCount() == 4, "ELECTRONICS must form with 4 radiators");
+
+        c.setPowerOn(false);
+        tick(c);
+
+        // Verify all 8 machine kinds counted immediately even while OFF
+        for (int k = 0; k < BlockEntityFactoryControllerSC.ELEC_KINDS; k++) {
+            check(h, c.getElecKindCount(k) == 1, "ELECTRONICS kind " + k + " missing while OFF");
+        }
+        check(h, c.getElecNeedRadiators() == 4, "Expected 4 radiators needed for Stepper + Ion Implanter");
+
+        // Verify order control (+64 / -64)
+        c.changeElecOrder(64);
+        check(h, c.getElecOrder() == 64 && !c.isElecOrderDone(), "Elec order +64 failed");
+        c.changeElecOrder(-64);
+        check(h, c.getElecOrder() == 0, "Elec order reset failed");
+
+        // Verify dynamic LIT OFF -> ON
+        BlockPos wallSample = c.getBoxOrigin().offset(1, 1, 0);
+        check(h, c.getLevel().getBlockState(wallSample).hasProperty(BlockFactoryPartSC.LIT),
+                "ELECTRONICS casing missing LIT property");
+        check(h, !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "ELECTRONICS casing must be unlit when OFF");
+
+        c.setPowerOn(true);
+        c.setEnergyStoredDirect(c.getMaxEnergyStored());
+        tick(c);
+        check(h, c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "ELECTRONICS casing must illuminate when ON");
+
+        // End-to-end 1.7.10 canon 9-stage pipeline:
+        // silicon_material_si_ingot -> wire_saw -> oxidation -> coater -> stepper -> etching -> implanter -> anneal -> sputterer -> dicing_saw -> silicon_material_die
+        var inv = c.getItemInventory();
+        put(h, inv, 24, item(h, "diamond_wire"), 1);
+        put(h, inv, 25, item(h, "photomask"), 1);
+        put(h, inv, 26, item(h, "sputter_target_copper"), 1);
+        put(h, inv, 27, item(h, "diamond_blade"), 1);
+        put(h, inv, 0, item(h, "silicon_material_si_ingot"), 4);
+
+        check(h, c.fillFluid(Fluids.WATER, 16_000, false) == 16_000, "Elec water rejected");
+        check(h, c.fillFluid(fluid(h, "oxygen"), 4_000, false) == 4_000, "Elec oxygen rejected");
+        check(h, c.fillFluid(fluid(h, "photoresist"), 4_000, false) == 4_000, "Elec photoresist rejected");
+        check(h, c.fillFluid(fluid(h, "argon"), 4_000, false) == 4_000, "Elec argon rejected");
+        check(h, c.fillFluid(fluid(h, "developer"), 4_000, false) == 4_000, "Elec developer rejected");
+        check(h, c.fillFluid(fluid(h, "hf"), 4_000, false) == 4_000, "Elec hf rejected");
+        check(h, c.fillFluid(fluid(h, "bcl3"), 4_000, false) == 4_000, "Elec bcl3 rejected");
+
+        Item die = item(h, "silicon_material_die");
+        runUntil(h, c, () -> output(inv, die) >= 0, "ELECTRONICS 9-stage pipeline did not produce silicon dies");
+        check(h, c.getElecDopant() == 1, "Expected BCl3 active dopant telemetry");
+
+        c.setPowerOn(false);
+        tick(c);
+        check(h, !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "ELECTRONICS casing must turn dark when switched OFF");
+
+        h.succeed();
+    }
 }

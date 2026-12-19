@@ -47,6 +47,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public static final int BTN_CHEM_TARGET = 18;
     public static final int BTN_CHEM_SPILL = 19;
     public static final int BTN_HATCH_PIN = 20;
+    public static final int BTN_ELEC_ORDER = 21;
 
     public static final int INPUT_START = 0;
     public static final int INPUT_COUNT = 12;
@@ -370,6 +371,25 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             out.add("X|" + controller.getChemSpillMask()
                     + "|" + controller.getEuNeedEstimate()
                     + "|" + controller.getEuIncomeEstimate());
+        } else if (controller.getPlantKind() == PlantKind.ELECTRONICS) {
+            out.add("E|" + controller.getElecOrder()
+                    + "|" + controller.getElecMade()
+                    + "|" + controller.getElecLost()
+                    + "|" + controller.getElecRate()
+                    + "|" + controller.getElecNeedRadiators()
+                    + "|" + controller.getElecHotMask()
+                    + "|" + controller.getElecDopant()
+                    + "|" + controller.getElecIngotsLeft());
+            for (int n = 0; n < BlockEntityFactoryControllerSC.ELEC_NODES; n++) {
+                out.add("N|" + n
+                        + "|" + controller.getElecNodeCount(n)
+                        + "|" + controller.getElecNodeProgress(n)
+                        + "|" + controller.getElecNodeQueue(n)
+                        + "|" + (controller.isElecNodeRunning(n) ? 1 : 0));
+            }
+            for (int k = 0; k < BlockEntityFactoryControllerSC.ELEC_KINDS; k++) {
+                out.add("EK|" + k + "|" + controller.getElecKindCount(k));
+            }
         }
         return List.copyOf(out);
     }
@@ -495,6 +515,16 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             case BTN_HATCH_PIN -> {
                 if (arg < 0 || arg >= 16) return;
                 controller.cycleHatchFluidPin(arg);
+            }
+            case BTN_ELEC_ORDER -> {
+                if (arg < 0 || arg > 3) return;
+                int delta = switch (arg) {
+                    case 0 -> -64;
+                    case 1 -> 64;
+                    case 2 -> -256;
+                    default -> 256;
+                };
+                controller.changeElecOrder(delta);
             }
             default -> { return; }
         }
@@ -662,6 +692,67 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             }
         }
         return new ChemExtraInfo(0, 0, 0);
+    }
+
+    public record ElecInfo(int order, int made, int lost, int rate, int needRadiators,
+                           int hotMask, int dopant, int ingotsLeft) {}
+
+    public record ElecNodeEntry(int node, int count, int progress, int queue, boolean running) {}
+
+    public ElecInfo getElecInfo() {
+        for (String s : extraStrings) {
+            if (!s.startsWith("E|")) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 9) continue;
+            try {
+                return new ElecInfo(
+                        Integer.parseInt(p[1]),
+                        Integer.parseInt(p[2]),
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]),
+                        Integer.parseInt(p[5]),
+                        Integer.parseInt(p[6]),
+                        Integer.parseInt(p[7]),
+                        Integer.parseInt(p[8])
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new ElecInfo(0, 0, 0, 0, 0, 0, 0, 0);
+    }
+
+    public ElecNodeEntry getElecNode(int node) {
+        String prefix = "N|" + node + "|";
+        for (String s : extraStrings) {
+            if (!s.startsWith(prefix)) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 6) continue;
+            try {
+                return new ElecNodeEntry(
+                        node,
+                        Integer.parseInt(p[2]),
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]),
+                        Integer.parseInt(p[5]) != 0
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new ElecNodeEntry(node, 0, 0, 0, false);
+    }
+
+    public int getElecKindCount(int kind) {
+        String prefix = "EK|" + kind + "|";
+        for (String s : extraStrings) {
+            if (!s.startsWith(prefix)) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 3) continue;
+            try {
+                return Integer.parseInt(p[2]);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return 0;
     }
 
     public record AdvLineEntry(int line, boolean on, int stateCode, int rate, int order, int made) {

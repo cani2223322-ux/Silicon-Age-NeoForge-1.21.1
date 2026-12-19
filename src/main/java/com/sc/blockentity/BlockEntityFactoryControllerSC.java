@@ -66,6 +66,17 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     public static final int C_OFF = 0, C_FULL = 1, C_STOPPED = 2, C_NO_ENERGY = 3, C_PLATES = 4,
             C_WAIT = 5, C_LACKS = 6, C_QUEUE = 7, C_WORK = 8;
 
+    // 1.7.10 ELECTRONICS 9-stage wafer-to-die fab constants (8 machine kinds, 9 operations)
+    public static final int ELEC_KINDS = 8;
+    public static final int ELEC_NODES = 9;
+    public static final int E_SAW = 0, E_OXIDE = 1, E_COAT = 2, E_STEP = 3,
+            E_ETCH = 4, E_IMPLANT = 5, E_SPUTTER = 6, E_DICE = 7;
+    public static final int EN_SAW = 0, EN_OXIDIZE = 1, EN_RESIST = 2, EN_EXPOSE = 3,
+            EN_ETCH = 4, EN_IMPLANT = 5, EN_ANNEAL = 6, EN_SPUTTER = 7, EN_DICE = 8;
+    public static final int[] ELEC_NODE_KIND = {
+            E_SAW, E_OXIDE, E_COAT, E_STEP, E_ETCH, E_IMPLANT, E_OXIDE, E_SPUTTER, E_DICE
+    };
+
     public static final int STATUS_UNFORMED = 0;
     public static final int STATUS_OFF = 1;
     public static final int STATUS_WORKING = 2;
@@ -150,6 +161,21 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private final int[] chemTargets = {16, 16, 8, 8, 8, 16, 8};
     private final int[] chemStates = new int[CHEM_LINES];
     private int chemSpillMask;
+
+    // ELECTRONICS 9-stage wafer fab state & telemetry
+    private int elecOrder;
+    private int elecMade;
+    private int elecLost;
+    private int elecRate;
+    private int elecNeedRadiators;
+    private int elecHotMask;
+    private int elecDopant;
+    private int elecIngotsLeft;
+    private final int[] elecKindCount = new int[ELEC_KINDS];
+    private final int[] elecNodeProgress = new int[ELEC_NODES];
+    private final int[] elecNodeQueue = new int[ELEC_NODES];
+    private final boolean[] elecNodeRunning = new boolean[ELEC_NODES];
+    private final ArrayDeque<Long> recentElecDies = new ArrayDeque<>();
 
     public static boolean isAdvReagentForSlot(int relSlot, ItemStack stack) {
         if (stack.isEmpty() || relSlot < 0 || relSlot >= REAGENT_SLOTS) return false;
@@ -304,7 +330,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private void detach() {
         LOADED.remove(this);
         if (level instanceof ServerLevel sl) {
-            if ((plantKind == PlantKind.ORES || plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.CHEMISTRY)
+            if ((plantKind == PlantKind.ORES || plantKind == PlantKind.ORES_ADV
+                    || plantKind == PlantKind.CHEMISTRY || plantKind == PlantKind.ELECTRONICS)
                     && interiorLit) {
                 setInteriorLit(sl, false);
             }
@@ -354,12 +381,21 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         // Always refresh installed station counts immediately (so Build/Chain tabs show real counts even when OFF!)
         Arrays.fill(stageCount, 0);
         Arrays.fill(kindCount, 0);
+        Arrays.fill(elecKindCount, 0);
+        int hotNeed = 0;
         for (var st : stations) {
             int sIdx = FactoryProcessEngineSC.stageFor(plantKind, st.type());
             if (sIdx >= 0 && sIdx < STAGES) stageCount[sIdx]++;
             int kIdx = advKindFor(st.type());
             if (kIdx >= 0 && kIdx < ADV_KINDS) kindCount[kIdx]++;
+            int eIdx = elecKindFor(st.type());
+            if (eIdx >= 0 && eIdx < ELEC_KINDS) elecKindCount[eIdx]++;
+            if ((st.type() == MachineType.STEPPER || st.type() == MachineType.STEPPER_EV
+                    || st.type() == MachineType.ION_IMPLANTER) && st.heatSinks() == 0) {
+                hotNeed += 2;
+            }
         }
+        elecNeedRadiators = hotNeed;
         if (changed && formed) {
             hatches.forEach(h -> { h.bind(worldPosition); if (formedChanged) h.forceInvalidate(); });
             sockets.forEach(s -> { s.bind(worldPosition); if (formedChanged) s.forceInvalidate(); });
@@ -672,6 +708,10 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             while (!q.isEmpty() && time - q.peekFirst() > 1200L) q.removeFirst();
             be.lineRates[l] = q.size();
         }
+        while (!be.recentElecDies.isEmpty() && time - be.recentElecDies.peekFirst() > 1200L) {
+            be.recentElecDies.removeFirst();
+        }
+        be.elecRate = be.recentElecDies.size();
         be.lastEuPerTick = 0L;
         be.lowEnergy = false;
         be.outFullFlag = false;
@@ -730,7 +770,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         if (state.getValue(BlockFactoryPartSC.LOOK) != look && !be.isRemoved())
             lvl.setBlock(pos, state.setValue(BlockFactoryPartSC.LOOK, look), Block.UPDATE_CLIENTS);
         boolean wantLit = be.formed && look == 1;
-        if ((be.plantKind == PlantKind.ORES || be.plantKind == PlantKind.ORES_ADV || be.plantKind == PlantKind.CHEMISTRY)
+        if ((be.plantKind == PlantKind.ORES || be.plantKind == PlantKind.ORES_ADV
+                || be.plantKind == PlantKind.CHEMISTRY || be.plantKind == PlantKind.ELECTRONICS)
                 && be.interiorLit != wantLit && !be.isRemoved()) {
             be.setInteriorLit(lvl, wantLit);
         }
@@ -769,6 +810,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         Arrays.fill(stageProgress, 0);
         Arrays.fill(kindRunning, false);
         Arrays.fill(kindProgress, 0);
+        Arrays.fill(elecNodeRunning, false);
+        Arrays.fill(elecNodeProgress, 0);
         slowStage = -1;
     }
 
@@ -934,6 +977,79 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         euNeedEstimate = Math.max(0, needEu);
     }
 
+    public static int elecKindFor(MachineType type) {
+        return switch (type) {
+            case WIRE_SAW -> E_SAW;
+            case OXIDATION_FURNACE -> E_OXIDE;
+            case PHOTORESIST_COATER -> E_COAT;
+            case STEPPER, STEPPER_EV -> E_STEP;
+            case ETCHING_BATH -> E_ETCH;
+            case ION_IMPLANTER -> E_IMPLANT;
+            case SPUTTERER -> E_SPUTTER;
+            case DICING_SAW -> E_DICE;
+            default -> -1;
+        };
+    }
+
+    public void changeElecOrder(int delta) {
+        if (delta == 0) return;
+        int next = Math.clamp((long) elecOrder + delta, 0, 9984);
+        elecOrder = next;
+        if (next == 0) elecMade = 0;
+        else if (elecMade > next) elecMade = next;
+        markDirtyAndSync();
+    }
+
+    public boolean isElecOrderDone() {
+        return elecOrder > 0 && elecMade >= elecOrder;
+    }
+
+    public void recordElecMade(int dies) {
+        if (dies <= 0) return;
+        if (elecOrder > 0) elecMade = Math.min(elecOrder, elecMade + dies);
+        if (level instanceof ServerLevel sl) {
+            long now = sl.getGameTime();
+            for (int i = 0; i < Math.min(dies, 32); i++) recentElecDies.addLast(now);
+        }
+        setChanged();
+    }
+
+    public void recordElecLost(int wafers) {
+        if (wafers > 0) {
+            elecLost = Math.min(999_999, elecLost + wafers);
+            setChanged();
+        }
+    }
+
+    public void updateElecTelemetry(int[] nProg, int[] nQueue, boolean[] nRun,
+                                    int needRad, int hotMask, int dopant, int ingotsLeft) {
+        for (int i = 0; i < ELEC_NODES; i++) {
+            elecNodeProgress[i] = Math.clamp(nProg[i], 0, 100);
+            elecNodeQueue[i] = Math.max(0, nQueue[i]);
+            elecNodeRunning[i] = nRun[i];
+        }
+        elecNeedRadiators = Math.max(0, needRad);
+        elecHotMask = hotMask;
+        elecDopant = dopant;
+        elecIngotsLeft = Math.max(0, ingotsLeft);
+    }
+
+    public int getElecOrder() { return elecOrder; }
+    public int getElecMade() { return elecMade; }
+    public int getElecLost() { return elecLost; }
+    public int getElecRate() { return elecRate; }
+    public int getElecNeedRadiators() { return elecNeedRadiators; }
+    public int getElecHotMask() { return elecHotMask; }
+    public int getElecDopant() { return elecDopant; }
+    public int getElecIngotsLeft() { return elecIngotsLeft; }
+    public int getElecKindCount(int k) { return k >= 0 && k < ELEC_KINDS ? elecKindCount[k] : 0; }
+    public int getElecNodeCount(int n) {
+        return n >= 0 && n < ELEC_NODES ? elecKindCount[ELEC_NODE_KIND[n]] : 0;
+    }
+    public int getElecNodeProgress(int n) { return n >= 0 && n < ELEC_NODES ? elecNodeProgress[n] : 0; }
+    public int getElecNodeQueue(int n) { return n >= 0 && n < ELEC_NODES ? elecNodeQueue[n] : 0; }
+    public boolean isElecNodeRunning(int n) { return n >= 0 && n < ELEC_NODES && elecNodeRunning[n]; }
+
     public void updateStageTelemetry(int[] counts, int[] progress, int[] queue, boolean[] running,
                                      ItemStack[] samples, int slow) {
         for (int i = 0; i < STAGES; i++) {
@@ -1037,6 +1153,10 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         } else if (plantKind == PlantKind.CHEMISTRY) {
             t.putIntArray("ChemTargets", chemTargets.clone());
             t.putInt("ChemSpill", chemSpillMask);
+        } else if (plantKind == PlantKind.ELECTRONICS) {
+            t.putInt("ElecOrder", elecOrder);
+            t.putInt("ElecMade", elecMade);
+            t.putInt("ElecLost", elecLost);
         }
         CompoundTag bank = new CompoundTag();
         fluidBank.forEach((f, n) -> bank.putInt(BuiltInRegistries.FLUID.getKey(f).toString(), n));
@@ -1062,6 +1182,9 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             for (int i = 0; i < Math.min(CHEM_LINES, arr.length); i++) chemTargets[i] = Math.max(0, arr[i]);
         }
         chemSpillMask = t.getInt("ChemSpill") & 0x1F;
+        elecOrder = Math.max(0, t.getInt("ElecOrder"));
+        elecMade = Math.max(0, t.getInt("ElecMade"));
+        elecLost = Math.max(0, t.getInt("ElecLost"));
         CompoundTag bank = t.getCompound("FluidBank");
         for (String key : bank.getAllKeys()) {
             ResourceLocation id = ResourceLocation.tryParse(key);

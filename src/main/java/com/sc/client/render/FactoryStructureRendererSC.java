@@ -49,6 +49,15 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
     private static final ResourceLocation TEX_CHEM_DARK =
             SiliconAgeMod.id("textures/block/factory_ctm/factory_chem/roof_0.png");
 
+    private static final ResourceLocation TEX_ELEC_HEPA =
+            SiliconAgeMod.id("textures/block/factory_elec_hepa.png");
+    private static final ResourceLocation TEX_ELEC_DUCT =
+            SiliconAgeMod.id("textures/block/factory_elec_duct.png");
+    private static final ResourceLocation TEX_ELEC_RAD =
+            SiliconAgeMod.id("textures/block/factory_elec_radiator.png");
+    private static final ResourceLocation TEX_ELEC_DARK =
+            SiliconAgeMod.id("textures/block/factory_ctm/factory_elec/roof_0.png");
+
     public FactoryStructureRendererSC(BlockEntityRendererProvider.Context ctx) {
     }
 
@@ -80,7 +89,8 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
             int packedOverlay
     ) {
         PlantKind kind = be.getPlantKind();
-        if ((kind != PlantKind.ORES && kind != PlantKind.ORES_ADV && kind != PlantKind.CHEMISTRY) || !be.isFormed()) {
+        if ((kind != PlantKind.ORES && kind != PlantKind.ORES_ADV
+                && kind != PlantKind.CHEMISTRY && kind != PlantKind.ELECTRONICS) || !be.isFormed()) {
             return;
         }
         var level = be.getLevel();
@@ -120,8 +130,10 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
                 renderOresRoof(pose, buffers, roofLight);
             } else if (kind == PlantKind.ORES_ADV) {
                 renderOresAdvRoof(pose, buffers, roofLight);
-            } else {
+            } else if (kind == PlantKind.CHEMISTRY) {
                 renderChemRoof(pose, buffers, roofLight);
+            } else {
+                renderElecRoof(pose, buffers, roofLight);
             }
         } finally {
             pose.popPose();
@@ -263,6 +275,44 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
         drawBox(pose, dark,    1.12F, 1.76F, -0.96F,  1.44F, 1.82F, -0.64F, roofLight);
         // Side maintenance service rail
         drawBox(pose, dark,    1.60F, 0.24F, -0.88F,  1.70F, 1.56F, -0.72F, roofLight);
+    }
+
+    /**
+     * 3D rooftop assembly for HV Electronics Cleanroom Fab (Variant 1, 5x3x5):
+     * twin pearl-white rectangular HEPA air-handler filter units, brushed aluminum cleanroom
+     * overhead intake/exhaust ducts, and a finned chilled-water radiator cooling rack.
+     */
+    private static void renderElecRoof(PoseStack pose, MultiBufferSource buffers, int roofLight) {
+        VertexConsumer hepa = buffers.getBuffer(RenderType.entitySolid(TEX_ELEC_HEPA));
+        VertexConsumer duct = buffers.getBuffer(RenderType.entitySolid(TEX_ELEC_DUCT));
+        VertexConsumer rad = buffers.getBuffer(RenderType.entitySolid(TEX_ELEC_RAD));
+        VertexConsumer dark = buffers.getBuffer(RenderType.entitySolid(TEX_ELEC_DARK));
+
+        // 1. Twin Pearl-White HEPA Air-Handler Units (left-rear & right-rear)
+        for (float hx : new float[]{-1.08F, 1.08F}) {
+            drawBox(pose, dark, hx - 0.56F, 0.00F, -1.24F, hx + 0.56F, 0.14F, -0.26F, roofLight);
+            drawBox(pose, hepa, hx - 0.52F, 0.14F, -1.20F, hx + 0.52F, 0.82F, -0.30F, roofLight);
+            drawBox(pose, dark, hx - 0.56F, 0.82F, -1.24F, hx + 0.56F, 0.90F, -0.26F, roofLight);
+            // Louver intake face
+            drawBox(pose, rad,  hx - 0.40F, 0.24F, -1.22F, hx + 0.40F, 0.72F, -0.28F, roofLight);
+        }
+
+        // 2. Central Brushed-Aluminum Cleanroom Air Duct Bridge & Plenums
+        drawBox(pose, duct, -0.56F, 0.36F, -0.92F,  0.56F, 0.72F, -0.58F, roofLight);
+        drawBox(pose, dark, -0.18F, 0.00F, -0.96F,  0.18F, 0.76F, -0.54F, roofLight);
+        // Forward supply duct branching to central chilled-water unit
+        drawBox(pose, duct, -0.24F, 0.24F, -0.58F,  0.24F, 0.56F,  0.48F, roofLight);
+        drawBox(pose, dark, -0.28F, 0.22F, -0.12F,  0.28F, 0.58F, -0.02F, roofLight);
+
+        // 3. Front-center Finned Chilled-Water Cooling Rack / Radiator Manifold
+        drawBox(pose, dark, -1.16F, 0.00F,  0.42F,  1.16F, 0.14F,  1.24F, roofLight);
+        drawBox(pose, hepa, -1.10F, 0.14F,  0.48F,  1.10F, 0.54F,  1.18F, roofLight);
+        drawBox(pose, rad,  -1.02F, 0.18F,  0.45F,  1.02F, 0.48F,  1.21F, roofLight);
+        // Twin circular-style fan shrouds on top of chiller rack
+        drawBox(pose, dark, -0.78F, 0.54F,  0.56F, -0.22F, 0.68F,  1.10F, roofLight);
+        drawBox(pose, dark,  0.22F, 0.54F,  0.56F,  0.78F, 0.68F,  1.10F, roofLight);
+        drawBox(pose, duct, -0.68F, 0.66F,  0.66F, -0.32F, 0.72F,  1.00F, roofLight);
+        drawBox(pose, duct,  0.32F, 0.66F,  0.66F,  0.68F, 0.72F,  1.00F, roofLight);
     }
 
     private static void drawBox(

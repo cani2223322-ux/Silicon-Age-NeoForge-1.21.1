@@ -104,6 +104,7 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
     private final GuiBigSC.ClearArmState clearArm = new GuiBigSC.ClearArmState();
     private final AdvFactoryLinesViewSC advLinesView = new AdvFactoryLinesViewSC();
     private final ChemFactoryLinesViewSC chemLinesView = new ChemFactoryLinesViewSC();
+    private final ElecFactoryChainViewSC elecChainView = new ElecFactoryChainViewSC();
 
     private int zoomStage = -1; // -1 = whole cutaway, 0..3 = zoomed into stage
     private int selectedLayer = -1;
@@ -349,6 +350,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         }
         if (menu.getPlantKind() == PlantKind.CHEMISTRY) {
             chemLinesView.render(g, font, menu, x, y, sx, sy, sw, sh, rx, ry, anim,
+                    hasShiftDown(), lines -> hoverLines = lines);
+            return;
+        }
+        if (menu.getPlantKind() == PlantKind.ELECTRONICS) {
+            elecChainView.render(g, font, menu, x, y, sx, sy, sw, sh, rx, ry, anim,
                     hasShiftDown(), lines -> hoverLines = lines);
             return;
         }
@@ -892,10 +898,20 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             case ORES -> TANKS_ORES;
             case ORES_ADV -> TANKS_ORES_ADV;
             case CHEMISTRY -> TANKS_CHEM;
-            case ELECTRONICS -> TANKS_ELEC;
+            case ELECTRONICS -> elecTankSpecsWithActiveDopant();
             case ELECTRONICS_ADV -> TANKS_ELEC_ADV;
             case CHEMISTRY_ADV -> new TankSpec[0];
         };
+    }
+
+    private TankSpec[] elecTankSpecsWithActiveDopant() {
+        TankSpec[] arr = TANKS_ELEC.clone();
+        if (findSnapshotIndex("siliconage:ph3") >= 0) {
+            arr[6] = new TankSpec("siliconage:ph3", "PH3", 0xFFD8A8D8);
+        } else if (findSnapshotIndex("siliconage:ash3") >= 0) {
+            arr[6] = new TankSpec("siliconage:ash3", "AsH3", 0xFFD8D0A0);
+        }
+        return arr;
     }
 
     private int findSnapshotIndex(String fluidId) {
@@ -1103,6 +1119,10 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             "Дробилка", "Промывщик", "Центриф.", "Печь",
             "Обжиг", "Электрол.", "Реактор", "Доменная"
     };
+    private static final String[] BUILD_ELEC_KINDS = {
+            "Пила", "Окисление", "Фоторез.", "Степпер",
+            "Травление", "Имплант.", "Напылит.", "Диск"
+    };
 
     private void drawBuildTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
         int side = menu.getPlantKind().footprintSide();
@@ -1262,6 +1282,16 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                         BUILD_ADV_KINDS[k] + ": " + cnt);
             }
             ly += 46;
+        } else if (menu.getPlantKind() == PlantKind.ELECTRONICS) {
+            int half = (rw - 10) / 2;
+            for (int k = 0; k < BlockEntityFactoryControllerSC.ELEC_KINDS; k++) {
+                int cnt = menu.getElecKindCount(k);
+                int colX = rx0 + 5 + (k % 2) * half;
+                int rowY = ly + (k / 2) * 11;
+                drawBuildCheck(g, colX, rowY, half - 2, cnt > 0, true,
+                        BUILD_ELEC_KINDS[k] + ": " + cnt);
+            }
+            ly += 46;
         } else {
             for (int s = 0; s < 4; s++) {
                 int cnt = menu.getStageCount(s);
@@ -1385,10 +1415,13 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             } else if (clickedTab == FactoryMenu.TAB_CHAIN && menu.getPlantKind() == PlantKind.CHEMISTRY) {
                 chemLinesView.resetToGrid();
                 return true;
+            } else if (clickedTab == FactoryMenu.TAB_CHAIN && menu.getPlantKind() == PlantKind.ELECTRONICS) {
+                elecChainView.resetToChain();
+                return true;
             }
         }
 
-        // 2b. ORES_ADV Variant 3 & CHEMISTRY Variant 5 clicks
+        // 2b. ORES_ADV V3, CHEMISTRY V5 & ELECTRONICS V1 clicks
         if (menu.getPlantKind() == PlantKind.ORES_ADV
                 && menu.getActiveTab() == FactoryMenu.TAB_CHAIN
                 && zoomStage < 0 && !advLinesView.isInStandardOreScheme()) {
@@ -1399,6 +1432,12 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         if (menu.getPlantKind() == PlantKind.CHEMISTRY
                 && menu.getActiveTab() == FactoryMenu.TAB_CHAIN) {
             if (chemLinesView.mouseClicked(rx, ry)) {
+                return true;
+            }
+        }
+        if (menu.getPlantKind() == PlantKind.ELECTRONICS
+                && menu.getActiveTab() == FactoryMenu.TAB_CHAIN) {
+            if (elecChainView.mouseClicked(rx, ry)) {
                 return true;
             }
         }

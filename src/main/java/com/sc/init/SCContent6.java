@@ -113,7 +113,8 @@ public final class SCContent6 {
                 .strength(5.0F, 6.0F)
                 .sound(SoundType.METAL)
                 .requiresCorrectToolForDrops();
-        if (kind == PlantKind.ORES || kind == PlantKind.ORES_ADV || kind == PlantKind.CHEMISTRY) {
+        if (kind == PlantKind.ORES || kind == PlantKind.ORES_ADV
+                || kind == PlantKind.CHEMISTRY || kind == PlantKind.ELECTRONICS) {
             props = props.noOcclusion();
         }
         if (part == PlantPartKind.CONTROLLER) {

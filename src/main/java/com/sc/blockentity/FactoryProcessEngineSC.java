@@ -110,7 +110,7 @@ public final class FactoryProcessEngineSC {
     }
 
     private static boolean hot(MachineType t) {
-        return t == MachineType.STEPPER || t == MachineType.ION_IMPLANTER;
+        return t == MachineType.STEPPER || t == MachineType.STEPPER_EV || t == MachineType.ION_IMPLANTER;
     }
 
     private static final class Engine {
@@ -118,7 +118,7 @@ public final class FactoryProcessEngineSC {
         final ServerLevel level;
         final PlantKind kind;
         final CompoundTag data;
-        final boolean ores, oresAdv, electronics, chemBasic;
+        final boolean ores, oresAdv, electronics, chemBasic, elecBasic;
         final int invSlots = BlockEntityFactoryControllerSC.TOTAL_SLOTS;
         final List<ItemStack> stock = new ArrayList<>();
         final List<RecipeHolder<MachineRecipe>> recipes;
@@ -138,6 +138,7 @@ public final class FactoryProcessEngineSC {
             oresAdv = kind == PlantKind.ORES_ADV;
             electronics = kind == PlantKind.ELECTRONICS || kind == PlantKind.ELECTRONICS_ADV;
             chemBasic = kind == PlantKind.CHEMISTRY;
+            elecBasic = kind == PlantKind.ELECTRONICS;
             int h = 0;
             for (var s : ctl.getStations()) {
                 if (!kind.allowedInteriorMachines().contains(s.type())) continue;
@@ -198,9 +199,11 @@ public final class FactoryProcessEngineSC {
                             && countInWork("coke") + countInWork("dust_carbon") >= 16) continue;
                     int chemLine = chemBasic ? classifyChemRecipeLine(t, r) : -1;
                     if (chemBasic && !isChemRecipeAllowed(t, r, chemLine)) continue;
+                    if (elecBasic && !isElecRecipeAllowed(t, r)) continue;
                     Plan p = new Plan(index, holder.id().toString(), r.ticks(), t);
                     p.advLine = advLine;
                     p.chemLine = chemLine;
+                    p.elecNode = elecBasic ? elecNodeFor(t, r) : -1;
                     if (!p.match(r, 0, new boolean[stock.size()])) continue;
                     p.consume(r.fluidInputA());
                     p.consume(r.fluidInputB());
@@ -216,6 +219,7 @@ public final class FactoryProcessEngineSC {
                         var scrap = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(
                                 SiliconAgeMod.MODID, "dust_scrap"));
                         p.out.add(new ItemStack(scrap));
+                        p.defected = true;
                     } else {
                         for (var item : r.itemOutputs()) p.route(item);
                         for (var b : r.byproducts())
@@ -350,6 +354,48 @@ public final class FactoryProcessEngineSC {
                 return advLineActive(line) || advLineActive(BlockEntityFactoryControllerSC.LINE_ORES);
             }
             return advLineActive(line);
+        }
+
+        private boolean isElecRecipeAllowed(MachineType mt, MachineRecipe r) {
+            if (!elecBasic) return true;
+            if (mt == MachineType.WIRE_SAW && ctl.isElecOrderDone()) return false;
+            for (var o : r.itemOutputs()) {
+                if (id(o).equals("hfo2_die")) return false;
+            }
+            return true;
+        }
+
+        private int elecNodeFor(MachineType mt, MachineRecipe r) {
+            return switch (mt) {
+                case WIRE_SAW -> BlockEntityFactoryControllerSC.EN_SAW;
+                case OXIDATION_FURNACE -> {
+                    for (var o : r.itemOutputs()) {
+                        if (id(o).contains("annealed")) yield BlockEntityFactoryControllerSC.EN_ANNEAL;
+                    }
+                    yield BlockEntityFactoryControllerSC.EN_OXIDIZE;
+                }
+                case PHOTORESIST_COATER -> BlockEntityFactoryControllerSC.EN_RESIST;
+                case STEPPER, STEPPER_EV -> BlockEntityFactoryControllerSC.EN_EXPOSE;
+                case ETCHING_BATH -> BlockEntityFactoryControllerSC.EN_ETCH;
+                case ION_IMPLANTER -> BlockEntityFactoryControllerSC.EN_IMPLANT;
+                case SPUTTERER -> BlockEntityFactoryControllerSC.EN_SPUTTER;
+                case DICING_SAW -> BlockEntityFactoryControllerSC.EN_DICE;
+                default -> -1;
+            };
+        }
+
+        private int classifyElecItemNode(ItemStack st) {
+            String p = id(st);
+            if (p.endsWith("si_ingot") || p.endsWith("gaas_ingot")) return BlockEntityFactoryControllerSC.EN_SAW;
+            if (p.endsWith("si_wafer") || p.endsWith("gaas_wafer")) return BlockEntityFactoryControllerSC.EN_OXIDIZE;
+            if (p.contains("oxidized_wafer")) return BlockEntityFactoryControllerSC.EN_RESIST;
+            if (p.contains("coated_wafer")) return BlockEntityFactoryControllerSC.EN_EXPOSE;
+            if (p.contains("exposed_wafer")) return BlockEntityFactoryControllerSC.EN_ETCH;
+            if (p.contains("etched_wafer")) return BlockEntityFactoryControllerSC.EN_IMPLANT;
+            if (p.contains("doped_wafer")) return BlockEntityFactoryControllerSC.EN_ANNEAL;
+            if (p.contains("annealed_wafer")) return BlockEntityFactoryControllerSC.EN_SPUTTER;
+            if (p.contains("metallized_wafer")) return BlockEntityFactoryControllerSC.EN_DICE;
+            return -1;
         }
 
         private boolean chemLineNeedsMore(int line) {
@@ -623,8 +669,10 @@ public final class FactoryProcessEngineSC {
         boolean intermediate(ItemStack item, MachineType source) {
             String name = id(item);
             if (electronics) {
-                if (name.equals("die")) return kind == PlantKind.ELECTRONICS_ADV
-                        && !ctl.isLineEnabled(0) && hasDownstreamRecipe(item, source);
+                if (name.equals("silicon_material_die") || name.equals("die")) {
+                    return kind == PlantKind.ELECTRONICS_ADV
+                            && !ctl.isLineEnabled(0) && hasDownstreamRecipe(item, source);
+                }
                 boolean candidate = name.endsWith("_wafer") || name.startsWith("lead_frame")
                         || name.equals("compound") || name.equals("ceramic_package");
                 return candidate && hasDownstreamRecipe(item, source);
@@ -674,11 +722,11 @@ public final class FactoryProcessEngineSC {
         }
 
         void publishTelemetry(int activeStage, int activePct, ItemStack activeSample, boolean runningNow) {
-            publishTelemetry(activeStage, activePct, activeSample, runningNow, -1, -1, -1, 0);
+            publishTelemetry(activeStage, activePct, activeSample, runningNow, -1, -1, -1, -1, 0);
         }
 
         void publishTelemetry(int activeStage, int activePct, ItemStack activeSample, boolean runningNow,
-                              int activeKind, int activeAdvLine, int activeChemLine, long activeEuPerTick) {
+                              int activeKind, int activeAdvLine, int activeChemLine, int activeElecNode, long activeEuPerTick) {
             int[] progress = new int[4];
             int[] queue = new int[4];
             boolean[] running = new boolean[4];
@@ -880,6 +928,41 @@ public final class FactoryProcessEngineSC {
                 }
                 ctl.updateChemTelemetry(cStates, needEu);
             }
+
+            if (elecBasic) {
+                int[] nProg = new int[BlockEntityFactoryControllerSC.ELEC_NODES];
+                int[] nQueue = new int[BlockEntityFactoryControllerSC.ELEC_NODES];
+                boolean[] nRun = new boolean[BlockEntityFactoryControllerSC.ELEC_NODES];
+                if (activeElecNode >= 0 && activeElecNode < BlockEntityFactoryControllerSC.ELEC_NODES) {
+                    nProg[activeElecNode] = Math.clamp(activePct, 0, 100);
+                    nRun[activeElecNode] = runningNow;
+                }
+                int ingotsLeft = 0;
+                for (int i = 0; i < stock.size(); i++) {
+                    ItemStack st = stock.get(i);
+                    if (st.isEmpty() || (i >= 12 && i < BlockEntityFactoryControllerSC.REAGENT_START)) continue;
+                    int en = classifyElecItemNode(st);
+                    if (en >= 0 && en < nQueue.length) {
+                        nQueue[en] += st.getCount();
+                        if (en == BlockEntityFactoryControllerSC.EN_SAW) ingotsLeft += st.getCount();
+                    }
+                }
+                int needRad = 0;
+                int hotMask = 0;
+                for (var st : ctl.getStations()) {
+                    if (hot(st.type()) && st.heatSinks() == 0) {
+                        needRad += 2;
+                        if (ctl.getRadiatorCount() < needRad) {
+                            int ek = BlockEntityFactoryControllerSC.elecKindFor(st.type());
+                            if (ek >= 0) hotMask |= 1 << ek;
+                        }
+                    }
+                }
+                int dopant = chemFluidAmount("bcl3") > 0 ? 1
+                        : chemFluidAmount("ph3") > 0 ? 2
+                        : chemFluidAmount("ash3") > 0 ? 3 : 0;
+                ctl.updateElecTelemetry(nProg, nQueue, nRun, needRad, hotMask, dopant, ingotsLeft);
+            }
         }
 
         private int classifyAdvKind(ItemStack st, int advLine) {
@@ -964,6 +1047,8 @@ public final class FactoryProcessEngineSC {
             ItemStack sampleInput = ItemStack.EMPTY;
             int advLine = -1;
             int chemLine = -1;
+            int elecNode = -1;
+            boolean defected = false;
             int catalyst = data.getInt(CAT);
             long eu = 8;
 
@@ -1093,7 +1178,7 @@ public final class FactoryProcessEngineSC {
                 int kIdx = BlockEntityFactoryControllerSC.advKindFor(type);
                 long euTick = eu * advance;
                 if (!ctl.spendEnergy(euTick)) {
-                    publishTelemetry(stIdx, ticks > 0 ? progress * 100 / ticks : 0, sampleInput, false, kIdx, advLine, chemLine, euTick);
+                    publishTelemetry(stIdx, ticks > 0 ? progress * 100 / ticks : 0, sampleInput, false, kIdx, advLine, chemLine, elecNode, euTick);
                     return false;
                 }
                 data.putString(JOB, key);
@@ -1101,7 +1186,7 @@ public final class FactoryProcessEngineSC {
                 data.putInt(PROG, nextProg);
                 ctl.setChanged();
                 if (nextProg < ticks) {
-                    publishTelemetry(stIdx, ticks > 0 ? nextProg * 100 / ticks : 100, sampleInput, true, kIdx, advLine, chemLine, euTick);
+                    publishTelemetry(stIdx, ticks > 0 ? nextProg * 100 / ticks : 100, sampleInput, true, kIdx, advLine, chemLine, elecNode, euTick);
                     return true;
                 }
                 var inv = ctl.getItemInventory();
@@ -1133,13 +1218,25 @@ public final class FactoryProcessEngineSC {
                         ctl.recordLineMade(advLine, 1);
                     }
                 }
+                if (elecBasic) {
+                    if (defected) {
+                        ctl.recordElecLost(1);
+                    } else {
+                        int dies = 0;
+                        for (var o : out) {
+                            String p = id(o);
+                            if (p.equals("silicon_material_die") || p.equals("die")) dies += o.getCount();
+                        }
+                        if (dies > 0) ctl.recordElecMade(dies);
+                    }
+                }
                 data.putInt(CAT, catalyst);
                 data.putInt(PROG, 0);
                 data.putLong(SEQ, data.getLong(SEQ) + 1);
                 data.putInt(CURSOR, index + 1);
                 ctl.addProcessed(1L);
                 ctl.setChanged();
-                publishTelemetry(stIdx, 100, sampleInput, true, kIdx, advLine, chemLine, euTick);
+                publishTelemetry(stIdx, 100, sampleInput, true, kIdx, advLine, chemLine, elecNode, euTick);
                 return true;
             }
         }

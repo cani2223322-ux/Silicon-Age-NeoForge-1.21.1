@@ -61,7 +61,8 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             wallSprites[mask] = atlas.apply(wId);
             roofSprites[mask] = atlas.apply(rId);
         }
-        if (plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.CHEMISTRY) {
+        if (plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.CHEMISTRY
+                || plantKind == PlantKind.ELECTRONICS) {
             String base = "block/factory_ctm/" + prefix + "/";
             advExtraSprites[0] = atlas.apply(SiliconAgeMod.id(base + "wall_win_mid"));
             advExtraSprites[1] = atlas.apply(SiliconAgeMod.id(base + "wall_win_left"));
@@ -88,7 +89,9 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             @NotNull ModelData modelData
     ) {
         int[] masks = new int[6];
-        boolean useExtras = plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.CHEMISTRY;
+        boolean useExtras = plantKind == PlantKind.ORES_ADV
+                || plantKind == PlantKind.CHEMISTRY
+                || plantKind == PlantKind.ELECTRONICS;
         int[] extras = useExtras ? new int[6] : null;
         int belowCount = 0;
         int aboveCount = 0;
