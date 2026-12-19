@@ -242,6 +242,9 @@ public final class Phase6GameTestsSC {
         var c = build(h, PlantKind.ELECTRONICS_ADV, 5, EUV_LITHOGRAPH, PACKAGER);
         check(h, c.getRadiatorCount() >= 2, "Missing radiators");
         if (c.isLineEnabled(0)) c.toggleLine(0);
+        if (!c.isLineEnabled(BlockEntityFactoryControllerSC.EADV_PROCESSOR)) {
+            c.toggleLine(BlockEntityFactoryControllerSC.EADV_PROCESSOR);
+        }
         var inv = c.getItemInventory();
         Item mask = item(h, "euv_mask");
         put(h, inv, 24, mask, 1);
@@ -791,6 +794,154 @@ public final class Phase6GameTestsSC {
                 "CHEMISTRY parallel plant did not produce photoresist/hf/bcl3");
         check(h, chemMaxStages >= 3, "CHEMISTRY must run >=3 stages in parallel, got " + chemMaxStages);
         check(h, chemMaxLines >= 2, "CHEMISTRY must run >=2 chemical lines in parallel, got " + chemMaxLines);
+
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void elecAdvPlantAllSixLinesParallelCreativeFluidAndLit(GameTestHelper h) {
+        // 0. Freshly placed ELECTRONICS_ADV controller must start powered OFF with 1.7.10 default mask 0b001111
+        BlockPos freshPos = new BlockPos(0, 8, 0);
+        h.setBlock(freshPos, part(PlantKind.ELECTRONICS_ADV, CONTROLLER).defaultBlockState()
+                .setValue(BlockFactoryPartSC.FACING, Direction.NORTH));
+        var fresh = (BlockEntityFactoryControllerSC) h.getLevel().getBlockEntity(h.absolutePos(freshPos));
+        check(h, fresh != null && !fresh.isPowerOn()
+                && fresh.isLineEnabled(0) && fresh.isLineEnabled(1)
+                && fresh.isLineEnabled(2) && fresh.isLineEnabled(3)
+                && !fresh.isLineEnabled(4) && !fresh.isLineEnabled(5),
+                "ELECTRONICS_ADV must start OFF with canonical 1.7.10 default lines (0..3 ON, 4..5 OFF)");
+        h.setBlock(freshPos, Blocks.AIR);
+
+        // 1. Build 7x3x7 ELECTRONICS_ADV with all 13 machine types + 4 radiators + FLUID_HATCH + CreativeFluidGenerator
+        var c = build(h, PlantKind.ELECTRONICS_ADV, 1,
+                WIRE_SAW, OXIDATION_FURNACE, PHOTORESIST_COATER, STEPPER_EV,
+                ETCHING_BATH, ION_IMPLANTER, SPUTTERER, DICING_SAW,
+                ROLLING_MACHINE, CHEM_REACTOR, PACKAGER, PACKAGER, KILN, EUV_LITHOGRAPH);
+        BlockPos hatchRel = new BlockPos(4, 2, 0);
+        BlockPos fluidGenRel = new BlockPos(4, 2, -1);
+        h.setBlock(hatchRel, part(PlantKind.ELECTRONICS_ADV, FLUID_HATCH));
+        h.setBlock(fluidGenRel, SCContent3.CREATIVE_FLUID_GENERATOR.get());
+        c.scanStructure(h.getLevel());
+        check(h, c.isFormed() && c.getRadiatorCount() >= 4, "ELECTRONICS_ADV must form with >=4 radiators");
+
+        c.setPowerOn(false);
+        tick(c);
+        for (int k = 0; k < BlockEntityFactoryControllerSC.EADV_KINDS; k++) {
+            check(h, c.getEAdvKindCount(k) >= 1, "ELECTRONICS_ADV kind " + k + " missing while OFF");
+        }
+        check(h, c.getElecNeedRadiators() == 4, "Expected 4 radiators needed for Stepper EV + Implanter");
+
+        // Verify LIT OFF -> ON
+        BlockPos wallSample = c.getBoxOrigin().offset(1, 1, 0);
+        check(h, c.getLevel().getBlockState(wallSample).hasProperty(BlockFactoryPartSC.LIT)
+                && !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "ELECTRONICS_ADV casing must be dark while OFF");
+
+        c.setPowerOn(true);
+        c.setEnergyStoredDirect(c.getMaxEnergyStored());
+        tick(c);
+        check(h, c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "ELECTRONICS_ADV casing must illuminate when ON");
+
+        // Verify CreativeFluidGenerator MODE_ALL_REAGENTS fills ALL 8 canonical fluids (WATER + 6 + KRYPTON!)
+        var fluidGen = (com.sc.blockentity.BlockEntityCreativeFluidGeneratorSC)
+                h.getLevel().getBlockEntity(h.absolutePos(fluidGenRel));
+        check(h, fluidGen != null, "Missing CreativeFluidGenerator BE");
+        fluidGen.setMode(com.sc.blockentity.BlockEntityCreativeFluidGeneratorSC.MODE_ALL_REAGENTS);
+        fluidGen.setPowerOn(true);
+        for (int t = 0; t < 30; t++) fluidGen.serverTick();
+        check(h, c.getFluidAmount(Fluids.WATER) >= 16_000
+                && c.getFluidAmount(fluid(h, "oxygen")) >= 16_000
+                && c.getFluidAmount(fluid(h, "argon")) >= 16_000
+                && c.getFluidAmount(fluid(h, "photoresist")) >= 16_000
+                && c.getFluidAmount(fluid(h, "developer")) >= 16_000
+                && c.getFluidAmount(fluid(h, "hf")) >= 16_000
+                && c.getFluidAmount(fluid(h, "bcl3")) >= 16_000
+                && c.getFluidAmount(fluid(h, "krypton")) >= 16_000,
+                "CreativeFluidGenerator must fill WATER + all 7 ELECTRONICS_ADV gases including Krypton");
+
+        // Verify Store tab exposes 8 working + 8 spare tool slots
+        var pInv = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL).getInventory();
+        var menu = new com.sc.menu.FactoryMenu(SCContent6.FACTORY_MENU.get(), 3, pInv, c);
+        menu.setClientTab(com.sc.menu.FactoryMenu.TAB_STORE);
+        check(h, menu.getSlot(com.sc.menu.FactoryMenu.TOOL_START + 7).isActive()
+                && menu.getSlot(com.sc.menu.FactoryMenu.SPARE_TOOL_START + 7).isActive(),
+                "ELECTRONICS_ADV Store tab must expose 8 working + 8 spare tool slots");
+
+        // Enable HfO2 (4) and Processors (5) so ALL 6 lines run simultaneously!
+        c.toggleLine(BlockEntityFactoryControllerSC.EADV_HFO2);
+        c.toggleLine(BlockEntityFactoryControllerSC.EADV_PROCESSOR);
+        c.changeEAdvOrder(BlockEntityFactoryControllerSC.EADV_TRANSISTOR, 16);
+        check(h, c.getEAdvLineOrder(BlockEntityFactoryControllerSC.EADV_TRANSISTOR) == 16, "EAdv order +16 failed");
+        c.changeEAdvOrder(BlockEntityFactoryControllerSC.EADV_TRANSISTOR, -16);
+        check(h, c.getEAdvLineOrder(BlockEntityFactoryControllerSC.EADV_TRANSISTOR) == 0, "EAdv order reset failed");
+
+        var inv = c.getItemInventory();
+        put(h, inv, 24, item(h, "diamond_wire"), 1);
+        put(h, inv, 25, item(h, "photomask"), 1);
+        put(h, inv, BlockEntityFactoryControllerSC.SPARE_TOOL_START + 1, item(h, "photomask"), 1);
+        put(h, inv, 26, item(h, "sputter_target_copper"), 1);
+        put(h, inv, 27, item(h, "diamond_blade"), 1);
+        put(h, inv, 28, item(h, "mold_lead_frame_3"), 1);
+        put(h, inv, 29, item(h, "mold_lead_frame_16"), 1);
+        put(h, inv, 30, item(h, "mold_lead_frame_40"), 1);
+        put(h, inv, 31, item(h, "euv_mask"), 1);
+
+        // Feed raw materials including VANILLA copper_ingot!
+        put(h, inv, 0, item(h, "silicon_material_si_ingot"), 32);
+        put(h, inv, 1, Items.COPPER_INGOT, 64);
+        put(h, inv, 2, item(h, "polymer_plate"), 32);
+        put(h, inv, 3, item(h, "dust_aluminium_oxide"), 64);
+        put(h, inv, 4, item(h, "dust_hafnium"), 16);
+
+        Item die = item(h, "silicon_material_die");
+        Item transistor = item(h, "silicon_material_transistor");
+        Item memory = item(h, "silicon_material_memory_chip");
+        Item controllerItem = item(h, "silicon_material_controller");
+        Item hfo2 = item(h, "hfo2_die");
+        Item processor = item(h, "silicon_material_processor");
+        Item copperBlock = item(h, "metal_block_copper");
+
+        int maxParallelNodes = 0;
+        int maxParallelLines = 0;
+        for (int step = 0; step < 12_000; step++) {
+            if (step % 40 == 0) fluidGen.serverTick();
+            c.setEnergyStoredDirect(c.getMaxEnergyStored());
+            tick(c);
+            int runN = 0;
+            for (int n = 0; n < BlockEntityFactoryControllerSC.EADV_NODES; n++) {
+                if (c.isEAdvNodeRunning(n)) runN++;
+            }
+            if (runN > maxParallelNodes) maxParallelNodes = runN;
+            int runL = 0;
+            for (int l = 0; l < BlockEntityFactoryControllerSC.EADV_LINES; l++) {
+                if (c.getEAdvLineState(l) == BlockEntityFactoryControllerSC.L_WORK) runL++;
+            }
+            if (runL > maxParallelLines) maxParallelLines = runL;
+            if (output(inv, die) >= 0
+                    && output(inv, transistor) >= 0
+                    && output(inv, memory) >= 0
+                    && output(inv, controllerItem) >= 0
+                    && output(inv, hfo2) >= 0
+                    && output(inv, processor) >= 0) {
+                break;
+            }
+        }
+
+        check(h, output(inv, die) >= 0, "ELECTRONICS_ADV missed silicon_material_die");
+        check(h, output(inv, transistor) >= 0, "ELECTRONICS_ADV missed silicon_material_transistor");
+        check(h, output(inv, memory) >= 0, "ELECTRONICS_ADV missed silicon_material_memory_chip");
+        check(h, output(inv, controllerItem) >= 0, "ELECTRONICS_ADV missed silicon_material_controller");
+        check(h, output(inv, hfo2) >= 0, "ELECTRONICS_ADV missed hfo2_die");
+        check(h, output(inv, processor) >= 0, "ELECTRONICS_ADV missed silicon_material_processor");
+        check(h, output(inv, copperBlock) < 0, "ELECTRONICS_ADV Rolling Machine must NOT press copper into metal_block_copper!");
+        check(h, maxParallelNodes >= 4, "ELECTRONICS_ADV must run >=4 nodes in parallel, got " + maxParallelNodes);
+        check(h, maxParallelLines >= 3, "ELECTRONICS_ADV must run >=3 lines in parallel, got " + maxParallelLines);
+
+        c.setPowerOn(false);
+        tick(c);
+        check(h, !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "ELECTRONICS_ADV casing must turn dark when switched OFF");
 
         h.succeed();
     }

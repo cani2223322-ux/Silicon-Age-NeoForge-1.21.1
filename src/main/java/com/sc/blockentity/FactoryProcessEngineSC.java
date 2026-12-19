@@ -138,15 +138,16 @@ public final class FactoryProcessEngineSC {
         return switch (kind) {
             case ELECTRONICS, ELECTRONICS_ADV -> switch (type) {
                 case PACKAGER -> 110;
+                case EUV_LITHOGRAPH -> 105; // Takes metallized wafers for Processors before Dicing Saw
                 case DICING_SAW -> 100;
                 case SPUTTERER -> 90;
-                case OXIDATION_FURNACE -> 80; // Anneals downstream doped wafers before oxidizing new ones
+                case OXIDATION_FURNACE -> 80; // Runs HfO2 & Anneal before Oxidize
                 case ION_IMPLANTER -> 70;
                 case ETCHING_BATH -> 60;
-                case EUV_LITHOGRAPH, STEPPER_EV, STEPPER -> 50;
+                case STEPPER_EV, STEPPER -> 50;
                 case PHOTORESIST_COATER -> 40;
                 case CHEM_REACTOR -> 35;
-                case ROLLING_MACHINE, KILN -> 20;
+                case ROLLING_MACHINE, KILN -> 25;
                 case WIRE_SAW -> 10;
                 default -> 5;
             };
@@ -307,7 +308,7 @@ public final class FactoryProcessEngineSC {
         final ServerLevel level;
         final PlantKind kind;
         final CompoundTag data;
-        final boolean ores, oresAdv, electronics, chemBasic, elecBasic;
+        final boolean ores, oresAdv, electronics, chemBasic, elecBasic, elecAdv;
         final int invSlots = BlockEntityFactoryControllerSC.TOTAL_SLOTS;
         final List<ItemStack> stock = new ArrayList<>();
         final List<RecipeHolder<MachineRecipe>> recipes;
@@ -332,6 +333,7 @@ public final class FactoryProcessEngineSC {
             electronics = kind == PlantKind.ELECTRONICS || kind == PlantKind.ELECTRONICS_ADV;
             chemBasic = kind == PlantKind.CHEMISTRY;
             elecBasic = kind == PlantKind.ELECTRONICS;
+            elecAdv = kind == PlantKind.ELECTRONICS_ADV;
             int h = 0;
             for (var s : ctl.getStations()) {
                 if (!kind.allowedInteriorMachines().contains(s.type())) continue;
@@ -517,10 +519,11 @@ public final class FactoryProcessEngineSC {
             ItemStack[] stSample = {ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY};
             int[] kProg = new int[BlockEntityFactoryControllerSC.ADV_KINDS];
             boolean[] kRun = new boolean[BlockEntityFactoryControllerSC.ADV_KINDS];
-            int[] nProg = new int[BlockEntityFactoryControllerSC.ELEC_NODES];
-            boolean[] nRun = new boolean[BlockEntityFactoryControllerSC.ELEC_NODES];
+            int[] nProg = new int[BlockEntityFactoryControllerSC.EADV_NODES];
+            boolean[] nRun = new boolean[BlockEntityFactoryControllerSC.EADV_NODES];
             int activeAdvMask = 0;
             int activeChemMask = 0;
+            int activeEAdvMask = 0;
             long totalEuTick = 0L;
             long neededEuTick = 0L;
             boolean anyWorked = false;
@@ -585,11 +588,14 @@ public final class FactoryProcessEngineSC {
                     if (pct >= nProg[job.elecNode]) nProg[job.elecNode] = pct;
                     if (ranThisTick) nRun[job.elecNode] = true;
                 }
+                if (elecAdv && ranThisTick) {
+                    activeEAdvMask |= eAdvLineMaskForNode(job.elecNode);
+                }
             }
 
             persistBuffers();
             publishTelemetry(stProg, stRun, stSample, kProg, kRun, activeAdvMask, activeChemMask,
-                    nProg, nRun, Math.max(totalEuTick, neededEuTick), anyWorked);
+                    nProg, nRun, activeEAdvMask, Math.max(totalEuTick, neededEuTick), anyWorked);
             return anyWorked;
         }
 
@@ -667,6 +673,15 @@ public final class FactoryProcessEngineSC {
                     }
                     if (dies > 0) ctl.recordElecMade(dies);
                 }
+            } else if (elecAdv) {
+                if (job.defected) {
+                    ctl.recordElecLost(1);
+                } else {
+                    for (var o : finalOut) {
+                        int el = eAdvLineOfProduct(o);
+                        if (el >= 0) ctl.recordEAdvMade(el, o.getCount());
+                    }
+                }
             }
             ctl.addProcessed(1L);
             ctl.setChanged();
@@ -736,6 +751,7 @@ public final class FactoryProcessEngineSC {
             List<RecipeHolder<MachineRecipe>> baseList = cachedByMachine.get(t);
             if (baseList == null || baseList.isEmpty()) return false;
             if (elecBasic && t == MachineType.WIRE_SAW && !canCutMoreWafers()) return false;
+            if (elecAdv && t == MachineType.WIRE_SAW && !canCutMoreWafersAdv()) return false;
 
             List<RecipeHolder<MachineRecipe>> list = baseList;
             if ((chemBasic || kind == PlantKind.CHEMISTRY_ADV) && baseList.size() > 1) {
@@ -744,6 +760,26 @@ public final class FactoryProcessEngineSC {
                 list.sort(Comparator.comparingInt(h -> {
                     String fa = fluidPath(h.value().fluidOutputA());
                     return fa.isEmpty() ? Integer.MAX_VALUE : chemFluidWithPending(fa);
+                }));
+            } else if (elecAdv && (t == MachineType.ROLLING_MACHINE || t == MachineType.PACKAGER) && baseList.size() > 1) {
+                // Balance parallel Rolling Machines (3 frame sizes) and Packagers (4 chip products) fairly across active lines!
+                list = new ArrayList<>(baseList);
+                list.sort(Comparator.comparingInt(h -> {
+                    if (h.value().itemOutputs().isEmpty()) return Integer.MAX_VALUE;
+                    ItemStack out = h.value().itemOutputs().get(0);
+                    String p = id(out);
+                    if (t == MachineType.ROLLING_MACHINE) {
+                        return countInWork(p) + pendingItemCounts.getOrDefault(p, 0);
+                    }
+                    int el = eAdvLineOfProduct(out);
+                    int activeOf = 0;
+                    for (ActiveJob aj : activeJobs.values()) {
+                        if (aj.type == MachineType.PACKAGER && !aj.outputs.isEmpty() && id(aj.outputs.get(0)).equals(p)) {
+                            activeOf++;
+                        }
+                    }
+                    int rate = el >= 0 ? ctl.getEAdvLineRate(el) : 0;
+                    return activeOf * 1000 + rate;
                 }));
             }
 
@@ -756,6 +792,7 @@ public final class FactoryProcessEngineSC {
                 int chemLine = chemBasic ? classifyChemRecipeLine(t, r) : -1;
                 if (chemBasic && !isChemRecipeAllowed(t, r, chemLine)) continue;
                 if (elecBasic && !isElecRecipeAllowed(t, r)) continue;
+                if (elecAdv && !isElecAdvRecipeAllowed(t, r)) continue;
 
                 // Support 1.7.10 per-wafer oxidation fallback when 1..5 si_wafer remain (prevents stranded wafers)
                 boolean singleWaferOxFallback = false;
@@ -864,7 +901,14 @@ public final class FactoryProcessEngineSC {
                     finalJobOutputs.add(new ItemStack(scrap));
                 } else {
                     for (var item : r.itemOutputs()) {
-                        finalJobOutputs.add(singleWaferOxFallback ? item.copyWithCount(1) : item.copy());
+                        ItemStack produced = singleWaferOxFallback ? item.copyWithCount(1) : item.copy();
+                        // 1.7.10 ELECTRONICS_ADV canon bonus: Dicing Saw yields 10 dies per wafer instead of 8!
+                        if (elecAdv && t == MachineType.DICING_SAW
+                                && (id(produced).equals("silicon_material_die") || id(produced).equals("die"))
+                                && produced.getCount() == 8) {
+                            produced.setCount(10);
+                        }
+                        finalJobOutputs.add(produced);
                     }
                     for (var b : r.byproducts()) {
                         if (random.nextFloat() < b.chance()) finalJobOutputs.add(b.stack().copy());
@@ -878,7 +922,7 @@ public final class FactoryProcessEngineSC {
                         BlockEntityFactoryControllerSC.advKindFor(t),
                         advLine,
                         chemLine,
-                        elecBasic ? elecNodeFor(t, r) : -1,
+                        elecBasic ? elecNodeFor(t, r) : (elecAdv ? eAdvNodeFor(t, r) : -1),
                         defected,
                         sample,
                         consumedInputs,
@@ -905,6 +949,16 @@ public final class FactoryProcessEngineSC {
                 boolean ok = singleCount
                         ? req.ingredient().test(stack) && stack.getCount() >= 1
                         : req.test(stack, r.consumesToolsWhole());
+                // Allow vanilla minecraft:copper_ingot interchangeably with siliconage:ingot_copper for lead frame rolling
+                if (!ok && elecAdv && type == MachineType.ROLLING_MACHINE
+                        && id(stack).equals("copper_ingot") && stack.getCount() >= req.count()) {
+                    for (ItemStack cand : req.ingredient().getItems()) {
+                        if (id(cand).equals("ingot_copper")) {
+                            ok = true;
+                            break;
+                        }
+                    }
+                }
                 if (!ok) continue;
                 boolean tool = stack.getItem() instanceof ItemToolSC;
                 if (k >= 24 && k < 32 && !tool) continue;
@@ -1085,6 +1139,171 @@ public final class FactoryProcessEngineSC {
                 return false;
             }
             return inFlight + 8 <= ELEC_MAX_WAFERS_IN_FLIGHT;
+        }
+
+        private boolean eAdvLineActive(int line) {
+            return ctl.isEAdvLineAsked(line);
+        }
+
+        private boolean eAdvNeedsWafers() {
+            return eAdvLineActive(BlockEntityFactoryControllerSC.EADV_DIES)
+                    || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_TRANSISTOR)
+                    || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_MEMORY)
+                    || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_CONTROLLER)
+                    || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_HFO2)
+                    || (eAdvLineActive(BlockEntityFactoryControllerSC.EADV_PROCESSOR)
+                    && installed.contains(MachineType.EUV_LITHOGRAPH));
+        }
+
+        private boolean eAdvNeedsDies() {
+            return eAdvLineActive(BlockEntityFactoryControllerSC.EADV_DIES)
+                    || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_TRANSISTOR)
+                    || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_MEMORY)
+                    || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_CONTROLLER)
+                    || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_HFO2);
+        }
+
+        private boolean eAdvNeedsChipConsumers() {
+            return eAdvLineActive(BlockEntityFactoryControllerSC.EADV_TRANSISTOR)
+                    || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_MEMORY)
+                    || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_CONTROLLER)
+                    || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_HFO2);
+        }
+
+        private boolean canCutMoreWafersAdv() {
+            if (!eAdvNeedsWafers()) return false;
+            return wafersInFlight() + 8 <= 48;
+        }
+
+        private int eAdvLineOfProduct(ItemStack st) {
+            String p = id(st);
+            if (p.equals("silicon_material_die") || p.equals("die")) return BlockEntityFactoryControllerSC.EADV_DIES;
+            if (p.equals("silicon_material_transistor")) return BlockEntityFactoryControllerSC.EADV_TRANSISTOR;
+            if (p.equals("silicon_material_memory_chip")) return BlockEntityFactoryControllerSC.EADV_MEMORY;
+            if (p.equals("silicon_material_controller")) return BlockEntityFactoryControllerSC.EADV_CONTROLLER;
+            if (p.equals("hfo2_die")) return BlockEntityFactoryControllerSC.EADV_HFO2;
+            if (p.equals("silicon_material_processor")) return BlockEntityFactoryControllerSC.EADV_PROCESSOR;
+            return -1;
+        }
+
+        private int eAdvNodeFor(MachineType mt, MachineRecipe r) {
+            int base = elecNodeFor(mt, r);
+            if (mt == MachineType.OXIDATION_FURNACE) {
+                for (var o : r.itemOutputs()) {
+                    if (id(o).equals("hfo2_die")) return BlockEntityFactoryControllerSC.EN_HFO2;
+                }
+                return base;
+            }
+            if (base >= 0) return base;
+            if (mt == MachineType.ROLLING_MACHINE && !r.itemOutputs().isEmpty()) {
+                String p = id(r.itemOutputs().get(0));
+                if (p.equals("lead_frame3")) return BlockEntityFactoryControllerSC.EN_FRAME3;
+                if (p.equals("lead_frame16")) return BlockEntityFactoryControllerSC.EN_FRAME16;
+                if (p.equals("lead_frame40")) return BlockEntityFactoryControllerSC.EN_FRAME40;
+            }
+            if (mt == MachineType.CHEM_REACTOR && !r.itemOutputs().isEmpty()
+                    && id(r.itemOutputs().get(0)).equals("compound")) {
+                return BlockEntityFactoryControllerSC.EN_COMPOUND;
+            }
+            if (mt == MachineType.KILN && !r.itemOutputs().isEmpty()
+                    && id(r.itemOutputs().get(0)).equals("ceramic_package")) {
+                return BlockEntityFactoryControllerSC.EN_CERAMIC;
+            }
+            if (mt == MachineType.EUV_LITHOGRAPH) {
+                return BlockEntityFactoryControllerSC.EN_EUV;
+            }
+            if (mt == MachineType.PACKAGER && !r.itemOutputs().isEmpty()) {
+                String p = id(r.itemOutputs().get(0));
+                if (p.equals("silicon_material_transistor")) return BlockEntityFactoryControllerSC.EN_PACK_TR;
+                if (p.equals("silicon_material_memory_chip")) return BlockEntityFactoryControllerSC.EN_PACK_MEM;
+                if (p.equals("silicon_material_controller")) return BlockEntityFactoryControllerSC.EN_PACK_CTL;
+                if (p.equals("silicon_material_processor")) return BlockEntityFactoryControllerSC.EN_PACK_CPU;
+            }
+            return -1;
+        }
+
+        private int eAdvLineMaskForNode(int node) {
+            if (node < 0) return 0;
+            if (node <= BlockEntityFactoryControllerSC.EN_SPUTTER) {
+                int mask = 0;
+                for (int l = 0; l < BlockEntityFactoryControllerSC.EADV_LINES; l++) {
+                    if (eAdvLineActive(l)) mask |= 1 << l;
+                }
+                return mask;
+            }
+            return switch (node) {
+                case BlockEntityFactoryControllerSC.EN_DICE ->
+                        (eAdvLineActive(0) ? 1 : 0) | (eAdvLineActive(1) ? 2 : 0)
+                                | (eAdvLineActive(2) ? 4 : 0) | (eAdvLineActive(3) ? 8 : 0)
+                                | (eAdvLineActive(4) ? 16 : 0);
+                case BlockEntityFactoryControllerSC.EN_FRAME3, BlockEntityFactoryControllerSC.EN_PACK_TR -> 1 << 1;
+                case BlockEntityFactoryControllerSC.EN_FRAME16, BlockEntityFactoryControllerSC.EN_PACK_MEM -> 1 << 2;
+                case BlockEntityFactoryControllerSC.EN_FRAME40 ->
+                        (eAdvLineActive(3) ? (1 << 3) : 0) | (eAdvLineActive(5) ? (1 << 5) : 0);
+                case BlockEntityFactoryControllerSC.EN_COMPOUND ->
+                        (eAdvLineActive(1) ? (1 << 1) : 0) | (eAdvLineActive(2) ? (1 << 2) : 0)
+                                | (eAdvLineActive(3) ? (1 << 3) : 0);
+                case BlockEntityFactoryControllerSC.EN_PACK_CTL -> 1 << 3;
+                case BlockEntityFactoryControllerSC.EN_HFO2 -> 1 << 4;
+                case BlockEntityFactoryControllerSC.EN_CERAMIC, BlockEntityFactoryControllerSC.EN_PACK_CPU,
+                        BlockEntityFactoryControllerSC.EN_EUV -> 1 << 5;
+                default -> 0;
+            };
+        }
+
+        private boolean isElecAdvRecipeAllowed(MachineType mt, MachineRecipe r) {
+            if (mt == MachineType.WIRE_SAW) {
+                return canCutMoreWafersAdv() && !r.itemOutputs().isEmpty()
+                        && id(r.itemOutputs().get(0)).equals("silicon_material_si_wafer");
+            }
+            if (mt == MachineType.DICING_SAW) {
+                return eAdvNeedsDies();
+            }
+            if (mt == MachineType.EUV_LITHOGRAPH) {
+                if (r.itemOutputs().isEmpty() || !id(r.itemOutputs().get(0)).equals("silicon_material_processor_wafer")) {
+                    return false;
+                }
+                return eAdvLineActive(BlockEntityFactoryControllerSC.EADV_PROCESSOR)
+                        && countInWork("silicon_material_processor_wafer")
+                        + pendingItemCounts.getOrDefault("silicon_material_processor_wafer", 0) < 8;
+            }
+            if (mt == MachineType.OXIDATION_FURNACE) {
+                if (r.itemOutputs().isEmpty()) return false;
+                String p = id(r.itemOutputs().get(0));
+                if (p.equals("hfo2_die")) return eAdvLineActive(BlockEntityFactoryControllerSC.EADV_HFO2);
+                return p.contains("oxidized_wafer") || p.contains("annealed_wafer");
+            }
+            if (mt == MachineType.ROLLING_MACHINE) {
+                if (r.itemOutputs().isEmpty()) return false;
+                String p = id(r.itemOutputs().get(0));
+                int cur = countInWork(p) + pendingItemCounts.getOrDefault(p, 0);
+                if (cur >= 16) return false;
+                return switch (p) {
+                    case "lead_frame3" -> eAdvLineActive(BlockEntityFactoryControllerSC.EADV_TRANSISTOR);
+                    case "lead_frame16" -> eAdvLineActive(BlockEntityFactoryControllerSC.EADV_MEMORY);
+                    case "lead_frame40" -> eAdvLineActive(BlockEntityFactoryControllerSC.EADV_CONTROLLER)
+                            || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_PROCESSOR);
+                    default -> false;
+                };
+            }
+            if (mt == MachineType.CHEM_REACTOR) {
+                if (r.itemOutputs().isEmpty() || !id(r.itemOutputs().get(0)).equals("compound")) return false;
+                boolean need = eAdvLineActive(BlockEntityFactoryControllerSC.EADV_TRANSISTOR)
+                        || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_MEMORY)
+                        || eAdvLineActive(BlockEntityFactoryControllerSC.EADV_CONTROLLER);
+                return need && countInWork("compound") + pendingItemCounts.getOrDefault("compound", 0) < 16;
+            }
+            if (mt == MachineType.KILN) {
+                if (r.itemOutputs().isEmpty() || !id(r.itemOutputs().get(0)).equals("ceramic_package")) return false;
+                return eAdvLineActive(BlockEntityFactoryControllerSC.EADV_PROCESSOR)
+                        && countInWork("ceramic_package") + pendingItemCounts.getOrDefault("ceramic_package", 0) < 16;
+            }
+            if (mt == MachineType.PACKAGER) {
+                if (r.itemOutputs().isEmpty()) return false;
+                int el = eAdvLineOfProduct(r.itemOutputs().get(0));
+                return el >= 0 && eAdvLineActive(el);
+            }
+            return true;
         }
 
         private boolean hasWasherWork() {
@@ -1433,8 +1652,11 @@ public final class FactoryProcessEngineSC {
             String name = id(item);
             if (electronics) {
                 if (name.equals("silicon_material_die") || name.equals("die")) {
-                    return kind == PlantKind.ELECTRONICS_ADV
-                            && !ctl.isLineEnabled(0) && hasDownstreamRecipe(item, source);
+                    if (kind != PlantKind.ELECTRONICS_ADV) return false;
+                    boolean consumers = eAdvNeedsChipConsumers() && hasDownstreamRecipe(item, source);
+                    if (!consumers) return false;
+                    if (!eAdvLineActive(BlockEntityFactoryControllerSC.EADV_DIES)) return true;
+                    return countInWork("silicon_material_die") < 16;
                 }
                 boolean candidate = name.endsWith("_wafer") || name.startsWith("lead_frame")
                         || name.equals("compound") || name.equals("ceramic_package");
@@ -1486,14 +1708,14 @@ public final class FactoryProcessEngineSC {
                     new int[BlockEntityFactoryControllerSC.ADV_KINDS],
                     new boolean[BlockEntityFactoryControllerSC.ADV_KINDS],
                     0, 0,
-                    new int[BlockEntityFactoryControllerSC.ELEC_NODES],
-                    new boolean[BlockEntityFactoryControllerSC.ELEC_NODES],
-                    0L, false);
+                    new int[BlockEntityFactoryControllerSC.EADV_NODES],
+                    new boolean[BlockEntityFactoryControllerSC.EADV_NODES],
+                    0, 0L, false);
         }
 
         void publishTelemetry(int[] progress, boolean[] running, ItemStack[] activeSamples,
                               int[] kProg, boolean[] kRun, int activeAdvMask, int activeChemMask,
-                              int[] nProg, boolean[] nRun, long activeEuPerTick, boolean anyRunning) {
+                              int[] nProg, boolean[] nRun, int activeEAdvMask, long activeEuPerTick, boolean anyRunning) {
             int[] queue = new int[4];
             ItemStack[] samples = {
                     activeSamples[0], activeSamples[1], activeSamples[2], activeSamples[3], ItemStack.EMPTY
@@ -1699,6 +1921,84 @@ public final class FactoryProcessEngineSC {
                         : chemFluidAmount("ph3") > 0 ? 2
                         : chemFluidAmount("ash3") > 0 ? 3 : 0;
                 ctl.updateElecTelemetry(nProg, nQueue, nRun, needRad, hotMask, dopant, ingotsLeft);
+            }
+
+            if (elecAdv) {
+                int[] nQueue = new int[BlockEntityFactoryControllerSC.EADV_NODES];
+                int ingotsLeft = 0;
+                int stockDies = 0;
+                int stockCompound = 0;
+                int stockFrames = 0;
+                for (int i = 0; i < stock.size(); i++) {
+                    ItemStack st = stock.get(i);
+                    if (st.isEmpty() || (i >= 12 && i < BlockEntityFactoryControllerSC.REAGENT_START)) continue;
+                    String p = id(st);
+                    int en = classifyElecItemNode(st);
+                    if (en >= 0 && en < BlockEntityFactoryControllerSC.ELEC_NODES) {
+                        nQueue[en] += st.getCount();
+                        if (en == BlockEntityFactoryControllerSC.EN_SAW) ingotsLeft += st.getCount();
+                    }
+                    if (p.equals("silicon_material_die") || p.equals("die")) {
+                        stockDies += st.getCount();
+                        nQueue[BlockEntityFactoryControllerSC.EN_PACK_TR] += st.getCount();
+                        nQueue[BlockEntityFactoryControllerSC.EN_PACK_MEM] += st.getCount();
+                        nQueue[BlockEntityFactoryControllerSC.EN_PACK_CTL] += st.getCount();
+                        nQueue[BlockEntityFactoryControllerSC.EN_HFO2] += st.getCount();
+                    } else if (p.equals("compound")) {
+                        stockCompound += st.getCount();
+                    } else if (p.equals("lead_frame3")) {
+                        stockFrames += st.getCount();
+                        nQueue[BlockEntityFactoryControllerSC.EN_FRAME3] += st.getCount();
+                    } else if (p.equals("lead_frame16")) {
+                        stockFrames += st.getCount();
+                        nQueue[BlockEntityFactoryControllerSC.EN_FRAME16] += st.getCount();
+                    } else if (p.equals("lead_frame40")) {
+                        stockFrames += st.getCount();
+                        nQueue[BlockEntityFactoryControllerSC.EN_FRAME40] += st.getCount();
+                    } else if (p.equals("silicon_material_processor_wafer")) {
+                        nQueue[BlockEntityFactoryControllerSC.EN_PACK_CPU] += st.getCount();
+                    } else if (p.equals("ceramic_package")) {
+                        nQueue[BlockEntityFactoryControllerSC.EN_CERAMIC] += st.getCount();
+                    } else if (p.equals("polymer_plate")) {
+                        nQueue[BlockEntityFactoryControllerSC.EN_COMPOUND] += st.getCount();
+                    }
+                }
+                int needRad = 0;
+                int hotMask = 0;
+                for (var st : ctl.getStations()) {
+                    if (hot(st.type()) && st.heatSinks() == 0) {
+                        needRad += 2;
+                        if (ctl.getRadiatorCount() < needRad) {
+                            int ek = BlockEntityFactoryControllerSC.eAdvKindFor(st.type());
+                            if (ek >= 0) hotMask |= 1 << ek;
+                        }
+                    }
+                }
+                int dopant = chemFluidAmount("bcl3") > 0 ? 1
+                        : chemFluidAmount("ph3") > 0 ? 2
+                        : chemFluidAmount("ash3") > 0 ? 3 : 0;
+                int[] lStates = new int[BlockEntityFactoryControllerSC.EADV_LINES];
+                int needEu = (int) Math.min(Integer.MAX_VALUE, Math.max(activeEuPerTick, 0L));
+                for (int l = 0; l < BlockEntityFactoryControllerSC.EADV_LINES; l++) {
+                    if (!ctl.isLineEnabled(l)) {
+                        lStates[l] = BlockEntityFactoryControllerSC.L_OFF;
+                    } else if (ctl.isEAdvLineOrderDone(l)) {
+                        lStates[l] = BlockEntityFactoryControllerSC.L_DONE;
+                    } else {
+                        int miss = ctl.eAdvMissingKind(l);
+                        if ((activeEAdvMask & (1 << l)) != 0 || ctl.getEAdvLineRate(l) > 0) {
+                            lStates[l] = BlockEntityFactoryControllerSC.L_WORK;
+                        } else if (miss >= 0) {
+                            lStates[l] = BlockEntityFactoryControllerSC.L_NO_MACHINE | (miss << 8);
+                        } else if (ctl.getEnergyStored() <= 0L) {
+                            lStates[l] = BlockEntityFactoryControllerSC.L_NO_ENERGY;
+                        } else {
+                            lStates[l] = BlockEntityFactoryControllerSC.L_IDLE;
+                        }
+                    }
+                }
+                ctl.updateEAdvTelemetry(nProg, nQueue, nRun, lStates, needEu,
+                        needRad, hotMask, dopant, ingotsLeft, stockDies, stockCompound, stockFrames);
             }
         }
 

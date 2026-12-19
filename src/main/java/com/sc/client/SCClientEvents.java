@@ -213,9 +213,9 @@ public final class SCClientEvents {
     @SubscribeEvent
     public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
         var models = event.getModels();
-        // CTM architectures are authored per-plant: MV ORES (V3), HV ORES_ADV (V3 HV), HV CHEMISTRY (V2), HV ELECTRONICS (V1).
-        // Remaining 2 plants keep their own textures until each gets its distinct architecture.
-        for (PlantKind kind : new PlantKind[]{PlantKind.ORES, PlantKind.ORES_ADV, PlantKind.CHEMISTRY, PlantKind.ELECTRONICS}) {
+        // CTM architectures are authored per-plant: MV ORES (V3), HV ORES_ADV (V3 HV), HV CHEMISTRY (V2), HV ELECTRONICS (V1), EV ELECTRONICS_ADV (V2).
+        for (PlantKind kind : new PlantKind[]{PlantKind.ORES, PlantKind.ORES_ADV, PlantKind.CHEMISTRY,
+                PlantKind.ELECTRONICS, PlantKind.ELECTRONICS_ADV}) {
             for (PlantPartKind part : new PlantPartKind[]{PlantPartKind.CASING, PlantPartKind.CONTROLLER}) {
                 var holder = SCContent6.plantBlock(kind, part);
                 if (holder == null) continue;

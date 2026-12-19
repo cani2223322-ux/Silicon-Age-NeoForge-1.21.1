@@ -457,6 +457,35 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             for (int k = 0; k < BlockEntityFactoryControllerSC.ELEC_KINDS; k++) {
                 out.add("EK|" + k + "|" + controller.getElecKindCount(k));
             }
+        } else if (controller.getPlantKind() == PlantKind.ELECTRONICS_ADV) {
+            out.add("EA|" + controller.getEuNeedEstimate()
+                    + "|" + controller.getEuIncomeEstimate()
+                    + "|" + controller.getElecNeedRadiators()
+                    + "|" + controller.getElecHotMask()
+                    + "|" + controller.getElecDopant()
+                    + "|" + controller.getElecIngotsLeft()
+                    + "|" + controller.getEAdvStockDies()
+                    + "|" + controller.getEAdvStockCompound()
+                    + "|" + controller.getEAdvStockFrames()
+                    + "|" + controller.getElecLost());
+            for (int l = 0; l < BlockEntityFactoryControllerSC.EADV_LINES; l++) {
+                out.add("EL|" + l
+                        + "|" + (controller.isLineEnabled(l) ? 1 : 0)
+                        + "|" + controller.getEAdvLineState(l)
+                        + "|" + controller.getEAdvLineRate(l)
+                        + "|" + controller.getEAdvLineOrder(l)
+                        + "|" + controller.getEAdvLineMade(l));
+            }
+            for (int n = 0; n < BlockEntityFactoryControllerSC.EADV_NODES; n++) {
+                out.add("EN|" + n
+                        + "|" + controller.getEAdvNodeCount(n)
+                        + "|" + controller.getEAdvNodeProgress(n)
+                        + "|" + controller.getEAdvNodeQueue(n)
+                        + "|" + (controller.isEAdvNodeRunning(n) ? 1 : 0));
+            }
+            for (int k = 0; k < BlockEntityFactoryControllerSC.EADV_KINDS; k++) {
+                out.add("EK|" + k + "|" + controller.getEAdvKindCount(k));
+            }
         }
         return List.copyOf(out);
     }
@@ -554,14 +583,20 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             case BTN_LINE_ORDER -> {
                 int line = arg / 4;
                 int op = arg % 4;
-                if (line < 0 || line >= BlockEntityFactoryControllerSC.ADV_LINES || op < 0 || op > 3) return;
+                if (op < 0 || op > 3) return;
                 int delta = switch (op) {
                     case 0 -> -16;
                     case 1 -> 16;
                     case 2 -> -64;
                     default -> 64;
                 };
-                controller.changeLineOrder(line, delta);
+                if (controller.getPlantKind() == PlantKind.ELECTRONICS_ADV) {
+                    if (line < 0 || line >= BlockEntityFactoryControllerSC.EADV_LINES) return;
+                    controller.changeEAdvOrder(line, delta);
+                } else {
+                    if (line < 0 || line >= BlockEntityFactoryControllerSC.ADV_LINES) return;
+                    controller.changeLineOrder(line, delta);
+                }
             }
             case BTN_CHEM_TARGET -> {
                 int line = arg / 4;
@@ -897,6 +932,90 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             }
         }
         return new AdvPowerInfo(0, 0, 0, 0);
+    }
+
+    public record ElecAdvInfo(int needEu, int incomeEu, int needRadiators, int hotMask,
+                              int dopant, int ingotsLeft, int stockDies, int stockCompound,
+                              int stockFrames, int lost) {}
+
+    public ElecAdvInfo getElecAdvInfo() {
+        for (String s : extraStrings) {
+            if (!s.startsWith("EA|")) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 11) continue;
+            try {
+                return new ElecAdvInfo(
+                        Integer.parseInt(p[1]),
+                        Integer.parseInt(p[2]),
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]),
+                        Integer.parseInt(p[5]),
+                        Integer.parseInt(p[6]),
+                        Integer.parseInt(p[7]),
+                        Integer.parseInt(p[8]),
+                        Integer.parseInt(p[9]),
+                        Integer.parseInt(p[10])
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new ElecAdvInfo(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    }
+
+    public AdvLineEntry getElecAdvLine(int line) {
+        String prefix = "EL|" + line + "|";
+        for (String s : extraStrings) {
+            if (!s.startsWith(prefix)) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 7) continue;
+            try {
+                return new AdvLineEntry(
+                        line,
+                        Integer.parseInt(p[2]) != 0,
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]),
+                        Integer.parseInt(p[5]),
+                        Integer.parseInt(p[6])
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new AdvLineEntry(line, (getLineMask() & (1 << line)) != 0,
+                BlockEntityFactoryControllerSC.L_STOPPED, 0, 0, 0);
+    }
+
+    public AdvKindEntry getElecAdvNode(int node) {
+        String prefix = "EN|" + node + "|";
+        for (String s : extraStrings) {
+            if (!s.startsWith(prefix)) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 6) continue;
+            try {
+                return new AdvKindEntry(
+                        node,
+                        Integer.parseInt(p[2]),
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]),
+                        Integer.parseInt(p[5]) != 0
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new AdvKindEntry(node, 0, 0, 0, false);
+    }
+
+    public int getElecAdvKindCount(int kind) {
+        String prefix = "EK|" + kind + "|";
+        for (String s : extraStrings) {
+            if (!s.startsWith(prefix)) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 3) continue;
+            try {
+                return Integer.parseInt(p[2]);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return 0;
     }
 
     public List<BlockPos> getBadPositions() {

@@ -105,6 +105,7 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
     private final AdvFactoryLinesViewSC advLinesView = new AdvFactoryLinesViewSC();
     private final ChemFactoryLinesViewSC chemLinesView = new ChemFactoryLinesViewSC();
     private final ElecFactoryChainViewSC elecChainView = new ElecFactoryChainViewSC();
+    private final ElecAdvFactoryLinesViewSC elecAdvLinesView = new ElecAdvFactoryLinesViewSC();
 
     private int zoomStage = -1; // -1 = whole cutaway, 0..3 = zoomed into stage
     private int selectedLayer = -1;
@@ -355,6 +356,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         }
         if (menu.getPlantKind() == PlantKind.ELECTRONICS) {
             elecChainView.render(g, font, menu, x, y, sx, sy, sw, sh, rx, ry, anim,
+                    hasShiftDown(), lines -> hoverLines = lines);
+            return;
+        }
+        if (menu.getPlantKind() == PlantKind.ELECTRONICS_ADV) {
+            elecAdvLinesView.render(g, font, menu, x, y, sx, sy, sw, sh, rx, ry, anim,
                     hasShiftDown(), lines -> hoverLines = lines);
             return;
         }
@@ -1037,9 +1043,18 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             }
         }
 
+        var eaInfo = menu.getElecAdvInfo();
         int footerY = sy + sh - 13;
-        TextFitSC.draw(g, font, "Обработано: " + formatNum(menu.getProcessedCount()), sx + 8, footerY, 130, TEXT_DIM);
-        TextFitSC.drawRight(g, font, "Баки цеха — на вкладке Люки", sx + sw - 8, footerY, 126, TEXT_DIM);
+        TextFitSC.draw(g, font, "Внутри: Кр." + eaInfo.stockDies()
+                + " Комп." + eaInfo.stockCompound()
+                + " Рам." + eaInfo.stockFrames(), sx + 8, footerY, 152, ACCENT_CYAN);
+        TextFitSC.drawRight(g, font, "Баки (8) — вкладка Люки", sx + sw - 8, footerY, 108, TEXT_DIM);
+        if (GuiBigSC.isOver(sx - x + 6, footerY - y - 2, 156, 12, rx, ry)) {
+            setHover("Запасы внутри цеха (буфер):",
+                    "Кристаллы: " + eaInfo.stockDies(),
+                    "Компаунд: " + eaInfo.stockCompound(),
+                    "Выводные рамки: " + eaInfo.stockFrames());
+        }
     }
 
     // ------------------------------------------------------------------ Tab 2: Hatches & Exact Per-Plant Tanks
@@ -1091,13 +1106,23 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             case ORES_ADV -> TANKS_ORES_ADV;
             case CHEMISTRY -> TANKS_CHEM;
             case ELECTRONICS -> elecTankSpecsWithActiveDopant();
-            case ELECTRONICS_ADV -> TANKS_ELEC_ADV;
+            case ELECTRONICS_ADV -> elecAdvTankSpecsWithActiveDopant();
             case CHEMISTRY_ADV -> new TankSpec[0];
         };
     }
 
     private TankSpec[] elecTankSpecsWithActiveDopant() {
         TankSpec[] arr = TANKS_ELEC.clone();
+        if (findSnapshotIndex("siliconage:ph3") >= 0) {
+            arr[6] = new TankSpec("siliconage:ph3", "PH3", 0xFFD8A8D8);
+        } else if (findSnapshotIndex("siliconage:ash3") >= 0) {
+            arr[6] = new TankSpec("siliconage:ash3", "AsH3", 0xFFD8D0A0);
+        }
+        return arr;
+    }
+
+    private TankSpec[] elecAdvTankSpecsWithActiveDopant() {
+        TankSpec[] arr = TANKS_ELEC_ADV.clone();
         if (findSnapshotIndex("siliconage:ph3") >= 0) {
             arr[6] = new TankSpec("siliconage:ph3", "PH3", 0xFFD8A8D8);
         } else if (findSnapshotIndex("siliconage:ash3") >= 0) {
@@ -1314,6 +1339,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             "Пила", "Окисление", "Фоторез.", "Степпер",
             "Травление", "Имплант.", "Напылит.", "Диск"
     };
+    private static final String[] BUILD_EADV_KINDS = {
+            "Пила", "Окисл.", "Фотор.", "Степ.",
+            "Травл.", "Импл.", "Напыл.", "Диск",
+            "Прок.", "Реакт.", "Упак.", "Обжиг", "EUV"
+    };
 
     private void drawBuildTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
         int side = menu.getPlantKind().footprintSide();
@@ -1483,6 +1513,18 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                         BUILD_ELEC_KINDS[k] + ": " + cnt);
             }
             ly += 46;
+        } else if (menu.getPlantKind() == PlantKind.ELECTRONICS_ADV) {
+            int half = (rw - 10) / 2;
+            for (int k = 0; k < BlockEntityFactoryControllerSC.EADV_KINDS; k++) {
+                int cnt = menu.getElecAdvKindCount(k);
+                int colX = rx0 + 5 + (k % 2) * half;
+                int rowY = ly + (k / 2) * 9;
+                boolean req = k != BlockEntityFactoryControllerSC.E_KILN
+                        && k != BlockEntityFactoryControllerSC.E_EUV;
+                drawBuildCheck(g, colX, rowY, half - 2, cnt > 0, req,
+                        BUILD_EADV_KINDS[k] + ":" + cnt);
+            }
+            ly += 66;
         } else {
             for (int s = 0; s < 4; s++) {
                 int cnt = menu.getStageCount(s);
@@ -1501,8 +1543,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         ly = drawBuildCheck(g, rx0 + 5, ly, rw - 10, menu.getBoundSocketCount() > 0, false,
                 "Розеток EU: " + menu.getBoundSocketCount());
         if (isElecPlant()) {
-            ly = drawBuildCheck(g, rx0 + 5, ly, rw - 10, menu.getRadiatorCount() > 0, false,
-                    "Радиаторов: " + menu.getRadiatorCount());
+            int needRad = menu.getPlantKind() == PlantKind.ELECTRONICS_ADV
+                    ? menu.getElecAdvInfo().needRadiators()
+                    : menu.getElecInfo().needRadiators();
+            ly = drawBuildCheck(g, rx0 + 5, ly, rw - 10, menu.getRadiatorCount() >= needRad, false,
+                    "Радиаторы: " + menu.getRadiatorCount() + "/" + needRad);
         }
 
         String statusLine = formed ? "Структура собрана"
@@ -1609,10 +1654,13 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             } else if (clickedTab == FactoryMenu.TAB_CHAIN && menu.getPlantKind() == PlantKind.ELECTRONICS) {
                 elecChainView.resetToChain();
                 return true;
+            } else if (clickedTab == FactoryMenu.TAB_CHAIN && menu.getPlantKind() == PlantKind.ELECTRONICS_ADV) {
+                elecAdvLinesView.resetToLines();
+                return true;
             }
         }
 
-        // 2b. ORES_ADV V3, CHEMISTRY V5 & ELECTRONICS V1 clicks
+        // 2b. ORES_ADV V3, CHEMISTRY V5, ELECTRONICS V1 & ELECTRONICS_ADV V1 clicks
         if (menu.getPlantKind() == PlantKind.ORES_ADV
                 && menu.getActiveTab() == FactoryMenu.TAB_CHAIN
                 && zoomStage < 0 && !advLinesView.isInStandardOreScheme()) {
@@ -1629,6 +1677,12 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         if (menu.getPlantKind() == PlantKind.ELECTRONICS
                 && menu.getActiveTab() == FactoryMenu.TAB_CHAIN) {
             if (elecChainView.mouseClicked(rx, ry)) {
+                return true;
+            }
+        }
+        if (menu.getPlantKind() == PlantKind.ELECTRONICS_ADV
+                && menu.getActiveTab() == FactoryMenu.TAB_CHAIN) {
+            if (elecAdvLinesView.mouseClicked(rx, ry)) {
                 return true;
             }
         }

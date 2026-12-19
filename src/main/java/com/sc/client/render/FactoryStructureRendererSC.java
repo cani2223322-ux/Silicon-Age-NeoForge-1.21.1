@@ -58,6 +58,19 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
     private static final ResourceLocation TEX_ELEC_DARK =
             SiliconAgeMod.id("textures/block/factory_ctm/factory_elec/roof_0.png");
 
+    private static final ResourceLocation TEX_EADV_CRYO =
+            SiliconAgeMod.id("textures/block/factory_elec_adv_cryo.png");
+    private static final ResourceLocation TEX_EADV_DUCT =
+            SiliconAgeMod.id("textures/block/factory_elec_adv_duct.png");
+    private static final ResourceLocation TEX_EADV_RAD =
+            SiliconAgeMod.id("textures/block/factory_elec_adv_radiator.png");
+    private static final ResourceLocation TEX_EADV_VENT =
+            SiliconAgeMod.id("textures/block/factory_elec_adv_vent.png");
+    private static final ResourceLocation TEX_EADV_LED =
+            SiliconAgeMod.id("textures/block/factory_elec_adv_led.png");
+    private static final ResourceLocation TEX_EADV_DARK =
+            SiliconAgeMod.id("textures/block/factory_ctm/factory_elec_adv/wall_0.png");
+
     public FactoryStructureRendererSC(BlockEntityRendererProvider.Context ctx) {
     }
 
@@ -90,7 +103,8 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
     ) {
         PlantKind kind = be.getPlantKind();
         if ((kind != PlantKind.ORES && kind != PlantKind.ORES_ADV
-                && kind != PlantKind.CHEMISTRY && kind != PlantKind.ELECTRONICS) || !be.isFormed()) {
+                && kind != PlantKind.CHEMISTRY && kind != PlantKind.ELECTRONICS
+                && kind != PlantKind.ELECTRONICS_ADV) || !be.isFormed()) {
             return;
         }
         var level = be.getLevel();
@@ -132,8 +146,12 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
                 renderOresAdvRoof(pose, buffers, roofLight);
             } else if (kind == PlantKind.CHEMISTRY) {
                 renderChemRoof(pose, buffers, roofLight);
-            } else {
+            } else if (kind == PlantKind.ELECTRONICS) {
                 renderElecRoof(pose, buffers, roofLight);
+            } else {
+                boolean active = be.getBlockState().hasProperty(BlockFactoryPartSC.LOOK)
+                        && be.getBlockState().getValue(BlockFactoryPartSC.LOOK) == 1;
+                renderElecAdvRoof(pose, buffers, roofLight, active);
             }
         } finally {
             pose.popPose();
@@ -313,6 +331,77 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
         drawBox(pose, dark,  0.22F, 0.54F,  0.56F,  0.78F, 0.68F,  1.10F, roofLight);
         drawBox(pose, duct, -0.68F, 0.66F,  0.66F, -0.32F, 0.72F,  1.00F, roofLight);
         drawBox(pose, duct,  0.32F, 0.66F,  0.66F,  0.68F, 0.72F,  1.00F, roofLight);
+    }
+
+    /**
+     * 3D rooftop assembly for EV Improved Electronics Mega-Fab (Variant 2, 7x3/4/5x7):
+     * 4 raised heavy dark-graphite corner turret caps, twin sculpted finned cryo-radiator banks
+     * with elbow exhaust ducts, central HEPA cleanroom air-scrubber unit, dual rear exhaust stacks,
+     * and glowing sapphire-cyan manifold indicator when running.
+     */
+    private static void renderElecAdvRoof(PoseStack pose, MultiBufferSource buffers, int roofLight, boolean active) {
+        VertexConsumer cryo = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_CRYO));
+        VertexConsumer duct = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_DUCT));
+        VertexConsumer rad = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_RAD));
+        VertexConsumer vent = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_VENT));
+        VertexConsumer dark = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_DARK));
+
+        // 1. 4 Raised Heavy Dark-Graphite Corner Pillar Caps (signature silhouette of Variant 2!)
+        for (float cx : new float[]{-3.00F, 3.00F}) {
+            for (float cz : new float[]{-3.00F, 3.00F}) {
+                drawBox(pose, dark, cx - 0.48F, 0.00F, cz - 0.48F, cx + 0.48F, 0.28F, cz + 0.48F, roofLight);
+                drawBox(pose, duct, cx - 0.36F, 0.28F, cz - 0.36F, cx + 0.36F, 0.36F, cz + 0.36F, roofLight);
+            }
+        }
+
+        // 2. Twin Sculpted 3D Finned Cryo-Radiator Banks (left-rear & front-right of 7x7 roof)
+        float[][] bankCoords = {
+                {-2.15F, -1.95F, -0.35F, 0.35F},
+                { 0.35F, -0.35F,  2.15F, 1.95F}
+        };
+        for (float[] b : bankCoords) {
+            float x0 = b[0], z0 = b[1], x1 = b[2], z1 = b[3];
+            // Heavy dark foundation plinth + silver cryo housing
+            drawBox(pose, dark, x0 - 0.08F, 0.00F, z0 - 0.08F, x1 + 0.08F, 0.16F, z1 + 0.08F, roofLight);
+            drawBox(pose, cryo, x0, 0.16F, z0, x1, 0.68F, z1, roofLight);
+            // 7 individual 3D sculpted radiator cooling fins on top of the bank
+            int fins = 7;
+            float spanZ = (z1 - z0) - 0.24F;
+            for (int f = 0; f < fins; f++) {
+                float fz0 = z0 + 0.12F + (spanZ * f / fins);
+                float fz1 = fz0 + (spanZ / fins) * 0.52F;
+                drawBox(pose, rad, x0 + 0.10F, 0.68F, fz0, x1 - 0.10F, 1.04F, fz1, roofLight);
+            }
+            // Curved silver elbow intake/exhaust ducts flanking the bank
+            for (float dz : new float[]{z0 + 0.42F, (z0 + z1) * 0.5F, z1 - 0.42F}) {
+                float sideX = x0 < 0 ? x0 - 0.36F : x1;
+                drawBox(pose, duct, sideX, 0.00F, dz - 0.16F, sideX + 0.36F, 0.48F, dz + 0.16F, roofLight);
+                drawBox(pose, dark, sideX - 0.02F, 0.44F, dz - 0.18F, sideX + 0.38F, 0.52F, dz + 0.18F, roofLight);
+            }
+        }
+
+        // 3. Central HEPA Cleanroom Air-Scrubber Unit linking both cryo banks
+        drawBox(pose, dark, -0.82F, 0.00F, -1.65F,  0.82F, 0.18F,  1.65F, roofLight);
+        drawBox(pose, cryo, -0.72F, 0.18F, -1.45F,  0.72F, 0.78F,  1.45F, roofLight);
+        drawBox(pose, vent, -0.62F, 0.26F, -1.48F,  0.62F, 0.70F,  1.48F, roofLight);
+        drawBox(pose, vent, -0.58F, 0.78F, -1.25F,  0.58F, 0.84F,  1.25F, roofLight);
+        // Overhead transverse cleanroom plenum duct bridge
+        drawBox(pose, duct, -1.30F, 0.32F, -0.26F,  1.30F, 0.64F,  0.26F, roofLight);
+
+        // 4. Dual Cleanroom Exhaust Stacks on far left-front & right-rear corners
+        drawBox(pose, dark, -2.35F, 0.00F,  1.25F, -1.65F, 0.24F,  1.95F, roofLight);
+        drawBox(pose, duct, -2.26F, 0.24F,  1.34F, -1.74F, 0.96F,  1.86F, roofLight);
+        drawBox(pose, dark, -2.18F, 0.94F,  1.42F, -1.82F, 1.00F,  1.78F, roofLight);
+
+        drawBox(pose, dark,  1.65F, 0.00F, -1.95F,  2.35F, 0.24F, -1.25F, roofLight);
+        drawBox(pose, duct,  1.74F, 0.24F, -1.86F,  2.26F, 0.96F, -1.34F, roofLight);
+        drawBox(pose, dark,  1.82F, 0.94F, -1.78F,  2.18F, 1.00F, -1.42F, roofLight);
+
+        // 5. Glowing Sapphire-Cyan Roof Telemetry Strip (fullbright when active!)
+        int ledLight = active ? 0x00F000F0 : roofLight;
+        VertexConsumer led = buffers.getBuffer(RenderType.entitySolid(active ? TEX_EADV_LED : TEX_EADV_DARK));
+        drawBox(pose, led, -0.56F, 0.56F,  1.45F,  0.56F, 0.68F,  1.50F, ledLight);
+        drawBox(pose, led, -0.56F, 0.56F, -1.50F,  0.56F, 0.68F, -1.45F, ledLight);
     }
 
     private static void drawBox(

@@ -90,6 +90,21 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             E_SAW, E_OXIDE, E_COAT, E_STEP, E_ETCH, E_IMPLANT, E_OXIDE, E_SPUTTER, E_DICE
     };
 
+    // 1.7.10 ELECTRONICS_ADV 6-line, 13-kind, 20-node chip & EUV processor fab constants
+    public static final int EADV_LINES = 6;
+    public static final int EADV_DIES = 0, EADV_TRANSISTOR = 1, EADV_MEMORY = 2,
+            EADV_CONTROLLER = 3, EADV_HFO2 = 4, EADV_PROCESSOR = 5;
+    public static final int EADV_KINDS = 13;
+    public static final int E_ROLL = 8, E_REACT = 9, E_PACK = 10, E_KILN = 11, E_EUV = 12;
+    public static final int EADV_NODES = 20;
+    public static final int EN_FRAME3 = 9, EN_FRAME16 = 10, EN_FRAME40 = 11, EN_COMPOUND = 12,
+            EN_PACK_TR = 13, EN_PACK_MEM = 14, EN_PACK_CTL = 15, EN_HFO2 = 16,
+            EN_CERAMIC = 17, EN_PACK_CPU = 18, EN_EUV = 19;
+    public static final int[] EADV_NODE_KIND = {
+            E_SAW, E_OXIDE, E_COAT, E_STEP, E_ETCH, E_IMPLANT, E_OXIDE, E_SPUTTER, E_DICE,
+            E_ROLL, E_ROLL, E_ROLL, E_REACT, E_PACK, E_PACK, E_PACK, E_OXIDE, E_KILN, E_PACK, E_EUV
+    };
+
     public static final int STATUS_UNFORMED = 0;
     public static final int STATUS_OFF = 1;
     public static final int STATUS_WORKING = 2;
@@ -191,6 +206,21 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private final boolean[] elecNodeRunning = new boolean[ELEC_NODES];
     private final ArrayDeque<Long> recentElecDies = new ArrayDeque<>();
 
+    // ELECTRONICS_ADV 6-line, 13-kind, 20-node state & telemetry
+    private final int[] eAdvOrders = new int[EADV_LINES];
+    private final int[] eAdvMade = new int[EADV_LINES];
+    private final int[] eAdvStates = new int[EADV_LINES];
+    private final int[] eAdvRates = new int[EADV_LINES];
+    @SuppressWarnings("unchecked")
+    private final ArrayDeque<Long>[] recentEAdvOps = new ArrayDeque[EADV_LINES];
+    private final int[] eAdvKindCount = new int[EADV_KINDS];
+    private final int[] eAdvNodeProgress = new int[EADV_NODES];
+    private final int[] eAdvNodeQueue = new int[EADV_NODES];
+    private final boolean[] eAdvNodeRunning = new boolean[EADV_NODES];
+    private int eAdvStockDies;
+    private int eAdvStockCompound;
+    private int eAdvStockFrames;
+
     public static int toolSlotIndexFor(ItemStack stack) {
         if (!(stack.getItem() instanceof ItemToolSC tool)) return -1;
         SCToolType type = tool.getToolType();
@@ -252,9 +282,15 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         } else if (plantKind == PlantKind.CHEMISTRY) {
             // 1.7.10 default: O2, Ar, Photoresist, Developer, HF, BCl3 ON; HCl OFF
             lineMask = 0b0111111;
+        } else if (plantKind == PlantKind.ELECTRONICS_ADV) {
+            // 1.7.10 default: Dies, Transistors, Memory, Controllers ON; HfO2, Processors OFF
+            lineMask = 0b001111;
         }
         for (int i = 0; i < ADV_LINES; i++) {
             recentLineOps[i] = new ArrayDeque<>();
+        }
+        for (int i = 0; i < EADV_LINES; i++) {
+            recentEAdvOps[i] = new ArrayDeque<>();
         }
     }
 
@@ -381,7 +417,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         LOADED.remove(this);
         if (level instanceof ServerLevel sl) {
             if ((plantKind == PlantKind.ORES || plantKind == PlantKind.ORES_ADV
-                    || plantKind == PlantKind.CHEMISTRY || plantKind == PlantKind.ELECTRONICS)
+                    || plantKind == PlantKind.CHEMISTRY || plantKind == PlantKind.ELECTRONICS
+                    || plantKind == PlantKind.ELECTRONICS_ADV)
                     && interiorLit) {
                 setInteriorLit(sl, false);
             }
@@ -432,6 +469,7 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         Arrays.fill(stageCount, 0);
         Arrays.fill(kindCount, 0);
         Arrays.fill(elecKindCount, 0);
+        Arrays.fill(eAdvKindCount, 0);
         int hotNeed = 0;
         for (var st : stations) {
             int sIdx = FactoryProcessEngineSC.stageFor(plantKind, st.type());
@@ -440,6 +478,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             if (kIdx >= 0 && kIdx < ADV_KINDS) kindCount[kIdx]++;
             int eIdx = elecKindFor(st.type());
             if (eIdx >= 0 && eIdx < ELEC_KINDS) elecKindCount[eIdx]++;
+            int eaIdx = eAdvKindFor(st.type());
+            if (eaIdx >= 0 && eaIdx < EADV_KINDS) eAdvKindCount[eaIdx]++;
             if ((st.type() == MachineType.STEPPER || st.type() == MachineType.STEPPER_EV
                     || st.type() == MachineType.ION_IMPLANTER) && st.heatSinks() == 0) {
                 hotNeed += 2;
@@ -762,6 +802,11 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             be.recentElecDies.removeFirst();
         }
         be.elecRate = be.recentElecDies.size();
+        for (int l = 0; l < EADV_LINES; l++) {
+            var q = be.recentEAdvOps[l];
+            while (!q.isEmpty() && time - q.peekFirst() > 1200L) q.removeFirst();
+            be.eAdvRates[l] = q.size();
+        }
         be.lastEuPerTick = 0L;
         be.lowEnergy = false;
         be.outFullFlag = false;
@@ -821,7 +866,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             lvl.setBlock(pos, state.setValue(BlockFactoryPartSC.LOOK, look), Block.UPDATE_CLIENTS);
         boolean wantLit = be.formed && look == 1;
         if ((be.plantKind == PlantKind.ORES || be.plantKind == PlantKind.ORES_ADV
-                || be.plantKind == PlantKind.CHEMISTRY || be.plantKind == PlantKind.ELECTRONICS)
+                || be.plantKind == PlantKind.CHEMISTRY || be.plantKind == PlantKind.ELECTRONICS
+                || be.plantKind == PlantKind.ELECTRONICS_ADV)
                 && be.interiorLit != wantLit && !be.isRemoved()) {
             be.setInteriorLit(lvl, wantLit);
         }
@@ -830,6 +876,9 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         }
         if (be.plantKind == PlantKind.CHEMISTRY && (!be.formed || !be.isEffectivePowerOn())) {
             be.refreshOfflineChemStates();
+        }
+        if (be.plantKind == PlantKind.ELECTRONICS_ADV && (!be.formed || !be.isEffectivePowerOn())) {
+            be.refreshOfflineEAdvLineStates();
         }
     }
 
@@ -862,6 +911,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         Arrays.fill(kindProgress, 0);
         Arrays.fill(elecNodeRunning, false);
         Arrays.fill(elecNodeProgress, 0);
+        Arrays.fill(eAdvNodeRunning, false);
+        Arrays.fill(eAdvNodeProgress, 0);
         slowStage = -1;
     }
 
@@ -1100,6 +1151,114 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     public int getElecNodeQueue(int n) { return n >= 0 && n < ELEC_NODES ? elecNodeQueue[n] : 0; }
     public boolean isElecNodeRunning(int n) { return n >= 0 && n < ELEC_NODES && elecNodeRunning[n]; }
 
+    // ELECTRONICS_ADV 6-line, 13-kind, 20-node helpers
+    public static int eAdvKindFor(MachineType type) {
+        int base = elecKindFor(type);
+        if (base >= 0) return base;
+        return switch (type) {
+            case ROLLING_MACHINE -> E_ROLL;
+            case CHEM_REACTOR -> E_REACT;
+            case PACKAGER -> E_PACK;
+            case KILN -> E_KILN;
+            case EUV_LITHOGRAPH -> E_EUV;
+            default -> -1;
+        };
+    }
+
+    public int eAdvMissingKind(int line) {
+        int[] needs = switch (line) {
+            case EADV_DIES -> new int[]{E_SAW, E_OXIDE, E_COAT, E_STEP, E_ETCH, E_IMPLANT, E_SPUTTER, E_DICE};
+            case EADV_TRANSISTOR, EADV_MEMORY, EADV_CONTROLLER -> new int[]{
+                    E_SAW, E_OXIDE, E_COAT, E_STEP, E_ETCH, E_IMPLANT, E_SPUTTER, E_DICE, E_ROLL, E_REACT, E_PACK};
+            case EADV_HFO2 -> new int[]{E_SAW, E_OXIDE, E_COAT, E_STEP, E_ETCH, E_IMPLANT, E_SPUTTER, E_DICE};
+            case EADV_PROCESSOR -> new int[]{E_ROLL, E_KILN, E_PACK};
+            default -> new int[0];
+        };
+        for (int k : needs) {
+            if (eAdvKindCount[k] == 0) return k;
+        }
+        return -1;
+    }
+
+    private void refreshOfflineEAdvLineStates() {
+        for (int l = 0; l < EADV_LINES; l++) {
+            if (!isLineEnabled(l)) {
+                eAdvStates[l] = L_OFF;
+            } else if (isEAdvLineOrderDone(l)) {
+                eAdvStates[l] = L_DONE;
+            } else {
+                int miss = eAdvMissingKind(l);
+                eAdvStates[l] = miss >= 0 ? (L_NO_MACHINE | (miss << 8)) : L_STOPPED;
+            }
+        }
+    }
+
+    public boolean isEAdvLineOrderDone(int line) {
+        return line >= 0 && line < EADV_LINES && eAdvOrders[line] > 0 && eAdvMade[line] >= eAdvOrders[line];
+    }
+
+    public boolean isEAdvLineAsked(int line) {
+        return line >= 0 && line < EADV_LINES && isLineEnabled(line) && !isEAdvLineOrderDone(line);
+    }
+
+    public void changeEAdvOrder(int line, int delta) {
+        if (line < 0 || line >= EADV_LINES || delta == 0) return;
+        int next = Math.clamp((long) eAdvOrders[line] + delta, 0, 9984);
+        eAdvOrders[line] = next;
+        if (next == 0) eAdvMade[line] = 0;
+        else if (eAdvMade[line] > next) eAdvMade[line] = next;
+        markDirtyAndSync();
+    }
+
+    public void recordEAdvMade(int line, int count) {
+        if (line < 0 || line >= EADV_LINES || count <= 0) return;
+        if (eAdvOrders[line] > 0) {
+            eAdvMade[line] = Math.min(eAdvOrders[line], eAdvMade[line] + count);
+        }
+        if (level instanceof ServerLevel sl) {
+            long now = sl.getGameTime();
+            var q = recentEAdvOps[line];
+            for (int i = 0; i < Math.min(count, 32); i++) q.addLast(now);
+        }
+        setChanged();
+    }
+
+    public void updateEAdvTelemetry(int[] nProg, int[] nQueue, boolean[] nRun, int[] lStates,
+                                    int needEu, int needRad, int hotMask, int dopant, int ingotsLeft,
+                                    int stockDies, int stockCompound, int stockFrames) {
+        for (int i = 0; i < EADV_NODES; i++) {
+            eAdvNodeProgress[i] = Math.clamp(nProg[i], 0, 100);
+            eAdvNodeQueue[i] = Math.max(0, nQueue[i]);
+            eAdvNodeRunning[i] = nRun[i];
+        }
+        for (int l = 0; l < EADV_LINES; l++) {
+            eAdvStates[l] = lStates[l];
+        }
+        euNeedEstimate = Math.max(0, needEu);
+        elecNeedRadiators = Math.max(0, needRad);
+        elecHotMask = hotMask;
+        elecDopant = dopant;
+        elecIngotsLeft = Math.max(0, ingotsLeft);
+        eAdvStockDies = Math.max(0, stockDies);
+        eAdvStockCompound = Math.max(0, stockCompound);
+        eAdvStockFrames = Math.max(0, stockFrames);
+    }
+
+    public int getEAdvLineOrder(int l) { return l >= 0 && l < EADV_LINES ? eAdvOrders[l] : 0; }
+    public int getEAdvLineMade(int l) { return l >= 0 && l < EADV_LINES ? eAdvMade[l] : 0; }
+    public int getEAdvLineState(int l) { return l >= 0 && l < EADV_LINES ? eAdvStates[l] : L_OFF; }
+    public int getEAdvLineRate(int l) { return l >= 0 && l < EADV_LINES ? eAdvRates[l] : 0; }
+    public int getEAdvKindCount(int k) { return k >= 0 && k < EADV_KINDS ? eAdvKindCount[k] : 0; }
+    public int getEAdvNodeCount(int n) {
+        return n >= 0 && n < EADV_NODES ? eAdvKindCount[EADV_NODE_KIND[n]] : 0;
+    }
+    public int getEAdvNodeProgress(int n) { return n >= 0 && n < EADV_NODES ? eAdvNodeProgress[n] : 0; }
+    public int getEAdvNodeQueue(int n) { return n >= 0 && n < EADV_NODES ? eAdvNodeQueue[n] : 0; }
+    public boolean isEAdvNodeRunning(int n) { return n >= 0 && n < EADV_NODES && eAdvNodeRunning[n]; }
+    public int getEAdvStockDies() { return eAdvStockDies; }
+    public int getEAdvStockCompound() { return eAdvStockCompound; }
+    public int getEAdvStockFrames() { return eAdvStockFrames; }
+
     public void updateStageTelemetry(int[] counts, int[] progress, int[] queue, boolean[] running,
                                      ItemStack[] samples, int slow) {
         for (int i = 0; i < STAGES; i++) {
@@ -1215,6 +1374,10 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             t.putInt("ElecOrder", elecOrder);
             t.putInt("ElecMade", elecMade);
             t.putInt("ElecLost", elecLost);
+        } else if (plantKind == PlantKind.ELECTRONICS_ADV) {
+            t.putIntArray("EAdvOrders", eAdvOrders.clone());
+            t.putIntArray("EAdvMade", eAdvMade.clone());
+            t.putInt("ElecLost", elecLost);
         }
         CompoundTag bank = new CompoundTag();
         fluidBank.forEach((f, n) -> bank.putInt(BuiltInRegistries.FLUID.getKey(f).toString(), n));
@@ -1225,7 +1388,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         lastStage = t.contains("LastStage") ? Math.clamp(t.getInt("LastStage"), 0, 3) : 3;
         lineMask = t.contains("LineMask") ? t.getInt("LineMask") & 0xFFFF
                 : (plantKind == PlantKind.ORES_ADV ? 0b10111
-                : (plantKind == PlantKind.CHEMISTRY ? 0b0111111 : 0xFFFF));
+                : (plantKind == PlantKind.CHEMISTRY ? 0b0111111
+                : (plantKind == PlantKind.ELECTRONICS_ADV ? 0b001111 : 0xFFFF)));
         processedCount = Math.max(0, t.getLong("Processed")); fluidBank.clear();
         if (t.contains("LineOrders")) {
             int[] arr = t.getIntArray("LineOrders");
@@ -1243,6 +1407,14 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         elecOrder = Math.max(0, t.getInt("ElecOrder"));
         elecMade = Math.max(0, t.getInt("ElecMade"));
         elecLost = Math.max(0, t.getInt("ElecLost"));
+        if (t.contains("EAdvOrders")) {
+            int[] arr = t.getIntArray("EAdvOrders");
+            for (int i = 0; i < Math.min(EADV_LINES, arr.length); i++) eAdvOrders[i] = Math.max(0, arr[i]);
+        }
+        if (t.contains("EAdvMade")) {
+            int[] arr = t.getIntArray("EAdvMade");
+            for (int i = 0; i < Math.min(EADV_LINES, arr.length); i++) eAdvMade[i] = Math.max(0, arr[i]);
+        }
         CompoundTag bank = t.getCompound("FluidBank");
         for (String key : bank.getAllKeys()) {
             ResourceLocation id = ResourceLocation.tryParse(key);
