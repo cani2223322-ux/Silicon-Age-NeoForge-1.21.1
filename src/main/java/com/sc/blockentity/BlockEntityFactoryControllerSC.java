@@ -1205,6 +1205,7 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     }
 
     @Override protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
+        boolean prevFormed = formed;
         super.loadAdditional(t, r);
         readSavedExtra(t);
         formed = t.getBoolean("Formed");
@@ -1219,5 +1220,21 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             batteryInventory.deserializeNBT(r, bat);
         }
         scanDirty = true;
+        if (level != null && level.isClientSide && formed != prevFormed && formedHeight >= 3) {
+            int side = plantKind.footprintSide();
+            for (int dx = 0; dx < side; dx++) {
+                for (int dy = 0; dy < formedHeight; dy++) {
+                    for (int dz = 0; dz < side; dz++) {
+                        boolean shell = dx == 0 || dx == side - 1 || dy == 0 || dy == formedHeight - 1 || dz == 0 || dz == side - 1;
+                        if (!shell) continue;
+                        BlockPos p = boxOrigin.offset(dx, dy, dz);
+                        if (level.getBlockEntity(p) instanceof HatchBlockEntity
+                                || level.getBlockEntity(p) instanceof SocketBlockEntity) {
+                            level.invalidateCapabilities(p);
+                        }
+                    }
+                }
+            }
+        }
     }
 }

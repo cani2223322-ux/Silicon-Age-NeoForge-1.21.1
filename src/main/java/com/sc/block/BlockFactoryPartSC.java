@@ -16,6 +16,9 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -284,11 +287,25 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
 
         private void changed() {
             setChanged();
-            if (level != null) level.invalidateCapabilities(worldPosition);
+            if (level != null) {
+                level.invalidateCapabilities(worldPosition);
+                if (!level.isClientSide) {
+                    BlockState st = getBlockState();
+                    level.sendBlockUpdated(worldPosition, st, st, Block.UPDATE_ALL);
+                }
+            }
         }
 
         public @Nullable BlockPos getControllerPos() { return controllerPos; }
-        public void forceInvalidate() { if (level != null) level.invalidateCapabilities(worldPosition); }
+        public void forceInvalidate() {
+            if (level != null) {
+                level.invalidateCapabilities(worldPosition);
+                if (!level.isClientSide) {
+                    BlockState st = getBlockState();
+                    level.sendBlockUpdated(worldPosition, st, st, Block.UPDATE_ALL);
+                }
+            }
+        }
 
         public void bind(@Nullable BlockPos pos) {
             if (Objects.equals(controllerPos, pos)) return;
@@ -337,6 +354,17 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
             controllerPos = tag.contains("ControllerPos") ? BlockPos.of(tag.getLong("ControllerPos")) : null;
             mode = tag.contains("Mode") ? Math.clamp(tag.getInt("Mode"), 0, 2) : getBlockState().getValue(MODE);
             pinnedFluid = tag.contains("PinnedFluid") ? ResourceLocation.tryParse(tag.getString("PinnedFluid")) : null;
+            if (level != null && level.isClientSide) {
+                level.invalidateCapabilities(worldPosition);
+            }
+        }
+
+        @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+            return saveWithoutMetadata(registries);
+        }
+
+        @Override public @Nullable Packet<ClientGamePacketListener> getUpdatePacket() {
+            return ClientboundBlockEntityDataPacket.create(this);
         }
     }
 
@@ -352,6 +380,8 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
             if (level instanceof ServerLevel sl) {
                 sl.invalidateCapabilities(worldPosition);
                 EnergyNetSC.instance().invalidate(sl);
+                BlockState st = getBlockState();
+                sl.sendBlockUpdated(worldPosition, st, st, Block.UPDATE_ALL);
             }
         }
 
@@ -362,6 +392,8 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
             if (level instanceof ServerLevel sl) {
                 sl.invalidateCapabilities(worldPosition);
                 EnergyNetSC.instance().invalidate(sl);
+                BlockState st = getBlockState();
+                sl.sendBlockUpdated(worldPosition, st, st, Block.UPDATE_ALL);
             }
         }
 
@@ -390,6 +422,9 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
         @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
             controllerPos = tag.contains("ControllerPos") ? BlockPos.of(tag.getLong("ControllerPos")) : null;
             super.loadAdditional(tag, registries);
+            if (level != null && level.isClientSide) {
+                level.invalidateCapabilities(worldPosition);
+            }
         }
     }
 }

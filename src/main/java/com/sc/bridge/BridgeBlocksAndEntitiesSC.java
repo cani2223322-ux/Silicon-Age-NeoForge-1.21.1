@@ -9,6 +9,9 @@ import java.util.Objects;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.registries.Registries;
@@ -156,7 +159,13 @@ public final class BridgeBlocksAndEntitiesSC {
         public void bind(@Nullable BlockPos p) {
             if (Objects.equals(p, controllerPos)) return;
             controllerPos = p == null ? null : p.immutable(); setChanged();
-            if (level != null) level.invalidateCapabilities(worldPosition);
+            if (level != null) {
+                level.invalidateCapabilities(worldPosition);
+                if (!level.isClientSide) {
+                    BlockState st = getBlockState();
+                    level.sendBlockUpdated(worldPosition, st, st, Block.UPDATE_ALL);
+                }
+            }
         }
         private @Nullable BridgeControllerBlockEntity resolve() {
             return level != null && controllerPos != null && level.hasChunkAt(controllerPos)
@@ -180,6 +189,11 @@ public final class BridgeBlocksAndEntitiesSC {
         }
         @Override protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
             super.loadAdditional(t, r); controllerPos = t.contains("ControllerPos") ? BlockPos.of(t.getLong("ControllerPos")) : null;
+            if (level != null && level.isClientSide) level.invalidateCapabilities(worldPosition);
+        }
+        @Override public CompoundTag getUpdateTag(HolderLookup.Provider r) { return saveWithoutMetadata(r); }
+        @Override public @Nullable Packet<ClientGamePacketListener> getUpdatePacket() {
+            return ClientboundBlockEntityDataPacket.create(this);
         }
     }
 

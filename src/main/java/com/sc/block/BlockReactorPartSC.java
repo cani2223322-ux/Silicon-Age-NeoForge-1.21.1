@@ -10,6 +10,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -158,6 +161,13 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
             if (pos.equals(reactorPos)) return;
             reactorPos = pos.immutable();
             setChanged();
+            if (level != null) {
+                level.invalidateCapabilities(worldPosition);
+                if (!level.isClientSide) {
+                    BlockState st = getBlockState();
+                    level.sendBlockUpdated(worldPosition, st, st, Block.UPDATE_ALL);
+                }
+            }
         }
 
         public @Nullable BlockPos getBoundPos() { return reactorPos; }
@@ -174,6 +184,19 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
         protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
             super.loadAdditional(tag, registries);
             reactorPos = loadBinding(tag);
+            if (level != null && level.isClientSide) {
+                level.invalidateCapabilities(worldPosition);
+            }
+        }
+
+        @Override
+        public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+            return saveWithoutMetadata(registries);
+        }
+
+        @Override
+        public @Nullable Packet<ClientGamePacketListener> getUpdatePacket() {
+            return ClientboundBlockEntityDataPacket.create(this);
         }
     }
 

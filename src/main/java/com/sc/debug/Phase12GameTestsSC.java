@@ -360,6 +360,24 @@ public final class Phase12GameTestsSC {
                 "ORES showcase controller must be formed, OFF, and 9/9 filled at " + oresCtrl
         );
 
+        // Verify factory fluid hatch syncs ControllerPos to clients AND connects visually to a pipe bundle
+        BlockPos hatchPos = oresCtrl.east();
+        helper.assertTrue(
+                level.getBlockEntity(hatchPos) instanceof com.sc.block.BlockFactoryPartSC.HatchBlockEntity hatch
+                        && hatch.getUpdatePacket() != null
+                        && hatch.getUpdateTag(level.registryAccess()).contains("ControllerPos"),
+                "Factory fluid hatch must sync ControllerPos to client via getUpdateTag/getUpdatePacket"
+        );
+        BlockPos pipePos = hatchPos.north();
+        level.setBlock(pipePos, SCContent3.CONDUIT_BUNDLE.get().defaultBlockState(), 3);
+        var bundle = (BlockEntityConduitBundleSC) level.getBlockEntity(pipePos);
+        helper.assertTrue(bundle != null && bundle.addPipe(PipeType.PTFE), "Failed to add PTFE pipe to bundle");
+        helper.assertTrue(
+                bundle.isVisuallyConnected(com.sc.logistics.ConduitKind.PIPE, Direction.SOUTH),
+                "PTFE conduit bundle must visually connect to adjacent formed factory fluid hatch"
+        );
+        level.setBlock(pipePos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+
         // Verify ORES_ADV 7x5x7 is 100% filled (74 machines + 1 disposal tank = 75/75)
         int oresAdv5X = origin.getX() + (5 + 5) + 2 * (7 + 5);
         BlockPos oresAdv5Ctrl = new BlockPos(oresAdv5X + 3, origin.getY() + 1, multiZ);
