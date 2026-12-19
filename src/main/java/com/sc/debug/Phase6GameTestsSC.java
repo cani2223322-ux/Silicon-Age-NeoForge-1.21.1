@@ -625,31 +625,172 @@ public final class Phase6GameTestsSC {
                 && eMenu.getSlot(com.sc.menu.FactoryMenu.SPARE_TOOL_START + 3).isActive(),
                 "ELECTRONICS Store tab must expose 4 working + 4 spare tool slots");
 
-        // End-to-end 1.7.10 canon 9-stage pipeline:
+        // End-to-end 1.7.10 canon 9-stage pipeline with FULL 64-ingot stack + order 128 + CreativeFluidGenerator:
+        // Add a FLUID_HATCH and place CreativeFluidGenerator (MODE_ALL_REAGENTS) directly adjacent to verify WATER + 6 gases!
+        BlockPos hatchRel = new BlockPos(3, 2, 0);
+        BlockPos fluidGenRel = new BlockPos(3, 2, -1);
+        h.setBlock(hatchRel, part(PlantKind.ELECTRONICS, FLUID_HATCH));
+        h.setBlock(fluidGenRel, SCContent3.CREATIVE_FLUID_GENERATOR.get());
+        c.scanStructure(h.getLevel());
+        check(h, c.isFormed(), "ELECTRONICS must stay formed after placing fluid hatch");
+        var fluidGen = (com.sc.blockentity.BlockEntityCreativeFluidGeneratorSC)
+                h.getLevel().getBlockEntity(h.absolutePos(fluidGenRel));
+        check(h, fluidGen != null, "Missing CreativeFluidGenerator BE");
+        fluidGen.setMode(com.sc.blockentity.BlockEntityCreativeFluidGeneratorSC.MODE_ALL_REAGENTS);
+        fluidGen.setPowerOn(true);
+        for (int t = 0; t < 20; t++) fluidGen.serverTick();
+        check(h, c.getFluidAmount(Fluids.WATER) >= 16_000
+                && c.getFluidAmount(fluid(h, "oxygen")) >= 16_000
+                && c.getFluidAmount(fluid(h, "argon")) >= 16_000
+                && c.getFluidAmount(fluid(h, "photoresist")) >= 16_000
+                && c.getFluidAmount(fluid(h, "developer")) >= 16_000
+                && c.getFluidAmount(fluid(h, "hf")) >= 16_000
+                && c.getFluidAmount(fluid(h, "bcl3")) >= 16_000,
+                "CreativeFluidGenerator MODE_ALL_REAGENTS must fill WATER + all 6 ELECTRONICS reagents");
+
         // Put diamond_wire into SPARE slot 38 -> verify auto-promotion to working slot 24!
+        // Put 1 working + 1 spare photomask (16 uses each) so mid-run tool wear promotes the spare automatically!
         var inv = c.getItemInventory();
         put(h, inv, BlockEntityFactoryControllerSC.SPARE_TOOL_START, item(h, "diamond_wire"), 1);
         put(h, inv, 25, item(h, "photomask"), 1);
+        put(h, inv, BlockEntityFactoryControllerSC.SPARE_TOOL_START + 1, item(h, "photomask"), 1);
         put(h, inv, 26, item(h, "sputter_target_copper"), 1);
         put(h, inv, 27, item(h, "diamond_blade"), 1);
-        put(h, inv, 0, item(h, "silicon_material_si_ingot"), 4);
-
-        check(h, c.fillFluid(Fluids.WATER, 16_000, false) == 16_000, "Elec water rejected");
-        check(h, c.fillFluid(fluid(h, "oxygen"), 4_000, false) == 4_000, "Elec oxygen rejected");
-        check(h, c.fillFluid(fluid(h, "photoresist"), 4_000, false) == 4_000, "Elec photoresist rejected");
-        check(h, c.fillFluid(fluid(h, "argon"), 4_000, false) == 4_000, "Elec argon rejected");
-        check(h, c.fillFluid(fluid(h, "developer"), 4_000, false) == 4_000, "Elec developer rejected");
-        check(h, c.fillFluid(fluid(h, "hf"), 4_000, false) == 4_000, "Elec hf rejected");
-        check(h, c.fillFluid(fluid(h, "bcl3"), 4_000, false) == 4_000, "Elec bcl3 rejected");
+        put(h, inv, 0, item(h, "silicon_material_si_ingot"), 64);
+        c.changeElecOrder(128);
 
         Item die = item(h, "silicon_material_die");
-        runUntil(h, c, () -> output(inv, die) >= 0, "ELECTRONICS 9-stage pipeline did not produce silicon dies");
+        int maxParallelNodes = 0;
+        int ticksToFirstDie = -1;
+        for (int step = 0; step < 12_000 && !c.isElecOrderDone(); step++) {
+            if (step % 40 == 0) fluidGen.serverTick();
+            c.setEnergyStoredDirect(c.getMaxEnergyStored());
+            tick(c);
+            int runningNow = 0;
+            for (int n = 0; n < BlockEntityFactoryControllerSC.ELEC_NODES; n++) {
+                if (c.isElecNodeRunning(n)) runningNow++;
+            }
+            if (runningNow > maxParallelNodes) maxParallelNodes = runningNow;
+            if (ticksToFirstDie < 0 && output(inv, die) >= 0) ticksToFirstDie = step;
+        }
+        check(h, ticksToFirstDie > 0 && ticksToFirstDie < 3_500,
+                "ELECTRONICS 64-ingot pipeline stalled (anneal starvation?), ticksToFirstDie=" + ticksToFirstDie);
+        check(h, maxParallelNodes >= 3,
+                "ELECTRONICS stations must run in parallel, maxParallelNodes=" + maxParallelNodes);
+        check(h, c.isElecOrderDone() && c.getElecMade() == 128,
+                "ELECTRONICS did not finish order 128, made=" + c.getElecMade());
+        check(h, inv.getStackInSlot(BlockEntityFactoryControllerSC.SPARE_TOOL_START + 1).isEmpty(),
+                "Spare photomask should have been auto-promoted after working photomask wore out");
+        check(h, c.getElecRate() > 0, "Expected positive silicon dies/min rate");
+        check(h, c.getElecIngotsLeft() >= 32,
+                "WIRE_SAW must not over-cut all 64 ingots for a 128-die order, ingotsLeft=" + c.getElecIngotsLeft());
         check(h, c.getElecDopant() == 1, "Expected BCl3 active dopant telemetry");
 
         c.setPowerOn(false);
         tick(c);
         check(h, !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
                 "ELECTRONICS casing must turn dark when switched OFF");
+
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void allExistingFactoriesRunStationsInParallel(GameTestHelper h) {
+        // 1. ORES (5x3x5, 9/9 optimal layout): multiple stages must run simultaneously
+        var ores = build(h, PlantKind.ORES, 1,
+                CRUSHER, CRUSHER, ORE_WASHER, ORE_WASHER,
+                CENTRIFUGE, CENTRIFUGE, CENTRIFUGE, CENTRIFUGE, INDUCTION_FURNACE);
+        check(h, ores.fillFluid(Fluids.WATER, 16_000, false) == 16_000, "ORES water rejected");
+        var oresInv = ores.getItemInventory();
+        put(h, oresInv, 0, SCContent0.CHALCOPYRITE_ORE.get().asItem(), 16);
+        Item copper = item(h, "ingot_copper");
+        int oresMaxStages = 0;
+        for (int step = 0; step < 3_000 && output(oresInv, copper) < 0; step++) {
+            ores.setEnergyStoredDirect(ores.getMaxEnergyStored());
+            tick(ores);
+            int run = 0;
+            for (int s = 0; s < BlockEntityFactoryControllerSC.STAGES; s++) {
+                if (ores.isStageRunning(s)) run++;
+            }
+            if (run > oresMaxStages) oresMaxStages = run;
+        }
+        check(h, output(oresInv, copper) >= 0, "ORES parallel plant produced no copper ingots");
+        check(h, oresMaxStages >= 3, "ORES must run >=3 stages in parallel, got " + oresMaxStages);
+
+        // 2. ORES_ADV (7x3x7, all 8 kinds + 2x Crusher/Kiln/Cell/Blast): multiple lines & kinds simultaneously (including Steel coke!)
+        var adv = build(h, PlantKind.ORES_ADV, 6,
+                CRUSHER, CRUSHER, ORE_WASHER, CENTRIFUGE, CENTRIFUGE, INDUCTION_FURNACE,
+                KILN, CHLOR_ALKALI_ELECTROLYZER, CHLOR_ALKALI_ELECTROLYZER, CHEM_REACTOR, BLAST_FURNACE);
+        if (!adv.isLineEnabled(BlockEntityFactoryControllerSC.LINE_STEEL)) {
+            adv.toggleLine(BlockEntityFactoryControllerSC.LINE_STEEL);
+        }
+        check(h, adv.fillFluid(Fluids.WATER, 32_000, false) == 32_000, "ORES_ADV water rejected");
+        var advInv = adv.getItemInventory();
+        put(h, advInv, 0, SCContent0.CHALCOPYRITE_ORE.get().asItem(), 8);
+        put(h, advInv, 1, item(h, "magnesite_ore"), 8);
+        put(h, advInv, 2, item(h, "bauxite_ore"), 8);
+        put(h, advInv, 3, Items.IRON_INGOT, 8);
+        put(h, advInv, 4, Items.COAL, 32);
+        Item steel = item(h, "ingot_steel");
+        Item mg = item(h, "ingot_magnesium");
+        Item al = item(h, "ingot_aluminium");
+        int advMaxKinds = 0;
+        int advMaxLines = 0;
+        for (int step = 0; step < 4_000
+                && (output(advInv, steel) < 0 || output(advInv, mg) < 0 || output(advInv, al) < 0); step++) {
+            adv.setEnergyStoredDirect(adv.getMaxEnergyStored());
+            tick(adv);
+            int runK = 0;
+            for (int k = 0; k < BlockEntityFactoryControllerSC.ADV_KINDS; k++) {
+                if (adv.isKindRunning(k)) runK++;
+            }
+            if (runK > advMaxKinds) advMaxKinds = runK;
+            int runL = 0;
+            for (int l = 0; l < BlockEntityFactoryControllerSC.ADV_LINES; l++) {
+                if (adv.getLineState(l) == BlockEntityFactoryControllerSC.L_WORK) runL++;
+            }
+            if (runL > advMaxLines) advMaxLines = runL;
+        }
+        check(h, output(advInv, steel) >= 0 && output(advInv, mg) >= 0 && output(advInv, al) >= 0,
+                "ORES_ADV parallel plant missed steel/mg/al outputs");
+        check(h, advMaxKinds >= 4, "ORES_ADV must run >=4 machine kinds in parallel, got " + advMaxKinds);
+        check(h, advMaxLines >= 2, "ORES_ADV must run >=2 lines in parallel, got " + advMaxLines);
+
+        // 3. CHEMISTRY (5x3x5, 9/9 optimal layout): multiple stages & chemical lines simultaneously
+        var chem = build(h, PlantKind.CHEMISTRY, 11,
+                CHEM_REACTOR, CHEM_REACTOR, CHEM_REACTOR,
+                CHLOR_ALKALI_ELECTROLYZER, CHLOR_ALKALI_ELECTROLYZER, CHLOR_ALKALI_ELECTROLYZER,
+                REFINERY, REFINERY, AIR_SEPARATOR);
+        check(h, chem.fillFluid(Fluids.WATER, 32_000, false) == 32_000, "CHEMISTRY water rejected");
+        var chemInv = chem.getItemInventory();
+        put(h, chemInv, 0, item(h, "halite_ore"), 32);
+        put(h, chemInv, 1, Items.COAL, 32);
+        put(h, chemInv, 2, item(h, "dust_lithium"), 32);
+        put(h, chemInv, 3, item(h, "dust_platinum"), 8);
+        Fluid fPhoto = fluid(h, "photoresist");
+        Fluid fHf = fluid(h, "hf");
+        Fluid fBcl3 = fluid(h, "bcl3");
+        int chemMaxStages = 0;
+        int chemMaxLines = 0;
+        for (int step = 0; step < 3_000
+                && (chem.getFluidAmount(fPhoto) <= 0 || chem.getFluidAmount(fHf) <= 0 || chem.getFluidAmount(fBcl3) <= 0); step++) {
+            chem.setEnergyStoredDirect(chem.getMaxEnergyStored());
+            tick(chem);
+            int runS = 0;
+            for (int s = 0; s < BlockEntityFactoryControllerSC.STAGES; s++) {
+                if (chem.isStageRunning(s)) runS++;
+            }
+            if (runS > chemMaxStages) chemMaxStages = runS;
+            int runL = 0;
+            for (int l = 0; l < BlockEntityFactoryControllerSC.CHEM_LINES; l++) {
+                if (chem.getChemLineState(l) == BlockEntityFactoryControllerSC.C_WORK) runL++;
+            }
+            if (runL > chemMaxLines) chemMaxLines = runL;
+        }
+        check(h, chem.getFluidAmount(fPhoto) > 0 && chem.getFluidAmount(fHf) > 0 && chem.getFluidAmount(fBcl3) > 0,
+                "CHEMISTRY parallel plant did not produce photoresist/hf/bcl3");
+        check(h, chemMaxStages >= 3, "CHEMISTRY must run >=3 stages in parallel, got " + chemMaxStages);
+        check(h, chemMaxLines >= 2, "CHEMISTRY must run >=2 chemical lines in parallel, got " + chemMaxLines);
 
         h.succeed();
     }

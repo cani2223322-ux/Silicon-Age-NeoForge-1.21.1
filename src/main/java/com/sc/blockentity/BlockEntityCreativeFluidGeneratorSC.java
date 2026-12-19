@@ -293,26 +293,22 @@ public class BlockEntityCreativeFluidGeneratorSC extends BlockEntityBaseSC {
             case ORES, ORES_ADV -> List.of(Fluids.WATER);
             case CHEMISTRY -> List.of(Fluids.WATER);
             case ELECTRONICS -> List.of(
+                    Fluids.WATER,
                     SCFluids.source(SCFluidId.OXYGEN).get(),
                     SCFluids.source(SCFluidId.ARGON).get(),
                     SCFluids.source(SCFluidId.PHOTORESIST).get(),
                     SCFluids.source(SCFluidId.DEVELOPER).get(),
                     SCFluids.source(SCFluidId.HF).get(),
-                    SCFluids.source(SCFluidId.HCL).get(),
-                    SCFluids.source(SCFluidId.BCL3).get(),
-                    SCFluids.source(SCFluidId.PH3).get(),
-                    SCFluids.source(SCFluidId.ASH3).get()
+                    SCFluids.source(SCFluidId.BCL3).get()
             );
             case ELECTRONICS_ADV -> List.of(
+                    Fluids.WATER,
                     SCFluids.source(SCFluidId.OXYGEN).get(),
                     SCFluids.source(SCFluidId.ARGON).get(),
                     SCFluids.source(SCFluidId.PHOTORESIST).get(),
                     SCFluids.source(SCFluidId.DEVELOPER).get(),
                     SCFluids.source(SCFluidId.HF).get(),
-                    SCFluids.source(SCFluidId.HCL).get(),
                     SCFluids.source(SCFluidId.BCL3).get(),
-                    SCFluids.source(SCFluidId.PH3).get(),
-                    SCFluids.source(SCFluidId.ASH3).get(),
                     SCFluids.source(SCFluidId.KRYPTON).get()
             );
             case CHEMISTRY_ADV -> {

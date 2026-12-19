@@ -1192,6 +1192,14 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             for (int i = 0; i < work.size(); i++)
                 ItemStack.parse(lvl.registryAccess(), work.getCompound(i)).ifPresent(s -> Block.popResource(lvl, pos, s));
             getPersistentData().remove("scPlantWork");
+            CompoundTag jobs = getPersistentData().getCompound("scPlantJobs");
+            for (String key : jobs.getAllKeys()) {
+                ListTag inputs = jobs.getCompound(key).getList("inAll", Tag.TAG_COMPOUND);
+                for (int i = 0; i < inputs.size(); i++) {
+                    ItemStack.parse(lvl.registryAccess(), inputs.getCompound(i)).ifPresent(s -> Block.popResource(lvl, pos, s));
+                }
+            }
+            getPersistentData().remove("scPlantJobs");
         }
     }
 
