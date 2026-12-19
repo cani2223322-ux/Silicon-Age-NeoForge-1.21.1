@@ -360,6 +360,29 @@ public final class Phase12GameTestsSC {
                 "ORES showcase controller must be formed and OFF at " + oresCtrl
         );
 
+        // Verify central active Field Generator powered by Creative Generator covers entire showcase pad
+        BlockPos fc = summary.fieldCenter();
+        helper.assertTrue(summary.fieldActive(), "Central showcase field generator must be active");
+        helper.assertTrue(
+                level.getBlockEntity(fc) instanceof com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity fg
+                        && fg.isFieldActive() && fg.isMobRepel() && fg.isNoSpawn()
+                        && fg.getFieldMode() == com.sc.energy.FieldMode.BOX
+                        && fg.containsPoint(summary.minX(), origin.getY(), summary.minZ())
+                        && fg.containsPoint(summary.maxX(), origin.getY(), summary.maxZ()),
+                "Central field must cover entire showcase pad and block hostile mobs"
+        );
+        helper.assertTrue(
+                com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isHostileSpawnBlocked(
+                        level, origin.getX() + 0.5, origin.getY() + 0.5, origin.getZ() + 0.5),
+                "Hostile mob spawning must be blocked inside showcase field"
+        );
+        helper.assertTrue(
+                level.getBlockEntity(fc.east()) instanceof com.sc.blockentity.BlockEntityGeneratorSC cg
+                        && cg.getGeneratorType() == com.sc.energy.GeneratorType.CREATIVE
+                        && cg.isPowerOn(),
+                "Creative generator must sit beside and power the central field generator"
+        );
+
         helper.succeed();
     }
 }

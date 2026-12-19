@@ -317,21 +317,27 @@ public final class HandbookAndCommandsSC {
         }
         int multiZ = origin.getZ() + com.sc.energy.Tier.values().length
                 * ShowcaseWorldBuilderSC.TIER_ROW_STEP_Z + 4;
+        BlockPos fc = summary.fieldCenter();
         String tpMachines = "/tp @s " + origin.getX() + " " + origin.getY() + " " + (origin.getZ() - 3);
         String tpMulti = "/tp @s " + origin.getX() + " " + origin.getY() + " " + (multiZ - 3);
+        String tpField = "/tp @s " + fc.getX() + " " + fc.getY() + " " + (fc.getZ() - 3);
         source.sendSuccess(() -> Component.literal(
                 "[Silicon Age] Выставка построена в (" + origin.getX() + ", " + origin.getY() + ", " + origin.getZ()
                         + "): машин и механизмов " + summary.totalMachines()
                         + " (8 уровней LV..SV, интервал 3 бл.), мультиблоков "
                         + summary.formedMultiblocks() + "/" + summary.totalMultiblocks()
-                        + " (интервал 5 бл.). ")
+                        + " (интервал 5 бл.), защитное поле " + (summary.fieldActive() ? "ВКЛ (R=64, без мобов)" : "ВЫКЛ") + ". ")
                 .append(Component.literal("[К машинам]").withStyle(st -> st
                         .withColor(ChatFormatting.AQUA).withUnderlined(true)
                         .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, tpMachines))))
                 .append(Component.literal(" "))
                 .append(Component.literal("[К мультиблокам]").withStyle(st -> st
                         .withColor(ChatFormatting.GREEN).withUnderlined(true)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, tpMulti)))), true);
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, tpMulti))))
+                .append(Component.literal(" "))
+                .append(Component.literal("[К генератору поля]").withStyle(st -> st
+                        .withColor(ChatFormatting.GOLD).withUnderlined(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, tpField)))), true);
         if (!summary.failedMultiblocks().isEmpty()) {
             source.sendFailure(Component.literal(
                     "[Silicon Age] Не собрались: " + String.join(", ", summary.failedMultiblocks())));

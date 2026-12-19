@@ -3,14 +3,18 @@ package com.sc.debug;
 import com.sc.block.BlockEnergyBankControllerSC;
 import com.sc.block.BlockEnergyBankPortSC;
 import com.sc.block.BlockFactoryPartSC;
+import com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity;
 import com.sc.block.BlockTankSC;
 import com.sc.blockentity.BlockEntityEnergyBankControllerSC;
 import com.sc.blockentity.BlockEntityEnergyBase;
 import com.sc.blockentity.BlockEntityFactoryControllerSC;
 import com.sc.blockentity.BlockEntityGeneratorSC;
+import com.sc.blockentity.FieldShapeSC;
 import com.sc.blockentity.MultiblockReactorsSC;
 import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity;
 import com.sc.bridge.BridgeCoreSC;
+import com.sc.energy.EnergyNetSC;
+import com.sc.energy.FieldMode;
 import com.sc.energy.GeneratorType;
 import com.sc.energy.Tier;
 import com.sc.init.SCContent0;
@@ -25,6 +29,7 @@ import com.sc.init.SCContent8;
 import com.sc.machine.MachineType;
 import com.sc.machine.PlantKind;
 import com.sc.machine.PlantPartKind;
+import com.sc.machine.UpgradeType;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -33,6 +38,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.StandingSignBlock;
@@ -41,6 +49,7 @@ import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.phys.AABB;
 
 /**
  * Generates a complete Silicon Age exhibition / showcase area on a flat pad:
@@ -61,6 +70,8 @@ public final class ShowcaseWorldBuilderSC {
 
     public record BuildSummary(
             BlockPos origin,
+            BlockPos fieldCenter,
+            boolean fieldActive,
             int totalMachines,
             int totalMultiblocks,
             int formedMultiblocks,
@@ -281,8 +292,76 @@ public final class ShowcaseWorldBuilderSC {
         else failed.add("SPACE BRIDGE 7x7");
         totalMultiblocks++;
 
-        return new BuildSummary(origin, totalMachines, totalMultiblocks, formedMultiblocks,
-                List.copyOf(failed), padMinX, padMaxX, padMinZ, padMaxZ);
+        // ---------------------------------------------------------------------
+        // CENTRAL FORCE FIELD: active full-pad anti-mob shield powered by Creative Generator
+        // ---------------------------------------------------------------------
+        int centerX = (padMinX + padMaxX) / 2;
+        int centerZ = origin.getZ() + Tier.values().length * TIER_ROW_STEP_Z - 1;
+        BlockPos fieldPos = new BlockPos(centerX, baseY, centerZ);
+        int neededRange = Math.max(
+                Math.max(centerX - padMinX, padMaxX - centerX),
+                Math.max(centerZ - padMinZ, padMaxZ - centerZ)
+        ) + 2;
+        int fieldRange = FieldShapeSC.clampRange(Math.max(neededRange, FieldShapeSC.MAX_RANGE));
+        boolean fieldActive = placeCentralFieldShield(level, fieldPos, fieldRange);
+
+        // Clear any existing hostile mobs (slimes, zombies, creepers, etc.) inside the showcase pad.
+        AABB padBox = new AABB(padMinX - 2, baseY - 2, padMinZ - 2, padMaxX + 2, baseY + 24, padMaxZ + 2);
+        for (Entity e : level.getEntities((Entity) null, padBox, ent -> ent instanceof Enemy)) {
+            e.discard();
+        }
+
+        return new BuildSummary(origin, fieldPos, fieldActive, totalMachines, totalMultiblocks,
+                formedMultiblocks, List.copyOf(failed), padMinX, padMaxX, padMinZ, padMaxZ);
+    }
+
+    private static boolean placeCentralFieldShield(ServerLevel level, BlockPos fieldPos, int range) {
+        BlockPos genPos = fieldPos.east();
+        BlockPos signPos = fieldPos.west();
+
+        placeFacingNorth(level, fieldPos, SCContent5.FIELD_GENERATOR.get());
+        placeFacingNorth(level, genPos, SCContent4.generatorBlock(GeneratorType.CREATIVE).get());
+        placeSign(level, signPos,
+                "Защитное поле",
+                "BOX R=" + range + " H=20",
+                "Без враж. мобов",
+                "Питание: Творч.");
+
+        if (level.getBlockEntity(genPos) instanceof BlockEntityGeneratorSC creativeGen) {
+            creativeGen.setCreativeTier(Tier.IV);
+            creativeGen.setEnergyStoredDirect(creativeGen.getMaxEnergyStored());
+            creativeGen.setPowerOn(true);
+            creativeGen.serverTick();
+        }
+
+        boolean active = false;
+        if (level.getBlockEntity(fieldPos) instanceof FieldGeneratorBlockEntity fg) {
+            fg.getUpgradeInventory().setStackInSlot(0,
+                    new ItemStack(SCContent0.upgrade(UpgradeType.UNIVERSAL_TRANSFORMER).get(), 1));
+            fg.getUpgradeInventory().setStackInSlot(1,
+                    new ItemStack(SCContent0.upgrade(UpgradeType.ENERGY_STORAGE).get(), 1));
+            fg.getUpgradeInventory().setStackInSlot(2,
+                    new ItemStack(SCContent0.upgrade(UpgradeType.ENERGY_STORAGE).get(), 1));
+            fg.setFieldMode(FieldMode.BOX);
+            fg.setRange(range);
+            fg.setCustomHeight(20);
+            fg.setMobRepel(true);
+            fg.setNoSpawn(true);
+            fg.setNoEnder(true);
+            fg.setProjectileDeflect(true);
+            fg.setExplosionShield(true);
+            fg.setRadiationShield(true);
+            fg.setPrivateZone(false);
+            fg.setPushStrangers(false);
+            fg.setShowShell(true);
+            fg.setShowBeams(true);
+            fg.setEnergyStoredDirect(fg.getMaxEnergyStored());
+            fg.setPowerOn(true);
+            EnergyNetSC.instance().invalidate(level);
+            fg.serverTick();
+            active = fg.isFieldActive();
+        }
+        return active;
     }
 
     public static Map<Tier, List<Block>> collectStandaloneBlocksByTier() {

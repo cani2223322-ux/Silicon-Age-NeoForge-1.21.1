@@ -21,7 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.*;
@@ -34,6 +34,7 @@ import net.minecraft.world.level.block.state.properties.*;
 import net.minecraft.world.phys.*;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.Nullable;
@@ -113,6 +114,15 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             if (!event.getLevel().isClientSide)
                 event.getAffectedBlocks().removeIf(p ->
                         FieldGeneratorBlockEntity.isBlockProtectedFromExplosion(event.getLevel(), p, 200L));
+        }
+
+        @SubscribeEvent public static void onMobSpawnCheck(MobSpawnEvent.PositionCheck event) {
+            if (event.getLevel() instanceof ServerLevel sl
+                    && event.getEntity() instanceof Enemy
+                    && FieldGeneratorBlockEntity.isHostileSpawnBlocked(
+                            sl, event.getX(), event.getY(), event.getZ())) {
+                event.setResult(MobSpawnEvent.PositionCheck.Result.FAIL);
+            }
         }
     }
 
@@ -289,6 +299,15 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             return false;
         }
 
+        public static boolean isHostileSpawnBlocked(Level l, double x, double y, double z) {
+            if (!(l instanceof ServerLevel)) return false;
+            for (BlockPos pos : ACTIVE.getOrDefault(l.dimension(), Set.of())) {
+                var g = at(l, pos);
+                if (g != null && g.noSpawn && g.containsPoint(x, y, z)) return true;
+            }
+            return false;
+        }
+
         public static float shieldPlayerRadiation(Player player, float incomingLevel) {
             Level l = player.level();
             if (!(l instanceof ServerLevel) || !Float.isFinite(incomingLevel) || incomingLevel <= 0)
@@ -399,7 +418,7 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
 
             if (mobRepel || projectileDeflect) {
                 for (Entity e : sl.getEntities((Entity) null, box, e ->
-                        (mobRepel && e instanceof Monster) || (projectileDeflect && e instanceof Projectile))) {
+                        (mobRepel && e instanceof Enemy) || (projectileDeflect && e instanceof Projectile))) {
                     if (e instanceof Projectile p && p.getOwner() != null
                             && p.getOwner().getUUID().equals(ownerId)) continue;
                     Vec3 point = e.position();
@@ -409,7 +428,7 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                             Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(point))))
                             : box.getCenter();
                     Vec3 out = point.subtract(center);
-                    if (e instanceof Monster) out = new Vec3(out.x, 0, out.z);
+                    if (e instanceof Enemy) out = new Vec3(out.x, 0, out.z);
                     if (out.lengthSqr() < 1E-8) out = new Vec3(1, 0, 0);
                     out = out.normalize();
                     if (e instanceof Projectile)
