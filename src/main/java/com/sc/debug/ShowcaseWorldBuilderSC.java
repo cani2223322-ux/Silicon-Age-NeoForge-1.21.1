@@ -173,29 +173,23 @@ public final class ShowcaseWorldBuilderSC {
         int totalMultiblocks = 0;
         int formedMultiblocks = 0;
 
-        // Row M1: Ore & Basic Chem Plants
+        // Row M1: Ore & Basic Chem Plants (100% filled with site-optimal all-lines layouts)
         int curX = origin.getX();
         placeSign(level, new BlockPos(curX - 3, baseY, mRow1Z),
-                "МУЛЬТИБЛОКИ 1", "Заводы руд", "и Химзавод", "Шаг: 5 блоков");
+                "МУЛЬТИБЛОКИ 1", "Заводы руд", "и Химзавод", "Макс. схемы");
 
         if (placeFactory(level, curX, baseY, mRow1Z, PlantKind.ORES, 3,
                 "Завод руд MV", "5x3x5",
-                new MachineType[]{MachineType.CRUSHER, MachineType.ORE_WASHER,
-                        MachineType.CENTRIFUGE, MachineType.ELECTRIC_FURNACE}, false)) {
+                optimalFactoryInterior(PlantKind.ORES, 3), false)) {
             formedMultiblocks++;
         } else failed.add("ORES 5x3x5");
         totalMultiblocks++;
         curX += 5 + MULTIBLOCK_GAP;
 
-        MachineType[] oresAdvMachines = {
-                MachineType.CRUSHER, MachineType.ORE_WASHER, MachineType.CENTRIFUGE,
-                MachineType.ELECTRIC_FURNACE, MachineType.KILN,
-                MachineType.CHLOR_ALKALI_ELECTROLYZER, MachineType.CHEM_REACTOR,
-                MachineType.BLAST_FURNACE
-        };
         for (int h = 3; h <= 5; h++) {
             if (placeFactory(level, curX, baseY, mRow1Z, PlantKind.ORES_ADV, h,
-                    "Улучш. руд HV", "7x" + h + "x7", oresAdvMachines, true)) {
+                    "Улучш. руд HV", "7x" + h + "x7",
+                    optimalFactoryInterior(PlantKind.ORES_ADV, h), true)) {
                 formedMultiblocks++;
             } else failed.add("ORES_ADV 7x" + h + "x7");
             totalMultiblocks++;
@@ -204,52 +198,38 @@ public final class ShowcaseWorldBuilderSC {
 
         if (placeFactory(level, curX, baseY, mRow1Z, PlantKind.CHEMISTRY, 3,
                 "Химзавод HV", "5x3x5",
-                new MachineType[]{MachineType.AIR_SEPARATOR, MachineType.CHLOR_ALKALI_ELECTROLYZER,
-                        MachineType.CHEM_REACTOR, MachineType.REFINERY}, false)) {
+                optimalFactoryInterior(PlantKind.CHEMISTRY, 3), false)) {
             formedMultiblocks++;
         } else failed.add("CHEMISTRY 5x3x5");
         totalMultiblocks++;
 
-        // Row M2: Adv Chemistry + Electronics + Adv Electronics (all height variants!)
+        // Row M2: Adv Chemistry + Electronics + Adv Electronics (all heights, 100% filled!)
         curX = origin.getX();
         placeSign(level, new BlockPos(curX - 3, baseY, mRow2Z),
-                "МУЛЬТИБЛОКИ 2", "Улучш. хим и", "Электроника", "7x3 / 7x4 / 7x5");
+                "МУЛЬТИБЛОКИ 2", "Улучш. хим и", "Электроника", "Макс. 7x3/4/5");
 
-        MachineType[] chemAdvMachines = {
-                MachineType.AIR_SEPARATOR, MachineType.CHLOR_ALKALI_ELECTROLYZER,
-                MachineType.CHEM_REACTOR, MachineType.REFINERY
-        };
         for (int h = 3; h <= 5; h++) {
             if (placeFactory(level, curX, baseY, mRow2Z, PlantKind.CHEMISTRY_ADV, h,
-                    "Улучш. хим EV", "7x" + h + "x7", chemAdvMachines, false)) {
+                    "Улучш. хим EV", "7x" + h + "x7",
+                    optimalFactoryInterior(PlantKind.CHEMISTRY_ADV, h), true)) {
                 formedMultiblocks++;
             } else failed.add("CHEMISTRY_ADV 7x" + h + "x7");
             totalMultiblocks++;
             curX += 7 + MULTIBLOCK_GAP;
         }
 
-        MachineType[] elecMachines = {
-                MachineType.WIRE_SAW, MachineType.OXIDATION_FURNACE, MachineType.PHOTORESIST_COATER,
-                MachineType.STEPPER, MachineType.ETCHING_BATH, MachineType.ION_IMPLANTER,
-                MachineType.SPUTTERER, MachineType.DICING_SAW
-        };
         if (placeFactory(level, curX, baseY, mRow2Z, PlantKind.ELECTRONICS, 3,
-                "Электроника HV", "5x3x5", elecMachines, false)) {
+                "Электроника HV", "5x3x5",
+                optimalFactoryInterior(PlantKind.ELECTRONICS, 3), false)) {
             formedMultiblocks++;
         } else failed.add("ELECTRONICS 5x3x5");
         totalMultiblocks++;
         curX += 5 + MULTIBLOCK_GAP;
 
-        MachineType[] elecAdvMachines = {
-                MachineType.WIRE_SAW, MachineType.OXIDATION_FURNACE, MachineType.PHOTORESIST_COATER,
-                MachineType.STEPPER, MachineType.ETCHING_BATH, MachineType.ION_IMPLANTER,
-                MachineType.SPUTTERER, MachineType.DICING_SAW, MachineType.ROLLING_MACHINE,
-                MachineType.CHEM_REACTOR, MachineType.PACKAGER, MachineType.KILN,
-                MachineType.EUV_LITHOGRAPH
-        };
         for (int h = 3; h <= 5; h++) {
             if (placeFactory(level, curX, baseY, mRow2Z, PlantKind.ELECTRONICS_ADV, h,
-                    "Улучш. эл. HV", "7x" + h + "x7", elecAdvMachines, false)) {
+                    "Улучш. эл. HV", "7x" + h + "x7",
+                    optimalFactoryInterior(PlantKind.ELECTRONICS_ADV, h), false)) {
                 formedMultiblocks++;
             } else failed.add("ELECTRONICS_ADV 7x" + h + "x7");
             totalMultiblocks++;
@@ -433,6 +413,124 @@ public final class ShowcaseWorldBuilderSC {
         return map;
     }
 
+    /**
+     * Computes the exact 100%-filled optimal interior layout for every factory kind and height
+     * (matching SiliconAgeSite tools/build_multiblocks.py & tall_plants.py all-lines bottleneck balancing).
+     */
+    public static MachineType[] optimalFactoryInterior(PlantKind kind, int height) {
+        int innerSide = kind.footprintSide() - 2;
+        int totalPlaces = innerSide * innerSide * (height - 2);
+        return switch (kind) {
+            case ORES -> expandCounts(Map.of(
+                    MachineType.CRUSHER, 2,
+                    MachineType.ORE_WASHER, 2,
+                    MachineType.CENTRIFUGE, 4,
+                    MachineType.INDUCTION_FURNACE, 1
+            ), List.of(MachineType.CRUSHER, MachineType.ORE_WASHER,
+                    MachineType.CENTRIFUGE, MachineType.INDUCTION_FURNACE));
+
+            case ORES_ADV -> allocateBalanced(totalPlaces - 1,
+                    List.of(MachineType.CRUSHER, MachineType.ORE_WASHER, MachineType.CENTRIFUGE,
+                            MachineType.INDUCTION_FURNACE, MachineType.KILN,
+                            MachineType.CHLOR_ALKALI_ELECTROLYZER, MachineType.CHEM_REACTOR,
+                            MachineType.BLAST_FURNACE),
+                    new int[]{2328, 720, 2400, 300, 960, 2430, 528, 1392});
+
+            case CHEMISTRY -> expandCounts(Map.of(
+                    MachineType.CHEM_REACTOR, 3,
+                    MachineType.CHLOR_ALKALI_ELECTROLYZER, 3,
+                    MachineType.REFINERY, 2,
+                    MachineType.AIR_SEPARATOR, 1
+            ), List.of(MachineType.CHEM_REACTOR, MachineType.CHLOR_ALKALI_ELECTROLYZER,
+                    MachineType.REFINERY, MachineType.AIR_SEPARATOR));
+
+            case CHEMISTRY_ADV -> allocateBalanced(totalPlaces - 1,
+                    List.of(MachineType.CHLOR_ALKALI_ELECTROLYZER, MachineType.CHEM_REACTOR,
+                            MachineType.REFINERY, MachineType.AIR_SEPARATOR),
+                    new int[]{5100, 3550, 1000, 800});
+
+            case ELECTRONICS -> expandCounts(Map.of(
+                    MachineType.WIRE_SAW, 1,
+                    MachineType.OXIDATION_FURNACE, 1,
+                    MachineType.PHOTORESIST_COATER, 1,
+                    MachineType.STEPPER, 2,
+                    MachineType.ETCHING_BATH, 1,
+                    MachineType.ION_IMPLANTER, 1,
+                    MachineType.SPUTTERER, 1,
+                    MachineType.DICING_SAW, 1
+            ), List.of(MachineType.WIRE_SAW, MachineType.OXIDATION_FURNACE,
+                    MachineType.PHOTORESIST_COATER, MachineType.STEPPER,
+                    MachineType.ETCHING_BATH, MachineType.ION_IMPLANTER,
+                    MachineType.SPUTTERER, MachineType.DICING_SAW));
+
+            case ELECTRONICS_ADV -> {
+                List<MachineType> order = List.of(
+                        MachineType.WIRE_SAW, MachineType.OXIDATION_FURNACE,
+                        MachineType.PHOTORESIST_COATER, MachineType.STEPPER_EV,
+                        MachineType.ETCHING_BATH, MachineType.ION_IMPLANTER,
+                        MachineType.SPUTTERER, MachineType.DICING_SAW,
+                        MachineType.ROLLING_MACHINE, MachineType.CHEM_REACTOR,
+                        MachineType.PACKAGER, MachineType.KILN,
+                        MachineType.EUV_LITHOGRAPH
+                );
+                if (totalPlaces == 75) {
+                    // Exact 120k-tick-verified all-6-lines EUV allocation from SiliconAgeSite tall_plants.py
+                    yield expandCounts(Map.ofEntries(
+                            Map.entry(MachineType.WIRE_SAW, 1),
+                            Map.entry(MachineType.OXIDATION_FURNACE, 7),
+                            Map.entry(MachineType.PHOTORESIST_COATER, 5),
+                            Map.entry(MachineType.STEPPER_EV, 8),
+                            Map.entry(MachineType.ETCHING_BATH, 5),
+                            Map.entry(MachineType.ION_IMPLANTER, 8),
+                            Map.entry(MachineType.SPUTTERER, 5),
+                            Map.entry(MachineType.DICING_SAW, 2),
+                            Map.entry(MachineType.ROLLING_MACHINE, 7),
+                            Map.entry(MachineType.CHEM_REACTOR, 2),
+                            Map.entry(MachineType.PACKAGER, 20),
+                            Map.entry(MachineType.KILN, 1),
+                            Map.entry(MachineType.EUV_LITHOGRAPH, 4)
+                    ), order);
+                }
+                // Proportional bottleneck balancing across all 13 stations (all 6 lines + EUV)
+                yield allocateBalanced(totalPlaces, order,
+                        new int[]{100, 700, 500, 800, 500, 800, 500, 200, 700, 200, 2000, 100, 400});
+            }
+        };
+    }
+
+    private static MachineType[] allocateBalanced(int places, List<MachineType> types, int[] loads) {
+        int n = types.size();
+        int[] counts = new int[n];
+        for (int i = 0; i < n; i++) counts[i] = 1;
+        int remaining = Math.max(0, places - n);
+        for (int step = 0; step < remaining; step++) {
+            int best = 0;
+            for (int i = 1; i < n; i++) {
+                // Compare loads[i]/counts[i] > loads[best]/counts[best] using exact 64-bit cross-multiplication
+                if ((long) loads[i] * counts[best] > (long) loads[best] * counts[i]) {
+                    best = i;
+                }
+            }
+            counts[best]++;
+        }
+        List<MachineType> result = new ArrayList<>(places);
+        for (int i = 0; i < n; i++) {
+            for (int k = 0; k < counts[i] && result.size() < places; k++) {
+                result.add(types.get(i));
+            }
+        }
+        return result.toArray(MachineType[]::new);
+    }
+
+    private static MachineType[] expandCounts(Map<MachineType, Integer> counts, List<MachineType> order) {
+        List<MachineType> result = new ArrayList<>();
+        for (MachineType type : order) {
+            int n = counts.getOrDefault(type, 0);
+            for (int i = 0; i < n; i++) result.add(type);
+        }
+        return result.toArray(MachineType[]::new);
+    }
+
     private static boolean placeFactory(
             ServerLevel level,
             int minX,
@@ -449,49 +547,108 @@ public final class ShowcaseWorldBuilderSC {
         int mid = side / 2;
         BlockPos ctrlPos = new BlockPos(minX + mid, baseY + 1, minZ);
 
-        // Build outer shell (all 6 faces of side x height x side box)
+        // Compute exact radiator & socket counts required by the full-density interior layout
+        int hotMachines = 0;
+        long peakEu = 0L;
+        boolean hasEuv = false;
+        for (MachineType mt : interior) {
+            peakEu += mt.euPerTick();
+            if (mt == MachineType.STEPPER || mt == MachineType.STEPPER_EV
+                    || mt == MachineType.ION_IMPLANTER || mt == MachineType.EUV_LITHOGRAPH) {
+                hotMachines++;
+            }
+            if (mt == MachineType.EUV_LITHOGRAPH) hasEuv = true;
+        }
+        int neededRadiators = kind.hasRadiator() ? hotMachines * 2 : 0;
+        long socketVolt = hasEuv ? Tier.XV.getVoltage() : kind.baseTier().getVoltage();
+        int neededSockets = (int) Math.max(2L, Math.min(12L, (peakEu + socketVolt - 1L) / socketVolt));
+
+        // Build outer shell plan in a 3D array so we can place exact sockets & roof radiators cleanly
+        PlantPartKind[][][] shellPlan = new PlantPartKind[side][height][side];
+        for (int dx = 0; dx < side; dx++) {
+            for (int dy = 0; dy < height; dy++) {
+                for (int dz = 0; dz < side; dz++) {
+                    boolean shell = dx == 0 || dx == side - 1
+                            || dy == 0 || dy == height - 1
+                            || dz == 0 || dz == side - 1;
+                    shellPlan[dx][dy][dz] = shell ? PlantPartKind.CASING : null;
+                }
+            }
+        }
+
+        // Front wall (dz == 0): controller + hatches + vents
+        shellPlan[mid][1][0] = PlantPartKind.CONTROLLER;
+        shellPlan[mid - 1][1][0] = PlantPartKind.ITEM_HATCH;
+        shellPlan[mid + 1][1][0] = PlantPartKind.FLUID_HATCH;
+        if (side == 7) {
+            shellPlan[1][1][0] = PlantPartKind.ITEM_HATCH;
+            shellPlan[side - 2][1][0] = PlantPartKind.FLUID_HATCH;
+            if (kind == PlantKind.CHEMISTRY_ADV) {
+                shellPlan[side - 1][1][mid - 1] = PlantPartKind.FLUID_HATCH;
+                shellPlan[side - 1][1][mid + 1] = PlantPartKind.FLUID_HATCH;
+            }
+        } else if (kind == PlantKind.CHEMISTRY) {
+            shellPlan[side - 1][1][mid] = PlantPartKind.FLUID_HATCH;
+        }
+        shellPlan[mid][height - 1][0] = PlantPartKind.VENT;
+
+        // Place exact required sockets along back & side walls (keeping front wall clean)
+        int placedSockets = 0;
+        for (int dy = 1; dy <= height - 2 && placedSockets < neededSockets; dy++) {
+            for (int dx = 1; dx < side - 1 && placedSockets < neededSockets; dx++) {
+                if (shellPlan[dx][dy][side - 1] == PlantPartKind.CASING) {
+                    shellPlan[dx][dy][side - 1] = PlantPartKind.SOCKET;
+                    placedSockets++;
+                }
+            }
+            for (int dz = side - 2; dz >= 1 && placedSockets < neededSockets; dz--) {
+                if (shellPlan[0][dy][dz] == PlantPartKind.CASING) {
+                    shellPlan[0][dy][dz] = PlantPartKind.SOCKET;
+                    placedSockets++;
+                }
+                if (placedSockets < neededSockets && shellPlan[side - 1][dy][dz] == PlantPartKind.CASING) {
+                    shellPlan[side - 1][dy][dz] = PlantPartKind.SOCKET;
+                    placedSockets++;
+                }
+            }
+        }
+        if (placedSockets < neededSockets && shellPlan[mid][0][0] == PlantPartKind.CASING) {
+            shellPlan[mid][0][0] = PlantPartKind.SOCKET;
+            placedSockets++;
+        }
+
+        // Place exact required radiators on the roof (center-outward so 40 radiators fit cleanly in 7x7 roof)
+        int placedRadiators = 0;
+        for (int dz = 1; dz < side - 1 && placedRadiators < neededRadiators; dz++) {
+            for (int dx = 1; dx < side - 1 && placedRadiators < neededRadiators; dx++) {
+                if (shellPlan[dx][height - 1][dz] == PlantPartKind.CASING) {
+                    shellPlan[dx][height - 1][dz] = PlantPartKind.RADIATOR;
+                    placedRadiators++;
+                }
+            }
+        }
+        for (int dz = 0; dz < side && placedRadiators < neededRadiators; dz++) {
+            for (int dx = 0; dx < side && placedRadiators < neededRadiators; dx++) {
+                if (shellPlan[dx][height - 1][dz] == PlantPartKind.CASING) {
+                    shellPlan[dx][height - 1][dz] = PlantPartKind.RADIATOR;
+                    placedRadiators++;
+                }
+            }
+        }
+        if (shellPlan[mid][height - 1][mid] == PlantPartKind.CASING) {
+            shellPlan[mid][height - 1][mid] = PlantPartKind.VENT;
+        }
+
+        // Commit outer shell blocks to world
         for (int dx = 0; dx < side; dx++) {
             for (int dy = 0; dy < height; dy++) {
                 for (int dz = 0; dz < side; dz++) {
                     BlockPos p = new BlockPos(minX + dx, baseY + dy, minZ + dz);
-                    boolean shell = dx == 0 || dx == side - 1
-                            || dy == 0 || dy == height - 1
-                            || dz == 0 || dz == side - 1;
-                    if (!shell) {
+                    PlantPartKind part = shellPlan[dx][dy][dz];
+                    if (part == null) {
                         level.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
                         continue;
                     }
-                    if (p.equals(ctrlPos)) {
-                        BlockState st = SCContent6.plantBlock(kind, PlantPartKind.CONTROLLER)
-                                .get().defaultBlockState()
-                                .setValue(BlockFactoryPartSC.FACING, Direction.NORTH);
-                        level.setBlock(p, st, 3);
-                        continue;
-                    }
-
-                    PlantPartKind part = PlantPartKind.CASING;
-                    // Front wall (dz == 0): hatches, socket, vent
-                    if (dz == 0) {
-                        if (dy == 1 && dx == mid - 1) part = PlantPartKind.ITEM_HATCH;
-                        else if (dy == 1 && dx == mid + 1) part = PlantPartKind.FLUID_HATCH;
-                        else if (dy == 0 && dx == mid) part = PlantPartKind.SOCKET;
-                        else if (side == 7 && dy == 1 && dx == 1) part = PlantPartKind.ITEM_HATCH;
-                        else if (side == 7 && dy == 1 && dx == side - 2) part = PlantPartKind.FLUID_HATCH;
-                        else if (side == 7 && dy == 0 && dx == mid - 1) part = PlantPartKind.SOCKET;
-                        else if (dy == height - 1 && dx == mid) part = PlantPartKind.VENT;
-                    } else if (dy == height - 1 && dz == mid && dx == mid) {
-                        part = PlantPartKind.VENT;
-                    }
-
-                    // Electronics plants: install canonical radiators on the side walls / roof
-                    if (kind.hasRadiator()) {
-                        if (side == 5 && dy == 1 && (dx == 0 || dx == side - 1) && (dz == 1 || dz == 3)) {
-                            part = PlantPartKind.RADIATOR;
-                        } else if (side == 7 && dy == 1 && (dx == 0 || dx == side - 1) && (dz == 1 || dz == 3 || dz == 5)) {
-                            part = PlantPartKind.RADIATOR;
-                        }
-                    }
-
                     BlockState st = SCContent6.plantBlock(kind, part).get().defaultBlockState();
                     if (st.hasProperty(BlockFactoryPartSC.FACING)) {
                         Direction face = dz == 0 ? Direction.NORTH
@@ -504,29 +661,37 @@ public final class ShowcaseWorldBuilderSC {
             }
         }
 
-        // Fill interior stations on floor level y = baseY + 1 (and upper layers for tall plants if needed)
+        // Fill 100% of interior cells across all levels (y = baseY + 1 .. baseY + height - 2)
         int innerSide = side - 2;
         int innerArea = innerSide * innerSide;
-        for (int i = 0; i < interior.length; i++) {
-            int layer = i / innerArea;
-            if (layer >= height - 2) break;
-            int rem = i % innerArea;
+        int totalPlaces = innerArea * (height - 2);
+        int idx = 0;
+        for (; idx < interior.length && idx < totalPlaces; idx++) {
+            int layer = idx / innerArea;
+            int rem = idx % innerArea;
             int ix = 1 + (rem % innerSide);
             int iz = 1 + (rem / innerSide);
             BlockPos mp = new BlockPos(minX + ix, baseY + 1 + layer, minZ + iz);
-            Block mb = interior[i] == MachineType.CRUSHER
+            Block mb = interior[idx] == MachineType.CRUSHER
                     ? SCContent0.CRUSHER.get()
-                    : SCContent4.machineBlock(interior[i]).get();
+                    : SCContent4.machineBlock(interior[idx]).get();
             placeFacingNorth(level, mp, mb);
         }
 
-        if (withDisposalTank) {
-            BlockPos dp = new BlockPos(minX + side - 2, baseY + 1, minZ + side - 2);
+        if (withDisposalTank && idx < totalPlaces) {
+            int layer = idx / innerArea;
+            int rem = idx % innerArea;
+            int ix = 1 + (rem % innerSide);
+            int iz = 1 + (rem / innerSide);
+            BlockPos dp = new BlockPos(minX + ix, baseY + 1 + layer, minZ + iz);
             level.setBlock(dp, SCContent3.DISPOSAL_TANK.get().defaultBlockState(), 3);
         }
 
+        int usedCells = Math.min(totalPlaces, interior.length + (withDisposalTank ? 1 : 0));
         placeSign(level, new BlockPos(minX + mid, baseY, minZ - 1),
-                title, sizeLabel, kind.baseTier().name(), "Собран");
+                title, sizeLabel + " (" + usedCells + "/" + totalPlaces + ")",
+                kind.baseTier().name() + (placedRadiators > 0 ? " R:" + placedRadiators : ""),
+                "Макс. схема");
 
         if (level.getBlockEntity(ctrlPos) instanceof BlockEntityFactoryControllerSC ctl) {
             ctl.setPowerOn(false);

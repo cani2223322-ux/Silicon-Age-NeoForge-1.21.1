@@ -352,12 +352,33 @@ public final class Phase12GameTestsSC {
                     "Expected 5-block air gap between multiblocks at dx=" + dx);
         }
 
-        // Verify ORES controller is formed and starts OFF (powerOn == false)
+        // Verify ORES controller is formed, OFF, and 100% filled (9/9 machines)
         BlockPos oresCtrl = new BlockPos(origin.getX() + 2, origin.getY() + 1, multiZ);
         helper.assertTrue(
                 level.getBlockEntity(oresCtrl) instanceof com.sc.blockentity.BlockEntityFactoryControllerSC ctl
-                        && ctl.isFormed() && !ctl.isPowerOn(),
-                "ORES showcase controller must be formed and OFF at " + oresCtrl
+                        && ctl.isFormed() && !ctl.isPowerOn() && ctl.getStations().size() == 9,
+                "ORES showcase controller must be formed, OFF, and 9/9 filled at " + oresCtrl
+        );
+
+        // Verify ORES_ADV 7x5x7 is 100% filled (74 machines + 1 disposal tank = 75/75)
+        int oresAdv5X = origin.getX() + (5 + 5) + 2 * (7 + 5);
+        BlockPos oresAdv5Ctrl = new BlockPos(oresAdv5X + 3, origin.getY() + 1, multiZ);
+        helper.assertTrue(
+                level.getBlockEntity(oresAdv5Ctrl) instanceof com.sc.blockentity.BlockEntityFactoryControllerSC ctlAdv
+                        && ctlAdv.isFormed() && ctlAdv.getFormedHeight() == 5
+                        && ctlAdv.getStations().size() == 74 && ctlAdv.hasDisposalTank(),
+                "ORES_ADV 7x5x7 must be 74 machines + disposal tank (75/75)"
+        );
+
+        // Verify ELECTRONICS_ADV 7x5x7 is 100% filled (75/75 EUV all-6-lines layout + 40 radiators)
+        int mRow2Z = multiZ + 7 + ShowcaseWorldBuilderSC.MULTIBLOCK_ROW_GAP_Z;
+        int elecAdv5X = origin.getX() + 3 * (7 + 5) + (5 + 5) + 2 * (7 + 5);
+        BlockPos elecAdv5Ctrl = new BlockPos(elecAdv5X + 3, origin.getY() + 1, mRow2Z);
+        helper.assertTrue(
+                level.getBlockEntity(elecAdv5Ctrl) instanceof com.sc.blockentity.BlockEntityFactoryControllerSC ctlElec
+                        && ctlElec.isFormed() && ctlElec.getFormedHeight() == 5
+                        && ctlElec.getStations().size() == 75 && ctlElec.getRadiatorCount() == 40,
+                "ELECTRONICS_ADV 7x5x7 must be 75/75 machines + 40 radiators"
         );
 
         // Verify central active Field Generator powered by Creative Generator covers entire showcase pad
