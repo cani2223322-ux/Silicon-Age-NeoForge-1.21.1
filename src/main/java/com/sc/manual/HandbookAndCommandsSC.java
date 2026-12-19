@@ -4,6 +4,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.sc.SiliconAgeMod;
 import com.sc.blockentity.BlockEntityEnergyBase;
 import com.sc.capability.SCCapabilities;
+import com.sc.debug.ShowcaseWorldBuilderSC;
 import com.sc.energy.IEnergyHandlerSC;
 import com.sc.equipment.ArmorSuit;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
@@ -23,6 +24,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -292,5 +294,48 @@ public final class HandbookAndCommandsSC {
                         .then(Commands.argument("top", IntegerArgumentType.integer(1, 100))
                                 .executes(c -> stop(c.getSource(),
                                         IntegerArgumentType.getInteger(c, "top"))))));
+
+        var showcase = event.getDispatcher().register(Commands.literal("sc_showcase")
+                .requires(s -> s.hasPermission(2))
+                .executes(c -> runShowcase(c.getSource(),
+                        BlockPos.containing(c.getSource().getPosition()).offset(0, 0, 4), true))
+                .then(Commands.literal("at")
+                        .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                .executes(c -> runShowcase(c.getSource(),
+                                        BlockPosArgument.getBlockPos(c, "pos"), false)))));
+
+        event.getDispatcher().register(Commands.literal("scshowcase")
+                .requires(s -> s.hasPermission(2))
+                .redirect(showcase));
+    }
+
+    private static int runShowcase(CommandSourceStack source, BlockPos origin, boolean orientPlayer) {
+        ServerLevel level = source.getLevel();
+        ShowcaseWorldBuilderSC.BuildSummary summary = ShowcaseWorldBuilderSC.build(level, origin, true);
+        if (orientPlayer && source.getEntity() instanceof ServerPlayer sp) {
+            sp.teleportTo(level, origin.getX() + 0.5, origin.getY(), origin.getZ() - 3.5, 0.0F, 10.0F);
+        }
+        int multiZ = origin.getZ() + com.sc.energy.Tier.values().length
+                * ShowcaseWorldBuilderSC.TIER_ROW_STEP_Z + 4;
+        String tpMachines = "/tp @s " + origin.getX() + " " + origin.getY() + " " + (origin.getZ() - 3);
+        String tpMulti = "/tp @s " + origin.getX() + " " + origin.getY() + " " + (multiZ - 3);
+        source.sendSuccess(() -> Component.literal(
+                "[Silicon Age] Выставка построена в (" + origin.getX() + ", " + origin.getY() + ", " + origin.getZ()
+                        + "): машин и механизмов " + summary.totalMachines()
+                        + " (8 уровней LV..SV, интервал 3 бл.), мультиблоков "
+                        + summary.formedMultiblocks() + "/" + summary.totalMultiblocks()
+                        + " (интервал 5 бл.). ")
+                .append(Component.literal("[К машинам]").withStyle(st -> st
+                        .withColor(ChatFormatting.AQUA).withUnderlined(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, tpMachines))))
+                .append(Component.literal(" "))
+                .append(Component.literal("[К мультиблокам]").withStyle(st -> st
+                        .withColor(ChatFormatting.GREEN).withUnderlined(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, tpMulti)))), true);
+        if (!summary.failedMultiblocks().isEmpty()) {
+            source.sendFailure(Component.literal(
+                    "[Silicon Age] Не собрались: " + String.join(", ", summary.failedMultiblocks())));
+        }
+        return summary.formedMultiblocks();
     }
 }

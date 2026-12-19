@@ -1,0 +1,714 @@
+package com.sc.debug;
+
+import com.sc.block.BlockEnergyBankControllerSC;
+import com.sc.block.BlockEnergyBankPortSC;
+import com.sc.block.BlockFactoryPartSC;
+import com.sc.block.BlockTankSC;
+import com.sc.blockentity.BlockEntityEnergyBankControllerSC;
+import com.sc.blockentity.BlockEntityEnergyBase;
+import com.sc.blockentity.BlockEntityFactoryControllerSC;
+import com.sc.blockentity.BlockEntityGeneratorSC;
+import com.sc.blockentity.MultiblockReactorsSC;
+import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity;
+import com.sc.bridge.BridgeCoreSC;
+import com.sc.energy.GeneratorType;
+import com.sc.energy.Tier;
+import com.sc.init.SCContent0;
+import com.sc.init.SCContent1;
+import com.sc.init.SCContent2;
+import com.sc.init.SCContent3;
+import com.sc.init.SCContent4;
+import com.sc.init.SCContent5;
+import com.sc.init.SCContent6;
+import com.sc.init.SCContent7;
+import com.sc.init.SCContent8;
+import com.sc.machine.MachineType;
+import com.sc.machine.PlantKind;
+import com.sc.machine.PlantPartKind;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Property;
+
+/**
+ * Generates a complete Silicon Age exhibition / showcase area on a flat pad:
+ * 1) Every standalone machine, generator, storage, transformer, wireless block,
+ *    farm, quarry, station, and tank grouped by Tier (LV..SV), 3 empty blocks apart.
+ * 2) Every multiblock in the mod (including all size/height variants:
+ *    7x3x7 / 7x4x7 / 7x5x7 factories, 3x3x3 / 5x5x5 / 7x7x7 energy banks,
+ *    reactors, and 5x5 / 7x7 bridges), 5 empty blocks apart, pre-scanned and formed.
+ */
+public final class ShowcaseWorldBuilderSC {
+    public static final int MACHINE_GAP = 3;
+    public static final int MACHINE_STEP = MACHINE_GAP + 1;
+    public static final int TIER_ROW_STEP_Z = 6;
+    public static final int MULTIBLOCK_GAP = 5;
+    public static final int MULTIBLOCK_ROW_GAP_Z = 8;
+
+    private ShowcaseWorldBuilderSC() {}
+
+    public record BuildSummary(
+            BlockPos origin,
+            int totalMachines,
+            int totalMultiblocks,
+            int formedMultiblocks,
+            List<String> failedMultiblocks,
+            int minX,
+            int maxX,
+            int minZ,
+            int maxZ
+    ) {}
+
+    public static BuildSummary build(ServerLevel level, BlockPos origin) {
+        return build(level, origin, true);
+    }
+
+    public static BuildSummary build(ServerLevel level, BlockPos origin, boolean buildFloor) {
+        Map<Tier, List<Block>> byTier = collectStandaloneBlocksByTier();
+
+        int maxMachinesInRow = 0;
+        for (List<Block> row : byTier.values()) {
+            maxMachinesInRow = Math.max(maxMachinesInRow, row.size());
+        }
+        int machinesMaxX = origin.getX() + Math.max(0, maxMachinesInRow - 1) * MACHINE_STEP + 2;
+        int machinesEndZ = origin.getZ() + Tier.values().length * TIER_ROW_STEP_Z;
+
+        // Multiblock layout extents:
+        // Row M1: ORES(5), ORES_ADV(7x3, 7x4, 7x5), CHEMISTRY(5) -> width = 5+5+7+5+7+5+7+5+5 = 51
+        // Row M2: CHEMISTRY_ADV(7x3, 7x4, 7x5), ELECTRONICS(5), ELECTRONICS_ADV(7x3, 7x4, 7x5) -> width = 7*6+5 + 6*5 = 77
+        // Row M3: TOKAMAK(3), TOKAMAK_XV(7), SINGULAR(7), BANK(3,5,7), BRIDGE5(5), BRIDGE7(9) -> width = 46 + 7*5 = 81
+        int multiStartZ = machinesEndZ + 4;
+        int mRow1Z = multiStartZ;
+        int mRow2Z = mRow1Z + 7 + MULTIBLOCK_ROW_GAP_Z;
+        int mRow3Z = mRow2Z + 7 + MULTIBLOCK_ROW_GAP_Z;
+
+        int padMinX = origin.getX() - 6;
+        int padMaxX = Math.max(machinesMaxX + 4, origin.getX() + 92);
+        int padMinZ = origin.getZ() - 5;
+        int padMaxZ = mRow3Z + 12;
+        int baseY = origin.getY();
+
+        // Force-load all chunks covering the exhibition pad so every multiblock scan sees loaded chunks.
+        for (int cx = (padMinX - 8) >> 4; cx <= (padMaxX + 8) >> 4; cx++) {
+            for (int cz = (padMinZ - 8) >> 4; cz <= (padMaxZ + 8) >> 4; cz++) {
+                level.getChunk(cx, cz);
+            }
+        }
+
+        // Clear air volume and lay clean industrial floor.
+        BlockState air = Blocks.AIR.defaultBlockState();
+        BlockState floor = Blocks.SMOOTH_STONE.defaultBlockState();
+        BlockState trim = Blocks.POLISHED_ANDESITE.defaultBlockState();
+        for (int x = padMinX; x <= padMaxX; x++) {
+            for (int z = padMinZ; z <= padMaxZ; z++) {
+                if (buildFloor) {
+                    boolean border = x == padMinX || x == padMaxX || z == padMinZ || z == padMaxZ
+                            || z == multiStartZ - 2;
+                    level.setBlock(new BlockPos(x, baseY - 1, z), border ? trim : floor, 2);
+                }
+                for (int y = baseY; y <= baseY + 11; y++) {
+                    BlockPos p = new BlockPos(x, y, z);
+                    if (!level.getBlockState(p).isAir()) {
+                        level.setBlock(p, air, 2);
+                    }
+                }
+            }
+        }
+
+        // Welcome sign at start
+        placeSign(level, new BlockPos(origin.getX() - 3, baseY, origin.getZ() - 2),
+                "Silicon Age", "Выставка мода", "Машины: 3 бл.", "Мультибл: 5 бл.");
+
+        // ---------------------------------------------------------------------
+        // ZONE A: Standalone machines, generators & mechanisms grouped by Tier
+        // ---------------------------------------------------------------------
+        int totalMachines = 0;
+        int tierIndex = 0;
+        for (Tier tier : Tier.values()) {
+            List<Block> blocks = byTier.get(tier);
+            int rowZ = origin.getZ() + tierIndex * TIER_ROW_STEP_Z;
+            placeSign(level, new BlockPos(origin.getX() - 3, baseY, rowZ),
+                    "УРОВЕНЬ " + tier.name(),
+                    tier.getVoltage() + " EU/t",
+                    "Блоков: " + blocks.size(),
+                    "Шаг: 3 блока");
+            for (int i = 0; i < blocks.size(); i++) {
+                BlockPos pos = new BlockPos(origin.getX() + i * MACHINE_STEP, baseY, rowZ);
+                placeFacingNorth(level, pos, blocks.get(i));
+                if (level.getBlockEntity(pos) instanceof BlockEntityEnergyBase eb) {
+                    eb.setPowerOn(false);
+                }
+                totalMachines++;
+            }
+            tierIndex++;
+        }
+
+        // ---------------------------------------------------------------------
+        // ZONE B: All Multiblocks & All Size/Height Variants (gap = 5 blocks)
+        // ---------------------------------------------------------------------
+        List<String> failed = new ArrayList<>();
+        int totalMultiblocks = 0;
+        int formedMultiblocks = 0;
+
+        // Row M1: Ore & Basic Chem Plants
+        int curX = origin.getX();
+        placeSign(level, new BlockPos(curX - 3, baseY, mRow1Z),
+                "МУЛЬТИБЛОКИ 1", "Заводы руд", "и Химзавод", "Шаг: 5 блоков");
+
+        if (placeFactory(level, curX, baseY, mRow1Z, PlantKind.ORES, 3,
+                "Завод руд MV", "5x3x5",
+                new MachineType[]{MachineType.CRUSHER, MachineType.ORE_WASHER,
+                        MachineType.CENTRIFUGE, MachineType.ELECTRIC_FURNACE}, false)) {
+            formedMultiblocks++;
+        } else failed.add("ORES 5x3x5");
+        totalMultiblocks++;
+        curX += 5 + MULTIBLOCK_GAP;
+
+        MachineType[] oresAdvMachines = {
+                MachineType.CRUSHER, MachineType.ORE_WASHER, MachineType.CENTRIFUGE,
+                MachineType.ELECTRIC_FURNACE, MachineType.KILN,
+                MachineType.CHLOR_ALKALI_ELECTROLYZER, MachineType.CHEM_REACTOR,
+                MachineType.BLAST_FURNACE
+        };
+        for (int h = 3; h <= 5; h++) {
+            if (placeFactory(level, curX, baseY, mRow1Z, PlantKind.ORES_ADV, h,
+                    "Улучш. руд HV", "7x" + h + "x7", oresAdvMachines, true)) {
+                formedMultiblocks++;
+            } else failed.add("ORES_ADV 7x" + h + "x7");
+            totalMultiblocks++;
+            curX += 7 + MULTIBLOCK_GAP;
+        }
+
+        if (placeFactory(level, curX, baseY, mRow1Z, PlantKind.CHEMISTRY, 3,
+                "Химзавод HV", "5x3x5",
+                new MachineType[]{MachineType.AIR_SEPARATOR, MachineType.CHLOR_ALKALI_ELECTROLYZER,
+                        MachineType.CHEM_REACTOR, MachineType.REFINERY}, false)) {
+            formedMultiblocks++;
+        } else failed.add("CHEMISTRY 5x3x5");
+        totalMultiblocks++;
+
+        // Row M2: Adv Chemistry + Electronics + Adv Electronics (all height variants!)
+        curX = origin.getX();
+        placeSign(level, new BlockPos(curX - 3, baseY, mRow2Z),
+                "МУЛЬТИБЛОКИ 2", "Улучш. хим и", "Электроника", "7x3 / 7x4 / 7x5");
+
+        MachineType[] chemAdvMachines = {
+                MachineType.AIR_SEPARATOR, MachineType.CHLOR_ALKALI_ELECTROLYZER,
+                MachineType.CHEM_REACTOR, MachineType.REFINERY
+        };
+        for (int h = 3; h <= 5; h++) {
+            if (placeFactory(level, curX, baseY, mRow2Z, PlantKind.CHEMISTRY_ADV, h,
+                    "Улучш. хим EV", "7x" + h + "x7", chemAdvMachines, false)) {
+                formedMultiblocks++;
+            } else failed.add("CHEMISTRY_ADV 7x" + h + "x7");
+            totalMultiblocks++;
+            curX += 7 + MULTIBLOCK_GAP;
+        }
+
+        MachineType[] elecMachines = {
+                MachineType.WIRE_SAW, MachineType.OXIDATION_FURNACE, MachineType.PHOTORESIST_COATER,
+                MachineType.STEPPER, MachineType.ETCHING_BATH, MachineType.ION_IMPLANTER,
+                MachineType.SPUTTERER, MachineType.DICING_SAW
+        };
+        if (placeFactory(level, curX, baseY, mRow2Z, PlantKind.ELECTRONICS, 3,
+                "Электроника HV", "5x3x5", elecMachines, false)) {
+            formedMultiblocks++;
+        } else failed.add("ELECTRONICS 5x3x5");
+        totalMultiblocks++;
+        curX += 5 + MULTIBLOCK_GAP;
+
+        MachineType[] elecAdvMachines = {
+                MachineType.WIRE_SAW, MachineType.OXIDATION_FURNACE, MachineType.PHOTORESIST_COATER,
+                MachineType.STEPPER, MachineType.ETCHING_BATH, MachineType.ION_IMPLANTER,
+                MachineType.SPUTTERER, MachineType.DICING_SAW, MachineType.ROLLING_MACHINE,
+                MachineType.CHEM_REACTOR, MachineType.PACKAGER, MachineType.KILN,
+                MachineType.EUV_LITHOGRAPH
+        };
+        for (int h = 3; h <= 5; h++) {
+            if (placeFactory(level, curX, baseY, mRow2Z, PlantKind.ELECTRONICS_ADV, h,
+                    "Улучш. эл. HV", "7x" + h + "x7", elecAdvMachines, false)) {
+                formedMultiblocks++;
+            } else failed.add("ELECTRONICS_ADV 7x" + h + "x7");
+            totalMultiblocks++;
+            curX += 7 + MULTIBLOCK_GAP;
+        }
+
+        // Row M3: Reactors + Energy Banks (3/5/7) + Bridges (5x5 & 7x7)
+        curX = origin.getX();
+        placeSign(level, new BlockPos(curX - 3, baseY, mRow3Z),
+                "МУЛЬТИБЛОКИ 3", "Реакторы,", "Энергобанки", "и Мосты");
+
+        if (placeTokamakQv(level, curX, baseY, mRow3Z)) formedMultiblocks++;
+        else failed.add("TOKAMAK QV 3x1x3");
+        totalMultiblocks++;
+        curX += 3 + MULTIBLOCK_GAP;
+
+        if (placeTokamakXv(level, curX, baseY, mRow3Z)) formedMultiblocks++;
+        else failed.add("TOKAMAK XV 7x3x7");
+        totalMultiblocks++;
+        curX += 7 + MULTIBLOCK_GAP;
+
+        if (placeSingularReactor(level, curX, baseY, mRow3Z)) formedMultiblocks++;
+        else failed.add("SINGULAR REACTOR 7x5x7");
+        totalMultiblocks++;
+        curX += 7 + MULTIBLOCK_GAP;
+
+        for (int n : new int[]{3, 5, 7}) {
+            if (placeEnergyBank(level, curX, baseY, mRow3Z, n)) formedMultiblocks++;
+            else failed.add("ENERGY BANK " + n + "x" + n + "x" + n);
+            totalMultiblocks++;
+            curX += n + MULTIBLOCK_GAP;
+        }
+
+        if (placeGroundBridge(level, curX, baseY, mRow3Z)) formedMultiblocks++;
+        else failed.add("GROUND BRIDGE 5x5");
+        totalMultiblocks++;
+        curX += 5 + MULTIBLOCK_GAP;
+
+        if (placeSpaceBridge(level, curX, baseY, mRow3Z)) formedMultiblocks++;
+        else failed.add("SPACE BRIDGE 7x7");
+        totalMultiblocks++;
+
+        return new BuildSummary(origin, totalMachines, totalMultiblocks, formedMultiblocks,
+                List.copyOf(failed), padMinX, padMaxX, padMinZ, padMaxZ);
+    }
+
+    public static Map<Tier, List<Block>> collectStandaloneBlocksByTier() {
+        Map<Tier, List<Block>> map = new EnumMap<>(Tier.class);
+        for (Tier t : Tier.values()) {
+            map.put(t, new ArrayList<>());
+        }
+
+        // 1. All 35 MachineTypes (Crusher + 34 extra machines)
+        for (MachineType type : MachineType.values()) {
+            Block b = type == MachineType.CRUSHER
+                    ? SCContent0.CRUSHER.get()
+                    : SCContent4.machineBlock(type).get();
+            map.get(type.tier()).add(b);
+        }
+
+        // 2. All standalone GeneratorTypes (exclude multiblock reactors placed in Zone B)
+        for (GeneratorType type : GeneratorType.values()) {
+            if (type.isMultiblockReactor()) continue;
+            Block b = type == GeneratorType.SOLID_FUEL
+                    ? SCContent0.SOLID_FUEL_GENERATOR.get()
+                    : SCContent4.generatorBlock(type).get();
+            map.get(type.tier()).add(b);
+        }
+
+        // 3. Farms (LV)
+        map.get(Tier.LV).add(SCContent5.AUTOFARM.get());
+        map.get(Tier.LV).add(SCContent5.TREEFARM.get());
+        map.get(Tier.LV).add(SCContent5.LIVESTOCK.get());
+
+        // 4. Quarries (LV, MV, HV, EV, XV)
+        map.get(Tier.LV).add(SCContent5.QUARRY_LV.get());
+        map.get(Tier.MV).add(SCContent5.QUARRY_MV.get());
+        map.get(Tier.HV).add(SCContent5.QUARRY_HV.get());
+        map.get(Tier.EV).add(SCContent5.QUARRY_EV.get());
+        map.get(Tier.XV).add(SCContent5.QUARRY_XV.get());
+
+        // 5. Special machines & stations
+        map.get(Tier.MV).add(SCContent7.ARMOR_STATION.get());
+        map.get(Tier.MV).add(SCContent5.SHOWER.get());
+        map.get(Tier.HV).add(SCContent5.FIELD_GENERATOR.get());
+        map.get(Tier.HV).add(SCContent2.ENERGY_CONVERTER.get());
+        map.get(Tier.XV).add(SCContent5.REPLICATOR.get());
+        map.get(Tier.XV).add(SCContent2.QUANTUM_TRANSLATOR.get());
+        map.get(Tier.SV).add(SCContent7.SINGULAR_STATION.get());
+        map.get(Tier.SV).add(SCContent7.GRAV_STABILISER.get());
+
+        // 6. Energy infrastructure by Tier: storages, charge pads, transformers, wireless TX/RX
+        for (Tier t : Tier.values()) {
+            map.get(t).add(SCContent2.ENERGY_STORAGES.get(t).get());
+            map.get(t).add(SCContent2.CHARGE_PADS.get(t).get());
+            if (t != Tier.SV) {
+                map.get(t).add(SCContent2.TRANSFORMERS.get(t).get());
+            }
+            map.get(t).add(SCContent2.WIRELESS_TX.get(t).get());
+            map.get(t).add(SCContent2.WIRELESS_RX.get(t).get());
+        }
+
+        // 7. Fluid tanks & logistics utility blocks
+        map.get(Tier.LV).add(SCContent0.TANK_STEEL.get());
+        map.get(Tier.LV).add(SCContent3.WATER_INTAKE.get());
+        map.get(Tier.LV).add(SCContent3.DISPOSAL_TANK.get());
+        map.get(Tier.LV).add(SCContent3.CONDUIT_BUNDLE.get());
+        map.get(Tier.MV).add(SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.TITANIUM).get());
+        map.get(Tier.HV).add(SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.TUNGSTEN).get());
+        map.get(Tier.IV).add(SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.SUPERCONDUCTOR).get());
+        map.get(Tier.SV).add(SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.SINGULAR).get());
+
+        return map;
+    }
+
+    private static boolean placeFactory(
+            ServerLevel level,
+            int minX,
+            int baseY,
+            int minZ,
+            PlantKind kind,
+            int height,
+            String title,
+            String sizeLabel,
+            MachineType[] interior,
+            boolean withDisposalTank
+    ) {
+        int side = kind.footprintSide();
+        int mid = side / 2;
+        BlockPos ctrlPos = new BlockPos(minX + mid, baseY + 1, minZ);
+
+        // Build outer shell (all 6 faces of side x height x side box)
+        for (int dx = 0; dx < side; dx++) {
+            for (int dy = 0; dy < height; dy++) {
+                for (int dz = 0; dz < side; dz++) {
+                    BlockPos p = new BlockPos(minX + dx, baseY + dy, minZ + dz);
+                    boolean shell = dx == 0 || dx == side - 1
+                            || dy == 0 || dy == height - 1
+                            || dz == 0 || dz == side - 1;
+                    if (!shell) {
+                        level.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
+                        continue;
+                    }
+                    if (p.equals(ctrlPos)) {
+                        BlockState st = SCContent6.plantBlock(kind, PlantPartKind.CONTROLLER)
+                                .get().defaultBlockState()
+                                .setValue(BlockFactoryPartSC.FACING, Direction.NORTH);
+                        level.setBlock(p, st, 3);
+                        continue;
+                    }
+
+                    PlantPartKind part = PlantPartKind.CASING;
+                    // Front wall (dz == 0): hatches, socket, vent
+                    if (dz == 0) {
+                        if (dy == 1 && dx == mid - 1) part = PlantPartKind.ITEM_HATCH;
+                        else if (dy == 1 && dx == mid + 1) part = PlantPartKind.FLUID_HATCH;
+                        else if (dy == 0 && dx == mid) part = PlantPartKind.SOCKET;
+                        else if (side == 7 && dy == 1 && dx == 1) part = PlantPartKind.ITEM_HATCH;
+                        else if (side == 7 && dy == 1 && dx == side - 2) part = PlantPartKind.FLUID_HATCH;
+                        else if (side == 7 && dy == 0 && dx == mid - 1) part = PlantPartKind.SOCKET;
+                        else if (dy == height - 1 && dx == mid) part = PlantPartKind.VENT;
+                    } else if (dy == height - 1 && dz == mid && dx == mid) {
+                        part = PlantPartKind.VENT;
+                    }
+
+                    // Electronics plants: install canonical radiators on the side walls / roof
+                    if (kind.hasRadiator()) {
+                        if (side == 5 && dy == 1 && (dx == 0 || dx == side - 1) && (dz == 1 || dz == 3)) {
+                            part = PlantPartKind.RADIATOR;
+                        } else if (side == 7 && dy == 1 && (dx == 0 || dx == side - 1) && (dz == 1 || dz == 3 || dz == 5)) {
+                            part = PlantPartKind.RADIATOR;
+                        }
+                    }
+
+                    BlockState st = SCContent6.plantBlock(kind, part).get().defaultBlockState();
+                    if (st.hasProperty(BlockFactoryPartSC.FACING)) {
+                        Direction face = dz == 0 ? Direction.NORTH
+                                : dz == side - 1 ? Direction.SOUTH
+                                : dx == 0 ? Direction.WEST : Direction.EAST;
+                        st = st.setValue(BlockFactoryPartSC.FACING, face);
+                    }
+                    level.setBlock(p, st, 3);
+                }
+            }
+        }
+
+        // Fill interior stations on floor level y = baseY + 1 (and upper layers for tall plants if needed)
+        int innerSide = side - 2;
+        int innerArea = innerSide * innerSide;
+        for (int i = 0; i < interior.length; i++) {
+            int layer = i / innerArea;
+            if (layer >= height - 2) break;
+            int rem = i % innerArea;
+            int ix = 1 + (rem % innerSide);
+            int iz = 1 + (rem / innerSide);
+            BlockPos mp = new BlockPos(minX + ix, baseY + 1 + layer, minZ + iz);
+            Block mb = interior[i] == MachineType.CRUSHER
+                    ? SCContent0.CRUSHER.get()
+                    : SCContent4.machineBlock(interior[i]).get();
+            placeFacingNorth(level, mp, mb);
+        }
+
+        if (withDisposalTank) {
+            BlockPos dp = new BlockPos(minX + side - 2, baseY + 1, minZ + side - 2);
+            level.setBlock(dp, SCContent3.DISPOSAL_TANK.get().defaultBlockState(), 3);
+        }
+
+        placeSign(level, new BlockPos(minX + mid, baseY, minZ - 1),
+                title, sizeLabel, kind.baseTier().name(), "Собран");
+
+        if (level.getBlockEntity(ctrlPos) instanceof BlockEntityFactoryControllerSC ctl) {
+            ctl.setPowerOn(false);
+            ctl.scanStructure(level);
+            BlockEntityFactoryControllerSC.serverTick(level, ctrlPos, ctl.getBlockState(), ctl);
+            return ctl.isFormed() && ctl.getFormedHeight() == height;
+        }
+        return false;
+    }
+
+    private static boolean placeTokamakQv(ServerLevel level, int minX, int baseY, int minZ) {
+        BlockPos center = new BlockPos(minX + 1, baseY, minZ + 1);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                level.setBlock(center.offset(dx, 0, dz), SCContent5.TOKAMAK_COIL.get().defaultBlockState(), 3);
+            }
+        }
+        placeFacingNorth(level, center, SCContent4.generatorBlock(GeneratorType.TOKAMAK).get());
+        placeSign(level, new BlockPos(minX + 1, baseY, minZ - 1),
+                "Токамак QV", "3x1x3", "16384 EU/t", "8 катушек");
+        if (level.getBlockEntity(center) instanceof BlockEntityGeneratorSC gen) {
+            gen.setPowerOn(false);
+            return MultiblockReactorsSC.validate(gen);
+        }
+        return false;
+    }
+
+    private static boolean placeTokamakXv(ServerLevel level, int minX, int baseY, int minZ) {
+        BlockPos center = new BlockPos(minX + 3, baseY + 1, minZ + 3);
+        Block lead = SCContent1.LEAD_BLOCK.get();
+        Block glass = SCContent1.LEAD_GLASS.get();
+        Block coil = SCContent5.TOKAMAK_COIL.get();
+
+        for (int y = -1; y <= 1; y++) {
+            for (int x = -3; x <= 3; x++) {
+                for (int z = -3; z <= 3; z++) {
+                    if (x == 0 && y == 0 && z == 0) continue;
+                    BlockPos p = center.offset(x, y, z);
+                    int d = Math.max(Math.abs(x), Math.abs(z));
+                    if (Math.abs(y) == 1 || d == 3) {
+                        boolean frontWindow = y == 0 && z == -3 && Math.abs(x) <= 1;
+                        level.setBlock(p, (frontWindow ? glass : lead).defaultBlockState(), 3);
+                    } else {
+                        level.setBlock(p, coil.defaultBlockState(), 3);
+                    }
+                }
+            }
+        }
+        // Wall ports (valid inside 7x3x7 lead shell)
+        level.setBlock(center.offset(-2, 0, -3), SCContent5.DATA_PORT.get().defaultBlockState(), 3);
+        placeFacingNorth(level, center.offset(2, 0, -3), SCContent2.ENERGY_STORAGES.get(Tier.XV).get());
+        level.setBlock(center.offset(-3, 0, 0),
+                SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.SUPERCONDUCTOR).get().defaultBlockState(), 3);
+
+        placeFacingNorth(level, center, SCContent4.generatorBlock(GeneratorType.TOKAMAK_XV).get());
+        placeSign(level, new BlockPos(minX + 3, baseY, minZ - 1),
+                "Токамак XV", "7x3x7", "65536 EU/t", "Свинц. корпус");
+        if (level.getBlockEntity(center) instanceof BlockEntityGeneratorSC gen) {
+            gen.setPowerOn(false);
+            return MultiblockReactorsSC.validate(gen);
+        }
+        return false;
+    }
+
+    private static boolean placeSingularReactor(ServerLevel level, int minX, int baseY, int minZ) {
+        BlockPos center = new BlockPos(minX + 3, baseY + 2, minZ + 3);
+        Block lead = SCContent1.LEAD_BLOCK.get();
+        Block glass = SCContent1.LEAD_GLASS.get();
+        Block gravCoil = SCContent5.GRAVITY_COIL.get();
+
+        for (int y = -2; y <= 2; y++) {
+            for (int x = -3; x <= 3; x++) {
+                for (int z = -3; z <= 3; z++) {
+                    if (x == 0 && y == 0 && z == 0) continue;
+                    BlockPos p = center.offset(x, y, z);
+                    int d = Math.max(Math.abs(x), Math.abs(z));
+                    if (Math.abs(y) == 2 || d == 3) {
+                        boolean frontWindow = Math.abs(y) <= 1 && z == -3 && Math.abs(x) <= 1;
+                        level.setBlock(p, (frontWindow ? glass : lead).defaultBlockState(), 3);
+                    } else if (Math.abs(y) == 1 && d == 1) {
+                        level.setBlock(p, gravCoil.defaultBlockState(), 3);
+                    } else {
+                        level.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
+                    }
+                }
+            }
+        }
+        // Wall ports (capsule port, data port, SV energy storage, singular tank)
+        level.setBlock(center.offset(-2, -1, -3), SCContent5.CAPSULE_PORT.get().defaultBlockState(), 3);
+        level.setBlock(center.offset(2, -1, -3), SCContent5.DATA_PORT.get().defaultBlockState(), 3);
+        placeFacingNorth(level, center.offset(-3, -1, 0), SCContent2.ENERGY_STORAGES.get(Tier.SV).get());
+        level.setBlock(center.offset(3, -1, 0),
+                SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.SINGULAR).get().defaultBlockState(), 3);
+
+        placeFacingNorth(level, center, SCContent4.generatorBlock(GeneratorType.SINGULAR_REACTOR).get());
+        placeSign(level, new BlockPos(minX + 3, baseY, minZ - 1),
+                "Сингулярный", "реактор SV", "7x5x7", "131072 EU/t");
+        if (level.getBlockEntity(center) instanceof BlockEntityGeneratorSC gen) {
+            gen.setPowerOn(false);
+            return MultiblockReactorsSC.validate(gen);
+        }
+        return false;
+    }
+
+    private static boolean placeEnergyBank(ServerLevel level, int minX, int baseY, int minZ, int n) {
+        int mid = n / 2;
+        BlockPos ctrlPos = new BlockPos(minX + mid, baseY + 1, minZ);
+        BlockPos inPos = new BlockPos(minX, baseY + 1, minZ + mid);
+        BlockPos outPos = new BlockPos(minX + n - 1, baseY + 1, minZ + mid);
+        Block port = SCContent2.ENERGY_BANK_PORTS.get(Tier.SV).get();
+
+        for (int dx = 0; dx < n; dx++) {
+            for (int dy = 0; dy < n; dy++) {
+                for (int dz = 0; dz < n; dz++) {
+                    BlockPos p = new BlockPos(minX + dx, baseY + dy, minZ + dz);
+                    int b = (dx == 0 || dx == n - 1 ? 1 : 0)
+                            + (dy == 0 || dy == n - 1 ? 1 : 0)
+                            + (dz == 0 || dz == n - 1 ? 1 : 0);
+                    if (b >= 2) {
+                        level.setBlock(p, SCContent2.ENERGY_BANK_CASING.get().defaultBlockState(), 3);
+                    } else if (b == 0) {
+                        level.setBlock(p, SCContent2.ENERGY_BANK_CELL16.get().defaultBlockState(), 3);
+                    } else if (p.equals(ctrlPos)) {
+                        level.setBlock(p, SCContent2.ENERGY_BANK_CONTROLLER.get().defaultBlockState()
+                                .setValue(BlockEnergyBankControllerSC.HORIZONTAL_FACING, Direction.NORTH), 3);
+                    } else if (p.equals(inPos)) {
+                        level.setBlock(p, port.defaultBlockState()
+                                .setValue(BlockEnergyBankPortSC.OUT, false), 3);
+                    } else if (p.equals(outPos)) {
+                        level.setBlock(p, port.defaultBlockState()
+                                .setValue(BlockEnergyBankPortSC.OUT, true), 3);
+                    } else {
+                        level.setBlock(p, SCContent2.ENERGY_BANK_GLASS.get().defaultBlockState(), 3);
+                    }
+                }
+            }
+        }
+
+        int cells = (n - 2) * (n - 2) * (n - 2);
+        placeSign(level, new BlockPos(minX + mid, baseY, minZ - 1),
+                "Энергобанк", n + "x" + n + "x" + n, "Ячеек: " + cells, "SV порт IN/OUT");
+
+        if (level.getBlockEntity(ctrlPos) instanceof BlockEntityEnergyBankControllerSC ctl) {
+            ctl.scan(level);
+            return ctl.isFormed() && ctl.getSize() == n;
+        }
+        return false;
+    }
+
+    private static boolean placeGroundBridge(ServerLevel level, int minX, int baseY, int minZ) {
+        // 5x5 ring along X axis at z = minZ + 2 so clearance d = -2..+2 stays inside minZ..minZ+4
+        int zRing = minZ + 2;
+        BlockPos ctrlPos = new BlockPos(minX + 2, baseY, zRing);
+        placeFacingNorth(level, ctrlPos, SCContent8.BRIDGE_CONTROLLER.get());
+        level.setBlock(new BlockPos(minX, baseY, zRing), SCContent8.BRIDGE_CAPACITOR.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(minX + 1, baseY, zRing), SCContent8.BRIDGE_ENERGY_PORT.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(minX + 3, baseY, zRing), SCContent8.BRIDGE_GAS_PORT.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(minX + 4, baseY, zRing), SCContent8.BRIDGE_RING_COOLER.get().defaultBlockState(), 3);
+
+        for (int dx = 0; dx < 5; dx++) {
+            for (int dy = 1; dy <= 5; dy++) {
+                if (dx == 0 || dx == 4 || dy == 1 || dy == 5) {
+                    level.setBlock(new BlockPos(minX + dx, baseY + dy, zRing),
+                            SCContent5.GRAVITY_COIL.get().defaultBlockState(), 3);
+                }
+            }
+        }
+
+        // Place sign outside clearance (z = minZ - 1, d = -3)
+        placeSign(level, new BlockPos(minX + 2, baseY, minZ - 1),
+                "Наземный мост", "5x5 кольцо", "SV телепорт", "Собран");
+
+        if (level.getBlockEntity(ctrlPos) instanceof BridgeControllerBlockEntity ctl) {
+            ctl.rescan(level);
+            var scan = ctl.getLastScan();
+            return scan != null && scan.valid() && scan.kind() == BridgeCoreSC.GROUND;
+        }
+        return false;
+    }
+
+    private static boolean placeSpaceBridge(ServerLevel level, int minX, int baseY, int minZ) {
+        // 7x7 ring (u=-3..+3) + focusers (u=-4, +4) -> width 9, zRing = minZ + 2 (clearance d=-2..+2)
+        int zRing = minZ + 2;
+        int cx = minX + 4;
+        BlockPos ctrlPos = new BlockPos(cx, baseY, zRing);
+        placeFacingNorth(level, ctrlPos, SCContent8.BRIDGE_CONTROLLER.get());
+        level.setBlock(new BlockPos(cx - 3, baseY, zRing), SCContent8.BRIDGE_CAPACITOR.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx - 2, baseY, zRing), SCContent8.BRIDGE_NAV_COMPUTER.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx - 1, baseY, zRing), SCContent8.BRIDGE_ENERGY_PORT.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx + 1, baseY, zRing), SCContent8.BRIDGE_GAS_PORT.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx + 2, baseY, zRing), SCContent8.BRIDGE_MASS_COMPENSATOR.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx + 3, baseY, zRing), SCContent8.BRIDGE_RING_COOLER.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx, baseY, zRing + 1), SCContent8.BRIDGE_PORTAL_SHIELD.get().defaultBlockState(), 3);
+
+        // 7x7 gravity coil ring (u = -3..+3, v = 1..7)
+        for (int u = -3; u <= 3; u++) {
+            for (int v = 1; v <= 7; v++) {
+                if (Math.abs(u) == 3 || v == 1 || v == 7) {
+                    level.setBlock(new BlockPos(cx + u, baseY + v, zRing),
+                            SCContent5.GRAVITY_COIL.get().defaultBlockState(), 3);
+                }
+            }
+        }
+        // 4 diagonal focusers at u = +-4, v = 0 and v = 8
+        level.setBlock(new BlockPos(cx - 4, baseY, zRing), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx + 4, baseY, zRing), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx - 4, baseY + 8, zRing), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx + 4, baseY + 8, zRing), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), 3);
+
+        // 4 gravity stabilisers outside portal interior (v = 0)
+        level.setBlock(new BlockPos(cx - 3, baseY, zRing - 2), SCContent7.GRAV_STABILISER.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx + 3, baseY, zRing - 2), SCContent7.GRAV_STABILISER.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx - 3, baseY, zRing + 2), SCContent7.GRAV_STABILISER.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx + 3, baseY, zRing + 2), SCContent7.GRAV_STABILISER.get().defaultBlockState(), 3);
+
+        placeSign(level, new BlockPos(cx, baseY, minZ - 1),
+                "Простр. мост", "7x7 кольцо", "4 фокус. + 4 стаб", "Собран");
+
+        if (level.getBlockEntity(ctrlPos) instanceof BridgeControllerBlockEntity ctl) {
+            ctl.rescan(level);
+            var scan = ctl.getLastScan();
+            return scan != null && scan.valid() && scan.kind() == BridgeCoreSC.SPACE;
+        }
+        return false;
+    }
+
+    private static void placeFacingNorth(ServerLevel level, BlockPos pos, Block block) {
+        BlockState state = block.defaultBlockState();
+        if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            state = state.setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
+        } else if (state.hasProperty(BlockStateProperties.FACING)) {
+            state = state.setValue(BlockStateProperties.FACING, Direction.NORTH);
+        } else {
+            for (Property<?> prop : state.getProperties()) {
+                if (prop.getValueClass() == Direction.class && prop.getPossibleValues().contains(Direction.NORTH)) {
+                    @SuppressWarnings("unchecked")
+                    Property<Direction> dirProp = (Property<Direction>) prop;
+                    state = state.setValue(dirProp, Direction.NORTH);
+                    break;
+                }
+            }
+        }
+        level.setBlock(pos, state, 3);
+    }
+
+    private static void placeSign(ServerLevel level, BlockPos pos,
+            String l0, String l1, String l2, String l3) {
+        // Rotation 8 = facing NORTH (toward players approaching from -Z)
+        BlockState signState = Blocks.OAK_SIGN.defaultBlockState()
+                .setValue(StandingSignBlock.ROTATION, 8);
+        level.setBlock(pos, signState, 3);
+        if (level.getBlockEntity(pos) instanceof SignBlockEntity sign) {
+            SignText text = sign.getFrontText()
+                    .setMessage(0, Component.literal(l0))
+                    .setMessage(1, Component.literal(l1))
+                    .setMessage(2, Component.literal(l2))
+                    .setMessage(3, Component.literal(l3));
+            sign.setText(text, true);
+            sign.setChanged();
+            level.sendBlockUpdated(pos, signState, signState, 3);
+        }
+    }
+}

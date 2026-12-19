@@ -315,4 +315,51 @@ public final class Phase12GameTestsSC {
 
         helper.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void showcaseBuilderPlacesAllTiersAndFormsAllTwentyMultiblocks(
+            GameTestHelper helper
+    ) {
+        ServerLevel level = helper.getLevel();
+        var root = level.getServer().getCommands().getDispatcher().getRoot();
+        helper.assertTrue(root.getChild("sc_showcase") != null, "Missing /sc_showcase command");
+        helper.assertTrue(root.getChild("scshowcase") != null, "Missing /scshowcase alias");
+
+        BlockPos origin = new BlockPos(2048, 64, 2048);
+        var summary = ShowcaseWorldBuilderSC.build(level, origin, true);
+
+        helper.assertTrue(summary.totalMachines() >= 100,
+                "Expected >= 100 standalone machines/mechanisms, got " + summary.totalMachines());
+        helper.assertTrue(summary.totalMultiblocks() == 20,
+                "Expected 20 multiblocks (all kinds + size variants), got " + summary.totalMultiblocks());
+        helper.assertTrue(summary.formedMultiblocks() == 20 && summary.failedMultiblocks().isEmpty(),
+                "Some multiblocks failed to form: " + summary.failedMultiblocks());
+
+        // Verify 3-block gap between adjacent standalone machines in LV row
+        helper.assertFalse(level.getBlockState(origin).isAir(), "Missing first LV machine at origin");
+        for (int dx = 1; dx <= ShowcaseWorldBuilderSC.MACHINE_GAP; dx++) {
+            helper.assertTrue(level.getBlockState(origin.offset(dx, 0, 0)).isAir(),
+                    "Expected air gap at dx=" + dx + " between standalone machines");
+        }
+        helper.assertFalse(level.getBlockState(origin.offset(ShowcaseWorldBuilderSC.MACHINE_STEP, 0, 0)).isAir(),
+                "Missing second LV machine at step=" + ShowcaseWorldBuilderSC.MACHINE_STEP);
+
+        // Verify 5-block gap between ORES 5x3x5 (x=0..4) and ORES_ADV 7x3x7 (x=10..16)
+        int multiZ = origin.getZ() + com.sc.energy.Tier.values().length
+                * ShowcaseWorldBuilderSC.TIER_ROW_STEP_Z + 4;
+        for (int dx = 5; dx < 5 + ShowcaseWorldBuilderSC.MULTIBLOCK_GAP; dx++) {
+            helper.assertTrue(level.getBlockState(new BlockPos(origin.getX() + dx, origin.getY(), multiZ)).isAir(),
+                    "Expected 5-block air gap between multiblocks at dx=" + dx);
+        }
+
+        // Verify ORES controller is formed and starts OFF (powerOn == false)
+        BlockPos oresCtrl = new BlockPos(origin.getX() + 2, origin.getY() + 1, multiZ);
+        helper.assertTrue(
+                level.getBlockEntity(oresCtrl) instanceof com.sc.blockentity.BlockEntityFactoryControllerSC ctl
+                        && ctl.isFormed() && !ctl.isPowerOn(),
+                "ORES showcase controller must be formed and OFF at " + oresCtrl
+        );
+
+        helper.succeed();
+    }
 }
