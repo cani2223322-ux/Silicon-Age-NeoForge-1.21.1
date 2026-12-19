@@ -157,11 +157,15 @@ public final class FactoryProcessEngineSC {
                 if (hot(s.type())) h++;
             }
             heat = h;
+            if (electronics) {
+                ctl.promoteSpareTools();
+            }
             var inv = ctl.getItemInventory();
             for (int i = 0; i < invSlots; i++) {
                 boolean take = i < 12
                         || (i >= 24 && i < BlockEntityFactoryControllerSC.REAGENT_START && electronics)
-                        || (i >= BlockEntityFactoryControllerSC.REAGENT_START && oresAdv);
+                        || (i >= BlockEntityFactoryControllerSC.REAGENT_START
+                                && i < BlockEntityFactoryControllerSC.SPARE_TOOL_START && oresAdv);
                 stock.add(take ? inv.getStackInSlot(i).copy() : ItemStack.EMPTY);
             }
             ListTag list = data.getList(WORK, Tag.TAG_COMPOUND);
@@ -1191,8 +1195,12 @@ public final class FactoryProcessEngineSC {
                 }
                 var inv = ctl.getItemInventory();
                 for (int i = 0; i < invSlots; i++)
-                    if ((i < 12 || i >= 24) && !ItemStack.matches(stock.get(i), items.get(i)))
+                    if ((i < 12 || (i >= 24 && i < BlockEntityFactoryControllerSC.SPARE_TOOL_START))
+                            && !ItemStack.matches(stock.get(i), items.get(i)))
                         inv.setStackInSlot(i, items.get(i));
+                if (electronics) {
+                    ctl.promoteSpareTools();
+                }
                 ListTag work = new ListTag();
                 for (int i = invSlots; i < items.size(); i++)
                     if (!items.get(i).isEmpty()) work.add(items.get(i).save(level.registryAccess()));

@@ -285,9 +285,9 @@ public final class ShowcaseWorldBuilderSC {
         int fieldRange = FieldShapeSC.clampRange(Math.max(neededRange, FieldShapeSC.MAX_RANGE));
         boolean fieldActive = placeCentralFieldShield(level, fieldPos, fieldRange);
 
-        // Clear any existing hostile mobs (slimes, zombies, creepers, etc.) inside the showcase pad.
+        // Clear any existing hostile/nuisance mobs (slimes, zombies, creepers, Lost Souls, etc.) inside the showcase pad.
         AABB padBox = new AABB(padMinX - 2, baseY - 2, padMinZ - 2, padMaxX + 2, baseY + 24, padMaxZ + 2);
-        for (Entity e : level.getEntities((Entity) null, padBox, ent -> ent instanceof Enemy)) {
+        for (Entity e : level.getEntities((Entity) null, padBox, FieldGeneratorBlockEntity::isFieldBlockedMob)) {
             e.discard();
         }
 

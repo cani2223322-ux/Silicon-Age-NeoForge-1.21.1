@@ -242,7 +242,7 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
 
         switch (tab) {
             case FactoryMenu.TAB_CHAIN -> drawChainTab(g, x, y, sx, sy, sw, sh, rx, ry, anim);
-            case FactoryMenu.TAB_STORE -> drawStoreTab(g, x, y, sx, sy, sw, sh);
+            case FactoryMenu.TAB_STORE -> drawStoreTab(g, x, y, sx, sy, sw, sh, rx, ry);
             case FactoryMenu.TAB_HATCHES -> drawHatchesTab(g, x, y, sx, sy, sw, sh, rx, ry);
             case FactoryMenu.TAB_MODULES -> drawModulesTab(g, x, y, sx, sy, sw, sh);
             case FactoryMenu.TAB_BUILD -> drawBuildTab(g, x, y, sx, sy, sw, sh, rx, ry);
@@ -765,11 +765,54 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         return ItemStack.EMPTY;
     }
 
-    // ------------------------------------------------------------------ Tab 1: Store (12+12 slots)
+    // ------------------------------------------------------------------ Tab 1: Store
 
-    private void drawStoreTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh) {
-        boolean adv = menu.getPlantKind() == PlantKind.ORES_ADV;
-        boolean chem = menu.getPlantKind() == PlantKind.CHEMISTRY;
+    private static final String[] ELEC_ADV_MAT_IDS = {
+            "siliconage:silicon_material_si_ingot",
+            "siliconage:ingot_copper",
+            "siliconage:polymer_plate",
+            "siliconage:dust_aluminium_oxide",
+            "siliconage:dust_hafnium",
+            "siliconage:silicon_material_die",
+            "siliconage:silicon_material_processor_wafer"
+    };
+
+    private static ItemStack itemById(String fullId) {
+        ResourceLocation rl = ResourceLocation.tryParse(fullId);
+        if (rl == null) return ItemStack.EMPTY;
+        var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(rl);
+        return item == net.minecraft.world.item.Items.AIR ? ItemStack.EMPTY : new ItemStack(item);
+    }
+
+    private static ItemStack elecToolGhost(int idx) {
+        if (idx < 0 || idx >= BlockEntityFactoryControllerSC.ELEC_TOOL_TYPES.length) return ItemStack.EMPTY;
+        return new ItemStack(com.sc.init.SCContent4.tool(
+                BlockEntityFactoryControllerSC.ELEC_TOOL_TYPES[idx]).get());
+    }
+
+    /** Renders a soft cyan-tinted holographic ghost icon inside an empty slot (shader-safe). */
+    private static void drawHoloGhostItem(GuiGraphics g, ItemStack ghost, int gx, int gy) {
+        if (ghost.isEmpty()) return;
+        g.renderItem(ghost, gx, gy);
+        g.pose().pushPose();
+        g.pose().translate(0.0F, 0.0F, 200.0F);
+        g.fill(gx, gy, gx + 16, gy + 16, 0xAA0C1A26);
+        g.pose().popPose();
+    }
+
+    private void drawStoreTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
+        PlantKind pk = menu.getPlantKind();
+        if (pk == PlantKind.ELECTRONICS) {
+            drawElecStoreTab(g, x, y, sx, sy, sw, sh, rx, ry);
+            return;
+        }
+        if (pk == PlantKind.ELECTRONICS_ADV) {
+            drawElecAdvStoreTab(g, x, y, sx, sy, sw, sh, rx, ry);
+            return;
+        }
+
+        boolean adv = pk == PlantKind.ORES_ADV;
+        boolean chem = pk == PlantKind.CHEMISTRY;
         TextFitSC.draw(g, font, adv ? "Вход (руды)" : chem ? "Сырьё (реагенты)" : "Вход (руда / полуфабрикаты)",
                 x + FactoryMenu.STORE_IN_X, sy + 8, adv ? 76 : 120, ACCENT_CYAN);
         if (adv) {
@@ -848,6 +891,155 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         g.fill(sx + 4, footerY - 3, sx + sw - 4, footerY - 2, CARD_BORDER);
         TextFitSC.draw(g, font, "Обработано: " + formatNum(menu.getProcessedCount()), sx + 8, footerY, 130, TEXT_MAIN);
         TextFitSC.drawRight(g, font, "Скорость: " + menu.getPerMinute() + " оп/мин", sx + sw - 8, footerY, 115, TEXT_DIM);
+    }
+
+    /** 1.7.10 canonical Store tab for Electronics Plant (5x3x5): 3x2 Si ingots + 4x2 tools (working+spare) with holo ghosts + 4x2 output + 7 tanks. */
+    private void drawElecStoreTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
+        TextFitSC.draw(g, font, "Слитки Si", x + FactoryMenu.ELEC_IN_X, sy + 5, 58, ACCENT_CYAN);
+        TextFitSC.drawCentered(g, font, "Инструменты", x + FactoryMenu.ELEC_TOOL_X + 36, sy + 5, 76, SOFT_AMBER);
+        TextFitSC.drawRight(g, font, "Выход", x + FactoryMenu.ELEC_OUT_X + 70, sy + 5, 68, SOFT_GREEN);
+
+        if (GuiBigSC.isOver(FactoryMenu.ELEC_TOOL_X, sy - y + 3, 72, 11, rx, ry)) {
+            setHover("Инструменты цеха (4 пары)",
+                    "Верхний ряд: рабочие инструменты",
+                    "Нижний ряд: запасные (автозамена при поломке)");
+        }
+
+        ItemStack siGhost = itemById("siliconage:silicon_material_si_ingot");
+        for (int i = 0; i < 6; i++) {
+            var sl = menu.getSlot(FactoryMenu.INPUT_START + i);
+            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+            if (!sl.hasItem()) {
+                drawHoloGhostItem(g, siGhost, x + sl.x, y + sl.y);
+                if (GuiBigSC.isOver(sl.x, sl.y, 16, 16, rx, ry)) {
+                    setHover("Слиток кремния", "Сырьё для резки пластин");
+                }
+            }
+        }
+
+        for (int i = 0; i < 4; i++) {
+            ItemStack ghost = elecToolGhost(i);
+            var work = menu.getSlot(FactoryMenu.TOOL_START + i);
+            GuiHoloSC.slot(g, x + work.x, y + work.y, work.hasItem());
+            if (!work.hasItem()) {
+                drawHoloGhostItem(g, ghost, x + work.x, y + work.y);
+                if (GuiBigSC.isOver(work.x, work.y, 16, 16, rx, ry)) {
+                    setHover(ghost.getHoverName().getString(), "Рабочий слот инструмента");
+                }
+            }
+
+            var spare = menu.getSlot(FactoryMenu.SPARE_TOOL_START + i);
+            GuiHoloSC.slot(g, x + spare.x, y + spare.y, spare.hasItem());
+            if (!spare.hasItem()) {
+                drawHoloGhostItem(g, ghost, x + spare.x, y + spare.y);
+                if (GuiBigSC.isOver(spare.x, spare.y, 16, 16, rx, ry)) {
+                    setHover(ghost.getHoverName().getString(), "Запасной слот (подменит сломанный)");
+                }
+            }
+        }
+
+        for (int i = 0; i < 8; i++) {
+            var sl = menu.getSlot(FactoryMenu.OUTPUT_START + i);
+            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+        }
+
+        // Bottom half: 7 canonical vertical workshop fluid & gas tanks (1.7.10 GuiFactoryElecSC.storeBack)
+        int divY = sy + 56;
+        g.fill(sx + 4, divY, sx + sw - 4, divY + 1, CARD_BORDER);
+        TankSpec[] specs = elecTankSpecsWithActiveDopant();
+        List<SimpleFluidContent> fluids = menu.getFluidSnapshot();
+        int cap = Math.max(1, menu.getTankCapacityMb());
+        int tankW = 24;
+        int tankH = 44;
+        int step = 36;
+        int totalW = (specs.length - 1) * step + tankW;
+        int startX = sx + (sw - totalW) / 2;
+        int tankY = divY + 13;
+
+        for (int i = 0; i < specs.length; i++) {
+            TankSpec sp = specs[i];
+            int tx = startX + i * step;
+            int snapIdx = findSnapshotIndex(sp.fluidId());
+            FluidStack fs = snapIdx >= 0 ? fluids.get(snapIdx).copy() : FluidStack.EMPTY;
+            TextFitSC.drawCentered(g, font, sp.label(), tx + tankW / 2, divY + 3, step - 2,
+                    fs.isEmpty() ? TEXT_DIM : TEXT_MAIN);
+            GuiTankGaugeSC.drawCompact(g, tx, tankY, tankW, tankH, fs, cap, false);
+            int mb = fs.isEmpty() ? 0 : fs.getAmount();
+            String mbTxt = mb >= 10_000 ? (mb / 1000) + "k" : String.valueOf(mb);
+            TextFitSC.drawCentered(g, font, mbTxt, tx + tankW / 2, tankY + tankH + 2, step - 2,
+                    mb == 0 ? TEXT_DIM : ACCENT_CYAN);
+            if (GuiBigSC.isOver(tx - x, tankY - y, tankW, tankH, rx, ry)) {
+                if (fs.isEmpty()) {
+                    setHover(sp.label() + ": пусто", "Объём: " + formatNum(cap) + " мБ");
+                } else {
+                    setHover(fs.getHoverName().getString(), formatNum(mb) + " / " + formatNum(cap) + " мБ");
+                }
+            }
+        }
+    }
+
+    /** 1.7.10 canonical Store tab for Improved Electronics Plant (7x3..5x7): 4x2 materials (with holo ghosts) + 4x2 output + 8x2 tools (working+spare) with holo ghosts. */
+    private void drawElecAdvStoreTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
+        TextFitSC.draw(g, font, "Материалы", x + FactoryMenu.ELEC_ADV_IN_X, sy + 4, 76, ACCENT_CYAN);
+        TextFitSC.drawRight(g, font, "Выход", x + FactoryMenu.ELEC_ADV_OUT_X + 70, sy + 4, 70, SOFT_GREEN);
+
+        for (int i = 0; i < 8; i++) {
+            var sl = menu.getSlot(FactoryMenu.INPUT_START + i);
+            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+            if (!sl.hasItem() && i < ELEC_ADV_MAT_IDS.length) {
+                ItemStack ghost = itemById(ELEC_ADV_MAT_IDS[i]);
+                drawHoloGhostItem(g, ghost, x + sl.x, y + sl.y);
+                if (GuiBigSC.isOver(sl.x, sl.y, 16, 16, rx, ry)) {
+                    setHover(ghost.getHoverName().getString(), "Слот сырья цеха");
+                }
+            }
+        }
+        for (int i = 0; i < 8; i++) {
+            var sl = menu.getSlot(FactoryMenu.OUTPUT_START + i);
+            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+        }
+
+        // Center Unload & Sort buttons between Materials and Output
+        int midX = sx + 94;
+        addBtn(midX - x, sy - y + 16, 80, 14, FactoryMenu.BTN_UNLOAD, 0,
+                "Выгрузить", "Выгрузить выход в соседние сундуки у люков", false, menu.isFormed());
+        addBtn(midX - x, sy - y + 34, 80, 14, FactoryMenu.BTN_SORT, 0,
+                "Сортировать", "Упорядочить сырьё и выход", false, true);
+
+        // Lower section: 8 pairs of tools (working row + spare row) with holo ghost icons
+        int divY = sy + 54;
+        g.fill(sx + 4, divY, sx + sw - 4, divY + 1, CARD_BORDER);
+        TextFitSC.drawCentered(g, font, "Инструменты (8 пар: рабочий / запасной)",
+                sx + sw / 2, divY + 3, sw - 12, SOFT_AMBER);
+        TextFitSC.drawRight(g, font, "Раб.", x + FactoryMenu.ELEC_ADV_TOOL_X - 4,
+                y + FactoryMenu.ELEC_ADV_TOOL_Y + 4, 48, ACCENT_CYAN);
+        TextFitSC.drawRight(g, font, "Зап.", x + FactoryMenu.ELEC_ADV_TOOL_X - 4,
+                y + FactoryMenu.ELEC_ADV_TOOL_Y + 22, 48, TEXT_DIM);
+
+        for (int i = 0; i < 8; i++) {
+            ItemStack ghost = elecToolGhost(i);
+            var work = menu.getSlot(FactoryMenu.TOOL_START + i);
+            GuiHoloSC.slot(g, x + work.x, y + work.y, work.hasItem());
+            if (!work.hasItem()) {
+                drawHoloGhostItem(g, ghost, x + work.x, y + work.y);
+                if (GuiBigSC.isOver(work.x, work.y, 16, 16, rx, ry)) {
+                    setHover(ghost.getHoverName().getString(), "Рабочий инструмент");
+                }
+            }
+
+            var spare = menu.getSlot(FactoryMenu.SPARE_TOOL_START + i);
+            GuiHoloSC.slot(g, x + spare.x, y + spare.y, spare.hasItem());
+            if (!spare.hasItem()) {
+                drawHoloGhostItem(g, ghost, x + spare.x, y + spare.y);
+                if (GuiBigSC.isOver(spare.x, spare.y, 16, 16, rx, ry)) {
+                    setHover(ghost.getHoverName().getString(), "Запасной инструмент (автозамена)");
+                }
+            }
+        }
+
+        int footerY = sy + sh - 13;
+        TextFitSC.draw(g, font, "Обработано: " + formatNum(menu.getProcessedCount()), sx + 8, footerY, 130, TEXT_DIM);
+        TextFitSC.drawRight(g, font, "Баки цеха — на вкладке Люки", sx + sw - 8, footerY, 126, TEXT_DIM);
     }
 
     // ------------------------------------------------------------------ Tab 2: Hatches & Exact Per-Plant Tanks
@@ -1100,17 +1292,16 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         TextFitSC.draw(g, font, "Баки: " + formatNum(menu.getTankCapacityMb()) + " мБ", bx + 5, sy + 39, bw - 10, ACCENT_CYAN);
         TextFitSC.draw(g, font, "Тир входа: " + menu.getSyncedInputTier().name(), bx + 5, sy + 52, bw - 10, SOFT_AMBER);
 
-        // 8 tool slots below
-        int occupiedTools = 0;
-        for (int i = 0; i < FactoryMenu.TOOL_COUNT; i++) {
-            var sl = menu.getSlot(FactoryMenu.TOOL_START + i);
-            if (sl.hasItem()) occupiedTools++;
-            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+        // Info card below upgrades
+        g.fill(sx + 6, sy + 76, sx + sw - 6, sy + sh - 8, CARD_BORDER);
+        g.fill(sx + 7, sy + 77, sx + sw - 7, sy + sh - 9, CARD_BG);
+        TextFitSC.draw(g, font, "Совместимые модули:", sx + 12, sy + 83, sw - 24, TEXT_MAIN);
+        TextFitSC.draw(g, font, "Ускоритель, Трансформатор, Хранилище EU, Расширение баков",
+                sx + 12, sy + 96, sw - 24, TEXT_DIM);
+        if (isElecPlant()) {
+            TextFitSC.draw(g, font, "Инструменты цеха (рабочие и запасные) — на вкладке Склад",
+                    sx + 12, sy + 110, sw - 24, ACCENT_CYAN);
         }
-        TextFitSC.draw(g, font, "Инструменты цеха (" + occupiedTools + "/8)", sx + 8, sy + 74, 180, TEXT_MAIN);
-        TextFitSC.draw(g, font, isElecPlant()
-                ? "Пилы, маски и инструмент для линий электроники"
-                : "Доп. слоты инструментов (используются в электронике)", sx + 8, sy + 112, sw - 16, TEXT_DIM);
     }
 
     // ------------------------------------------------------------------ Tab 4: Build Blueprint (1.7.10 Canon)

@@ -11,6 +11,7 @@ import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import net.minecraft.core.*;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -117,11 +118,14 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         }
 
         @SubscribeEvent public static void onMobSpawnCheck(MobSpawnEvent.PositionCheck event) {
-            if (event.getLevel() instanceof ServerLevel sl
-                    && event.getEntity() instanceof Enemy
-                    && FieldGeneratorBlockEntity.isHostileSpawnBlocked(
-                            sl, event.getX(), event.getY(), event.getZ())) {
-                event.setResult(MobSpawnEvent.PositionCheck.Result.FAIL);
+            if (event.getLevel() instanceof ServerLevel sl) {
+                Entity ent = event.getEntity();
+                boolean nuisance = FieldGeneratorBlockEntity.isFieldBlockedMob(ent)
+                        || ent.getType().getCategory() == MobCategory.AMBIENT;
+                if (nuisance && FieldGeneratorBlockEntity.isHostileSpawnBlocked(
+                        sl, event.getX(), event.getY(), event.getZ())) {
+                    event.setResult(MobSpawnEvent.PositionCheck.Result.FAIL);
+                }
             }
         }
     }
@@ -299,6 +303,12 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             return false;
         }
 
+        public static boolean isFieldBlockedMob(Entity e) {
+            if (e instanceof Enemy || e.getType().getCategory() == MobCategory.MONSTER) return true;
+            String path = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath();
+            return path.contains("lost_soul");
+        }
+
         public static boolean isHostileSpawnBlocked(Level l, double x, double y, double z) {
             if (!(l instanceof ServerLevel)) return false;
             for (BlockPos pos : ACTIVE.getOrDefault(l.dimension(), Set.of())) {
@@ -418,7 +428,7 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
 
             if (mobRepel || projectileDeflect) {
                 for (Entity e : sl.getEntities((Entity) null, box, e ->
-                        (mobRepel && e instanceof Enemy) || (projectileDeflect && e instanceof Projectile))) {
+                        (mobRepel && isFieldBlockedMob(e)) || (projectileDeflect && e instanceof Projectile))) {
                     if (e instanceof Projectile p && p.getOwner() != null
                             && p.getOwner().getUUID().equals(ownerId)) continue;
                     Vec3 point = e.position();
@@ -428,7 +438,7 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                             Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(point))))
                             : box.getCenter();
                     Vec3 out = point.subtract(center);
-                    if (e instanceof Enemy) out = new Vec3(out.x, 0, out.z);
+                    if (isFieldBlockedMob(e)) out = new Vec3(out.x, 0, out.z);
                     if (out.lengthSqr() < 1E-8) out = new Vec3(1, 0, 0);
                     out = out.normalize();
                     if (e instanceof Projectile)

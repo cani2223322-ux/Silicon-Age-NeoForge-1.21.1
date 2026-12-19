@@ -310,8 +310,8 @@ public final class Phase6GameTestsSC {
                 "Upgrade slots should be hidden on Store tab");
         menu.setClientTab(com.sc.menu.FactoryMenu.TAB_MODULES);
         check(h, menu.getSlot(com.sc.menu.FactoryMenu.UPGRADE_START).isActive()
-                && menu.getSlot(com.sc.menu.FactoryMenu.TOOL_START).isActive(),
-                "Modules and tool slots must be active on Modules tab");
+                && !menu.getSlot(com.sc.menu.FactoryMenu.TOOL_START).isActive(),
+                "Only upgrade slots must be active on Modules tab (tools live on Electronics Store tab)");
         check(h, !menu.getSlot(0).isActive(), "Store slots should be hidden on Modules tab");
         check(h, menu.getSlot(com.sc.menu.FactoryMenu.BATTERY_SLOT).isActive(),
                 "Battery slot must remain visible on all tabs");
@@ -614,10 +614,21 @@ public final class Phase6GameTestsSC {
         check(h, c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
                 "ELECTRONICS casing must illuminate when ON");
 
+        // Verify Store tab shows 4 working + 4 spare tool slots & spare auto-promotes into empty working slot
+        var pInv = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL).getInventory();
+        var eMenu = new com.sc.menu.FactoryMenu(SCContent6.FACTORY_MENU.get(), 2, pInv, c);
+        eMenu.setClientTab(com.sc.menu.FactoryMenu.TAB_STORE);
+        check(h, eMenu.getSlot(com.sc.menu.FactoryMenu.TOOL_START).isActive()
+                && eMenu.getSlot(com.sc.menu.FactoryMenu.TOOL_START + 3).isActive()
+                && !eMenu.getSlot(com.sc.menu.FactoryMenu.TOOL_START + 4).isActive()
+                && eMenu.getSlot(com.sc.menu.FactoryMenu.SPARE_TOOL_START).isActive()
+                && eMenu.getSlot(com.sc.menu.FactoryMenu.SPARE_TOOL_START + 3).isActive(),
+                "ELECTRONICS Store tab must expose 4 working + 4 spare tool slots");
+
         // End-to-end 1.7.10 canon 9-stage pipeline:
-        // silicon_material_si_ingot -> wire_saw -> oxidation -> coater -> stepper -> etching -> implanter -> anneal -> sputterer -> dicing_saw -> silicon_material_die
+        // Put diamond_wire into SPARE slot 38 -> verify auto-promotion to working slot 24!
         var inv = c.getItemInventory();
-        put(h, inv, 24, item(h, "diamond_wire"), 1);
+        put(h, inv, BlockEntityFactoryControllerSC.SPARE_TOOL_START, item(h, "diamond_wire"), 1);
         put(h, inv, 25, item(h, "photomask"), 1);
         put(h, inv, 26, item(h, "sputter_target_copper"), 1);
         put(h, inv, 27, item(h, "diamond_blade"), 1);

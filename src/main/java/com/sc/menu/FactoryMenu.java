@@ -60,7 +60,9 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public static final int BATTERY_SLOT = 36;
     public static final int REAGENT_START = 37;
     public static final int REAGENT_COUNT = 6;
-    public static final int PLAYER_START = 43;
+    public static final int SPARE_TOOL_START = 43;
+    public static final int SPARE_TOOL_COUNT = 8;
+    public static final int PLAYER_START = 51;
     public static final int HOTBAR_START = PLAYER_START + 27;
     public static final int PLAYER_END = PLAYER_START + 36;
 
@@ -75,6 +77,22 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public static final int STORE_REAGENT_X = 104;
     public static final int STORE_REAGENT_Y = 58;
 
+    // Electronics Plant (5x3x5) canonical Store tab coordinates
+    public static final int ELEC_IN_X = 16;
+    public static final int ELEC_IN_Y = 52;
+    public static final int ELEC_TOOL_X = 92;
+    public static final int ELEC_TOOL_Y = 52;
+    public static final int ELEC_OUT_X = 196;
+    public static final int ELEC_OUT_Y = 52;
+
+    // Improved Electronics Plant (7x3..5x7) canonical Store tab coordinates
+    public static final int ELEC_ADV_IN_X = 16;
+    public static final int ELEC_ADV_IN_Y = 50;
+    public static final int ELEC_ADV_OUT_X = 198;
+    public static final int ELEC_ADV_OUT_Y = 50;
+    public static final int ELEC_ADV_TOOL_X = 70;
+    public static final int ELEC_ADV_TOOL_Y = 104;
+
     public static final int MOD_UPG_X = 24;
     public static final int MOD_UPG_Y = 62;
     public static final int MOD_TOOL_X = 24;
@@ -87,6 +105,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     private final List<ToggleSlot> inputSlots = new ArrayList<>(INPUT_COUNT);
     private final List<ToggleSlot> outputSlots = new ArrayList<>(OUTPUT_COUNT);
     private final List<ToggleSlot> toolSlots = new ArrayList<>(TOOL_COUNT);
+    private final List<ToggleSlot> spareToolSlots = new ArrayList<>(SPARE_TOOL_COUNT);
     private final List<ToggleSlot> upgradeSlots = new ArrayList<>(UPGRADE_COUNT);
     private final List<ToggleSlot> reagentSlots = new ArrayList<>(REAGENT_COUNT);
     private final List<PlayerToggleSlot> playerSlots = new ArrayList<>(36);
@@ -122,27 +141,45 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         var items = controller.getItemInventory();
         var upgrades = controller.getUpgradeInventory();
         var battery = controller.getBatteryInventory();
+        PlantKind kind = controller.getPlantKind();
+        boolean elec = kind == PlantKind.ELECTRONICS;
+        boolean elecAdv = kind == PlantKind.ELECTRONICS_ADV;
 
-        // 0..11: 12 input slots (4 cols x 3 rows on Store tab)
+        // 0..11: input slots (3x2 for ELECTRONICS, 4x2 for ELECTRONICS_ADV, 4x3 for others)
         for (int i = 0; i < INPUT_COUNT; i++) {
-            ToggleSlot s = new ToggleSlot(items, i,
-                    STORE_IN_X + (i % 4) * 18, STORE_IN_Y + (i / 4) * 18, false);
+            int sx = elec ? ELEC_IN_X + (i % 3) * 18
+                    : elecAdv ? ELEC_ADV_IN_X + (i % 4) * 18
+                    : STORE_IN_X + (i % 4) * 18;
+            int sy = elec ? ELEC_IN_Y + (i / 3) * 18
+                    : elecAdv ? ELEC_ADV_IN_Y + (i / 4) * 18
+                    : STORE_IN_Y + (i / 4) * 18;
+            ToggleSlot s = new ToggleSlot(items, i, sx, sy, false, -1);
             inputSlots.add(s);
             addSlot(s);
         }
 
-        // 12..23: 12 output slots (4 cols x 3 rows on Store tab)
+        // 12..23: output slots (4x2 for Electronics plants, 4x3 for others)
         for (int i = 0; i < OUTPUT_COUNT; i++) {
-            ToggleSlot s = new ToggleSlot(items, 12 + i,
-                    STORE_OUT_X + (i % 4) * 18, STORE_OUT_Y + (i / 4) * 18, true);
+            int sx = elec ? ELEC_OUT_X + (i % 4) * 18
+                    : elecAdv ? ELEC_ADV_OUT_X + (i % 4) * 18
+                    : STORE_OUT_X + (i % 4) * 18;
+            int sy = elec ? ELEC_OUT_Y + (i / 4) * 18
+                    : elecAdv ? ELEC_ADV_OUT_Y + (i / 4) * 18
+                    : STORE_OUT_Y + (i / 4) * 18;
+            ToggleSlot s = new ToggleSlot(items, 12 + i, sx, sy, true, -1);
             outputSlots.add(s);
             addSlot(s);
         }
 
-        // 24..31: 8 tool slots (8 cols x 1 row on Modules tab)
+        // 24..31: working tool slots on Store tab (4 for ELECTRONICS, 8 for ELECTRONICS_ADV)
         for (int i = 0; i < TOOL_COUNT; i++) {
-            ToggleSlot s = new ToggleSlot(items, 24 + i,
-                    MOD_TOOL_X + i * 18, MOD_TOOL_Y, false);
+            int sx = elec ? ELEC_TOOL_X + i * 18
+                    : elecAdv ? ELEC_ADV_TOOL_X + i * 18
+                    : MOD_TOOL_X + i * 18;
+            int sy = elec ? ELEC_TOOL_Y
+                    : elecAdv ? ELEC_ADV_TOOL_Y
+                    : MOD_TOOL_Y;
+            ToggleSlot s = new ToggleSlot(items, 24 + i, sx, sy, false, i);
             toolSlots.add(s);
             addSlot(s);
         }
@@ -150,7 +187,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         // 32..35: 4 upgrade slots (4 cols x 1 row on Modules tab)
         for (int i = 0; i < UPGRADE_COUNT; i++) {
             ToggleSlot s = new ToggleSlot(upgrades, i,
-                    MOD_UPG_X + i * 18, MOD_UPG_Y, false);
+                    MOD_UPG_X + i * 18, MOD_UPG_Y, false, -1);
             upgradeSlots.add(s);
             addSlot(s);
         }
@@ -161,8 +198,22 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         // 37..42: 6 ORES_ADV reagent slots (2 cols x 3 rows: Coal, Halite, Magnesium) on Store tab
         for (int i = 0; i < REAGENT_COUNT; i++) {
             ToggleSlot s = new ToggleSlot(items, BlockEntityFactoryControllerSC.REAGENT_START + i,
-                    STORE_REAGENT_X + (i % 2) * 18, STORE_REAGENT_Y + (i / 2) * 18, false);
+                    STORE_REAGENT_X + (i % 2) * 18, STORE_REAGENT_Y + (i / 2) * 18, false, -1);
             reagentSlots.add(s);
+            addSlot(s);
+        }
+
+        // 43..50: 8 spare tool slots (2nd row under working tools on Store tab for Electronics plants)
+        for (int i = 0; i < SPARE_TOOL_COUNT; i++) {
+            int sx = elec ? ELEC_TOOL_X + i * 18
+                    : elecAdv ? ELEC_ADV_TOOL_X + i * 18
+                    : MOD_TOOL_X + i * 18;
+            int sy = elec ? ELEC_TOOL_Y + 18
+                    : elecAdv ? ELEC_ADV_TOOL_Y + 18
+                    : MOD_TOOL_Y + 18;
+            ToggleSlot s = new ToggleSlot(items, BlockEntityFactoryControllerSC.SPARE_TOOL_START + i,
+                    sx, sy, false, i);
+            spareToolSlots.add(s);
             addSlot(s);
         }
 
@@ -210,11 +261,27 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         boolean store = activeTab == TAB_STORE;
         boolean mods = activeTab == TAB_MODULES;
         boolean showInv = tabShowsInventory(activeTab);
-        boolean advStore = store && getPlantKind() == PlantKind.ORES_ADV;
-        for (var s : inputSlots) s.setVisible(store);
-        for (var s : outputSlots) s.setVisible(store);
+        PlantKind kind = getPlantKind();
+        boolean advStore = store && kind == PlantKind.ORES_ADV;
+        boolean elec = kind == PlantKind.ELECTRONICS;
+        boolean elecAdv = kind == PlantKind.ELECTRONICS_ADV;
+        int visibleInputs = elec ? 6 : elecAdv ? 8 : INPUT_COUNT;
+        int visibleOutputs = (elec || elecAdv) ? 8 : OUTPUT_COUNT;
+        int visibleTools = elec ? 4 : elecAdv ? 8 : 0;
+
+        for (int i = 0; i < inputSlots.size(); i++) {
+            inputSlots.get(i).setVisible(store && i < visibleInputs);
+        }
+        for (int i = 0; i < outputSlots.size(); i++) {
+            outputSlots.get(i).setVisible(store && i < visibleOutputs);
+        }
         for (var s : reagentSlots) s.setVisible(advStore);
-        for (var s : toolSlots) s.setVisible(mods);
+        for (int i = 0; i < toolSlots.size(); i++) {
+            toolSlots.get(i).setVisible(store && i < visibleTools);
+        }
+        for (int i = 0; i < spareToolSlots.size(); i++) {
+            spareToolSlots.get(i).setVisible(store && i < visibleTools);
+        }
         for (var s : upgradeSlots) s.setVisible(mods);
         for (var s : playerSlots) s.setVisible(showInv);
     }
@@ -554,15 +621,23 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         } else {
             moved = moveItemStackTo(stack, BATTERY_SLOT, BATTERY_SLOT + 1, false);
             if (!moved && activeTab == TAB_MODULES) {
-                moved = moveItemStackTo(stack, UPGRADE_START, UPGRADE_START + UPGRADE_COUNT, false)
-                        || moveItemStackTo(stack, TOOL_START, TOOL_START + TOOL_COUNT, false);
+                moved = moveItemStackTo(stack, UPGRADE_START, UPGRADE_START + UPGRADE_COUNT, false);
             }
             if (!moved && activeTab == TAB_STORE) {
-                if (getPlantKind() == PlantKind.ORES_ADV) {
+                PlantKind pk = getPlantKind();
+                if (pk == PlantKind.ORES_ADV) {
                     moved = moveItemStackTo(stack, REAGENT_START, REAGENT_START + REAGENT_COUNT, false);
+                } else if (pk == PlantKind.ELECTRONICS || pk == PlantKind.ELECTRONICS_ADV) {
+                    int maxTools = pk == PlantKind.ELECTRONICS ? 4 : 8;
+                    int toolIdx = BlockEntityFactoryControllerSC.toolSlotIndexFor(stack);
+                    if (toolIdx >= 0 && toolIdx < maxTools) {
+                        moved = moveItemStackTo(stack, TOOL_START + toolIdx, TOOL_START + toolIdx + 1, false)
+                                || moveItemStackTo(stack, SPARE_TOOL_START + toolIdx, SPARE_TOOL_START + toolIdx + 1, false);
+                    }
                 }
                 if (!moved) {
-                    moved = moveItemStackTo(stack, INPUT_START, OUTPUT_START, false);
+                    int maxIn = pk == PlantKind.ELECTRONICS ? 6 : pk == PlantKind.ELECTRONICS_ADV ? 8 : INPUT_COUNT;
+                    moved = moveItemStackTo(stack, INPUT_START, INPUT_START + maxIn, false);
                 }
             }
             if (!moved) {
@@ -840,11 +915,13 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
 
     private static final class ToggleSlot extends SlotItemHandler {
         private final boolean outputOnly;
+        private final int expectedToolIdx;
         private boolean visible = true;
 
-        ToggleSlot(IItemHandler handler, int index, int x, int y, boolean outputOnly) {
+        ToggleSlot(IItemHandler handler, int index, int x, int y, boolean outputOnly, int expectedToolIdx) {
             super(handler, index, x, y);
             this.outputOnly = outputOnly;
+            this.expectedToolIdx = expectedToolIdx;
         }
 
         void setVisible(boolean v) { this.visible = v; }
@@ -852,7 +929,12 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         @Override public boolean isActive() { return visible; }
 
         @Override public boolean mayPlace(ItemStack stack) {
-            return !outputOnly && super.mayPlace(stack);
+            if (outputOnly) return false;
+            if (expectedToolIdx >= 0) {
+                return BlockEntityFactoryControllerSC.isToolExpectedAt(expectedToolIdx, stack)
+                        && super.mayPlace(stack);
+            }
+            return super.mayPlace(stack);
         }
     }
 

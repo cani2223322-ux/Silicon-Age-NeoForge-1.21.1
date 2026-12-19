@@ -36,9 +36,22 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
 
     public static volatile PlantTicker processTicker = (lvl, ctl) -> false;
 
-    public static final int IN_SLOTS = 12, OUT_SLOTS = 12, TOOL_SLOTS = 8, REAGENT_SLOTS = 6, TOTAL_SLOTS = 38;
+    public static final int IN_SLOTS = 12, OUT_SLOTS = 12, TOOL_SLOTS = 8, REAGENT_SLOTS = 6,
+            SPARE_TOOL_SLOTS = 8, TOTAL_SLOTS = 46;
     public static final int REAGENT_START = 32;
+    public static final int SPARE_TOOL_START = 38;
     public static final int STAGES = 4;
+
+    public static final SCToolType[] ELEC_TOOL_TYPES = {
+            SCToolType.DIAMOND_WIRE,
+            SCToolType.PHOTOMASK,
+            SCToolType.SPUTTER_TARGET_COPPER,
+            SCToolType.DIAMOND_BLADE,
+            SCToolType.MOLD_LEAD_FRAME_3,
+            SCToolType.MOLD_LEAD_FRAME_16,
+            SCToolType.MOLD_LEAD_FRAME_40,
+            SCToolType.EUV_MASK
+    };
 
     // 1.7.10 ORES_ADV 5-line dispatcher constants
     public static final int ADV_LINES = 5;
@@ -106,7 +119,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         @Override public boolean isItemValid(int slot, ItemStack stack) {
             if (slot < 24) return true;
             if (slot < REAGENT_START) return stack.getItem() instanceof ItemToolSC;
-            return isAdvReagentForSlot(slot - REAGENT_START, stack);
+            if (slot < SPARE_TOOL_START) return isAdvReagentForSlot(slot - REAGENT_START, stack);
+            return stack.getItem() instanceof ItemToolSC;
         }
     };
     private final ItemStackHandler batteryInventory = new ItemStackHandler(1) {
@@ -176,6 +190,42 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private final int[] elecNodeQueue = new int[ELEC_NODES];
     private final boolean[] elecNodeRunning = new boolean[ELEC_NODES];
     private final ArrayDeque<Long> recentElecDies = new ArrayDeque<>();
+
+    public static int toolSlotIndexFor(ItemStack stack) {
+        if (!(stack.getItem() instanceof ItemToolSC tool)) return -1;
+        SCToolType type = tool.getToolType();
+        if (type == SCToolType.SPUTTER_TARGET_COPPER
+                || type == SCToolType.SPUTTER_TARGET_ALUMINIUM
+                || type == SCToolType.SPUTTER_TARGET_TUNGSTEN) {
+            return 2;
+        }
+        for (int i = 0; i < ELEC_TOOL_TYPES.length; i++) {
+            if (ELEC_TOOL_TYPES[i] == type) return i;
+        }
+        return -1;
+    }
+
+    public static boolean isToolExpectedAt(int toolIdx, ItemStack stack) {
+        if (!(stack.getItem() instanceof ItemToolSC)) return false;
+        int matched = toolSlotIndexFor(stack);
+        return matched < 0 || matched == toolIdx;
+    }
+
+    /** Moves spare tools (38..45) into empty working tool slots (24..31) automatically. */
+    public void promoteSpareTools() {
+        boolean moved = false;
+        for (int i = 0; i < TOOL_SLOTS; i++) {
+            int workSlot = 24 + i;
+            int spareSlot = SPARE_TOOL_START + i;
+            if (itemInventory.getStackInSlot(workSlot).isEmpty()
+                    && !itemInventory.getStackInSlot(spareSlot).isEmpty()) {
+                itemInventory.setStackInSlot(workSlot, itemInventory.getStackInSlot(spareSlot));
+                itemInventory.setStackInSlot(spareSlot, ItemStack.EMPTY);
+                moved = true;
+            }
+        }
+        if (moved) setChanged();
+    }
 
     public static boolean isAdvReagentForSlot(int relSlot, ItemStack stack) {
         if (stack.isEmpty() || relSlot < 0 || relSlot >= REAGENT_SLOTS) return false;
