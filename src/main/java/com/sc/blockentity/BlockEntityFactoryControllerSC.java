@@ -223,6 +223,7 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private int chemAdvCatalyst = 0;
     private long chemAdvRateWindowTick = 0L;
     private int chemAdvTickCounter = 0;
+    private int advTickCounter = 0;
 
     // ELECTRONICS 9-stage wafer fab state & telemetry
     private int elecOrder;
@@ -953,6 +954,9 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
                     }
                 }
                 boolean working = processTicker.tick(lvl, be);
+                if (be.plantKind == PlantKind.ORES_ADV && be.hasDisposalTank && ++be.advTickCounter % 20 == 0) {
+                    be.disposeAdvLye();
+                }
                 if (working) {
                     be.statusCode = STATUS_WORKING;
                     look = 1;
@@ -1013,6 +1017,15 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
                     }
                 }
             }
+        }
+    }
+
+    /** ORES_ADV with a Disposal Tank inside: the lye (NaOH) byproduct of brine electrolysis is destroyed automatically. */
+    public void disposeAdvLye() {
+        Fluid naoh = BuiltInRegistries.FLUID.get(ResourceLocation.fromNamespaceAndPath("siliconage", "naoh"));
+        if (naoh != Fluids.EMPTY && getFluidAmount(naoh) > 0) {
+            fluidBank.remove(naoh);
+            markDirtyAndSync();
         }
     }
 

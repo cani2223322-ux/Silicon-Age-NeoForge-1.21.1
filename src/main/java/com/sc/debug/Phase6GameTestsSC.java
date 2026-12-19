@@ -1185,6 +1185,23 @@ public final class Phase6GameTestsSC {
         h.succeed();
     }
 
+    /** ORES_ADV with a Disposal Tank: the NaOH byproduct is destroyed automatically, chlorine stays for titanium. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void advPlantDisposalTankDestroysLye(GameTestHelper h) {
+        var c = build(h, PlantKind.ORES_ADV, 1, CRUSHER);
+        check(h, c.hasDisposalTank(), "ORES_ADV test plant must have a Disposal Tank");
+        Fluid naoh = fluid(h, "naoh"), cl = fluid(h, "chlorine");
+        c.fillFluid(naoh, 32_000, false);
+        c.fillFluid(cl, 4_000, false);
+        for (int t = 0; t < 25; t++) {
+            c.setEnergyStoredDirect(c.getMaxEnergyStored());
+            tick(c);
+        }
+        check(h, c.getFluidAmount(naoh) == 0, "Disposal Tank must destroy NaOH, left " + c.getFluidAmount(naoh));
+        check(h, c.getFluidAmount(cl) == 4_000, "Chlorine must not be destroyed, left " + c.getFluidAmount(cl));
+        h.succeed();
+    }
+
     // ------------------------------------------------------------------ all modules in all 6 plants
 
     /** Ticks until the plant finishes its first operation (-1: never in 4000 ticks). */
