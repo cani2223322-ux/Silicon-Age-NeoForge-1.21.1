@@ -308,7 +308,7 @@ public final class FactoryProcessEngineSC {
         final ServerLevel level;
         final PlantKind kind;
         final CompoundTag data;
-        final boolean ores, oresAdv, electronics, chemBasic, elecBasic, elecAdv;
+        final boolean ores, oresAdv, electronics, chemBasic, chemAdv, elecBasic, elecAdv;
         final int invSlots = BlockEntityFactoryControllerSC.TOTAL_SLOTS;
         final List<ItemStack> stock = new ArrayList<>();
         final List<RecipeHolder<MachineRecipe>> recipes;
@@ -332,6 +332,7 @@ public final class FactoryProcessEngineSC {
             oresAdv = kind == PlantKind.ORES_ADV;
             electronics = kind == PlantKind.ELECTRONICS || kind == PlantKind.ELECTRONICS_ADV;
             chemBasic = kind == PlantKind.CHEMISTRY;
+            chemAdv = kind == PlantKind.CHEMISTRY_ADV;
             elecBasic = kind == PlantKind.ELECTRONICS;
             elecAdv = kind == PlantKind.ELECTRONICS_ADV;
             int h = 0;
@@ -359,7 +360,7 @@ public final class FactoryProcessEngineSC {
                 boolean take = i < 12
                         || (i >= 24 && i < BlockEntityFactoryControllerSC.REAGENT_START && electronics)
                         || (i >= BlockEntityFactoryControllerSC.REAGENT_START
-                                && i < BlockEntityFactoryControllerSC.SPARE_TOOL_START && oresAdv);
+                                && i < BlockEntityFactoryControllerSC.SPARE_TOOL_START && (oresAdv || chemAdv));
                 stock.add(take ? inv.getStackInSlot(i).copy() : ItemStack.EMPTY);
             }
             ListTag list = data.getList(WORK, Tag.TAG_COMPOUND);
@@ -581,7 +582,7 @@ public final class FactoryProcessEngineSC {
                 if (ranThisTick && job.advLine >= 0 && job.advLine < BlockEntityFactoryControllerSC.ADV_LINES) {
                     activeAdvMask |= 1 << job.advLine;
                 }
-                if (ranThisTick && job.chemLine >= 0 && job.chemLine < BlockEntityFactoryControllerSC.CHEM_LINES) {
+                if (ranThisTick && job.chemLine >= 0 && job.chemLine < (chemAdv ? BlockEntityFactoryControllerSC.CHEM_ADV_LINES : BlockEntityFactoryControllerSC.CHEM_LINES)) {
                     activeChemMask |= 1 << job.chemLine;
                 }
                 if (job.elecNode >= 0 && job.elecNode < nProg.length) {
@@ -641,7 +642,15 @@ public final class FactoryProcessEngineSC {
             }
 
             for (ItemStack w : toWork) addToWorkBuffer(w);
-            fluidToFill.forEach((f, amt) -> { if (amt > 0) ctl.fillFluid(f, amt, false); });
+            fluidToFill.forEach((f, amt) -> {
+                if (amt > 0) {
+                    int filled = ctl.fillFluid(f, amt, false);
+                    if (chemAdv && filled > 0) {
+                        int fi = BlockEntityFactoryControllerSC.chemAdvFluidIndex(f);
+                        if (fi > 0) ctl.recordChemAdvProduced(fi, filled);
+                    }
+                }
+            });
             if (!finalOut.isEmpty() && !ctl.insertOutputStacks(finalOut, false) && spillPlates) {
                 for (ItemStack o : finalOut) {
                     ctl.insertOutputStacks(List.of(o), false);
@@ -754,11 +763,21 @@ public final class FactoryProcessEngineSC {
             if (elecAdv && t == MachineType.WIRE_SAW && !canCutMoreWafersAdv()) return false;
 
             List<RecipeHolder<MachineRecipe>> list = baseList;
-            if ((chemBasic || kind == PlantKind.CHEMISTRY_ADV) && baseList.size() > 1) {
+            if ((chemBasic || chemAdv) && baseList.size() > 1) {
                 // Balance parallel chemistry machines across all active fluid lines: lowest stocked (+ pending) output fluid first!
                 list = new ArrayList<>(baseList);
                 list.sort(Comparator.comparingInt(h -> {
-                    String fa = fluidPath(h.value().fluidOutputA());
+                    var rec = h.value();
+                    if (chemAdv) {
+                        int best = Math.min(chemAdvOutputPriority(rec.fluidOutputA()), chemAdvOutputPriority(rec.fluidOutputB()));
+                        // Prefer fluid-only water splitting over dry_halite when both produce H2, preserving halite for Cl2/NaOH/BCl3
+                        if (best < Integer.MAX_VALUE && t == MachineType.CHLOR_ALKALI_ELECTROLYZER
+                                && !rec.itemInputs().isEmpty() && fluidPath(rec.fluidOutputA()).equals("hydrogen")) {
+                            best += 25;
+                        }
+                        return best;
+                    }
+                    String fa = fluidPath(rec.fluidOutputA());
                     return fa.isEmpty() ? Integer.MAX_VALUE : chemFluidWithPending(fa);
                 }));
             } else if (elecAdv && (t == MachineType.ROLLING_MACHINE || t == MachineType.PACKAGER) && baseList.size() > 1) {
@@ -789,16 +808,20 @@ public final class FactoryProcessEngineSC {
                 if (oresAdv && !isAdvRecipeAllowed(t, r, advLine)) continue;
                 if (oresAdv && t == MachineType.KILN && isCokeRecipe(r)
                         && countInWork("coke") + pendingItemCounts.getOrDefault("coke", 0) >= 16) continue;
-                int chemLine = chemBasic ? classifyChemRecipeLine(t, r) : -1;
+                int chemLine = chemBasic ? classifyChemRecipeLine(t, r) : (chemAdv ? classifyChemAdvRecipeLine(t, r) : -1);
                 if (chemBasic && !isChemRecipeAllowed(t, r, chemLine)) continue;
+                if (chemAdv && !isChemAdvRecipeAllowed(t, r)) continue;
                 if (elecBasic && !isElecRecipeAllowed(t, r)) continue;
                 if (elecAdv && !isElecAdvRecipeAllowed(t, r)) continue;
 
                 // Support 1.7.10 per-wafer oxidation fallback when 1..5 si_wafer remain (prevents stranded wafers)
                 boolean singleWaferOxFallback = false;
+                boolean chemAdvFreeCatalyst = chemAdv && t == MachineType.REFINERY
+                        && isChemAdvCatalystRecipe(r) && ctl.getChemAdvCatalyst() > 0;
                 int[] matchedSlots = new int[r.itemInputs().size()];
                 Arrays.fill(matchedSlots, -1);
-                boolean matched = matchRecipeInputs(r, t, 0, new boolean[stock.size()], matchedSlots, false);
+                boolean matched = chemAdvFreeCatalyst
+                        || matchRecipeInputs(r, t, 0, new boolean[stock.size()], matchedSlots, false);
                 if (!matched && electronics && t == MachineType.OXIDATION_FURNACE
                         && r.itemInputs().size() == 1 && r.itemInputs().get(0).count() > 1
                         && r.itemOutputs().size() == 1
@@ -857,28 +880,37 @@ public final class FactoryProcessEngineSC {
                 ItemStack sample = ItemStack.EMPTY;
                 List<ItemStack> consumedInputs = new ArrayList<>();
                 int catalyst = data.getInt(CAT);
-                for (int n = 0; n < r.itemInputs().size(); n++) {
-                    int k = matchedSlots[n];
-                    var req = r.itemInputs().get(n);
-                    int takeCount = singleWaferOxFallback ? 1 : req.count();
-                    ItemStack st = stock.get(k);
-                    boolean tool = st.getItem() instanceof ItemToolSC;
-                    if (sample.isEmpty() && !tool) sample = st.copyWithCount(1);
-                    if (tool && !r.consumesToolsWhole()) {
-                        st.setDamageValue(st.getDamageValue() + 1);
-                        if (st.getDamageValue() >= st.getMaxDamage()) st.shrink(1);
-                    } else if (t == MachineType.REFINERY && id(st).equals("dust_platinum")) {
-                        catalyst = (catalyst + 1) % 4;
-                        if (catalyst == 0) {
+                if (chemAdvFreeCatalyst) {
+                    ctl.setChemAdvCatalyst(ctl.getChemAdvCatalyst() - 1);
+                } else {
+                    for (int n = 0; n < r.itemInputs().size(); n++) {
+                        int k = matchedSlots[n];
+                        var req = r.itemInputs().get(n);
+                        int takeCount = singleWaferOxFallback ? 1 : req.count();
+                        ItemStack st = stock.get(k);
+                        boolean tool = st.getItem() instanceof ItemToolSC;
+                        if (sample.isEmpty() && !tool) sample = st.copyWithCount(1);
+                        if (tool && !r.consumesToolsWhole()) {
+                            st.setDamageValue(st.getDamageValue() + 1);
+                            if (st.getDamageValue() >= st.getMaxDamage()) st.shrink(1);
+                        } else if (chemAdv && t == MachineType.REFINERY
+                                && (id(st).equals("dust_platinum") || id(st).equals("dust_palladium"))) {
+                            consumedInputs.add(st.copyWithCount(takeCount));
+                            st.shrink(takeCount);
+                            ctl.setChemAdvCatalyst(ctl.getChemAdvCatalyst() + BlockEntityFactoryControllerSC.CA_CATALYST_RUNS - 1);
+                        } else if (t == MachineType.REFINERY && id(st).equals("dust_platinum")) {
+                            catalyst = (catalyst + 1) % 4;
+                            if (catalyst == 0) {
+                                consumedInputs.add(st.copyWithCount(takeCount));
+                                st.shrink(takeCount);
+                            }
+                        } else {
                             consumedInputs.add(st.copyWithCount(takeCount));
                             st.shrink(takeCount);
                         }
-                    } else {
-                        consumedInputs.add(st.copyWithCount(takeCount));
-                        st.shrink(takeCount);
+                        if (k < invSlots) syncInventorySlot(k);
+                        else workDirty = true;
                     }
-                    if (k < invSlots) syncInventorySlot(k);
-                    else workDirty = true;
                 }
                 data.putInt(CAT, catalyst);
                 refreshToolSlotsAfterPromote();
@@ -982,13 +1014,13 @@ public final class FactoryProcessEngineSC {
             String fp = BuiltInRegistries.FLUID.getKey(fluid).getPath();
             // 1.7.10 HV Chemical Plant ignores trace EV deuterium byproduct from dry halite electrolysis
             if (chemBasic && secondary && fp.equals("deuterium")) return;
-            boolean disp = secondary || fp.equals("naoh");
-            boolean spill = chemBasic && (
+            boolean disp = !chemAdv && (secondary || fp.equals("naoh"));
+            boolean spill = (chemBasic && (
                     (fp.equals("oxygen") && ctl.isChemSpillEnabled(0))
                     || (fp.equals("argon") && ctl.isChemSpillEnabled(1))
                     || (fp.equals("naoh") && ctl.isChemSpillEnabled(2))
                     || (fp.equals("chlorine") && ctl.isChemSpillEnabled(3))
-            );
+            )) || (chemAdv && ctl.isChemAdvSpilling(BlockEntityFactoryControllerSC.chemAdvFluidIndex(fluid)));
             list.add(new PendingFluid(fluid, f.getAmount(), disp, spill));
         }
 
@@ -1570,6 +1602,97 @@ public final class FactoryProcessEngineSC {
             return true;
         }
 
+        private boolean isChemAdvCatalystRecipe(MachineRecipe r) {
+            if (r.itemInputs().size() != 1) return false;
+            for (ItemStack cand : r.itemInputs().get(0).ingredient().getItems()) {
+                String p = id(cand);
+                if (p.equals("dust_platinum") || p.equals("dust_palladium")) return true;
+            }
+            return false;
+        }
+
+        private int chemAdvSoonMb(int fluidIdx) {
+            Fluid f = BlockEntityFactoryControllerSC.chemAdvFluid(fluidIdx);
+            return f == Fluids.EMPTY ? 0 : ctl.getFluidAmount(f) + pendingFluidGain.getOrDefault(f, 0);
+        }
+
+        private int chemAdvOutputPriority(FluidStack fs) {
+            if (fs.isEmpty()) return Integer.MAX_VALUE;
+            int fi = BlockEntityFactoryControllerSC.chemAdvFluidIndex(fs.getFluid());
+            if (fi <= 0 || !chemAdvFluidWanted(fi)) return Integer.MAX_VALUE;
+            int amt = chemAdvSoonMb(fi);
+            int targetMb = Math.max(1000, ctl.getChemAdvTargetBuckets(fi - 1) * 1000);
+            int pct = (int) ((long) amt * 100L / targetMb);
+            if (chemAdvNeedsAsIntermediate(fi) && amt < BlockEntityFactoryControllerSC.CA_AHEAD_MB) {
+                return pct - 200;
+            }
+            return pct;
+        }
+
+        private boolean chemAdvLineNeedsDirectly(int line) {
+            if (line < 0 || line >= BlockEntityFactoryControllerSC.CHEM_ADV_LINES) return false;
+            if (!ctl.isLineEnabled(line)) return false;
+            int targetMb = ctl.getChemAdvTargetBuckets(line) * 1000;
+            return chemAdvSoonMb(line + 1) < targetMb;
+        }
+
+        private boolean chemAdvNeedsAsIntermediate(int fluidIdx) {
+            // 1.7.10 internal dependency graph (22 substances):
+            // 5=H2, 6=NaOH, 7=Cl2, 8=D2O, 10=F2, 11=HCl, 14=Oil
+            return switch (fluidIdx) {
+                case 5 -> chemAdvLineNeedsDirectly(7)   // D2O
+                        || chemAdvLineNeedsDirectly(10) // HCl
+                        || chemAdvLineNeedsDirectly(11) // HF
+                        || chemAdvLineNeedsDirectly(13) // Oil
+                        || chemAdvLineNeedsDirectly(16) // PH3
+                        || chemAdvLineNeedsDirectly(18) // AsH3
+                        || chemAdvNeedsAsIntermediate(8)
+                        || chemAdvNeedsAsIntermediate(11)
+                        || chemAdvNeedsAsIntermediate(14);
+                case 6 -> chemAdvLineNeedsDirectly(12)  // Developer
+                        || ((chemAdvLineNeedsDirectly(4) || chemAdvNeedsAsIntermediate(5))
+                        && chemAdvSoonMb(6) < 150);     // Alkaline water electrolysis catalyst
+                case 7 -> chemAdvLineNeedsDirectly(10)  // HCl
+                        || chemAdvLineNeedsDirectly(17) // BCl3
+                        || chemAdvLineNeedsDirectly(19) // TiCl4
+                        || chemAdvLineNeedsDirectly(20) // ZrCl4
+                        || chemAdvNeedsAsIntermediate(11);
+                case 8 -> chemAdvLineNeedsDirectly(8);  // D2 from D2O
+                case 10 -> chemAdvLineNeedsDirectly(11);// HF from F2
+                case 11 -> chemAdvLineNeedsDirectly(21);// SiHCl3 from HCl
+                case 14 -> chemAdvLineNeedsDirectly(14) // Diesel from Oil
+                        || chemAdvLineNeedsDirectly(15);// Photoresist from Oil
+                default -> false;
+            };
+        }
+
+        private boolean chemAdvFluidWanted(int fluidIdx) {
+            if (fluidIdx <= 0 || fluidIdx >= BlockEntityFactoryControllerSC.CHEM_ADV_FLUIDS) return false;
+            if (chemAdvLineNeedsDirectly(fluidIdx - 1)) return true;
+            return chemAdvNeedsAsIntermediate(fluidIdx)
+                    && chemAdvSoonMb(fluidIdx) < BlockEntityFactoryControllerSC.CA_AHEAD_MB + 1000;
+        }
+
+        private int classifyChemAdvRecipeLine(MachineType mt, MachineRecipe r) {
+            int fa = BlockEntityFactoryControllerSC.chemAdvFluidIndex(r.fluidOutputA().getFluid());
+            int fb = BlockEntityFactoryControllerSC.chemAdvFluidIndex(r.fluidOutputB().getFluid());
+            if (fa > 0 && chemAdvFluidWanted(fa)) return fa - 1;
+            if (fb > 0 && chemAdvFluidWanted(fb)) return fb - 1;
+            return fa > 0 ? fa - 1 : (fb > 0 ? fb - 1 : -1);
+        }
+
+        private boolean isChemAdvRecipeAllowed(MachineType mt, MachineRecipe r) {
+            if (!chemAdv) return true;
+            int fa = BlockEntityFactoryControllerSC.chemAdvFluidIndex(r.fluidOutputA().getFluid());
+            int fb = BlockEntityFactoryControllerSC.chemAdvFluidIndex(r.fluidOutputB().getFluid());
+            if (fa <= 0 && fb <= 0) return false; // Exclude solid-only recipes (compound, dielectric, electrolysis ingots)
+            int inA = BlockEntityFactoryControllerSC.chemAdvFluidIndex(r.fluidInputA().getFluid());
+            // Exclude reverse/non-plant recipes (arsine_decomposition: ash3 -> h2, hafnium_separation: zrcl4 -> cl2)
+            if (mt == MachineType.CHEM_REACTOR && inA == 19) return false;
+            if (mt == MachineType.REFINERY && inA == 21) return false;
+            return chemAdvFluidWanted(fa) || chemAdvFluidWanted(fb);
+        }
+
         private boolean isCokeRecipe(MachineRecipe r) {
             for (var o : r.itemOutputs()) {
                 if (id(o).equals("coke")) return true;
@@ -1892,6 +2015,88 @@ public final class FactoryProcessEngineSC {
                     }
                 }
                 ctl.updateChemTelemetry(cStates, needEu);
+            }
+
+            if (chemAdv) {
+                int[] caStates = new int[BlockEntityFactoryControllerSC.CHEM_ADV_LINES];
+                int[] caReserve = new int[BlockEntityFactoryControllerSC.CHEM_ADV_FLUIDS];
+                for (int f = 1; f < BlockEntityFactoryControllerSC.CHEM_ADV_FLUIDS; f++) {
+                    if (chemAdvNeedsAsIntermediate(f)) {
+                        caReserve[f] = BlockEntityFactoryControllerSC.CA_AHEAD_MB;
+                    }
+                }
+                boolean hasWater = ctl.getFluidAmount(Fluids.WATER) >= 500;
+                boolean outSpaceOk = false;
+                for (int i = 12; i < 20; i++) {
+                    if (inv.getStackInSlot(i).isEmpty()) { outSpaceOk = true; break; }
+                }
+                boolean hasNeodymium = false, hasArsenic = false, hasTitanium = false, hasCarbon = false,
+                        hasZirconium = false, hasMetSi = false, hasRare = false;
+                for (int i = 0; i < stock.size(); i++) {
+                    ItemStack st = stock.get(i);
+                    if (st.isEmpty() || (i >= 12 && i < BlockEntityFactoryControllerSC.REAGENT_START)) continue;
+                    String p = id(st);
+                    if (p.equals("dust_neodymium") || p.equals("crushed_ore_neodymium")) hasNeodymium = true;
+                    if (p.equals("dust_arsenic")) hasArsenic = true;
+                    if (p.equals("dust_titanium") || p.contains("ilmenite") || p.equals("crushed_ore_titanium")) hasTitanium = true;
+                    if (p.equals("dust_carbon") || p.equals("coke") || p.equals("coal") || p.equals("charcoal")) hasCarbon = true;
+                    if (p.equals("dust_zirconium")) hasZirconium = true;
+                    if (p.equals("silicon_material_metallurgical_si")) hasMetSi = true;
+                    if (p.equals("dust_cerium") || p.equals("dust_lanthanum")) hasRare = true;
+                }
+                boolean hasPtReady = hasCatalyst || ctl.getChemAdvCatalyst() > 0;
+                int needEu = (int) Math.min(Integer.MAX_VALUE, Math.max(activeEuPerTick, 0L));
+                for (int l = 0; l < BlockEntityFactoryControllerSC.CHEM_ADV_LINES; l++) {
+                    int fIdx = l + 1;
+                    int targetMb = ctl.getChemAdvTargetBuckets(l) * 1000;
+                    if (!ctl.isLineEnabled(l)) {
+                        caStates[l] = BlockEntityFactoryControllerSC.C_OFF;
+                    } else if (ctl.getChemAdvFluidMb(fIdx) >= targetMb) {
+                        caStates[l] = BlockEntityFactoryControllerSC.C_FULL;
+                    } else {
+                        // stageCounts for CHEMISTRY_ADV: 0=AIR_SEPARATOR, 1=CHLOR_ALKALI, 2=CHEM_REACTOR, 3=REFINERY
+                        boolean missingMachine = switch (l) {
+                            case 0, 1, 2, 3 -> stageCounts[0] == 0;
+                            case 4, 5, 6, 8, 9 -> stageCounts[1] == 0;
+                            case 14, 15 -> stageCounts[3] == 0;
+                            default -> stageCounts[2] == 0;
+                        };
+                        if (missingMachine) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_LACKS;
+                        } else if ((activeChemMask & (1 << l)) != 0) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_WORK;
+                        } else if (ctl.getEnergyStored() <= 0L) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_NO_ENERGY;
+                        } else if ((l == 14 || l == 15) && !outSpaceOk) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_PLATES;
+                        } else if ((l == 2 || l == 3 || l == 5 || l == 6 || l == 7 || l == 9 || l == 12) && !hasWater) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_LACKS;
+                        } else if ((l == 5 || l == 6 || l == 17) && !hasHalite) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_LACKS;
+                        } else if (l == 9 && !hasLithium) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_LACKS;
+                        } else if (l == 13 && !hasCoal) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_LACKS;
+                        } else if (l == 15 && !hasPtReady) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_LACKS;
+                        } else if (l == 16 && !hasNeodymium) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_LACKS;
+                        } else if (l == 18 && !hasArsenic) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_LACKS;
+                        } else if (l == 19 && (!hasTitanium || !hasCarbon)) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_LACKS;
+                        } else if (l == 20 && !hasZirconium) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_LACKS;
+                        } else if (l == 21 && !hasMetSi) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_LACKS;
+                        } else if (anyRunning) {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_QUEUE;
+                        } else {
+                            caStates[l] = BlockEntityFactoryControllerSC.C_WAIT;
+                        }
+                    }
+                }
+                ctl.updateChemAdvTelemetry(caStates, caReserve, needEu);
             }
 
             if (elecBasic) {

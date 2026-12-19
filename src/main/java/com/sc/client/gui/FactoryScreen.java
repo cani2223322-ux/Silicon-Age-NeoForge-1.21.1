@@ -104,6 +104,7 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
     private final GuiBigSC.ClearArmState clearArm = new GuiBigSC.ClearArmState();
     private final AdvFactoryLinesViewSC advLinesView = new AdvFactoryLinesViewSC();
     private final ChemFactoryLinesViewSC chemLinesView = new ChemFactoryLinesViewSC();
+    private final ChemAdvFactoryLinesViewSC chemAdvLinesView = new ChemAdvFactoryLinesViewSC();
     private final ElecFactoryChainViewSC elecChainView = new ElecFactoryChainViewSC();
     private final ElecAdvFactoryLinesViewSC elecAdvLinesView = new ElecAdvFactoryLinesViewSC();
 
@@ -351,6 +352,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         }
         if (menu.getPlantKind() == PlantKind.CHEMISTRY) {
             chemLinesView.render(g, font, menu, x, y, sx, sy, sw, sh, rx, ry, anim,
+                    hasShiftDown(), lines -> hoverLines = lines);
+            return;
+        }
+        if (menu.getPlantKind() == PlantKind.CHEMISTRY_ADV) {
+            chemAdvLinesView.render(g, font, menu, x, y, sx, sy, sw, sh, rx, ry, anim,
                     hasShiftDown(), lines -> hoverLines = lines);
             return;
         }
@@ -816,6 +822,10 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             drawElecAdvStoreTab(g, x, y, sx, sy, sw, sh, rx, ry);
             return;
         }
+        if (pk == PlantKind.CHEMISTRY_ADV) {
+            drawChemAdvStoreTab(g, x, y, sx, sy, sw, sh, rx, ry);
+            return;
+        }
 
         boolean adv = pk == PlantKind.ORES_ADV;
         boolean chem = pk == PlantKind.CHEMISTRY;
@@ -1057,6 +1067,51 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         }
     }
 
+    private static final String[] CHEM_ADV_MAT_IDS = {
+            "siliconage:halite_ore", "minecraft:coal", "siliconage:dust_lithium",
+            "siliconage:dust_neodymium", "siliconage:dust_platinum", "siliconage:dust_arsenic",
+            "siliconage:dust_titanium", "siliconage:dust_carbon", "siliconage:dust_zirconium",
+            "siliconage:silicon_material_metallurgical_si", "siliconage:dust_cerium"
+    };
+
+    /** 1.7.10 canonical Store tab for Improved Chemical Plant (EV): 6x3 materials (11 holo ghosts) + 4x2 output (rubber/plates). */
+    private void drawChemAdvStoreTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
+        TextFitSC.draw(g, font, "Сырьё цеха (18 слотов)", x + FactoryMenu.CHEM_ADV_IN_X, sy + 6, 114, ACCENT_CYAN);
+        TextFitSC.drawRight(g, font, "Выход (резина/пласт.)", x + FactoryMenu.CHEM_ADV_OUT_X + 70, sy + 6, 108, SOFT_GREEN);
+
+        for (int i = 0; i < FactoryMenu.INPUT_COUNT; i++) {
+            var sl = menu.getSlot(FactoryMenu.INPUT_START + i);
+            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+            if (!sl.hasItem() && i < CHEM_ADV_MAT_IDS.length) {
+                ItemStack ghost = itemById(CHEM_ADV_MAT_IDS[i]);
+                drawHoloGhostItem(g, ghost, x + sl.x, y + sl.y);
+                if (GuiBigSC.isOver(sl.x, sl.y, 16, 16, rx, ry)) {
+                    setHover(ghost.getHoverName().getString(), "Сырьё для синтеза химикатов");
+                }
+            }
+        }
+        for (int i = 0; i < FactoryMenu.REAGENT_COUNT; i++) {
+            var sl = menu.getSlot(FactoryMenu.REAGENT_START + i);
+            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+        }
+        for (int i = 0; i < 8; i++) {
+            var sl = menu.getSlot(FactoryMenu.OUTPUT_START + i);
+            GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+        }
+
+        int btnY = sy - y + 76;
+        addBtn(sx - x + 8, btnY, 120, 14, FactoryMenu.BTN_UNLOAD, 0,
+                "Выгрузить выход", "Выгрузить резину и пластины в соседние сундуки у люков", false, menu.isFormed());
+        addBtn(sx - x + 136, btnY, 120, 14, FactoryMenu.BTN_SORT, 0,
+                "Сортировать склад", "Объединить и упорядочить сырьё и выход", false, true);
+
+        var ca = menu.getChemAdvInfo();
+        int footerY = sy + sh - 13;
+        TextFitSC.draw(g, font, "Катализатор Pt: " + ca.catalyst() + "/4 | Утиль: " + (ca.hasDisposal() ? "Есть" : "Нет"),
+                sx + 8, footerY, 162, ACCENT_CYAN);
+        TextFitSC.drawRight(g, font, "23 бака — вкладка Баки", sx + sw - 8, footerY, 102, TEXT_DIM);
+    }
+
     // ------------------------------------------------------------------ Tab 2: Hatches & Exact Per-Plant Tanks
 
     private record TankSpec(String fluidId, String label, int color) {}
@@ -1142,8 +1197,37 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         return -1;
     }
 
+    private static final TankSpec[] TANKS_CHEM_ADV = {
+            new TankSpec("minecraft:water", "Вода", 0xFF3494DA),
+            new TankSpec("siliconage:oxygen", "O2", 0xFF5CC4EA),
+            new TankSpec("siliconage:argon", "Ar", 0xFFAA7EE8),
+            new TankSpec("siliconage:liquid_helium", "He", 0xFFE8A47C),
+            new TankSpec("siliconage:krypton", "Kr", 0xFF8CE2EC),
+            new TankSpec("siliconage:hydrogen", "H2", 0xFF66BAEE),
+            new TankSpec("siliconage:naoh", "NaOH", 0xFFD4E6F0),
+            new TankSpec("siliconage:chlorine", "Cl2", 0xFFB8DC4E),
+            new TankSpec("siliconage:heavy_water", "D2O", 0xFF3A72D8),
+            new TankSpec("siliconage:deuterium", "D2", 0xFF7ADAD8),
+            new TankSpec("siliconage:fluorine", "F2", 0xFFCCE86A),
+            new TankSpec("siliconage:hcl", "HCl", 0xFFDEDB54),
+            new TankSpec("siliconage:hf", "HF", 0xFF9ED85A),
+            new TankSpec("siliconage:developer", "Пров.", 0xFFC87CE0),
+            new TankSpec("siliconage:crude_oil", "Нефть", 0xFF2C3238),
+            new TankSpec("siliconage:diesel", "Диз.", 0xFFB67836),
+            new TankSpec("siliconage:photoresist", "Фот.", 0xFFA23E8E),
+            new TankSpec("siliconage:ph3", "PH3", 0xFF66BE8A),
+            new TankSpec("siliconage:bcl3", "BCl3", 0xFFC9BA52),
+            new TankSpec("siliconage:ash3", "AsH3", 0xFF8898A6),
+            new TankSpec("siliconage:ticl4", "TiCl4", 0xFFE2CA5A),
+            new TankSpec("siliconage:zrcl4", "ZrCl4", 0xFFCED8DE),
+            new TankSpec("siliconage:sihcl3", "SiHCl3", 0xFFC2DC82)
+    };
+
     private static String shortPinLabel(String pinnedFluid) {
-        if (pinnedFluid == null || pinnedFluid.isEmpty()) return "Любая";
+        if (pinnedFluid == null || pinnedFluid.isEmpty()) return "Всё";
+        for (TankSpec spec : TANKS_CHEM_ADV) {
+            if (spec.fluidId().equals(pinnedFluid)) return spec.label();
+        }
         for (TankSpec spec : TANKS_CHEM) {
             if (spec.fluidId().equals(pinnedFluid)) return spec.label();
         }
@@ -1159,15 +1243,17 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         PlantKind pk = menu.getPlantKind();
 
         if (specs.length == 0) {
-            // CHEMISTRY_ADV: 16-tank storage lives on dedicated "Баки" tab
-            TextFitSC.draw(g, font, "Резервуары цеха", sx + 6, sy + 6, 140, ACCENT_CYAN);
+            // CHEMISTRY_ADV: all 23 named tanks live on dedicated "Баки" tab
+            TextFitSC.draw(g, font, "Резервуары цеха (23 вещества)", sx + 6, sy + 6, 180, ACCENT_CYAN);
             g.fill(sx + 6, sy + 18, sx + sw - 6, sy + 92, CARD_BORDER);
             g.fill(sx + 7, sy + 19, sx + sw - 7, sy + 91, CARD_BG);
-            TextFitSC.draw(g, font, "Все 16 газов и жидкостей — на вкладке Баки", sx + 12, sy + 26, sw - 24, TEXT_MAIN);
+            TextFitSC.draw(g, font, "Все 23 газа и жидкости — на вкладке Баки", sx + 12, sy + 26, sw - 24, TEXT_MAIN);
             TextFitSC.draw(g, font, "Люков: " + menu.getBoundHatchCount() + " | Розеток EU: " + menu.getBoundSocketCount(),
-                    sx + 12, sy + 44, sw - 24, ACCENT_CYAN);
+                    sx + 12, sy + 42, sw - 24, ACCENT_CYAN);
             TextFitSC.draw(g, font, "Бак: " + formatNum(cap) + " мБ | Утиль: " + (menu.hasDisposalTank() ? "Есть" : "Нет"),
-                    sx + 12, sy + 60, sw - 24, TEXT_DIM);
+                    sx + 12, sy + 56, sw - 24, TEXT_DIM);
+            TextFitSC.draw(g, font, "Люк Все отдаёт только туда, где вещество уже принимают",
+                    sx + 12, sy + 72, sw - 24, SOFT_GREEN);
         } else if (specs.length <= 2) {
             // ORES (1 tank: Вода) or ORES_ADV (2 tanks: Вода, Щёлочь) — large canonical vertical tanks + wide summary
             TextFitSC.draw(g, font, specs.length == 1 ? "Бак цеха (Вода)" : "Баки цеха (2)", sx + 6, sy + 6, 120, ACCENT_CYAN);
@@ -1280,8 +1366,9 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                 }
                 String pinLbl = shortPinLabel(h.pinnedFluid());
                 boolean pinned = h.pinnedFluid() != null && !h.pinnedFluid().isEmpty();
-                addBtn(sx - x + 150, ryPos - y + 1, 56, 12, FactoryMenu.BTN_HATCH_PIN, h.index(),
-                        pinLbl, "Фильтр жидкости люка (ЛКМ: переключить по кругу)", pinned, true);
+                addBtn(sx - x + 150, ryPos - y + 1, 56, 12, FactoryMenu.BTN_HATCH_PIN,
+                        h.index() + (hasShiftDown() ? 100 : 0),
+                        pinLbl, "Фильтр люка (ЛКМ: вперёд, Shift+ЛКМ: назад)", pinned, true);
                 addBtn(sx - x + 210, ryPos - y + 1, 50, 12, ACT_LOCAL_SHOW_HATCH - h.index(), h.index(),
                         "Показать", "Подсветить этот люк в мире на 10 сек", false, true);
             } else {
@@ -1548,6 +1635,9 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                     : menu.getElecInfo().needRadiators();
             ly = drawBuildCheck(g, rx0 + 5, ly, rw - 10, menu.getRadiatorCount() >= needRad, false,
                     "Радиаторы: " + menu.getRadiatorCount() + "/" + needRad);
+        } else if (menu.getPlantKind() == PlantKind.CHEMISTRY_ADV) {
+            ly = drawBuildCheck(g, rx0 + 5, ly, rw - 10, menu.hasDisposalTank(), false,
+                    "Утилизатор: " + (menu.hasDisposalTank() ? "Есть" : "Нет (опц.)"));
         }
 
         String statusLine = formed ? "Структура собрана"
@@ -1568,32 +1658,52 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         return y + 11;
     }
 
-    // ------------------------------------------------------------------ Tab 5: Tanks (ChemAdv)
+    // ------------------------------------------------------------------ Tab 5: Tanks (ChemAdv — 23 canonical tanks)
 
     private void drawTanksTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
         List<SimpleFluidContent> fluids = menu.getFluidSnapshot();
         int cap = Math.max(1, menu.getTankCapacityMb());
-        TextFitSC.draw(g, font, "Хранилище жидкостей и газов (" + fluids.size() + "/16)", sx + 6, sy + 6, sw - 12, ACCENT_CYAN);
+        int cols = 12;
+        int cellW = 21;
+        int tankW = 19;
+        int tankH = 58;
+        int startX = sx + (sw - cols * cellW) / 2;
+        int row0Y = sy + 24;
+        int rowStep = 94;
 
-        for (int i = 0; i < 16; i++) {
-            int col = i % 8;
-            int row = i / 8;
-            int tx = sx + 10 + col * 31;
-            int ty = sy + 20 + row * 96;
-            FluidStack fs = i < fluids.size() ? fluids.get(i).copy() : FluidStack.EMPTY;
-            GuiTankGaugeSC.drawCompact(g, tx, ty, 22, 74, fs, cap, false);
+        TextFitSC.draw(g, font, "Монитор баков цеха (23 вещества)", sx + 6, sy + 5, 168, ACCENT_CYAN);
+        TextFitSC.drawRight(g, font, "Объём: " + formatNum(cap) + " мБ", sx + sw - 6, sy + 5, 96, TEXT_DIM);
+
+        for (int i = 0; i < TANKS_CHEM_ADV.length; i++) {
+            TankSpec sp = TANKS_CHEM_ADV[i];
+            int col = i % cols;
+            int row = i / cols;
+            int tx = startX + col * cellW + 1;
+            int ty = row0Y + row * rowStep;
+            int snapIdx = findSnapshotIndex(sp.fluidId());
+            FluidStack fs = snapIdx >= 0 ? fluids.get(snapIdx).copy() : FluidStack.EMPTY;
+
+            TextFitSC.drawCentered(g, font, sp.label(), tx + tankW / 2, ty - 9, cellW,
+                    fs.isEmpty() ? TEXT_DIM : TEXT_MAIN);
+            GuiTankGaugeSC.drawCompact(g, tx, ty, tankW, tankH, fs, cap, false);
+
+            int mb = fs.isEmpty() ? 0 : fs.getAmount();
+            String bTxt = mb == 0 ? "0" : (mb >= 1000 ? (mb / 1000) + "в" : "<1");
+            TextFitSC.drawCentered(g, font, bTxt, tx + tankW / 2, ty + tankH + 2, cellW,
+                    mb == 0 ? TEXT_DIM : ACCENT_CYAN);
+
             if (!fs.isEmpty()) {
-                int cx = tx - x + 5;
-                int cy = ty - y + 77;
-                GuiBigSC.drawClearButton(g, x + cx, y + cy, clearArm.isArmed(i),
+                int cx = tx - x + (tankW - 10) / 2;
+                int cy = ty - y + tankH + 11;
+                GuiBigSC.drawClearButton(g, x + cx, y + cy, clearArm.isArmed(100 + i),
                         GuiBigSC.isOverClear(cx, cy, rx, ry));
             }
-            if (GuiBigSC.isOver(tx - x, ty - y, 22, 74, rx, ry)) {
+            if (GuiBigSC.isOver(tx - x, ty - y, tankW, tankH + 10, rx, ry)) {
                 if (fs.isEmpty()) {
-                    setHover("Резервуар " + (i + 1) + ": пуст");
+                    setHover(sp.label() + ": пусто", "Объём: " + formatNum(cap) + " мБ");
                 } else {
                     setHover(fs.getHoverName().getString(),
-                            formatNum(fs.getAmount()) + " / " + formatNum(cap) + " мБ",
+                            formatNum(mb) + " / " + formatNum(cap) + " мБ",
                             "Shift+ЛКМ или кнопка X (2 клика): слить");
                 }
             }
@@ -1651,6 +1761,9 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             } else if (clickedTab == FactoryMenu.TAB_CHAIN && menu.getPlantKind() == PlantKind.CHEMISTRY) {
                 chemLinesView.resetToGrid();
                 return true;
+            } else if (clickedTab == FactoryMenu.TAB_CHAIN && menu.getPlantKind() == PlantKind.CHEMISTRY_ADV) {
+                chemAdvLinesView.resetToList();
+                return true;
             } else if (clickedTab == FactoryMenu.TAB_CHAIN && menu.getPlantKind() == PlantKind.ELECTRONICS) {
                 elecChainView.resetToChain();
                 return true;
@@ -1671,6 +1784,12 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         if (menu.getPlantKind() == PlantKind.CHEMISTRY
                 && menu.getActiveTab() == FactoryMenu.TAB_CHAIN) {
             if (chemLinesView.mouseClicked(rx, ry)) {
+                return true;
+            }
+        }
+        if (menu.getPlantKind() == PlantKind.CHEMISTRY_ADV
+                && menu.getActiveTab() == FactoryMenu.TAB_CHAIN) {
+            if (chemAdvLinesView.mouseClicked(rx, ry)) {
                 return true;
             }
         }
@@ -1804,21 +1923,31 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                 }
             }
         } else if (tab == FactoryMenu.TAB_TANKS) {
-            for (int i = 0; i < Math.min(16, fluids.size()); i++) {
-                int col = i % 8;
-                int row = i / 8;
-                int tx = SCMenuLayout.Q_SCREEN_X + 10 + col * 31;
-                int ty = SCMenuLayout.Q_SCREEN_Y + 20 + row * 96;
-                int cx = tx + 5;
-                int cy = ty + 77;
+            int cols = 12;
+            int cellW = 21;
+            int tankW = 19;
+            int tankH = 58;
+            int startX = SCMenuLayout.Q_SCREEN_X + (SCMenuLayout.Q_SCREEN_W - cols * cellW) / 2;
+            int row0Y = SCMenuLayout.Q_SCREEN_Y + 24;
+            int rowStep = 94;
+            for (int i = 0; i < TANKS_CHEM_ADV.length; i++) {
+                if (findSnapshotIndex(TANKS_CHEM_ADV[i].fluidId()) < 0) continue;
+                int col = i % cols;
+                int row = i / cols;
+                int tx = startX + col * cellW + 1;
+                int ty = row0Y + row * rowStep;
+                int cx = tx + (tankW - 10) / 2;
+                int cy = ty + tankH + 11;
                 if (GuiBigSC.isOverClear(cx, cy, rx, ry)) {
-                    if (clearArm.click(i)) {
-                        SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), FactoryMenu.BTN_CLEAR_FLUID, i);
+                    if (clearArm.click(100 + i)) {
+                        SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(),
+                                FactoryMenu.BTN_CLEAR_FLUID, 100 + i);
                     }
                     return true;
                 }
-                if (hasShiftDown() && GuiBigSC.isOver(tx, ty, 22, 74, rx, ry)) {
-                    SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), FactoryMenu.BTN_CLEAR_FLUID, i);
+                if (hasShiftDown() && GuiBigSC.isOver(tx, ty, tankW, tankH + 10, rx, ry)) {
+                    SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(),
+                            FactoryMenu.BTN_CLEAR_FLUID, 100 + i);
                     return true;
                 }
             }
@@ -1828,6 +1957,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (menu.getPlantKind() == PlantKind.CHEMISTRY_ADV
+                && menu.getActiveTab() == FactoryMenu.TAB_CHAIN
+                && chemAdvLinesView.mouseScrolled(scrollY)) {
+            return true;
+        }
         if (menu.getActiveTab() == FactoryMenu.TAB_HATCHES && scrollY != 0) {
             int maxScroll = Math.max(0, menu.getHatchEntries().size() - 6);
             hatchScroll = Math.clamp(hatchScroll + (scrollY < 0 ? 1 : -1), 0, maxScroll);

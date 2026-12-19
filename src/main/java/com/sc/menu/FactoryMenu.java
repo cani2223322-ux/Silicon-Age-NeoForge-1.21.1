@@ -48,6 +48,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public static final int BTN_CHEM_SPILL = 19;
     public static final int BTN_HATCH_PIN = 20;
     public static final int BTN_ELEC_ORDER = 21;
+    public static final int BTN_CHEM_ADV_MODE = 22;
 
     public static final int INPUT_START = 0;
     public static final int INPUT_COUNT = 12;
@@ -67,7 +68,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public static final int PLAYER_END = PLAYER_START + 36;
 
     private static final int STATE_SIZE = 38;
-    private static final int MAX_FLUIDS = 16;
+    private static final int MAX_FLUIDS = 24;
 
     // Slot coordinates inside the 316x264 wide console
     public static final int STORE_IN_X = 16;
@@ -92,6 +93,12 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public static final int ELEC_ADV_OUT_Y = 50;
     public static final int ELEC_ADV_TOOL_X = 70;
     public static final int ELEC_ADV_TOOL_Y = 104;
+
+    // Improved Chemical Plant (7x3..5x7) canonical Store tab coordinates (6x3 materials + 4x2 output)
+    public static final int CHEM_ADV_IN_X = 16;
+    public static final int CHEM_ADV_IN_Y = 54;
+    public static final int CHEM_ADV_OUT_X = 202;
+    public static final int CHEM_ADV_OUT_Y = 54;
 
     public static final int MOD_UPG_X = 24;
     public static final int MOD_UPG_Y = 62;
@@ -144,27 +151,32 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         PlantKind kind = controller.getPlantKind();
         boolean elec = kind == PlantKind.ELECTRONICS;
         boolean elecAdv = kind == PlantKind.ELECTRONICS_ADV;
+        boolean chemAdv = kind == PlantKind.CHEMISTRY_ADV;
 
         // 0..11: input slots (3x2 for ELECTRONICS, 4x2 for ELECTRONICS_ADV, 4x3 for others)
         for (int i = 0; i < INPUT_COUNT; i++) {
             int sx = elec ? ELEC_IN_X + (i % 3) * 18
                     : elecAdv ? ELEC_ADV_IN_X + (i % 4) * 18
+                    : chemAdv ? CHEM_ADV_IN_X + (i % 4) * 18
                     : STORE_IN_X + (i % 4) * 18;
             int sy = elec ? ELEC_IN_Y + (i / 3) * 18
                     : elecAdv ? ELEC_ADV_IN_Y + (i / 4) * 18
+                    : chemAdv ? CHEM_ADV_IN_Y + (i / 4) * 18
                     : STORE_IN_Y + (i / 4) * 18;
             ToggleSlot s = new ToggleSlot(items, i, sx, sy, false, -1);
             inputSlots.add(s);
             addSlot(s);
         }
 
-        // 12..23: output slots (4x2 for Electronics plants, 4x3 for others)
+        // 12..23: output slots (4x2 for Electronics & ChemAdv plants, 4x3 for others)
         for (int i = 0; i < OUTPUT_COUNT; i++) {
             int sx = elec ? ELEC_OUT_X + (i % 4) * 18
                     : elecAdv ? ELEC_ADV_OUT_X + (i % 4) * 18
+                    : chemAdv ? CHEM_ADV_OUT_X + (i % 4) * 18
                     : STORE_OUT_X + (i % 4) * 18;
             int sy = elec ? ELEC_OUT_Y + (i / 4) * 18
                     : elecAdv ? ELEC_ADV_OUT_Y + (i / 4) * 18
+                    : chemAdv ? CHEM_ADV_OUT_Y + (i / 4) * 18
                     : STORE_OUT_Y + (i / 4) * 18;
             ToggleSlot s = new ToggleSlot(items, 12 + i, sx, sy, true, -1);
             outputSlots.add(s);
@@ -195,10 +207,12 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         // 36: Battery slot (always visible in right panel under energy gauge)
         addSlot(new SlotItemHandler(battery, 0, SCMenuLayout.Q_BATTERY_X, SCMenuLayout.Q_BATTERY_Y));
 
-        // 37..42: 6 ORES_ADV reagent slots (2 cols x 3 rows: Coal, Halite, Magnesium) on Store tab
+        // 37..42: 6 reagent/extra-material slots (ORES_ADV reagents, or CHEMISTRY_ADV extended 6x3 store)
         for (int i = 0; i < REAGENT_COUNT; i++) {
+            int sx = chemAdv ? CHEM_ADV_IN_X + (4 + (i % 2)) * 18 : STORE_REAGENT_X + (i % 2) * 18;
+            int sy = chemAdv ? CHEM_ADV_IN_Y + (i / 2) * 18 : STORE_REAGENT_Y + (i / 2) * 18;
             ToggleSlot s = new ToggleSlot(items, BlockEntityFactoryControllerSC.REAGENT_START + i,
-                    STORE_REAGENT_X + (i % 2) * 18, STORE_REAGENT_Y + (i / 2) * 18, false, -1);
+                    sx, sy, false, -1);
             reagentSlots.add(s);
             addSlot(s);
         }
@@ -262,11 +276,12 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         boolean mods = activeTab == TAB_MODULES;
         boolean showInv = tabShowsInventory(activeTab);
         PlantKind kind = getPlantKind();
-        boolean advStore = store && kind == PlantKind.ORES_ADV;
+        boolean advStore = store && (kind == PlantKind.ORES_ADV || kind == PlantKind.CHEMISTRY_ADV);
         boolean elec = kind == PlantKind.ELECTRONICS;
         boolean elecAdv = kind == PlantKind.ELECTRONICS_ADV;
+        boolean chemAdv = kind == PlantKind.CHEMISTRY_ADV;
         int visibleInputs = elec ? 6 : elecAdv ? 8 : INPUT_COUNT;
-        int visibleOutputs = (elec || elecAdv) ? 8 : OUTPUT_COUNT;
+        int visibleOutputs = (elec || elecAdv || chemAdv) ? 8 : OUTPUT_COUNT;
         int visibleTools = elec ? 4 : elecAdv ? 8 : 0;
 
         for (int i = 0; i < inputSlots.size(); i++) {
@@ -438,6 +453,20 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             out.add("X|" + controller.getChemSpillMask()
                     + "|" + controller.getEuNeedEstimate()
                     + "|" + controller.getEuIncomeEstimate());
+        } else if (controller.getPlantKind() == PlantKind.CHEMISTRY_ADV) {
+            out.add("CA|" + controller.getEuNeedEstimate()
+                    + "|" + controller.getEuIncomeEstimate()
+                    + "|" + controller.getChemAdvCatalyst()
+                    + "|" + (controller.hasDisposalTank() ? 1 : 0));
+            for (int l = 0; l < BlockEntityFactoryControllerSC.CHEM_ADV_LINES; l++) {
+                out.add("CL|" + l
+                        + "|" + (controller.isLineEnabled(l) ? 1 : 0)
+                        + "|" + controller.getChemAdvLineState(l)
+                        + "|" + controller.getChemAdvFluidMb(l + 1)
+                        + "|" + controller.getChemAdvTargetBuckets(l)
+                        + "|" + controller.getChemAdvMode(l)
+                        + "|" + controller.getChemAdvLineRate(l));
+            }
         } else if (controller.getPlantKind() == PlantKind.ELECTRONICS) {
             out.add("E|" + controller.getElecOrder()
                     + "|" + controller.getElecMade()
@@ -551,7 +580,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                 }
             }
             case BTN_TOGGLE_LINE -> {
-                if (arg < 0 || arg >= 16) return;
+                if (arg < 0 || arg >= 24) return;
                 controller.toggleLine(arg);
             }
             case BTN_TAB -> {
@@ -577,8 +606,16 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                 controller.setHatchMode(hatchIdx, mode);
             }
             case BTN_CLEAR_FLUID -> {
-                if (arg < 0 || arg >= 16) return;
-                controller.clearFluidByIndex(arg);
+                if (controller.getPlantKind() == PlantKind.CHEMISTRY_ADV && arg >= 100) {
+                    int idx = arg - 100;
+                    if (idx < 0 || idx >= BlockEntityFactoryControllerSC.CHEM_ADV_FLUIDS) return;
+                    var id = net.minecraft.resources.ResourceLocation.tryParse(
+                            BlockEntityFactoryControllerSC.CHEM_ADV_TANK_FLUIDS[idx]);
+                    controller.clearFluidById(id);
+                } else {
+                    if (arg < 0 || arg >= 24) return;
+                    controller.clearFluidByIndex(arg);
+                }
             }
             case BTN_LINE_ORDER -> {
                 int line = arg / 4;
@@ -601,22 +638,35 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             case BTN_CHEM_TARGET -> {
                 int line = arg / 4;
                 int op = arg % 4;
-                if (line < 0 || line >= BlockEntityFactoryControllerSC.CHEM_LINES || op < 0 || op > 3) return;
+                if (op < 0 || op > 3) return;
                 int delta = switch (op) {
                     case 0 -> -1;
                     case 1 -> 1;
                     case 2 -> -4;
                     default -> 4;
                 };
-                controller.changeChemTarget(line, delta);
+                if (controller.getPlantKind() == PlantKind.CHEMISTRY_ADV) {
+                    if (line < 0 || line >= BlockEntityFactoryControllerSC.CHEM_ADV_LINES) return;
+                    controller.changeChemAdvTarget(line, delta);
+                } else {
+                    if (line < 0 || line >= BlockEntityFactoryControllerSC.CHEM_LINES) return;
+                    controller.changeChemTarget(line, delta);
+                }
+            }
+            case BTN_CHEM_ADV_MODE -> {
+                if (controller.getPlantKind() != PlantKind.CHEMISTRY_ADV) return;
+                if (arg < 0 || arg >= BlockEntityFactoryControllerSC.CHEM_ADV_LINES) return;
+                controller.cycleChemAdvMode(arg);
             }
             case BTN_CHEM_SPILL -> {
                 if (arg < 0 || arg >= BlockEntityFactoryControllerSC.CHEM_SPILL_COUNT) return;
                 controller.toggleChemSpill(arg);
             }
             case BTN_HATCH_PIN -> {
-                if (arg < 0 || arg >= 16) return;
-                controller.cycleHatchFluidPin(arg);
+                boolean rev = arg >= 100;
+                int hIdx = rev ? arg - 100 : arg;
+                if (hIdx < 0 || hIdx >= 16) return;
+                controller.cycleHatchFluidPin(hIdx, rev);
             }
             case BTN_ELEC_ORDER -> {
                 if (arg < 0 || arg > 3) return;
@@ -673,6 +723,9 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
                 if (!moved) {
                     int maxIn = pk == PlantKind.ELECTRONICS ? 6 : pk == PlantKind.ELECTRONICS_ADV ? 8 : INPUT_COUNT;
                     moved = moveItemStackTo(stack, INPUT_START, INPUT_START + maxIn, false);
+                    if (!moved && pk == PlantKind.CHEMISTRY_ADV) {
+                        moved = moveItemStackTo(stack, REAGENT_START, REAGENT_START + REAGENT_COUNT, false);
+                    }
                 }
             }
             if (!moved) {
@@ -802,6 +855,63 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             }
         }
         return new ChemExtraInfo(0, 0, 0);
+    }
+
+    public record ChemAdvInfo(int needEu, int incomeEu, int catalyst, boolean hasDisposal) {}
+
+    public record ChemAdvLineEntry(int line, boolean on, int stateCode, int haveMb,
+                                   int targetBuckets, int mode, int rateMbMin) {}
+
+    public ChemAdvInfo getChemAdvInfo() {
+        for (String s : extraStrings) {
+            if (!s.startsWith("CA|")) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 5) continue;
+            try {
+                return new ChemAdvInfo(
+                        Integer.parseInt(p[1]),
+                        Integer.parseInt(p[2]),
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]) != 0
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new ChemAdvInfo(0, 0, 0, hasDisposalTank());
+    }
+
+    public ChemAdvLineEntry getChemAdvLine(int line) {
+        String prefix = "CL|" + line + "|";
+        for (String s : extraStrings) {
+            if (!s.startsWith(prefix)) continue;
+            String[] p = s.split("\\|");
+            if (p.length < 8) continue;
+            try {
+                return new ChemAdvLineEntry(
+                        line,
+                        Integer.parseInt(p[2]) != 0,
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4]),
+                        Integer.parseInt(p[5]),
+                        Integer.parseInt(p[6]),
+                        Integer.parseInt(p[7])
+                );
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return new ChemAdvLineEntry(line, (getLineMask() & (1 << line)) != 0,
+                BlockEntityFactoryControllerSC.C_STOPPED, 0, 16, BlockEntityFactoryControllerSC.CA_MODE_GIVE, 0);
+    }
+
+    public int getChemAdvFluidMbByIndex(int fluidIdx) {
+        if (fluidIdx < 0 || fluidIdx >= BlockEntityFactoryControllerSC.CHEM_ADV_FLUIDS) return 0;
+        String target = BlockEntityFactoryControllerSC.CHEM_ADV_TANK_FLUIDS[fluidIdx];
+        for (SimpleFluidContent c : fluids) {
+            if (c.isEmpty()) continue;
+            var key = net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(c.getFluid());
+            if (key.toString().equals(target)) return c.getAmount();
+        }
+        return 0;
     }
 
     public record ElecInfo(int order, int made, int lost, int rate, int needRadiators,

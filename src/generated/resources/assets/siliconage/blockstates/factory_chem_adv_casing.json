@@ -1,7 +1,6 @@
 {
   "variants": {
-    "": {
-      "model": "siliconage:block/factory_chem_adv_casing"
-    }
+    "lit=false": { "model": "siliconage:block/factory_chem_adv_casing" },
+    "lit=true": { "model": "siliconage:block/factory_chem_adv_casing" }
   }
 }

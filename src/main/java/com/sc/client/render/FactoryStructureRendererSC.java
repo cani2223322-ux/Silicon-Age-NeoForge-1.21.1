@@ -71,6 +71,21 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
     private static final ResourceLocation TEX_EADV_DARK =
             SiliconAgeMod.id("textures/block/factory_ctm/factory_elec_adv/wall_0.png");
 
+    private static final ResourceLocation TEX_CADV_PIPE_ON =
+            SiliconAgeMod.id("textures/block/factory_chem_adv_pipe_on.png");
+    private static final ResourceLocation TEX_CADV_PIPE_OFF =
+            SiliconAgeMod.id("textures/block/factory_chem_adv_pipe_off.png");
+    private static final ResourceLocation TEX_CADV_CONDENSER =
+            SiliconAgeMod.id("textures/block/factory_chem_adv_condenser.png");
+    private static final ResourceLocation TEX_CADV_SCRUBBER_ON =
+            SiliconAgeMod.id("textures/block/factory_chem_adv_scrubber_on.png");
+    private static final ResourceLocation TEX_CADV_SCRUBBER_OFF =
+            SiliconAgeMod.id("textures/block/factory_chem_adv_scrubber_off.png");
+    private static final ResourceLocation TEX_CADV_TRUSS =
+            SiliconAgeMod.id("textures/block/factory_chem_adv_truss.png");
+    private static final ResourceLocation TEX_CADV_SILVER =
+            SiliconAgeMod.id("textures/block/factory_ctm/factory_chem_adv/roof_15.png");
+
     public FactoryStructureRendererSC(BlockEntityRendererProvider.Context ctx) {
     }
 
@@ -103,8 +118,8 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
     ) {
         PlantKind kind = be.getPlantKind();
         if ((kind != PlantKind.ORES && kind != PlantKind.ORES_ADV
-                && kind != PlantKind.CHEMISTRY && kind != PlantKind.ELECTRONICS
-                && kind != PlantKind.ELECTRONICS_ADV) || !be.isFormed()) {
+                && kind != PlantKind.CHEMISTRY && kind != PlantKind.CHEMISTRY_ADV
+                && kind != PlantKind.ELECTRONICS && kind != PlantKind.ELECTRONICS_ADV) || !be.isFormed()) {
             return;
         }
         var level = be.getLevel();
@@ -146,6 +161,10 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
                 renderOresAdvRoof(pose, buffers, roofLight);
             } else if (kind == PlantKind.CHEMISTRY) {
                 renderChemRoof(pose, buffers, roofLight);
+            } else if (kind == PlantKind.CHEMISTRY_ADV) {
+                boolean active = be.getBlockState().hasProperty(BlockFactoryPartSC.LOOK)
+                        && be.getBlockState().getValue(BlockFactoryPartSC.LOOK) == 1;
+                renderChemAdvRoof(pose, buffers, roofLight, active);
             } else if (kind == PlantKind.ELECTRONICS) {
                 renderElecRoof(pose, buffers, roofLight);
             } else {
@@ -402,6 +421,71 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
         VertexConsumer led = buffers.getBuffer(RenderType.entitySolid(active ? TEX_EADV_LED : TEX_EADV_DARK));
         drawBox(pose, led, -0.56F, 0.56F,  1.45F,  0.56F, 0.68F,  1.50F, ledLight);
         drawBox(pose, led, -0.56F, 0.56F, -1.50F,  0.56F, 0.68F, -1.45F, ledLight);
+    }
+
+    /**
+     * 3D roof superstructure for the EV Improved Chemical Plant (Variant 3: Silver-Cobalt Reactor Complex):
+     * perimeter glowing lime-emerald reagent pipe loop with cobalt clamps, industrial condenser fan-exchanger bank,
+     * and twin metallic chemical exhaust scrubbers with cyan-emerald status bands. Adapts automatically to H=3/4/5.
+     */
+    private static void renderChemAdvRoof(PoseStack pose, MultiBufferSource buffers, int roofLight, boolean active) {
+        int glowLight = active ? 0x00F000F0 : roofLight;
+        VertexConsumer pipe = buffers.getBuffer(RenderType.entitySolid(active ? TEX_CADV_PIPE_ON : TEX_CADV_PIPE_OFF));
+        VertexConsumer cond = buffers.getBuffer(RenderType.entitySolid(TEX_CADV_CONDENSER));
+        VertexConsumer scrub = buffers.getBuffer(RenderType.entitySolid(active ? TEX_CADV_SCRUBBER_ON : TEX_CADV_SCRUBBER_OFF));
+        VertexConsumer truss = buffers.getBuffer(RenderType.entitySolid(TEX_CADV_TRUSS));
+        VertexConsumer silver = buffers.getBuffer(RenderType.entitySolid(TEX_CADV_SILVER));
+
+        // 1. Perimeter Glowing Lime-Emerald Reagent Pipe Ring around the 7x7 roof edge + cobalt support stanchions
+        float rOut = 2.68F, rIn = 2.34F;
+        drawBox(pose, pipe, -rOut, 0.24F, -rOut,  rOut, 0.54F, -rIn, glowLight); // Rear (-Z)
+        drawBox(pose, pipe, -rOut, 0.24F,  rIn,   rOut, 0.54F,  rOut, glowLight); // Front (+Z)
+        drawBox(pose, pipe, -rOut, 0.24F, -rIn,  -rIn,  0.54F,  rIn,  glowLight); // Left (-X)
+        drawBox(pose, pipe,  rIn,  0.24F, -rIn,   rOut, 0.54F,  rIn,  glowLight); // Right (+X)
+
+        // Cobalt mounting stanchions & elbows around the pipe ring
+        for (float p : new float[]{-2.51F, -1.25F, 0.0F, 1.25F, 2.51F}) {
+            drawBox(pose, truss, p - 0.14F, 0.00F, -2.64F, p + 0.14F, 0.26F, -2.38F, roofLight);
+            drawBox(pose, truss, p - 0.14F, 0.00F,  2.38F, p + 0.14F, 0.26F,  2.64F, roofLight);
+        }
+        for (float p : new float[]{-1.25F, 0.0F, 1.25F}) {
+            drawBox(pose, truss, -2.64F, 0.00F, p - 0.14F, -2.38F, 0.26F, p + 0.14F, roofLight);
+            drawBox(pose, truss,  2.38F, 0.00F, p - 0.14F,  2.64F, 0.26F, p + 0.14F, roofLight);
+        }
+
+        // 2. Heavy Industrial Condenser / Heat-Exchanger Bank (left-rear half of roof, matching Variant 3)
+        drawBox(pose, truss,  -2.08F, 0.00F, -1.96F,  0.34F, 0.16F,  0.14F, roofLight);
+        drawBox(pose, silver, -1.98F, 0.16F, -1.86F,  0.24F, 0.88F,  0.04F, roofLight);
+        // 4 top condenser fan/louver modules (2x2 grid)
+        drawBox(pose, cond,   -1.88F, 0.88F, -1.76F, -0.94F, 0.96F, -0.94F, roofLight);
+        drawBox(pose, cond,   -0.80F, 0.88F, -1.76F,  0.14F, 0.96F, -0.94F, roofLight);
+        drawBox(pose, cond,   -1.88F, 0.88F, -0.82F, -0.94F, 0.96F, -0.04F, roofLight);
+        drawBox(pose, cond,   -0.80F, 0.88F, -0.82F,  0.14F, 0.96F, -0.04F, roofLight);
+        // Side louvered heat-sink plates
+        drawBox(pose, cond,   -2.02F, 0.26F, -1.70F, -1.98F, 0.78F, -0.10F, roofLight);
+        drawBox(pose, cond,   -1.84F, 0.26F,  0.04F,  0.10F, 0.78F,  0.08F, roofLight);
+        // Glowing lime feeder pipe from perimeter ring into condenser bank
+        drawBox(pose, pipe,   -2.36F, 0.30F, -0.68F, -1.98F, 0.52F, -0.44F, glowLight);
+        drawBox(pose, pipe,   -0.68F, 0.30F,  0.04F, -0.44F, 0.52F,  2.36F, glowLight);
+
+        // 3. Twin Tall Metallic Exhaust Scrubber Towers (right-front quadrant, matching Variant 3)
+        float[][] towers = {
+                {0.62F, 0.26F, 1.48F, 1.12F, 1.72F},
+                {1.42F, -0.74F, 2.22F, 0.06F, 1.98F}
+        };
+        for (float[] tw : towers) {
+            float x0 = tw[0], z0 = tw[1], x1 = tw[2], z1 = tw[3], topY = tw[4];
+            // Heavy base plinth
+            drawBox(pose, truss,  x0 - 0.08F, 0.00F, z0 - 0.08F, x1 + 0.08F, 0.52F, z1 + 0.08F, roofLight);
+            drawBox(pose, silver, x0,         0.52F, z0,         x1,         0.72F, z1,         roofLight);
+            // Mid glowing scrubber column shaft
+            drawBox(pose, scrub,  x0 + 0.08F, 0.72F, z0 + 0.08F, x1 - 0.08F, topY - 0.24F, z1 - 0.08F, glowLight);
+            // Upper exhaust crown lip
+            drawBox(pose, truss,  x0 + 0.04F, topY - 0.24F, z0 + 0.04F, x1 - 0.04F, topY, z1 - 0.04F, roofLight);
+        }
+        // Horizontal manifold duct joining both scrubbers to the condenser
+        drawBox(pose, silver, 0.24F, 0.28F, -0.50F, 1.42F, 0.58F, -0.16F, roofLight);
+        drawBox(pose, pipe,   0.92F, 0.30F,  1.12F, 1.16F, 0.52F,  2.36F, glowLight);
     }
 
     private static void drawBox(

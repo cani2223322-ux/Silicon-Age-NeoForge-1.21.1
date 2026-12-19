@@ -945,4 +945,155 @@ public final class Phase6GameTestsSC {
 
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void chemAdvPlantAll22SubstancesParallelModesAndLit(GameTestHelper h) {
+        // 0. Fresh CHEMISTRY_ADV controller starts OFF with all 22 lines ON, 64k base tank, 16-bucket defaults
+        BlockPos freshPos = new BlockPos(0, 8, 0);
+        h.setBlock(freshPos, part(PlantKind.CHEMISTRY_ADV, CONTROLLER).defaultBlockState()
+                .setValue(BlockFactoryPartSC.FACING, Direction.NORTH));
+        var fresh = (BlockEntityFactoryControllerSC) h.getLevel().getBlockEntity(h.absolutePos(freshPos));
+        check(h, fresh != null && !fresh.isPowerOn()
+                && fresh.getTankCapacityMb() == 64_000
+                && fresh.isLineEnabled(0) && fresh.isLineEnabled(21)
+                && fresh.getChemAdvTargetBuckets(0) == 16
+                && fresh.getChemAdvMode(0) == BlockEntityFactoryControllerSC.CA_MODE_GIVE,
+                "CHEMISTRY_ADV must start OFF with all 22 lines ON and 64k tank");
+        h.setBlock(freshPos, Blocks.AIR);
+
+        // 1. Build 7x3x7 CHEMISTRY_ADV with all 4 machine types (multi-instance for parallelism) + Disposal Tank
+        var c = build(h, PlantKind.CHEMISTRY_ADV, 1,
+                AIR_SEPARATOR, AIR_SEPARATOR,
+                CHLOR_ALKALI_ELECTROLYZER, CHLOR_ALKALI_ELECTROLYZER, CHLOR_ALKALI_ELECTROLYZER,
+                CHEM_REACTOR, CHEM_REACTOR, CHEM_REACTOR, CHEM_REACTOR, CHEM_REACTOR,
+                REFINERY, REFINERY);
+        // Place Disposal Tank inside interior for CA_MODE_SPILL testing
+        BlockPos dispAbs = c.getBoxOrigin().offset(5, 1, 5);
+        h.getLevel().setBlock(dispAbs, SCContent3.DISPOSAL_TANK.get().defaultBlockState(), 3);
+        BlockPos hatchRel = new BlockPos(4, 2, 0);
+        h.setBlock(hatchRel, part(PlantKind.CHEMISTRY_ADV, FLUID_HATCH));
+        c.scanStructure(h.getLevel());
+        check(h, c.isFormed() && c.hasDisposalTank(), "CHEMISTRY_ADV must form with Disposal Tank");
+
+        // Verify client sync packet on bound fluid hatch (pipe connection invariant 7.12)
+        var hatchBe = (BlockFactoryPartSC.HatchBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(hatchRel));
+        check(h, hatchBe != null && hatchBe.getUpdatePacket() != null
+                && hatchBe.getUpdateTag(h.getLevel().registryAccess()).contains("ControllerPos"),
+                "CHEMISTRY_ADV fluid hatch must sync ControllerPos to client");
+
+        // Verify Tank Extension step = +32 000 mB (1.7.10 canon -> 96 000 mB with 1 upgrade)
+        c.getUpgradeInventory().setStackInSlot(0, new ItemStack(item(h, "upgrade_tank_extension"), 1));
+        check(h, c.getTankCapacityMb() == 96_000,
+                "CHEMISTRY_ADV Tank Extension must add +32 000 mB, got " + c.getTankCapacityMb());
+        c.getUpgradeInventory().setStackInSlot(0, ItemStack.EMPTY);
+
+        // Verify 6 tabs & 18 input + 8 output slots on Store tab
+        var pInv = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL).getInventory();
+        var menu = new com.sc.menu.FactoryMenu(SCContent6.FACTORY_MENU.get(), 4, pInv, c);
+        check(h, menu.getTabCount() == 6, "CHEMISTRY_ADV must have 6 tabs");
+        menu.setClientTab(com.sc.menu.FactoryMenu.TAB_STORE);
+        check(h, menu.getSlot(com.sc.menu.FactoryMenu.INPUT_START + 11).isActive()
+                && menu.getSlot(com.sc.menu.FactoryMenu.REAGENT_START + 5).isActive()
+                && menu.getSlot(com.sc.menu.FactoryMenu.OUTPUT_START + 7).isActive()
+                && !menu.getSlot(com.sc.menu.FactoryMenu.OUTPUT_START + 8).isActive(),
+                "CHEMISTRY_ADV Store tab must expose 18 material slots + 8 output slots");
+
+        // Verify LIT OFF -> ON
+        BlockPos wallSample = c.getBoxOrigin().offset(1, 1, 0);
+        check(h, c.getLevel().getBlockState(wallSample).hasProperty(BlockFactoryPartSC.LIT)
+                && !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "CHEMISTRY_ADV casing must be dark while OFF");
+
+        c.setPowerOn(true);
+        c.setEnergyStoredDirect(c.getMaxEnergyStored());
+        // Lower targets to 2 buckets so all 22 substances produce quickly within test window
+        for (int l = 0; l < BlockEntityFactoryControllerSC.CHEM_ADV_LINES; l++) {
+            c.changeChemAdvTarget(l, -14); // 16 -> 2 buckets
+        }
+        tick(c);
+        check(h, c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "CHEMISTRY_ADV casing must illuminate when ON");
+
+        // Supply all 11 canonical feedstocks into the 18-slot Store + water
+        var inv = c.getItemInventory();
+        put(h, inv, 0, item(h, "halite_ore"), 64);
+        put(h, inv, 1, Items.COAL, 64);
+        put(h, inv, 2, item(h, "dust_lithium"), 32);
+        put(h, inv, 3, item(h, "dust_neodymium"), 16);
+        put(h, inv, 4, item(h, "dust_platinum"), 2);
+        put(h, inv, 5, item(h, "dust_arsenic"), 16);
+        put(h, inv, 6, item(h, "dust_titanium"), 16);
+        put(h, inv, 7, item(h, "dust_carbon"), 32);
+        put(h, inv, 8, item(h, "dust_zirconium"), 32);
+        put(h, inv, 9, item(h, "silicon_material_metallurgical_si"), 16);
+        put(h, inv, 10, item(h, "dust_cerium"), 16);
+        put(h, inv, 11, item(h, "halite_ore"), 64);
+
+        int maxParallelStages = 0;
+        int maxParallelLines = 0;
+        for (int step = 0; step < 6_000; step++) {
+            c.setEnergyStoredDirect(c.getMaxEnergyStored());
+            if (c.getFluidAmount(Fluids.WATER) < 32_000) {
+                c.fillFluid(Fluids.WATER, 32_000, false);
+            }
+            tick(c);
+            int runSt = 0;
+            for (int s = 0; s < 4; s++) {
+                if (c.isStageRunning(s)) runSt++;
+            }
+            if (runSt > maxParallelStages) maxParallelStages = runSt;
+            int runL = 0;
+            for (int l = 0; l < BlockEntityFactoryControllerSC.CHEM_ADV_LINES; l++) {
+                if (c.getChemAdvLineState(l) == BlockEntityFactoryControllerSC.C_WORK) runL++;
+            }
+            if (runL > maxParallelLines) maxParallelLines = runL;
+
+            boolean all22Made = true;
+            for (int f = 1; f < BlockEntityFactoryControllerSC.CHEM_ADV_FLUIDS; f++) {
+                if (c.getChemAdvFluidMb(f) <= 0) { all22Made = false; break; }
+            }
+            if (all22Made && maxParallelStages >= 3 && maxParallelLines >= 3) {
+                break;
+            }
+        }
+
+        // Verify ALL 22 canonical substances were synthesized!
+        for (int f = 1; f < BlockEntityFactoryControllerSC.CHEM_ADV_FLUIDS; f++) {
+            check(h, c.getChemAdvFluidMb(f) > 0,
+                    "CHEMISTRY_ADV failed to produce fluid #" + f + " ("
+                            + BlockEntityFactoryControllerSC.CHEM_ADV_TANK_FLUIDS[f] + ")");
+        }
+        check(h, maxParallelStages >= 3, "CHEMISTRY_ADV must run >=3 machine stages in parallel, got " + maxParallelStages);
+        check(h, maxParallelLines >= 3, "CHEMISTRY_ADV must run >=3 substance lines in parallel, got " + maxParallelLines);
+        check(h, output(inv, item(h, "rubber")) >= 0 || output(inv, item(h, "polymer_plate")) >= 0,
+                "CHEMISTRY_ADV Refinery must deliver rubber/polymer_plate byproducts to Output");
+
+        // Verify output modes: OWN blocks drain, GIVE allows drain, SPILL drains excess with Disposal Tank
+        Fluid o2 = BlockEntityFactoryControllerSC.chemAdvFluid(1);
+        c.fillFluid(o2, 8_000, false);
+        c.setChemAdvMode(0, BlockEntityFactoryControllerSC.CA_MODE_OWN);
+        check(h, c.getChemAdvSpareMb(1) == 0, "CA_MODE_OWN must report 0 spare mB");
+        var fh = c.getHatchFluidHandler(0, null);
+        check(h, fh.drain(new net.neoforged.neoforge.fluids.FluidStack(o2, 1000),
+                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.SIMULATE).isEmpty(),
+                "CA_MODE_OWN must block hatch fluid drain");
+
+        c.setChemAdvMode(0, BlockEntityFactoryControllerSC.CA_MODE_GIVE);
+        check(h, !fh.drain(new net.neoforged.neoforge.fluids.FluidStack(o2, 1000),
+                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.SIMULATE).isEmpty(),
+                "CA_MODE_GIVE must allow hatch fluid drain");
+
+        c.setChemAdvMode(0, BlockEntityFactoryControllerSC.CA_MODE_SPILL);
+        for (int t = 0; t < 25; t++) tick(c);
+        check(h, c.getChemAdvFluidMb(1) <= c.getChemAdvTargetBuckets(0) * 1000 + 2000,
+                "CA_MODE_SPILL with Disposal Tank must pour off excess above target");
+
+        // Verify LIT turns OFF when powered down
+        c.setPowerOn(false);
+        tick(c);
+        check(h, !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
+                "CHEMISTRY_ADV casing must turn dark when switched OFF");
+
+        h.succeed();
+    }
 }

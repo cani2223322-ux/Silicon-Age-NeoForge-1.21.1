@@ -62,6 +62,7 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             roofSprites[mask] = atlas.apply(rId);
         }
         if (plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.CHEMISTRY
+                || plantKind == PlantKind.CHEMISTRY_ADV
                 || plantKind == PlantKind.ELECTRONICS || plantKind == PlantKind.ELECTRONICS_ADV) {
             String base = "block/factory_ctm/" + prefix + "/";
             advExtraSprites[0] = atlas.apply(SiliconAgeMod.id(base + "wall_win_mid"));
@@ -71,7 +72,7 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             if (plantKind == PlantKind.ORES_ADV) {
                 advExtraSprites[4] = atlas.apply(SiliconAgeMod.id(base + "wall_pipe_15"));
                 advExtraSprites[5] = atlas.apply(SiliconAgeMod.id(base + "wall_panel_15"));
-            } else if (plantKind == PlantKind.ELECTRONICS_ADV) {
+            } else if (plantKind == PlantKind.ELECTRONICS_ADV || plantKind == PlantKind.CHEMISTRY_ADV) {
                 advExtraSprites[4] = atlas.apply(SiliconAgeMod.id(base + "wall_belt_15"));
                 advExtraSprites[5] = atlas.apply(SiliconAgeMod.id(base + "wall_panel_15"));
             }
@@ -94,12 +95,14 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
         int[] masks = new int[6];
         boolean useExtras = plantKind == PlantKind.ORES_ADV
                 || plantKind == PlantKind.CHEMISTRY
+                || plantKind == PlantKind.CHEMISTRY_ADV
                 || plantKind == PlantKind.ELECTRONICS
                 || plantKind == PlantKind.ELECTRONICS_ADV;
         int[] extras = useExtras ? new int[6] : null;
         int belowCount = 0;
         int aboveCount = 0;
-        if (plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.ELECTRONICS_ADV) {
+        if (plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.ELECTRONICS_ADV
+                || plantKind == PlantKind.CHEMISTRY_ADV) {
             for (int dy = 1; dy <= 4; dy++) {
                 if (connects(level, pos.below(dy))) belowCount++;
                 else break;
@@ -122,8 +125,9 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
                 if (selfIsCasing && mask == 15) {
                     boolean isPipeTier = plantKind == PlantKind.ORES_ADV && totalH >= 4 && aboveCount == 1;
                     boolean isPanelTier = plantKind == PlantKind.ORES_ADV && totalH >= 5 && belowCount == 1;
-                    boolean isElecAdvBelt = plantKind == PlantKind.ELECTRONICS_ADV && totalH >= 5 && belowCount == 2 && aboveCount == 2;
-                    if (!isPipeTier && !isPanelTier && !isElecAdvBelt) {
+                    boolean isMidBelt = (plantKind == PlantKind.ELECTRONICS_ADV || plantKind == PlantKind.CHEMISTRY_ADV)
+                            && totalH >= 5 && belowCount == 2 && aboveCount == 2;
+                    if (!isPipeTier && !isPanelTier && !isMidBelt) {
                         selfIsWindow = true;
                     }
                 }
@@ -132,9 +136,10 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
                     if (mask == 15) {
                         // Height-adaptive facade tiers for 7x3x7, 7x4x7, 7x5x7:
                         // ORES_ADV: H=3 y=1 win; H=4 y=1 win + y=2 pipe; H=5 y=1 panel + y=2 win + y=3 pipe
-                        // ELECTRONICS_ADV (V2): H=3 y=1 win; H=4 y=1,2 dual win; H=5 y=1 lower win + y=2 graphite sapphire-LED mid-belt + y=3 upper win
+                        // ELECTRONICS_ADV (V2) & CHEMISTRY_ADV (V3): H=3 y=1 win; H=4 y=1,2 dual panoramic win; H=5 y=1 lower win + y=2 mid-belt + y=3 upper win
                         boolean isPipeTier = (plantKind == PlantKind.ORES_ADV && totalH >= 4 && aboveCount == 1)
-                                || (plantKind == PlantKind.ELECTRONICS_ADV && totalH >= 5 && belowCount == 2 && aboveCount == 2);
+                                || ((plantKind == PlantKind.ELECTRONICS_ADV || plantKind == PlantKind.CHEMISTRY_ADV)
+                                && totalH >= 5 && belowCount == 2 && aboveCount == 2);
                         boolean isPanelTier = plantKind == PlantKind.ORES_ADV && totalH >= 5 && belowCount == 1;
                         if (isPipeTier) {
                             ex = 4;
