@@ -59,6 +59,12 @@ public final class DynamicCrusherCompatSC {
     }
 
     private static Optional<RecipeHolder<CrusherRecipe>> buildDynamic(Item item) {
+        // Silicon Age's own ores/items define explicit JSON crushing recipes; never synthesize
+        // third-party crusher fallbacks for them (e.g. halite_ore via c:ores/salt -> mekanism:salt).
+        if (SiliconAgeMod.MODID.equals(BuiltInRegistries.ITEM.getKey(item).getNamespace())) {
+            return Optional.empty();
+        }
+
         String oreMat = firstSubtag(item, "ores/");
         if (oreMat != null) {
             Item out = pickOutput("crushed_ores/" + oreMat, "dusts/" + oreMat);

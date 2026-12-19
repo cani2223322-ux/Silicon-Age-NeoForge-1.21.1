@@ -1096,4 +1096,92 @@ public final class Phase6GameTestsSC {
 
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void factoryOverclockersAndTitaniumOnlyLine(GameTestHelper h) {
+        // 1. Controller Overclockers must accelerate factory processing per 1.7.10 canon (0.7^n ticks, 1.6^n EU/t)
+        BlockEntityFactoryControllerSC slow = build(h, PlantKind.ORES, 1, CRUSHER, ELECTRIC_FURNACE);
+        BlockEntityFactoryControllerSC fast = build(h, PlantKind.ORES, 5, CRUSHER, ELECTRIC_FURNACE);
+        check(h, slow.isFormed() && fast.isFormed(), "ORES plants for overclocker test did not form");
+
+        Item ocItem = item(h, "upgrade_overclocker");
+        fast.getUpgradeInventory().setStackInSlot(0, new ItemStack(ocItem, 4));
+        check(h, fast.upgradeCount(com.sc.machine.UpgradeType.OVERCLOCKER) == 4,
+                "Controller did not register 4 overclockers");
+
+        slow.setPowerOn(true);
+        fast.setPowerOn(true);
+        put(h, slow.getItemInventory(), 0, Items.IRON_ORE, 1);
+        put(h, fast.getItemInventory(), 0, Items.IRON_ORE, 1);
+
+        int slowTicks = 0;
+        for (int t = 1; t <= 2000; t++) {
+            slow.setEnergyStoredDirect(slow.getMaxEnergyStored());
+            tick(slow);
+            if (output(slow.getItemInventory(), Items.IRON_INGOT) >= 0) {
+                slowTicks = t;
+                break;
+            }
+        }
+        int fastTicks = 0;
+        for (int t = 1; t <= 2000; t++) {
+            fast.setEnergyStoredDirect(fast.getMaxEnergyStored());
+            tick(fast);
+            if (output(fast.getItemInventory(), Items.IRON_INGOT) >= 0) {
+                fastTicks = t;
+                break;
+            }
+        }
+        check(h, slowTicks > 0 && fastTicks > 0,
+                "Overclocker test failed to finish: slow=" + slowTicks + ", fast=" + fastTicks);
+        check(h, fastTicks * 3 < slowTicks,
+                "4 controller overclockers must speed up plant >3x: slow=" + slowTicks + ", fast=" + fastTicks);
+
+        // Verify workBuffer grows automatically at high overclockers so buffer never blocks a working tick
+        long baseBuf = fast.getMaxEnergyStored();
+        fast.getUpgradeInventory().setStackInSlot(0, new ItemStack(ocItem, 16));
+        check(h, fast.getMaxEnergyStored() > baseBuf,
+                "Controller workBuffer must expand with 16 overclockers: base=" + baseBuf
+                        + ", now=" + fast.getMaxEnergyStored());
+
+        // 2. ORES_ADV Titanium-only mode: LINE_ORES/MG/AL/STEEL all OFF, halite never crushed, coke accepted
+        BlockEntityFactoryControllerSC adv = build(h, PlantKind.ORES_ADV, 9,
+                CRUSHER, CENTRIFUGE, KILN, CHLOR_ALKALI_ELECTROLYZER, CHEM_REACTOR, BLAST_FURNACE);
+        check(h, adv.isFormed(), "ORES_ADV did not form for titanium-only test");
+
+        // Turn OFF Ores, Magnesium, Aluminium (Steel is already OFF by default) -> ONLY Titanium ON!
+        adv.toggleLine(BlockEntityFactoryControllerSC.LINE_ORES);
+        adv.toggleLine(BlockEntityFactoryControllerSC.LINE_MAGNESIUM);
+        adv.toggleLine(BlockEntityFactoryControllerSC.LINE_ALUMINIUM);
+        check(h, !adv.isLineEnabled(BlockEntityFactoryControllerSC.LINE_ORES)
+                        && !adv.isLineEnabled(BlockEntityFactoryControllerSC.LINE_MAGNESIUM)
+                        && !adv.isLineEnabled(BlockEntityFactoryControllerSC.LINE_ALUMINIUM)
+                        && !adv.isLineEnabled(BlockEntityFactoryControllerSC.LINE_STEEL)
+                        && adv.isLineEnabled(BlockEntityFactoryControllerSC.LINE_TITANIUM),
+                "Failed to isolate LINE_TITANIUM");
+
+        // Verify siliconage:halite_ore is never dynamically crushed into third-party salt
+        Item halite = item(h, "halite_ore");
+        check(h, com.sc.recipe.DynamicCrusherCompatSC.findRecipe(h.getLevel(), new ItemStack(halite)) == null,
+                "halite_ore must never resolve a dynamic crusher recipe");
+
+        // Verify siliconage:coke is accepted in coal/coke reagent slot 32
+        var advInv = adv.getItemInventory();
+        Item coke = item(h, "coke");
+        check(h, advInv.isItemValid(32, new ItemStack(coke)), "siliconage:coke rejected from reagent slot 32");
+
+        adv.getUpgradeInventory().setStackInSlot(0, new ItemStack(ocItem, 4));
+        adv.setPowerOn(true);
+        check(h, adv.fillFluid(Fluids.WATER, 8000, false) == 8000, "Water rejected for titanium-only test");
+        put(h, advInv, 0, item(h, "ilmenite_ore"), 2);
+        put(h, advInv, 32, coke, 4);
+        put(h, advInv, 34, halite, 4);
+        put(h, advInv, 36, item(h, "ingot_magnesium"), 4);
+
+        Item tiIngot = item(h, "ingot_titanium");
+        runUntil(h, adv, () -> output(advInv, tiIngot) >= 0,
+                "Titanium-only ORES_ADV (with LINE_ORES OFF and coke) did not produce ingot_titanium");
+
+        h.succeed();
+    }
 }

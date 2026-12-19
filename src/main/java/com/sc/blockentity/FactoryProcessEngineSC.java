@@ -4,6 +4,7 @@ import com.sc.SiliconAgeMod;
 import com.sc.item.ItemToolSC;
 import com.sc.machine.MachineType;
 import com.sc.machine.PlantKind;
+import com.sc.machine.UpgradeType;
 import com.sc.recipe.CrusherRecipe;
 import com.sc.recipe.MachineRecipe;
 import java.util.*;
@@ -175,8 +176,10 @@ public final class FactoryProcessEngineSC {
     private static final class ActiveJob {
         final MachineType type;
         int progress;
-        final int ticks;
-        final long eu;
+        final int baseTicks;
+        final long baseEu;
+        int ticks;
+        long eu;
         final int stage;
         final int advKind;
         final int advLine;
@@ -188,12 +191,14 @@ public final class FactoryProcessEngineSC {
         final List<ItemStack> outputs;
         final List<PendingFluid> fluidOutputs;
 
-        ActiveJob(MachineType type, int progress, int ticks, long eu, int stage,
+        ActiveJob(MachineType type, int progress, int baseTicks, long baseEu, int ticks, long eu, int stage,
                   int advKind, int advLine, int chemLine, int elecNode, boolean defected,
                   ItemStack sampleInput, List<ItemStack> consumedInputs,
                   List<ItemStack> outputs, List<PendingFluid> fluidOutputs) {
             this.type = type;
             this.progress = progress;
+            this.baseTicks = Math.max(1, baseTicks);
+            this.baseEu = Math.max(1L, baseEu);
             this.ticks = Math.max(1, ticks);
             this.eu = Math.max(1L, eu);
             this.stage = stage;
@@ -212,6 +217,8 @@ public final class FactoryProcessEngineSC {
             CompoundTag t = new CompoundTag();
             t.putString("mt", type.name());
             t.putInt("p", progress);
+            t.putInt("bt", baseTicks);
+            t.putLong("beu", baseEu);
             t.putInt("t", ticks);
             t.putLong("eu", eu);
             t.putInt("st", stage);
@@ -284,11 +291,17 @@ public final class FactoryProcessEngineSC {
                     fOuts.add(new PendingFluid(f, amt, ft.getBoolean("disp"), ft.getBoolean("spill")));
                 }
             }
+            int loadedTicks = Math.max(1, t.getInt("t"));
+            long loadedEu = Math.max(1L, t.getLong("eu"));
+            int loadedBaseTicks = t.contains("bt") ? Math.max(1, t.getInt("bt")) : loadedTicks;
+            long loadedBaseEu = t.contains("beu") ? Math.max(1L, t.getLong("beu")) : loadedEu;
             return new ActiveJob(
                     mt,
                     Math.max(0, t.getInt("p")),
-                    Math.max(1, t.getInt("t")),
-                    Math.max(1L, t.getLong("eu")),
+                    loadedBaseTicks,
+                    loadedBaseEu,
+                    loadedTicks,
+                    loadedEu,
                     t.getInt("st"),
                     t.getInt("ak"),
                     t.getInt("al"),
@@ -320,6 +333,7 @@ public final class FactoryProcessEngineSC {
         final Map<Fluid, Integer> pendingFluidGain = new LinkedHashMap<>();
         final Map<String, Integer> pendingItemCounts = new HashMap<>();
         final int heat;
+        final int ctlOverclockers;
         boolean workDirty;
         boolean jobsDirty;
 
@@ -328,6 +342,7 @@ public final class FactoryProcessEngineSC {
             this.level = level;
             kind = ctl.getPlantKind();
             data = ctl.getPersistentData();
+            ctlOverclockers = ctl.upgradeCount(UpgradeType.OVERCLOCKER);
             ores = kind == PlantKind.ORES || kind == PlantKind.ORES_ADV;
             oresAdv = kind == PlantKind.ORES_ADV;
             electronics = kind == PlantKind.ELECTRONICS || kind == PlantKind.ELECTRONICS_ADV;
@@ -535,15 +550,25 @@ public final class FactoryProcessEngineSC {
                 int idx = entry.getKey();
                 ActiveJob job = entry.getValue();
                 var s = stations.get(idx);
-                int stationSpeed = 1 + Math.max(0, s.overclockers());
+                int totalOc = UpgradeType.OVERCLOCKER.effectiveCount(s.overclockers() + ctlOverclockers);
+                int wantTicks = UpgradeType.processingTicks(job.baseTicks, totalOc);
+                long wantEu = BlockEntityFactoryControllerSC.effectiveStationEu(job.baseEu, totalOc, s.quality());
+                if (wantTicks != job.ticks || wantEu != job.eu) {
+                    if (wantTicks != job.ticks) {
+                        job.progress = (int) Math.min(wantTicks,
+                                (long) job.progress * wantTicks / Math.max(1, job.ticks));
+                        job.ticks = wantTicks;
+                    }
+                    job.eu = wantEu;
+                    jobsDirty = true;
+                }
 
                 boolean ranThisTick = false;
                 if (job.progress < job.ticks) {
-                    int advance = Math.min(stationSpeed, job.ticks - job.progress);
-                    long euTick = job.eu * advance;
+                    long euTick = job.eu;
                     neededEuTick += euTick;
                     if (ctl.spendEnergy(euTick)) {
-                        job.progress += advance;
+                        job.progress++;
                         totalEuTick += euTick;
                         ranThisTick = true;
                         anyWorked = true;
@@ -780,6 +805,17 @@ public final class FactoryProcessEngineSC {
                     String fa = fluidPath(rec.fluidOutputA());
                     return fa.isEmpty() ? Integer.MAX_VALUE : chemFluidWithPending(fa);
                 }));
+            } else if (oresAdv && t == MachineType.CHLOR_ALKALI_ELECTROLYZER && baseList.size() > 1) {
+                // Prioritize brine (chlorine) when titanium feedstock is present and chlorine is low,
+                // then alternate fairly with magnesium / aluminium electrolysis!
+                boolean tiNeedsCl = hasTitaniumFeedstock() && chemFluidWithPending("chlorine") < 4000;
+                list = new ArrayList<>(baseList);
+                list.sort(Comparator.comparingInt(h -> {
+                    boolean isBrine = fluidPath(h.value().fluidOutputB()).equals("chlorine")
+                            || fluidPath(h.value().fluidOutputA()).equals("chlorine");
+                    if (isBrine) return tiNeedsCl ? 0 : 2;
+                    return 1;
+                }));
             } else if (elecAdv && (t == MachineType.ROLLING_MACHINE || t == MachineType.PACKAGER) && baseList.size() > 1) {
                 // Balance parallel Rolling Machines (3 frame sizes) and Packagers (4 chip products) fairly across active lines!
                 list = new ArrayList<>(baseList);
@@ -808,6 +844,12 @@ public final class FactoryProcessEngineSC {
                 if (oresAdv && !isAdvRecipeAllowed(t, r, advLine)) continue;
                 if (oresAdv && t == MachineType.KILN && isCokeRecipe(r)
                         && countInWork("coke") + pendingItemCounts.getOrDefault("coke", 0) >= 16) continue;
+                if (oresAdv && t == MachineType.CHLOR_ALKALI_ELECTROLYZER
+                        && (fluidPath(r.fluidOutputB()).equals("chlorine") || fluidPath(r.fluidOutputA()).equals("chlorine"))
+                        && (!hasTitaniumFeedstock()
+                        || chemFluidWithPending("chlorine") >= Math.max(4000, ctl.getTankCapacityMb() - 2000))) {
+                    continue;
+                }
                 int chemLine = chemBasic ? classifyChemRecipeLine(t, r) : (chemAdv ? classifyChemAdvRecipeLine(t, r) : -1);
                 if (chemBasic && !isChemRecipeAllowed(t, r, chemLine)) continue;
                 if (chemAdv && !isChemAdvRecipeAllowed(t, r)) continue;
@@ -948,8 +990,13 @@ public final class FactoryProcessEngineSC {
                     finalFluidOutputs.addAll(fluidOutputs);
                 }
 
+                int totalOc = UpgradeType.OVERCLOCKER.effectiveCount(station.overclockers() + ctlOverclockers);
+                long baseEu = Math.max(1L, t.euPerTick());
                 ActiveJob job = new ActiveJob(
-                        t, 0, jobTicks, 8L,
+                        t, 0,
+                        jobTicks, baseEu,
+                        UpgradeType.processingTicks(jobTicks, totalOc),
+                        BlockEntityFactoryControllerSC.effectiveStationEu(baseEu, totalOc, station.quality()),
                         stageFor(kind, t),
                         BlockEntityFactoryControllerSC.advKindFor(t),
                         advLine,
@@ -1025,14 +1072,19 @@ public final class FactoryProcessEngineSC {
         }
 
         private boolean tryStartCrush(int index) {
+            var station = ctl.getStations().get(index);
             for (int i = 0; i < invSlots; i++) {
                 if (i >= 12 && i < BlockEntityFactoryControllerSC.REAGENT_START) continue;
-                if (i >= BlockEntityFactoryControllerSC.REAGENT_START && !oresAdv) continue;
+                // Only coal/charcoal reagent slots (REAGENT_START + 0..1) may be crushed; never touch halite/magnesium slots!
+                if (i >= BlockEntityFactoryControllerSC.REAGENT_START
+                        && (!oresAdv || i >= BlockEntityFactoryControllerSC.REAGENT_START + 2)) continue;
                 ItemStack st = stock.get(i);
                 if (st.isEmpty()) continue;
                 String path = id(st);
                 if (isFinishedIngot(path)) continue;
                 if (oresAdv) {
+                    // Never crush halite/salt in ORES_ADV: halite must go intact to Chlor-Alkali Electrolyzer for Cl2!
+                    if (path.contains("halite") || path.equals("salt") || path.equals("dust_salt")) continue;
                     if (path.equals("coal") || path.equals("charcoal")) {
                         if (!advLineActive(BlockEntityFactoryControllerSC.LINE_STEEL)
                                 && !advLineActive(BlockEntityFactoryControllerSC.LINE_TITANIUM)) {
@@ -1081,8 +1133,14 @@ public final class FactoryProcessEngineSC {
                     outs.add(r.secondaryOutput().copy());
                 }
 
+                int totalOc = UpgradeType.OVERCLOCKER.effectiveCount(station.overclockers() + ctlOverclockers);
+                int baseTicks = Math.max(1, r.ticks());
+                long baseEu = Math.max(1L, r.euPerTick());
                 ActiveJob job = new ActiveJob(
-                        MachineType.CRUSHER, 0, r.ticks(), r.euPerTick(),
+                        MachineType.CRUSHER, 0,
+                        baseTicks, baseEu,
+                        UpgradeType.processingTicks(baseTicks, totalOc),
+                        BlockEntityFactoryControllerSC.effectiveStationEu(baseEu, totalOc, station.quality()),
                         stageFor(kind, MachineType.CRUSHER),
                         BlockEntityFactoryControllerSC.K_CRUSHER,
                         oresAdv ? classifyAdvItemLine(sample) : -1,
@@ -1123,8 +1181,16 @@ public final class FactoryProcessEngineSC {
                 if (k < invSlots) syncInventorySlot(k);
                 else workDirty = true;
 
+                var station = ctl.getStations().get(index);
+                int totalOc = UpgradeType.OVERCLOCKER.effectiveCount(station.overclockers() + ctlOverclockers);
+                int rawTicks = Math.max(1, h.value().getCookingTime());
+                int baseTicks = mt == MachineType.INDUCTION_FURNACE ? Math.max(1, rawTicks / 2) : rawTicks;
+                long baseEu = Math.max(1L, mt.euPerTick());
                 ActiveJob job = new ActiveJob(
-                        mt, 0, h.value().getCookingTime(), 8L,
+                        mt, 0,
+                        baseTicks, baseEu,
+                        UpgradeType.processingTicks(baseTicks, totalOc),
+                        BlockEntityFactoryControllerSC.effectiveStationEu(baseEu, totalOc, station.quality()),
                         stageFor(kind, mt),
                         BlockEntityFactoryControllerSC.K_FURNACE,
                         BlockEntityFactoryControllerSC.LINE_ORES,
@@ -1418,13 +1484,25 @@ public final class FactoryProcessEngineSC {
                 if (l != BlockEntityFactoryControllerSC.LINE_ORES) return l;
             }
             if (!r.fluidOutputA().isEmpty()) {
-                String fp = BuiltInRegistries.FLUID.getKey(r.fluidOutputA().getFluid()).getPath();
+                String fp = fluidPath(r.fluidOutputA());
+                if (fp.contains("chlorine") || fp.contains("ticl4")) {
+                    return BlockEntityFactoryControllerSC.LINE_TITANIUM;
+                }
+            }
+            if (!r.fluidOutputB().isEmpty()) {
+                String fp = fluidPath(r.fluidOutputB());
                 if (fp.contains("chlorine") || fp.contains("ticl4")) {
                     return BlockEntityFactoryControllerSC.LINE_TITANIUM;
                 }
             }
             if (!r.fluidInputA().isEmpty()) {
-                String fp = BuiltInRegistries.FLUID.getKey(r.fluidInputA().getFluid()).getPath();
+                String fp = fluidPath(r.fluidInputA());
+                if (fp.contains("chlorine") || fp.contains("ticl4")) {
+                    return BlockEntityFactoryControllerSC.LINE_TITANIUM;
+                }
+            }
+            if (!r.fluidInputB().isEmpty()) {
+                String fp = fluidPath(r.fluidInputB());
                 if (fp.contains("chlorine") || fp.contains("ticl4")) {
                     return BlockEntityFactoryControllerSC.LINE_TITANIUM;
                 }
@@ -1852,7 +1930,7 @@ public final class FactoryProcessEngineSC {
                 ItemStack st = stock.get(i);
                 if (st.isEmpty() || (i >= 12 && i < BlockEntityFactoryControllerSC.REAGENT_START)) continue;
                 String p = id(st);
-                if (p.equals("coal") || p.equals("charcoal") || p.equals("dust_carbon") || p.equals("coal_coke")) hasCoal = true;
+                if (p.equals("coal") || p.equals("charcoal") || p.equals("dust_carbon") || p.equals("coke") || p.equals("coal_coke")) hasCoal = true;
                 if (p.contains("halite") || p.equals("salt")) hasHalite = true;
                 if (p.equals("ingot_magnesium") || p.equals("magnesium_ingot") || p.contains("magnesite")) hasMg = true;
                 if (p.equals("iron_ingot") || p.contains("iron_ore") || p.contains("raw_iron")) hasIron = true;
@@ -1920,8 +1998,11 @@ public final class FactoryProcessEngineSC {
             if (oresAdv) {
                 int[] lStates = new int[BlockEntityFactoryControllerSC.ADV_LINES];
                 boolean hasWater = ctl.getFluidAmount(Fluids.WATER) >= 1000;
+                int clAmt = chemFluidAmount("chlorine");
+                int ticl4Amt = chemFluidAmount("ticl4");
+                boolean hasWaterTi = ctl.getFluidAmount(Fluids.WATER) >= 4000 || clAmt >= 1000 || ticl4Amt >= 1000;
                 int naohAmt = ctl.getFluidAmount(BuiltInRegistries.FLUID.get(SiliconAgeMod.id("naoh")));
-                boolean lyeFull = !ctl.hasDisposalTank() && naohAmt + 1000 > ctl.getTankCapacityMb();
+                boolean lyeFull = !ctl.hasDisposalTank() && naohAmt + 2000 > ctl.getTankCapacityMb();
                 int needEu = (int) Math.min(Integer.MAX_VALUE, Math.max(activeEuPerTick, 0L));
                 for (int l = 0; l < BlockEntityFactoryControllerSC.ADV_LINES; l++) {
                     boolean tiPullsMg = l == BlockEntityFactoryControllerSC.LINE_MAGNESIUM
@@ -1949,13 +2030,13 @@ public final class FactoryProcessEngineSC {
                             lStates[l] = BlockEntityFactoryControllerSC.L_NO_COAL;
                         } else if (l == BlockEntityFactoryControllerSC.LINE_STEEL && !hasIron && hasCoal) {
                             lStates[l] = BlockEntityFactoryControllerSC.L_NO_IRON;
-                        } else if (l == BlockEntityFactoryControllerSC.LINE_TITANIUM && lyeFull) {
+                        } else if (l == BlockEntityFactoryControllerSC.LINE_TITANIUM && lyeFull && clAmt < 1000 && ticl4Amt < 1000) {
                             lStates[l] = BlockEntityFactoryControllerSC.L_LYE;
-                        } else if (l == BlockEntityFactoryControllerSC.LINE_TITANIUM && !hasWater && lineStock[l] > 0) {
+                        } else if (l == BlockEntityFactoryControllerSC.LINE_TITANIUM && !hasWaterTi && lineStock[l] > 0) {
                             lStates[l] = BlockEntityFactoryControllerSC.L_NO_WATER;
-                        } else if (l == BlockEntityFactoryControllerSC.LINE_TITANIUM && !hasHalite && lineStock[l] > 0) {
+                        } else if (l == BlockEntityFactoryControllerSC.LINE_TITANIUM && !hasHalite && clAmt < 1000 && ticl4Amt < 1000 && lineStock[l] > 0) {
                             lStates[l] = BlockEntityFactoryControllerSC.L_NO_HALITE;
-                        } else if (l == BlockEntityFactoryControllerSC.LINE_TITANIUM && !hasCoal && lineStock[l] > 0) {
+                        } else if (l == BlockEntityFactoryControllerSC.LINE_TITANIUM && !hasCoal && ticl4Amt < 1000 && lineStock[l] > 0) {
                             lStates[l] = BlockEntityFactoryControllerSC.L_NO_COAL;
                         } else if (l == BlockEntityFactoryControllerSC.LINE_TITANIUM && !hasMg && lineStock[l] > 0) {
                             lStates[l] = BlockEntityFactoryControllerSC.L_NO_MAGNESIUM;

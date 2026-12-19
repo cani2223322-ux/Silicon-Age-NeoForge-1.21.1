@@ -294,7 +294,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         if (stack.isEmpty() || relSlot < 0 || relSlot >= REAGENT_SLOTS) return false;
         String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
         return switch (relSlot / 2) {
-            case 0 -> path.equals("coal") || path.equals("charcoal") || path.equals("dust_carbon") || path.equals("coal_coke");
+            case 0 -> path.equals("coal") || path.equals("charcoal") || path.equals("dust_carbon")
+                    || path.equals("coke") || path.equals("coal_coke");
             case 1 -> path.contains("halite") || path.equals("salt") || path.equals("dust_salt");
             case 2 -> path.equals("ingot_magnesium") || path.equals("magnesium_ingot");
             default -> false;
@@ -353,8 +354,34 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         this.powerOn = false;
     }
 
+    public static long effectiveStationEu(long baseEu, int totalOc, int quality) {
+        long eu = UpgradeType.energyPerTick(Math.max(1L, baseEu), totalOc);
+        int q = UpgradeType.QUALITY.effectiveCount(quality);
+        if (q > 0) {
+            double scaled = eu * Math.pow(1.25D, q);
+            eu = scaled >= (double) Long.MAX_VALUE ? Long.MAX_VALUE : (long) Math.ceil(scaled);
+        }
+        return Math.max(1L, Math.min(eu, Integer.MAX_VALUE / 4L));
+    }
+
+    private long requiredWorkBuffer() {
+        if (stations.isEmpty()) return 0L;
+        int ctlOc = upgradeCount(UpgradeType.OVERCLOCKER);
+        long sum = 0L;
+        for (var st : stations) {
+            int totalOc = UpgradeType.OVERCLOCKER.effectiveCount(st.overclockers() + ctlOc);
+            long baseEu = Math.max(1L, st.type().euPerTick());
+            sum += effectiveStationEu(baseEu, totalOc, st.quality());
+            if (sum >= Integer.MAX_VALUE / 8L) {
+                return Integer.MAX_VALUE / 2L;
+            }
+        }
+        return sum * 4L;
+    }
+
     @Override public long getMaxEnergyStored() {
-        return plantKind.baseEnergyBuffer() + (long) upgradeCount(UpgradeType.ENERGY_STORAGE) * 100_000L;
+        long base = plantKind.baseEnergyBuffer() + (long) upgradeCount(UpgradeType.ENERGY_STORAGE) * 100_000L;
+        return Math.max(base, requiredWorkBuffer());
     }
 
     public int getTankCapacityMb() {

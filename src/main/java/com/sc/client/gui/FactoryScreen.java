@@ -1396,13 +1396,26 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         }
 
         // Bonus summary right of upgrade slots
+        int ctlOcRaw = 0;
+        for (int i = 0; i < FactoryMenu.UPGRADE_COUNT; i++) {
+            ItemStack st = menu.getSlot(FactoryMenu.UPGRADE_START + i).getItem();
+            if (com.sc.item.ItemUpgradeSC.typeOf(st) == com.sc.machine.UpgradeType.OVERCLOCKER) {
+                ctlOcRaw += st.getCount();
+            }
+        }
+        int ctlOc = com.sc.machine.UpgradeType.OVERCLOCKER.effectiveCount(ctlOcRaw);
+        double speedMult = com.sc.machine.UpgradeType.speedMultiplier(ctlOc);
         int bx = sx + 98;
         int bw = sw - 104;
-        g.fill(bx, sy + 20, bx + bw, sy + 68, CARD_BORDER);
-        g.fill(bx + 1, sy + 21, bx + bw - 1, sy + 67, CARD_BG);
-        TextFitSC.draw(g, font, "Буфер: " + formatEu(menu.getMaxEnergyStored()) + " EU", bx + 5, sy + 26, bw - 10, TEXT_MAIN);
-        TextFitSC.draw(g, font, "Баки: " + formatNum(menu.getTankCapacityMb()) + " мБ", bx + 5, sy + 39, bw - 10, ACCENT_CYAN);
-        TextFitSC.draw(g, font, "Тир входа: " + menu.getSyncedInputTier().name(), bx + 5, sy + 52, bw - 10, SOFT_AMBER);
+        g.fill(bx, sy + 18, bx + bw, sy + 72, CARD_BORDER);
+        g.fill(bx + 1, sy + 19, bx + bw - 1, sy + 71, CARD_BG);
+        TextFitSC.draw(g, font, "Буфер: " + formatEu(menu.getMaxEnergyStored()) + " EU", bx + 5, sy + 22, bw - 10, TEXT_MAIN);
+        TextFitSC.draw(g, font, "Баки: " + formatNum(menu.getTankCapacityMb()) + " мБ", bx + 5, sy + 34, bw - 10, ACCENT_CYAN);
+        TextFitSC.draw(g, font, "Тир входа: " + menu.getSyncedInputTier().name(), bx + 5, sy + 46, bw - 10, SOFT_AMBER);
+        String speedStr = ctlOc == 0
+                ? "Скорость: x1.0 (0 уск.)"
+                : String.format(java.util.Locale.ROOT, "Скорость: x%.2f (%d уск.)", speedMult, ctlOc);
+        TextFitSC.draw(g, font, speedStr, bx + 5, sy + 58, bw - 10, ctlOc > 0 ? SOFT_GREEN : TEXT_DIM);
 
         // Info card below upgrades
         g.fill(sx + 6, sy + 76, sx + sw - 6, sy + sh - 8, CARD_BORDER);
