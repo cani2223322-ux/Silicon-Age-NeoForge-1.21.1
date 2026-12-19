@@ -146,8 +146,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private long recentIncomeAcc;
     private int recentIncomeTicks;
 
-    // CHEMISTRY 7-fluid dispatcher state (target stock in buckets, line states, byproduct spill switches)
-    private final int[] chemTargets = {8, 8, 8, 8, 8, 8, 4};
+    // CHEMISTRY 7-fluid dispatcher state (1.7.10 default targets in buckets: 16,16,8,8,8,16,8)
+    private final int[] chemTargets = {16, 16, 8, 8, 8, 16, 8};
     private final int[] chemStates = new int[CHEM_LINES];
     private int chemSpillMask;
 

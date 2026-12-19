@@ -193,7 +193,7 @@ public final class FactoryProcessEngineSC {
                     var r = holder.value();
                     if (r.machineType() != t) continue;
                     int advLine = oresAdv ? classifyAdvRecipeLine(t, r) : -1;
-                    if (oresAdv && !isAdvRecipeAllowed(t, advLine)) continue;
+                    if (oresAdv && !isAdvRecipeAllowed(t, r, advLine)) continue;
                     if (oresAdv && t == MachineType.KILN && isCokeRecipe(r)
                             && countInWork("coke") + countInWork("dust_carbon") >= 16) continue;
                     int chemLine = chemBasic ? classifyChemRecipeLine(t, r) : -1;
@@ -326,8 +326,23 @@ public final class FactoryProcessEngineSC {
             return BlockEntityFactoryControllerSC.LINE_ORES;
         }
 
-        private boolean isAdvRecipeAllowed(MachineType mt, int line) {
+        private boolean isAdvRecipeAllowed(MachineType mt, MachineRecipe r, int line) {
             if (!oresAdv) return true;
+            if (mt == MachineType.CHLOR_ALKALI_ELECTROLYZER) {
+                // 1.7.10 ORES_ADV electrolyzer runs ONLY Mg electrolysis, Al electrolysis, and Brine (NaOH + Cl2)
+                String fa = fluidPath(r.fluidOutputA());
+                String fb = fluidPath(r.fluidOutputB());
+                boolean isBrine = fa.equals("naoh") || fb.equals("chlorine") || fa.equals("chlorine");
+                boolean isMetal = false;
+                for (var o : r.itemOutputs()) {
+                    String p = id(o);
+                    if (p.equals("ingot_magnesium") || p.equals("ingot_aluminium")) { isMetal = true; break; }
+                }
+                if (!isBrine && !isMetal) return false;
+            } else if (mt == MachineType.CHEM_REACTOR) {
+                // 1.7.10 ORES_ADV chem reactor runs ONLY Titanium Tetrachloride (TiCl4)
+                if (!fluidPath(r.fluidOutputA()).equals("ticl4")) return false;
+            }
             if (mt == MachineType.ORE_WASHER) {
                 return advLineActive(BlockEntityFactoryControllerSC.LINE_ORES);
             }
@@ -646,7 +661,7 @@ public final class FactoryProcessEngineSC {
                 MachineType next = r.machineType();
                 if (next == source || chainOrder(next) <= srcOrder) continue;
                 if (kind == PlantKind.ORES && oreStage(next) > ctl.getLastStage()) continue;
-                if (oresAdv && !isAdvRecipeAllowed(next, classifyAdvRecipeLine(next, r))) continue;
+                if (oresAdv && !isAdvRecipeAllowed(next, r, classifyAdvRecipeLine(next, r))) continue;
                 for (var req : r.itemInputs())
                     if (req.ingredient().test(item)) return true;
             }
@@ -1005,8 +1020,10 @@ public final class FactoryProcessEngineSC {
             void produce(FluidStack f, boolean secondary) {
                 if (f.isEmpty()) return;
                 Fluid fluid = f.getFluid();
-                gain.merge(fluid, f.getAmount(), Integer::sum);
                 String fp = BuiltInRegistries.FLUID.getKey(fluid).getPath();
+                // 1.7.10 HV Chemical Plant ignores trace EV deuterium byproduct from dry halite electrolysis
+                if (chemBasic && secondary && fp.equals("deuterium")) return;
+                gain.merge(fluid, f.getAmount(), Integer::sum);
                 if (secondary || fp.equals("naoh"))
                     disposable.add(fluid);
                 if (chemBasic) {

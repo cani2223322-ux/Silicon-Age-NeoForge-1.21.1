@@ -524,6 +524,39 @@ public final class Phase6GameTestsSC {
         check(h, c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
                 "CHEMISTRY casing must illuminate when ON");
 
+        // End-to-end 1.7.10 canon check: ALL 7 fluids produced cleanly with zero stray EV fluids!
+        c.toggleLine(6); // Enable HCl too so all 7 lines run
+        for (int i = 0; i < 7; i++) {
+            c.changeChemTarget(i, -(c.getChemTargetBuckets(i) - 1)); // target 1 bucket each for fast test
+        }
+        check(h, c.fillFluid(Fluids.WATER, 16_000, false) == 16_000, "Chem water rejected");
+        var cinv = c.getItemInventory();
+        put(h, cinv, 0, item(h, "halite_ore"), 16);
+        put(h, cinv, 1, Items.COAL, 16);
+        put(h, cinv, 2, item(h, "dust_lithium"), 8);
+        put(h, cinv, 3, item(h, "dust_platinum"), 4);
+
+        Fluid fO2 = fluid(h, "oxygen");
+        Fluid fAr = fluid(h, "argon");
+        Fluid fRes = fluid(h, "photoresist");
+        Fluid fDev = fluid(h, "developer");
+        Fluid fHf = fluid(h, "hf");
+        Fluid fBcl3 = fluid(h, "bcl3");
+        Fluid fHcl = fluid(h, "hcl");
+        runUntil(h, c, () -> c.getFluidAmount(fO2) > 0
+                && c.getFluidAmount(fAr) > 0
+                && c.getFluidAmount(fRes) > 0
+                && c.getFluidAmount(fDev) > 0
+                && c.getFluidAmount(fHf) > 0
+                && c.getFluidAmount(fBcl3) > 0
+                && c.getFluidAmount(fHcl) > 0,
+                "CHEMISTRY plant did not produce all 7 canonical fluids");
+        check(h, c.getFluidAmount(fluid(h, "deuterium")) == 0
+                && c.getFluidAmount(fluid(h, "liquid_helium")) == 0
+                && c.getFluidAmount(fluid(h, "heavy_water")) == 0
+                && c.getFluidAmount(fluid(h, "diesel")) == 0,
+                "CHEMISTRY plant leaked non-HV fluids");
+
         c.setPowerOn(false);
         tick(c);
         check(h, !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
