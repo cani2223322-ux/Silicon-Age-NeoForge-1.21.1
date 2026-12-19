@@ -1184,4 +1184,130 @@ public final class Phase6GameTestsSC {
 
         h.succeed();
     }
+
+    // ------------------------------------------------------------------ all modules in all 6 plants
+
+    /** Ticks until the plant finishes its first operation (-1: never in 4000 ticks). */
+    private static int ticksToFirstOp(BlockEntityFactoryControllerSC c) {
+        long start = c.getProcessedCount();
+        for (int t = 1; t <= 4000; t++) {
+            c.setEnergyStoredDirect(c.getMaxEnergyStored());
+            if (c.getFluidAmount(Fluids.WATER) < 8000) c.fillFluid(Fluids.WATER, 16_000, false);
+            tick(c);
+            if (c.getProcessedCount() > start) return t;
+        }
+        return -1;
+    }
+
+    private static void checkOverclockers(GameTestHelper h, PlantKind kind,
+            java.util.function.Consumer<BlockEntityFactoryControllerSC> feed, MachineType... machines) {
+        var slow = build(h, kind, 1, machines);
+        var fast = build(h, kind, 5, machines);
+        fast.getUpgradeInventory().setStackInSlot(0, new ItemStack(item(h, "upgrade_overclocker"), 4));
+        check(h, fast.upgradeCount(UpgradeType.OVERCLOCKER) == 4, kind + ": controller rejected overclockers");
+        feed.accept(slow);
+        feed.accept(fast);
+        int ts = ticksToFirstOp(slow), tf = ticksToFirstOp(fast);
+        check(h, ts > 0 && tf > 0, kind + ": plant did not process anything, slow=" + ts + " fast=" + tf);
+        check(h, tf * 2 < ts, kind + ": 4 controller overclockers must at least halve the time, slow="
+                + ts + " fast=" + tf);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void modulesOverclockOres(GameTestHelper h) {
+        checkOverclockers(h, PlantKind.ORES,
+                c -> put(h, c.getItemInventory(), 0, Items.IRON_ORE, 4), CRUSHER, ELECTRIC_FURNACE);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void modulesOverclockOresAdv(GameTestHelper h) {
+        checkOverclockers(h, PlantKind.ORES_ADV,
+                c -> put(h, c.getItemInventory(), 0, Items.IRON_ORE, 4), CRUSHER, ELECTRIC_FURNACE);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void modulesOverclockChemistry(GameTestHelper h) {
+        checkOverclockers(h, PlantKind.CHEMISTRY, c -> {}, AIR_SEPARATOR);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void modulesOverclockChemistryAdv(GameTestHelper h) {
+        checkOverclockers(h, PlantKind.CHEMISTRY_ADV, c -> {}, AIR_SEPARATOR);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void modulesOverclockElectronics(GameTestHelper h) {
+        checkOverclockers(h, PlantKind.ELECTRONICS, c -> {
+            put(h, c.getItemInventory(), 24, item(h, "diamond_wire"), 1);
+            put(h, c.getItemInventory(), 0, item(h, "silicon_material_si_ingot"), 4);
+        }, WIRE_SAW);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void modulesOverclockElectronicsAdv(GameTestHelper h) {
+        checkOverclockers(h, PlantKind.ELECTRONICS_ADV, c -> {
+            put(h, c.getItemInventory(), 24, item(h, "diamond_wire"), 1);
+            put(h, c.getItemInventory(), 0, item(h, "silicon_material_si_ingot"), 4);
+        }, WIRE_SAW);
+    }
+
+    /** Every other module (Transformer, Universal, Storage, Tank) works in every plant; foreign modules are refused. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void modulesAllWorkInEveryPlant(GameTestHelper h) {
+        int base = 1;
+        for (PlantKind kind : PlantKind.values()) {
+            var c = build(h, kind, base);
+            base += 4;
+            var up = c.getUpgradeInventory();
+            long buf0 = c.getMaxEnergyStored();
+            int tank0 = c.getTankCapacityMb();
+            com.sc.energy.Tier tier0 = c.inputTier();
+
+            up.setStackInSlot(0, new ItemStack(item(h, "upgrade_energy_storage"), 2));
+            check(h, c.getMaxEnergyStored() > buf0, kind + ": Energy Storage module has no effect");
+            up.setStackInSlot(1, new ItemStack(item(h, "upgrade_tank_extension"), 2));
+            check(h, c.getTankCapacityMb() > tank0, kind + ": Tank Extension module has no effect");
+            up.setStackInSlot(2, new ItemStack(item(h, "upgrade_transformer"), 1));
+            check(h, c.inputTier().ordinal() == Math.min(com.sc.energy.Tier.max().ordinal(), tier0.ordinal() + 1),
+                    kind + ": Transformer module has no effect, " + tier0 + " -> " + c.inputTier());
+            up.setStackInSlot(3, new ItemStack(item(h, "upgrade_universal_transformer"), 1));
+            check(h, c.acceptsAnyVoltage(), kind + ": Universal Transformer module has no effect");
+
+            for (UpgradeType t : new UpgradeType[]{UpgradeType.EJECTOR, UpgradeType.PULLER, UpgradeType.OVERCLOCKER}) {
+                check(h, c.canAcceptUpgrade(t), kind + ": controller must accept " + t);
+            }
+            for (UpgradeType t : new UpgradeType[]{UpgradeType.QUALITY, UpgradeType.HEAT_SINK, UpgradeType.OVERDRIVE}) {
+                check(h, !c.canAcceptUpgrade(t), kind + ": controller must refuse " + t + " (not a plant module)");
+            }
+        }
+        h.succeed();
+    }
+
+    /** Ejector pushes the Output out of an item hatch, Puller pulls the neighbour into the plant (real server ticks). */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void modulesEjectorAndPullerMoveItems(GameTestHelper h) {
+        var c = build(h, PlantKind.ORES, 1);
+        // ORES item hatch sits at (1, 2, 0); the chest goes on its outer (north) side
+        BlockPos chestRel = new BlockPos(1, 2, -1);
+        h.setBlock(chestRel, Blocks.CHEST);
+        var chest = h.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, h.absolutePos(chestRel), Direction.SOUTH);
+        check(h, chest != null, "Missing chest handler");
+        c.getUpgradeInventory().setStackInSlot(0, new ItemStack(item(h, "upgrade_ejector"), 1));
+        c.getUpgradeInventory().setStackInSlot(1, new ItemStack(item(h, "upgrade_puller"), 1));
+        c.getItemInventory().setStackInSlot(12, new ItemStack(Items.GOLD_INGOT, 8));
+        chest.insertItem(0, new ItemStack(Items.DIAMOND, 4), false);
+        h.succeedWhen(() -> {
+            boolean ejected = false;
+            for (int i = 0; i < chest.getSlots(); i++) {
+                if (chest.getStackInSlot(i).is(Items.GOLD_INGOT)) ejected = true;
+            }
+            boolean pulled = false;
+            for (int i = 0; i < 12; i++) {
+                if (c.getItemInventory().getStackInSlot(i).is(Items.DIAMOND)) pulled = true;
+            }
+            h.assertTrue(ejected, "Ejector did not push the Output into the chest");
+            h.assertTrue(pulled, "Puller did not pull the chest into the plant input");
+        });
+    }
 }

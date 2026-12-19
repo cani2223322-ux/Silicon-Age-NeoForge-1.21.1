@@ -335,6 +335,16 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     @Override public boolean isEnergySink(@Nullable Direction side) { return false; }
     @Override public boolean isEnergySource(@Nullable Direction side) { return false; }
 
+    /** 1.7.10 TileEntityFactorySC.isModule: the only modules a plant controller takes (all of them work). */
+    @Override
+    public boolean canAcceptUpgrade(UpgradeType type) {
+        return switch (type) {
+            case OVERCLOCKER, TRANSFORMER, UNIVERSAL_TRANSFORMER, ENERGY_STORAGE,
+                 EJECTOR, PULLER, TANK_EXTENSION -> true;
+            default -> false;
+        };
+    }
+
     @Override
     public @Nullable Tier strongestAdjacentLineTier() {
         Tier best = super.strongestAdjacentLineTier();
