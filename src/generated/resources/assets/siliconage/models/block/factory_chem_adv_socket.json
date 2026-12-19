@@ -3,7 +3,7 @@
   "textures": {
     "particle": "siliconage:block/factory_chem_adv_socket",
     "face": "siliconage:block/factory_chem_adv_socket",
-    "frame": "siliconage:block/factory_ctm/factory_chem_adv_adv/wall_0"
+    "frame": "siliconage:block/factory_ctm/factory_chem_adv/wall_panel_15"
   },
   "elements": [
     {

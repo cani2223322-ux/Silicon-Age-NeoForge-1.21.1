@@ -3,7 +3,7 @@
   "textures": {
     "particle": "siliconage:block/factory_chem_adv_controller_warn",
     "front": "siliconage:block/factory_chem_adv_controller_warn",
-    "side": "siliconage:block/factory_ctm/factory_chem_adv_adv/wall_0"
+    "side": "siliconage:block/factory_ctm/factory_chem_adv/wall_panel_15"
   },
   "elements": [
     {
