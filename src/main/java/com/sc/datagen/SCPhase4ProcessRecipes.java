@@ -662,6 +662,11 @@ public final class SCPhase4ProcessRecipes {
                 .in(ingot(TUNGSTEN))
                 .out(W_TI_PLATE)
                 .save();
+
+        machine(KILN, "magnesia", 150)
+                .in(material(MAGNESIUM, CRUSHED_ORE))
+                .out(dust(MAGNESIUM))
+                .save();
     }
 
     private void infrastructure() {

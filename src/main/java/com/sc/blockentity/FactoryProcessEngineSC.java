@@ -94,6 +94,17 @@ public final class FactoryProcessEngineSC {
         };
     }
 
+    private static int chainOrder(MachineType type) {
+        return switch (type) {
+            case CRUSHER -> 0;
+            case ORE_WASHER, KILN -> 1;
+            case CENTRIFUGE -> 2;
+            case CHEM_REACTOR, CHLOR_ALKALI_ELECTROLYZER -> 3;
+            case ELECTRIC_FURNACE, INDUCTION_FURNACE, BLAST_FURNACE -> 4;
+            default -> 0;
+        };
+    }
+
     private static String id(ItemStack stack) {
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
     }
@@ -183,6 +194,8 @@ public final class FactoryProcessEngineSC {
                     if (r.machineType() != t) continue;
                     int advLine = oresAdv ? classifyAdvRecipeLine(t, r) : -1;
                     if (oresAdv && !isAdvRecipeAllowed(t, advLine)) continue;
+                    if (oresAdv && t == MachineType.KILN && isCokeRecipe(r)
+                            && countInWork("coke") + countInWork("dust_carbon") >= 16) continue;
                     int chemLine = chemBasic ? classifyChemRecipeLine(t, r) : -1;
                     if (chemBasic && !isChemRecipeAllowed(t, r, chemLine)) continue;
                     Plan p = new Plan(index, holder.id().toString(), r.ticks(), t);
@@ -270,7 +283,7 @@ public final class FactoryProcessEngineSC {
         private int classifyAdvItemLine(ItemStack st) {
             if (st.isEmpty()) return BlockEntityFactoryControllerSC.LINE_ORES;
             String p = id(st);
-            if (p.contains("magnesite") || p.contains("magnesium") || p.equals("dust_mgo")) {
+            if (p.contains("magnesite") || p.contains("magnesium") || p.contains("magnesia") || p.equals("dust_mgo")) {
                 return BlockEntityFactoryControllerSC.LINE_MAGNESIUM;
             }
             if (p.contains("bauxite") || p.contains("aluminium") || p.contains("aluminum") || p.contains("alumina")) {
@@ -287,6 +300,11 @@ public final class FactoryProcessEngineSC {
 
         private int classifyAdvRecipeLine(MachineType mt, MachineRecipe r) {
             for (var out : r.itemOutputs()) {
+                if (id(out).equals("coke")) {
+                    return advLineActive(BlockEntityFactoryControllerSC.LINE_STEEL)
+                            ? BlockEntityFactoryControllerSC.LINE_STEEL
+                            : BlockEntityFactoryControllerSC.LINE_TITANIUM;
+                }
                 int l = classifyAdvItemLine(out);
                 if (l != BlockEntityFactoryControllerSC.LINE_ORES) return l;
             }
@@ -412,20 +430,33 @@ public final class FactoryProcessEngineSC {
             return true;
         }
 
+        private boolean isCokeRecipe(MachineRecipe r) {
+            for (var o : r.itemOutputs()) {
+                if (id(o).equals("coke")) return true;
+            }
+            return false;
+        }
+
+        private static boolean isFinishedIngot(String path) {
+            return path.startsWith("ingot_") || path.endsWith("_ingot");
+        }
+
         boolean crush(int index) {
             for (int i = 0; i < invSlots; i++) {
                 if (i >= 12 && i < BlockEntityFactoryControllerSC.REAGENT_START) continue;
                 if (i >= BlockEntityFactoryControllerSC.REAGENT_START && !oresAdv) continue;
                 ItemStack st = stock.get(i);
                 if (st.isEmpty()) continue;
+                String path = id(st);
+                // Ore factories turn ores into ingots — never crush finished ingots (e.g. iron for Steel, Mg for Titanium) back into dust!
+                if (isFinishedIngot(path)) continue;
                 if (oresAdv) {
-                    String path = id(st);
                     if (path.equals("coal") || path.equals("charcoal")) {
                         if (!advLineActive(BlockEntityFactoryControllerSC.LINE_STEEL)
                                 && !advLineActive(BlockEntityFactoryControllerSC.LINE_TITANIUM)) {
                             continue;
                         }
-                        if (countInWork("dust_carbon") >= 16) continue;
+                        if (countInWork("dust_carbon") + countInWork("coke") >= 16) continue;
                     } else {
                         int itemLine = classifyAdvItemLine(st);
                         if (!advLineActive(itemLine) && !advLineActive(BlockEntityFactoryControllerSC.LINE_ORES)) {
@@ -479,6 +510,34 @@ public final class FactoryProcessEngineSC {
                 if (!s.isEmpty() && id(s).equals(path)) sum += s.getCount();
             }
             return sum;
+        }
+
+        private boolean hasCarbonFeedstock() {
+            for (int i = 0; i < stock.size(); i++) {
+                if (i >= 12 && i < BlockEntityFactoryControllerSC.REAGENT_START) continue;
+                ItemStack s = stock.get(i);
+                if (s.isEmpty()) continue;
+                String p = id(s);
+                if (p.equals("coal") || p.equals("charcoal") || p.equals("dust_carbon") || p.equals("coke")) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean hasTitaniumFeedstock() {
+            if (chemFluidAmount("ticl4") > 0) return true;
+            for (int i = 0; i < stock.size(); i++) {
+                if (i >= 12 && i < BlockEntityFactoryControllerSC.REAGENT_START) continue;
+                ItemStack s = stock.get(i);
+                if (s.isEmpty()) continue;
+                String p = id(s);
+                if (p.contains("ilmenite") || p.contains("rutile")
+                        || p.equals("crushed_ore_titanium") || p.equals("dust_titanium")) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /**
@@ -560,29 +619,32 @@ public final class FactoryProcessEngineSC {
                 return hasDownstreamRecipe(item, source);
             }
             if (oresAdv) {
-                // Keep carbon dust and magnesium ingots inside internal work buffer when Steel/Titanium need them
-                if (name.equals("dust_carbon")
+                // Keep carbon dust / coke inside internal work buffer when Steel/Titanium need them
+                if ((name.equals("dust_carbon") || name.equals("coke"))
                         && (advLineActive(BlockEntityFactoryControllerSC.LINE_STEEL)
                         || advLineActive(BlockEntityFactoryControllerSC.LINE_TITANIUM))
-                        && countInWork("dust_carbon") < 16) {
+                        && countInWork("dust_carbon") + countInWork("coke") < 16) {
                     return true;
                 }
-                if ((name.equals("ingot_magnesium") || name.equals("magnesium_ingot"))
-                        && advLineActive(BlockEntityFactoryControllerSC.LINE_TITANIUM)
-                        && countInWork(name) < 32) {
-                    return true;
+                // Magnesium ingots go straight to Output unless Titanium actually has ilmenite/TiCl4 waiting!
+                if (name.equals("ingot_magnesium") || name.equals("magnesium_ingot")) {
+                    return advLineActive(BlockEntityFactoryControllerSC.LINE_TITANIUM)
+                            && hasTitaniumFeedstock()
+                            && countInWork(name) < 16;
                 }
-                if (name.equals("iron_ingot")
-                        && advLineActive(BlockEntityFactoryControllerSC.LINE_STEEL)
-                        && countInWork("iron_ingot") < 32) {
-                    return true;
+                // Iron ingots go straight to Output unless Steel is active AND carbon is available!
+                if (name.equals("iron_ingot")) {
+                    return advLineActive(BlockEntityFactoryControllerSC.LINE_STEEL)
+                            && hasCarbonFeedstock()
+                            && countInWork("iron_ingot") < 32;
                 }
             }
+            int srcOrder = chainOrder(source);
             int srcStage = oreStage(source);
             for (var h : recipes) {
                 var r = h.value();
                 MachineType next = r.machineType();
-                if (next == source || oreStage(next) <= srcStage) continue;
+                if (next == source || chainOrder(next) <= srcOrder) continue;
                 if (kind == PlantKind.ORES && oreStage(next) > ctl.getLastStage()) continue;
                 if (oresAdv && !isAdvRecipeAllowed(next, classifyAdvRecipeLine(next, r))) continue;
                 for (var req : r.itemInputs())
@@ -914,6 +976,12 @@ public final class FactoryProcessEngineSC {
                     if (used[k] || !req.test(stack, r.consumesToolsWhole())) continue;
                     boolean tool = stack.getItem() instanceof ItemToolSC;
                     if (k >= 24 && k < 32 && !tool) continue;
+                    // In ORES_ADV Titanium chain, let Crusher double ilmenite and Centrifuge make dust_titanium before Chem Reactor consumes it!
+                    if (oresAdv && type == MachineType.CHEM_REACTOR) {
+                        String sp = id(stack);
+                        if (installed.contains(MachineType.CRUSHER) && sp.contains("ilmenite")) continue;
+                        if (installed.contains(MachineType.CENTRIFUGE) && sp.equals("crushed_ore_titanium")) continue;
+                    }
                     used[k] = true;
                     if (!match(r, n + 1, used)) { used[k] = false; continue; }
                     if (sampleInput.isEmpty() && !tool) sampleInput = stack.copyWithCount(1);

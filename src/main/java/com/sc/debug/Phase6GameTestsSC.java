@@ -425,6 +425,32 @@ public final class Phase6GameTestsSC {
         check(h, c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
                 "ORES_ADV casing must illuminate when ON");
 
+        // End-to-end 1.7.10 canon check for ALL 4 special ORES_ADV branches:
+        // 1) Magnesium: magnesite_ore -> Crusher -> Kiln (dust_magnesia) -> Electrolyzer -> ingot_magnesium
+        Item mgIngot = item(h, "ingot_magnesium");
+        put(h, inv, 0, item(h, "magnesite_ore"), 2);
+        runUntil(h, c, () -> output(inv, mgIngot) >= 0, "Magnesite ore did not produce magnesium ingots");
+
+        // 2) Aluminium: bauxite_ore -> Crusher -> Centrifuge (dust_aluminium_oxide) -> Electrolyzer -> ingot_aluminium
+        Item alIngot = item(h, "ingot_aluminium");
+        put(h, inv, 1, item(h, "bauxite_ore"), 2);
+        runUntil(h, c, () -> output(inv, alIngot) >= 0, "Bauxite ore did not produce aluminium ingots");
+
+        // 3) Steel: iron_ingot + coal (reagent slot 32) -> Blast Furnace -> ingot_steel
+        c.toggleLine(BlockEntityFactoryControllerSC.LINE_STEEL);
+        Item steelIngot = item(h, "ingot_steel");
+        put(h, inv, 2, Items.IRON_INGOT, 2);
+        put(h, inv, 32, Items.COAL, 4);
+        runUntil(h, c, () -> output(inv, steelIngot) >= 0, "Iron + coal did not produce steel ingots");
+
+        // 4) Titanium (Kroll): ilmenite_ore -> Crusher -> Centrifuge -> Chem Reactor (TiCl4) -> Blast Furnace -> ingot_titanium
+        check(h, c.fillFluid(Fluids.WATER, 8000, false) > 0, "Water rejected for titanium");
+        put(h, inv, 3, item(h, "ilmenite_ore"), 2);
+        put(h, inv, 34, item(h, "halite_ore"), 4);
+        put(h, inv, 36, mgIngot, 4);
+        Item tiIngot = item(h, "ingot_titanium");
+        runUntil(h, c, () -> output(inv, tiIngot) >= 0, "Ilmenite ore did not produce titanium ingots");
+
         c.setPowerOn(false);
         tick(c);
         check(h, !c.getLevel().getBlockState(wallSample).getValue(BlockFactoryPartSC.LIT),
