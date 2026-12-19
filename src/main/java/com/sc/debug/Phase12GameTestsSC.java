@@ -406,4 +406,54 @@ public final class Phase12GameTestsSC {
 
         helper.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void creativeFluidGeneratorSingleAndAllFactoryReagentsModes(
+            GameTestHelper helper
+    ) {
+        ServerLevel level = helper.getLevel();
+        BlockPos genRel = new BlockPos(2, 2, 2);
+        BlockPos tankRel = new BlockPos(3, 2, 2);
+
+        helper.setBlock(genRel, SCContent3.CREATIVE_FLUID_GENERATOR.get());
+        helper.setBlock(tankRel, SCContent0.TANK_STEEL.get());
+
+        BlockPos genPos = helper.absolutePos(genRel);
+        BlockPos tankPos = helper.absolutePos(tankRel);
+        var gen = (com.sc.blockentity.BlockEntityCreativeFluidGeneratorSC) level.getBlockEntity(genPos);
+        var tank = (com.sc.blockentity.BlockEntityTankSC) level.getBlockEntity(tankPos);
+        helper.assertTrue(gen != null && tank != null, "Missing CreativeFluidGenerator or Tank BE");
+
+        // Must start OFF by Silicon Age standard
+        helper.assertFalse(gen.isPowerOn(), "CreativeFluidGenerator must start powerOn=false");
+        gen.serverTick();
+        helper.assertTrue(tank.getTank().isEmpty(), "Disabled CreativeFluidGenerator must not push fluid");
+
+        // Select Oxygen (preset 2 + OXYGEN.ordinal()) and turn ON -> fills adjacent steel tank
+        int oxyPreset = 2 + com.sc.fluid.SCFluidId.OXYGEN.ordinal();
+        gen.selectPreset(oxyPreset);
+        gen.setPowerOn(true);
+        gen.serverTick();
+        helper.assertTrue(
+                !tank.getTank().isEmpty()
+                        && tank.getTank().getFluid().getFluid() == com.sc.fluid.SCFluids.source(com.sc.fluid.SCFluidId.OXYGEN).get()
+                        && tank.getTank().getFluidAmount() == 1000,
+                "Expected 1000 mB Oxygen pushed into adjacent tank, got " + tank.getTank().getFluidAmount()
+        );
+
+        // Check ALL_REAGENTS mode exposes Water + all 25 Silicon Age fluids via capability
+        gen.setMode(com.sc.blockentity.BlockEntityCreativeFluidGeneratorSC.MODE_ALL_REAGENTS);
+        var cap = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK, genPos, Direction.EAST);
+        helper.assertTrue(cap != null && cap.getTanks() == 1 + com.sc.fluid.SCFluidId.values().length,
+                "ALL_REAGENTS mode must expose 26 virtual fluid/gas tanks");
+        var drainedAr = cap.drain(new net.neoforged.neoforge.fluids.FluidStack(
+                com.sc.fluid.SCFluids.source(com.sc.fluid.SCFluidId.ARGON).get(), 2500),
+                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
+        helper.assertTrue(drainedAr.getAmount() == 2500, "Failed infinite drain of Argon in ALL_REAGENTS mode");
+
+        // Verify handbook link coverage remains 100%
+        var unbound = com.sc.registry.SCBookLinks.findUnboundRegisteredContent();
+        helper.assertTrue(unbound.isEmpty(), "Unbound handbook content: " + unbound);
+        helper.succeed();
+    }
 }

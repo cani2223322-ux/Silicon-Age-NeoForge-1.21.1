@@ -174,6 +174,12 @@ public final class SCCapabilityRegistrar {
         );
 
         event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                SCContent3.CREATIVE_FLUID_GENERATOR_BE.get(),
+                (be, side) -> be.getFluidHandler()
+        );
+
+        event.registerBlockEntity(
                 SCCapabilities.EU_BLOCK,
                 SCContent4.MACHINE_BE.get(),
                 (be, side) -> be

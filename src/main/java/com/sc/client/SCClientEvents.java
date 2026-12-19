@@ -2,6 +2,7 @@ package com.sc.client;
 
 import com.sc.SiliconAgeMod;
 import com.sc.client.gui.ConduitBundleScreen;
+import com.sc.client.gui.CreativeFluidGeneratorScreen;
 import com.sc.client.gui.CrusherScreen;
 import com.sc.client.gui.EnergyBankScreen;
 import com.sc.client.gui.EnergyConverterScreen;
@@ -78,6 +79,11 @@ public final class SCClientEvents {
         event.register(
                 SCContent3.CONDUIT_BUNDLE_MENU.get(),
                 ConduitBundleScreen::new
+        );
+
+        event.register(
+                SCContent3.CREATIVE_FLUID_GENERATOR_MENU.get(),
+                CreativeFluidGeneratorScreen::new
         );
 
         event.register(

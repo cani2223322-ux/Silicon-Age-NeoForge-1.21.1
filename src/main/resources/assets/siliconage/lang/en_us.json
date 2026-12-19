@@ -10579,6 +10579,7 @@
   "block.siliconage.water_intake": "Water Intake",
   "block.siliconage.water_pump": "Electric Water Pump (LV)",
   "block.siliconage.disposal_tank": "Disposal Tank",
+  "block.siliconage.creative_fluid_generator": "Creative Fluid & Gas Generator",
   "item.siliconage.fluid_filter": "Fluid Filter",
   "item.siliconage.quarry_module_pick": "Quarry Module: Pickaxe",
   "block.siliconage.hevea_log": "Hevea Log",

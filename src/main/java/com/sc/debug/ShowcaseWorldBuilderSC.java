@@ -386,6 +386,7 @@ public final class ShowcaseWorldBuilderSC {
         map.get(Tier.HV).add(SCContent2.ENERGY_CONVERTER.get());
         map.get(Tier.XV).add(SCContent5.REPLICATOR.get());
         map.get(Tier.XV).add(SCContent2.QUANTUM_TRANSLATOR.get());
+        map.get(Tier.XV).add(SCContent3.CREATIVE_FLUID_GENERATOR.get());
         map.get(Tier.SV).add(SCContent7.SINGULAR_STATION.get());
         map.get(Tier.SV).add(SCContent7.GRAV_STABILISER.get());
 

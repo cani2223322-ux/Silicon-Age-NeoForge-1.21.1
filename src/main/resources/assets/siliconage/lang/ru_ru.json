@@ -10579,6 +10579,7 @@
   "block.siliconage.water_intake": "Водозабор",
   "block.siliconage.water_pump": "Электропомпа (LV)",
   "block.siliconage.disposal_tank": "Утилизационный бак",
+  "block.siliconage.creative_fluid_generator": "Творческий генератор жидкостей и газов",
   "item.siliconage.fluid_filter": "Фильтр жидкостей",
   "item.siliconage.quarry_module_pick": "Модуль карьера: кирка",
   "block.siliconage.hevea_log": "Бревно гевеи",

@@ -1,6 +1,7 @@
 package com.sc.init;
 
 import com.sc.block.BlockConduitBundleSC;
+import com.sc.block.BlockCreativeFluidGeneratorSC;
 import com.sc.block.BlockDisposalTankSC;
 import com.sc.block.BlockItemTubeSC;
 import com.sc.block.BlockPipeSC;
@@ -8,6 +9,7 @@ import com.sc.block.BlockTankSC;
 import com.sc.block.BlockTankSC.TankTier;
 import com.sc.block.BlockWaterIntakeSC;
 import com.sc.blockentity.BlockEntityConduitBundleSC;
+import com.sc.blockentity.BlockEntityCreativeFluidGeneratorSC;
 import com.sc.blockentity.BlockEntityDisposalTankSC;
 import com.sc.blockentity.BlockEntityItemTubeSC;
 import com.sc.blockentity.BlockEntityPipeSC;
@@ -17,6 +19,7 @@ import com.sc.item.ItemItemFilterSC;
 import com.sc.item.ItemTubeSpeedSC;
 import com.sc.logistics.PipeType;
 import com.sc.menu.ConduitBundleMenu;
+import com.sc.menu.CreativeFluidGeneratorMenu;
 import com.sc.recipe.TankUpgradeRecipe;
 import com.sc.registry.SCBookLinks;
 import com.sc.registry.SCRegistries;
@@ -133,6 +136,30 @@ public final class SCContent3 {
                     "logistics.disposal_tank"
             );
 
+    public static final DeferredBlock<BlockCreativeFluidGeneratorSC> CREATIVE_FLUID_GENERATOR =
+            registerBlock(
+                    "creative_fluid_generator",
+                    () -> new BlockCreativeFluidGeneratorSC(
+                            () -> SCContent3.CREATIVE_FLUID_GENERATOR_BE.get(),
+                            (sp, be) -> sp.openMenu(
+                                    new SimpleMenuProvider(
+                                            (id, inv, p) -> new CreativeFluidGeneratorMenu(
+                                                    SCContent3.CREATIVE_FLUID_GENERATOR_MENU.get(),
+                                                    id, inv, be
+                                            ),
+                                            be.getBlockState().getBlock().getName()
+                                    ),
+                                    be.getBlockPos()
+                            ),
+                            BlockBehaviour.Properties.of()
+                                    .strength(4.0F, 12.0F)
+                                    .sound(SoundType.METAL)
+                                    .requiresCorrectToolForDrops()
+                                    .lightLevel(st -> st.getValue(BlockCreativeFluidGeneratorSC.LIT) ? 12 : 0)
+                    ),
+                    "logistics.creative_fluid_generator"
+            );
+
     // -------------------------------------------------------------------------
     // Filters & Tube Speed Upgrade
     // -------------------------------------------------------------------------
@@ -231,12 +258,35 @@ public final class SCContent3 {
                     ).build(null)
             );
 
+    public static final DeferredHolder<
+            BlockEntityType<?>, BlockEntityType<BlockEntityCreativeFluidGeneratorSC>>
+            CREATIVE_FLUID_GENERATOR_BE = SCRegistries.BLOCK_ENTITIES.register(
+                    "creative_fluid_generator",
+                    () -> BlockEntityType.Builder.of(
+                            (pos, state) -> new BlockEntityCreativeFluidGeneratorSC(
+                                    SCContent3.CREATIVE_FLUID_GENERATOR_BE.get(), pos, state
+                            ),
+                            CREATIVE_FLUID_GENERATOR.get()
+                    ).build(null)
+            );
+
     public static final DeferredHolder<MenuType<?>, MenuType<ConduitBundleMenu>>
             CONDUIT_BUNDLE_MENU = SCRegistries.MENUS.register(
                     "conduit_bundle",
                     () -> IMenuTypeExtension.create(
                             (id, inv, buf) -> new ConduitBundleMenu(
                                     SCContent3.CONDUIT_BUNDLE_MENU.get(),
+                                    id, inv, buf
+                            )
+                    )
+            );
+
+    public static final DeferredHolder<MenuType<?>, MenuType<CreativeFluidGeneratorMenu>>
+            CREATIVE_FLUID_GENERATOR_MENU = SCRegistries.MENUS.register(
+                    "creative_fluid_generator",
+                    () -> IMenuTypeExtension.create(
+                            (id, inv, buf) -> new CreativeFluidGeneratorMenu(
+                                    SCContent3.CREATIVE_FLUID_GENERATOR_MENU.get(),
                                     id, inv, buf
                             )
                     )
