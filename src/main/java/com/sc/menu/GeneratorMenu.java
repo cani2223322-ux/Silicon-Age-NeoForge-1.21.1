@@ -34,11 +34,14 @@ public class GeneratorMenu extends AbstractContainerMenu
     public static final int BTN_CREATIVE_TIER = 15;
     public static final int BTN_XV_SOFT_STOP = 16;
     public static final int BTN_XV_TAB = 17;
+    public static final int BTN_SING_ACTION = 18;
 
-    // Tokamak XV (316x264) tabbed console slot coordinates
+    // Tokamak XV & Singular Reactor (316x264) tabbed console slot coordinates
     public static final int XV_SLOT_D_X = 206;
     public static final int XV_SLOT_B_X = 244;
     public static final int XV_SLOT_Y = 126;
+    public static final int SING_SLOT_CAP_X = 204;
+    public static final int SING_SLOT_CAP_Y = 132;
     public static final int XV_INV_X = 12;
     public static final int XV_INV_Y = 186;
     public static final int XV_HOTBAR_Y = 242;
@@ -51,7 +54,7 @@ public class GeneratorMenu extends AbstractContainerMenu
     private static final int HOTBAR_START = 34;
     private static final int PLAYER_END = 43;
 
-    private static final int STATE_SIZE = 50;
+    private static final int STATE_SIZE = 56;
     private static final int TANK_COUNT = 3;
     private static final double MAX_DISTANCE_SQR = 64.0D;
 
@@ -146,6 +149,8 @@ public class GeneratorMenu extends AbstractContainerMenu
 
         boolean creative = initialType == GeneratorType.CREATIVE;
         boolean tokamakXv = initialType == GeneratorType.TOKAMAK_XV;
+        boolean singular = initialType == GeneratorType.SINGULAR_REACTOR;
+        boolean wideReactor = tokamakXv || singular;
         if (initialType == GeneratorType.COMBUSTION
                 || initialType.kind() == GeneratorType.Kind.PASSIVE
                 || initialType.kind() == GeneratorType.Kind.WATER
@@ -184,6 +189,10 @@ public class GeneratorMenu extends AbstractContainerMenu
             addMachineSlot(items, 0, XV_SLOT_D_X, XV_SLOT_Y, true);
             addMachineSlot(items, 1, XV_SLOT_B_X, XV_SLOT_Y, true);
             addMachineSlot(items, 2, SCMenuLayout.Q_BATTERY_X, SCMenuLayout.Q_BATTERY_Y, false);
+        } else if (singular) {
+            addMachineSlot(items, 0, SING_SLOT_CAP_X, SING_SLOT_CAP_Y, true);
+            addMachineSlot(items, 1, -2000, -2000, false);
+            addMachineSlot(items, 2, SCMenuLayout.Q_BATTERY_X, SCMenuLayout.Q_BATTERY_Y, false);
         } else {
             addMachineSlot(items, 0, 46, 40, false);
             addMachineSlot(items, 1, 46, 62, false);
@@ -198,22 +207,22 @@ public class GeneratorMenu extends AbstractContainerMenu
             syncedState[15] = 100L;
             syncedState[19] = 600L;
             syncedState[21] = -1L;
-            syncedState[22] = 1000L;
+            syncedState[22] = tokamakXv ? 1000L : 0L;
             syncedState[41] = initialType.ignitionThreshold();
             for (int w = 42; w < 50; w++) syncedState[w] = -1L;
         }
 
         for (int i = 0; i < 4; i++) {
-            int ux = tokamakXv ? XV_UPG_X + (i % 2) * 20 : (creative ? -2000 : SCMenuLayout.UPG_X + i * 18);
-            int uy = tokamakXv ? XV_UPG_Y + (i / 2) * 20 : (creative ? -2000 : SCMenuLayout.UPG_Y);
+            int ux = wideReactor ? XV_UPG_X + (i % 2) * 20 : (creative ? -2000 : SCMenuLayout.UPG_X + i * 18);
+            int uy = wideReactor ? XV_UPG_Y + (i / 2) * 20 : (creative ? -2000 : SCMenuLayout.UPG_Y);
             addMachineSlot(upgrades, i, ux, uy, false);
         }
 
         SCMenuLayout.addPlayerInventory(
                 playerInv,
-                tokamakXv ? XV_INV_X : SCMenuLayout.INV_X,
-                tokamakXv ? XV_INV_Y : SCMenuLayout.INV_Y,
-                tokamakXv ? XV_HOTBAR_Y : SCMenuLayout.HOTBAR_Y,
+                wideReactor ? XV_INV_X : SCMenuLayout.INV_X,
+                wideReactor ? XV_INV_Y : SCMenuLayout.INV_Y,
+                wideReactor ? XV_HOTBAR_Y : SCMenuLayout.HOTBAR_Y,
                 this::addSlot
         );
     }
@@ -272,38 +281,92 @@ public class GeneratorMenu extends AbstractContainerMenu
         s[19] = g.runningHeat(600);
         s[20] = (g.isCoolingDown() ? 1L : 0L) | (g.hasRadShielding() ? 2L : 0L);
         s[21] = adjLine != null ? adjLine.ordinal() : -1L;
-        // Tokamak XV telemetry (indices 22..49)
-        s[22] = Math.round(g.getXvStability() * 10.0F);
-        s[23] = (g.getXvEvent() & 3L)
-                | (g.isXvHeShort() ? 4L : 0L)
-                | (g.isXvH2Short() ? 8L : 0L)
-                | (g.isXvSvOut() ? 16L : 0L)
-                | (g.isXvPermitted() ? 32L : 0L)
-                | ((long) g.getXvBurstTicks() << 8);
-        s[24] = g.getXvCoilMask() & 0xFFFFFFL;
-        s[25] = (g.getXvWallMask() & 0xFFFFFFL) | ((long) (g.getXvPortMask() & 0xFFFFFF) << 24);
-        s[26] = g.getXvCapTop();
-        s[27] = g.getXvCapBottom();
-        s[28] = (g.getXvCapMissing() & 0xFFFL)
-                | ((long) (g.getXvPortTanks() & 0x3F) << 12)
-                | ((long) (g.getXvPortStores() & 0x3F) << 18)
-                | ((long) (g.getXvWeakStores() & 0x3F) << 24)
-                | ((long) (g.getXvDataPorts() & 0x3F) << 30);
-        s[29] = (g.getXvPortLabelWord(0) & 0xFFFFFFL) | ((long) (g.getXvPortLabelWord(1) & 0xFFFFFF) << 24);
-        s[30] = g.getXvPortLabelWord(2) & 0xFFFFFFL;
-        s[31] = g.getXvPortFluid(0);
-        s[32] = g.getXvPortFluid(1);
-        s[33] = g.getXvPortFluid(2);
-        s[34] = g.getXvPortFluid(3);
-        s[35] = g.getXvPortCap(0);
-        s[36] = g.getXvPortCap(1);
-        s[37] = g.getXvPortCap(2);
-        s[38] = g.getXvPortCap(3);
-        s[39] = g.getXvStoresHave();
-        s[40] = g.getXvStoresMax();
-        s[41] = g.getEffectiveIgnitionThreshold();
-        for (int w = 0; w < 8; w++) {
-            s[42 + w] = g.getXvStabHistoryWord(w);
+        if (g.getGeneratorType() == GeneratorType.SINGULAR_REACTOR) {
+            var st = g.getSingularState();
+            s[22] = (st.phase & 0xFL)
+                    | ((long) (st.event & 0xFL) << 4)
+                    | ((long) (st.feedMode & 0x3L) << 8)
+                    | (st.auto ? (1L << 10) : 0L)
+                    | (st.heShort ? (1L << 11) : 0L)
+                    | (st.dShort ? (1L << 12) : 0L)
+                    | (st.noCapsule ? (1L << 13) : 0L)
+                    | (st.permitted ? (1L << 14) : 0L)
+                    | ((long) (st.phaseTicks & 0xFFFFF) << 16)
+                    | ((long) (st.burstTicks & 0xFFFFF) << 36);
+            s[23] = (Math.clamp(Math.round(st.mass * 10_000.0D), 0L, 10_000L) & 0xFFFFL)
+                    | ((Math.clamp(Math.round(st.containment * 10.0F), 0L, 1_000L) & 0xFFFFL) << 16)
+                    | ((Math.clamp(Math.round(st.capsuleLeft * 10_000.0D), 0L, 10_000L) & 0xFFFFL) << 32);
+            s[24] = (st.coilMask & 0xFFFFL)
+                    | ((long) (st.capMissing & 0xFFFL) << 16)
+                    | ((long) (st.portTanks & 0x3FL) << 28)
+                    | ((long) (st.portStores & 0x3FL) << 34)
+                    | ((long) (st.weakStores & 0x3FL) << 40)
+                    | ((long) (st.dataPorts & 0x3FL) << 46)
+                    | ((long) (st.capsulePorts & 0x3FL) << 52)
+                    | ((long) (st.smPorts & 0x3FL) << 58);
+            s[25] = (st.wallMask[0] & 0xFFFFFFL) | ((long) (st.portMask[0] & 0xFFFFFF) << 24);
+            s[26] = (st.wallMask[1] & 0xFFFFFFL) | ((long) (st.portMask[1] & 0xFFFFFF) << 24);
+            s[27] = (st.wallMask[2] & 0xFFFFFFL) | ((long) (st.portMask[2] & 0xFFFFFF) << 24);
+            s[28] = (st.junkMask[0] & 0x1FFFFFFL) | ((long) (st.junkMask[1] & 0x1FFFFFF) << 25);
+            s[29] = st.junkMask[2] & 0x1FFFFFFL;
+            s[30] = st.capTop;
+            s[31] = st.capBottom;
+            s[32] = st.portFluid[0];
+            s[33] = st.portFluid[1];
+            s[34] = st.portFluid[2];
+            s[35] = st.portCap[0];
+            s[36] = st.portCap[1];
+            s[37] = st.portCap[2];
+            s[38] = st.storesHave;
+            s[39] = st.storesMax;
+            s[40] = g.getOutputTank().getFluidAmount();
+            s[41] = com.sc.blockentity.SingularReactorStateSC.IGNITION_EU;
+            for (int w = 0; w < 8; w++) {
+                s[42 + w] = st.getMassHistoryWord(w);
+            }
+            // Pack 72 wall labels (3 bits each -> 18 per long across s[50..53])
+            for (int w = 0; w < 4; w++) {
+                long packed = 0L;
+                for (int k = 0; k < 18; k++) {
+                    int idx = w * 18 + k;
+                    packed |= ((long) (st.wallLabels[idx] & 7)) << (k * 3);
+                }
+                s[50 + w] = packed;
+            }
+        } else {
+            // Tokamak XV telemetry (indices 22..49)
+            s[22] = Math.round(g.getXvStability() * 10.0F);
+            s[23] = (g.getXvEvent() & 3L)
+                    | (g.isXvHeShort() ? 4L : 0L)
+                    | (g.isXvH2Short() ? 8L : 0L)
+                    | (g.isXvSvOut() ? 16L : 0L)
+                    | (g.isXvPermitted() ? 32L : 0L)
+                    | ((long) g.getXvBurstTicks() << 8);
+            s[24] = g.getXvCoilMask() & 0xFFFFFFL;
+            s[25] = (g.getXvWallMask() & 0xFFFFFFL) | ((long) (g.getXvPortMask() & 0xFFFFFF) << 24);
+            s[26] = g.getXvCapTop();
+            s[27] = g.getXvCapBottom();
+            s[28] = (g.getXvCapMissing() & 0xFFFL)
+                    | ((long) (g.getXvPortTanks() & 0x3F) << 12)
+                    | ((long) (g.getXvPortStores() & 0x3F) << 18)
+                    | ((long) (g.getXvWeakStores() & 0x3F) << 24)
+                    | ((long) (g.getXvDataPorts() & 0x3F) << 30);
+            s[29] = (g.getXvPortLabelWord(0) & 0xFFFFFFL) | ((long) (g.getXvPortLabelWord(1) & 0xFFFFFF) << 24);
+            s[30] = g.getXvPortLabelWord(2) & 0xFFFFFFL;
+            s[31] = g.getXvPortFluid(0);
+            s[32] = g.getXvPortFluid(1);
+            s[33] = g.getXvPortFluid(2);
+            s[34] = g.getXvPortFluid(3);
+            s[35] = g.getXvPortCap(0);
+            s[36] = g.getXvPortCap(1);
+            s[37] = g.getXvPortCap(2);
+            s[38] = g.getXvPortCap(3);
+            s[39] = g.getXvStoresHave();
+            s[40] = g.getXvStoresMax();
+            s[41] = g.getEffectiveIgnitionThreshold();
+            for (int w = 0; w < 8; w++) {
+                s[42 + w] = g.getXvStabHistoryWord(w);
+            }
         }
     }
 
@@ -515,6 +578,59 @@ public class GeneratorMenu extends AbstractContainerMenu
         return b == 0xFF ? -1 : b;
     }
 
+    // ---- Singular Reactor SV synced getters ----
+    public int getSyncedSingPhase() { return (int) (syncedState[22] & 0xFL); }
+    public int getSyncedSingEvent() { return (int) ((syncedState[22] >>> 4) & 0xFL); }
+    public int getSyncedSingFeedMode() { return (int) ((syncedState[22] >>> 8) & 0x3L); }
+    public boolean isSyncedSingAuto() { return (syncedState[22] & (1L << 10)) != 0L; }
+    public boolean isSyncedSingHeShort() { return (syncedState[22] & (1L << 11)) != 0L; }
+    public boolean isSyncedSingDShort() { return (syncedState[22] & (1L << 12)) != 0L; }
+    public boolean isSyncedSingNoCapsule() { return (syncedState[22] & (1L << 13)) != 0L; }
+    public boolean isSyncedSingPermitted() { return (syncedState[22] & (1L << 14)) != 0L; }
+    public int getSyncedSingPhaseTicks() { return (int) ((syncedState[22] >>> 16) & 0xFFFFFL); }
+    public int getSyncedSingBurstTicks() { return (int) ((syncedState[22] >>> 36) & 0xFFFFFL); }
+    public double getSyncedSingMass() { return (syncedState[23] & 0xFFFFL) / 10_000.0D; }
+    public float getSyncedSingContainment() { return ((syncedState[23] >>> 16) & 0xFFFFL) / 10.0F; }
+    public double getSyncedSingCapsuleLeft() { return ((syncedState[23] >>> 32) & 0xFFFFL) / 10_000.0D; }
+    public int getSyncedSingCoilMask() { return (int) (syncedState[24] & 0xFFFFL); }
+    public int getSyncedSingCapMissing() { return (int) ((syncedState[24] >>> 16) & 0xFFFL); }
+    public int getSyncedSingPortTanks() { return (int) ((syncedState[24] >>> 28) & 0x3FL); }
+    public int getSyncedSingPortStores() { return (int) ((syncedState[24] >>> 34) & 0x3FL); }
+    public int getSyncedSingWeakStores() { return (int) ((syncedState[24] >>> 40) & 0x3FL); }
+    public int getSyncedSingDataPorts() { return (int) ((syncedState[24] >>> 46) & 0x3FL); }
+    public int getSyncedSingCapsulePorts() { return (int) ((syncedState[24] >>> 52) & 0x3FL); }
+    public int getSyncedSingSmPorts() { return (int) ((syncedState[24] >>> 58) & 0x3FL); }
+    public int getSyncedSingWallMask(int layer0to2) {
+        return layer0to2 >= 0 && layer0to2 < 3 ? (int) (syncedState[25 + layer0to2] & 0xFFFFFFL) : 0;
+    }
+    public int getSyncedSingPortMask(int layer0to2) {
+        return layer0to2 >= 0 && layer0to2 < 3 ? (int) ((syncedState[25 + layer0to2] >>> 24) & 0xFFFFFFL) : 0;
+    }
+    public int getSyncedSingJunkMask(int layer0to2) {
+        return switch (layer0to2) {
+            case 0 -> (int) (syncedState[28] & 0x1FFFFFFL);
+            case 1 -> (int) ((syncedState[28] >>> 25) & 0x1FFFFFFL);
+            case 2 -> (int) (syncedState[29] & 0x1FFFFFFL);
+            default -> 0;
+        };
+    }
+    public long getSyncedSingCapTop() { return syncedState[30]; }
+    public long getSyncedSingCapBottom() { return syncedState[31]; }
+    public int getSyncedSingPortFluid(int gasIdx) {
+        return gasIdx >= 0 && gasIdx < 3 ? (int) Math.max(0L, syncedState[32 + gasIdx]) : 0;
+    }
+    public int getSyncedSingPortCap(int gasIdx) {
+        return gasIdx >= 0 && gasIdx < 3 ? (int) Math.max(0L, syncedState[35 + gasIdx]) : 0;
+    }
+    public long getSyncedSingStoresHave() { return Math.max(0L, syncedState[38]); }
+    public long getSyncedSingStoresMax() { return Math.max(0L, syncedState[39]); }
+    public int getSyncedSingSmStored() { return (int) Math.max(0L, syncedState[40]); }
+    public int getSyncedSingWallLabel(int cell0to71) {
+        if (cell0to71 < 0 || cell0to71 >= 72) return 0;
+        long w = syncedState[50 + (cell0to71 / 18)];
+        return (int) ((w >>> ((cell0to71 % 18) * 3)) & 7L);
+    }
+
     private Tier syncedTier(int index) {
         long ordinal = syncedState[index];
 
@@ -565,7 +681,7 @@ public class GeneratorMenu extends AbstractContainerMenu
                 || player.isSpectator()
                 || !player.mayBuild()
                 || !player.level().mayInteract(player, this.pos)
-                || (buttonId != BTN_CREATIVE_TIER && buttonId != BTN_XV_TAB && arg != 0)) {
+                || (buttonId != BTN_CREATIVE_TIER && buttonId != BTN_XV_TAB && buttonId != BTN_SING_ACTION && arg != 0)) {
             return;
         }
 
@@ -611,11 +727,19 @@ public class GeneratorMenu extends AbstractContainerMenu
             }
 
             case BTN_XV_TAB -> {
-                if (generator.getGeneratorType() != GeneratorType.TOKAMAK_XV) {
+                if (generator.getGeneratorType() != GeneratorType.TOKAMAK_XV
+                        && generator.getGeneratorType() != GeneratorType.SINGULAR_REACTOR) {
                     return;
                 }
                 setXvActiveTab(arg);
                 return;
+            }
+
+            case BTN_SING_ACTION -> {
+                if (generator.getGeneratorType() != GeneratorType.SINGULAR_REACTOR) {
+                    return;
+                }
+                generator.handleSingularAction(arg);
             }
 
             default -> {

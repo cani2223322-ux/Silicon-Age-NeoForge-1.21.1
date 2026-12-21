@@ -55,8 +55,13 @@ public final class MultiblockReactorsSC {
             "liquid_helium", "hydrogen", "argon", "deuterium"
     };
 
+    private static final String[] SING_GAS_PATHS = {
+            "liquid_helium", "deuterium", "argon"
+    };
+
     private static final class Walls {
         final List<BlockEntityTankSC> tanks = new ArrayList<>(8);
+        final List<BlockEntityTankSC> smTanks = new ArrayList<>(4);
         final List<BlockEntityEnergyStorageSC> storages = new ArrayList<>(4);
         final List<DataPortBlockEntity> dataPorts = new ArrayList<>(4);
         final List<CapsulePortBlockEntity> capsulePorts = new ArrayList<>(4);
@@ -70,6 +75,7 @@ public final class MultiblockReactorsSC {
         BlockEntityGeneratorSC.singularReactorTicker = MultiblockReactorsSC::tickSingular;
         BlockEntityGeneratorSC.tokamakXvTicker = MultiblockReactorsSC::tickTokamakXv;
         BlockEntityGeneratorSC.tokamakXvManualStopper = MultiblockReactorsSC::manualSoftStopXv;
+        BlockEntityGeneratorSC.singularActionHandler = MultiblockReactorsSC::handleSingularAction;
     }
 
     private static boolean part(BlockState state, PartKind kind) {
@@ -178,77 +184,8 @@ public final class MultiblockReactorsSC {
             return validateTokamakXv(level, gen);
         }
 
-        boolean singular = type == GeneratorType.SINGULAR_REACTOR;
-        if (!singular) return true;
-        if (!level.isAreaLoaded(c, 3)) return false;
-
-        int height = 2;
-        boolean lit = gen.isIgnited() && gen.isEffectivePowerOn();
-        boolean permitted = true;
-        Walls walls = new Walls();
-
-        for (int y = -height; y <= height; y++) {
-            for (int x = -3; x <= 3; x++) {
-                for (int z = -3; z <= 3; z++) {
-                    if (x == 0 && y == 0 && z == 0) continue;
-
-                    BlockPos p = c.offset(x, y, z);
-                    BlockState state = level.getBlockState(p);
-                    int distance = Math.max(Math.abs(x), Math.abs(z));
-                    boolean cap = Math.abs(y) == height;
-
-                    if (cap || distance == 3) {
-                        if (isLeadShell(level, p)) {
-                            if (part(state, PartKind.DATA_PORT)) {
-                                if (!(level.getBlockEntity(p)
-                                        instanceof DataPortBlockEntity port)) return false;
-                                walls.dataPorts.add(port);
-                                if (!gen.isIgnited()
-                                        && port.getMode() == DataPortBlockEntity.MODE_PERMIT
-                                        && !level.hasNeighborSignal(p)) permitted = false;
-                            }
-                            continue;
-                        }
-                        if (cap) return false;
-
-                        var be = level.getBlockEntity(p);
-                        if (part(state, PartKind.CAPSULE_PORT)
-                                && be instanceof CapsulePortBlockEntity port) {
-                            walls.capsulePorts.add(port);
-                        } else if (be instanceof BlockEntityTankSC tank) {
-                            if (walls.tanks.size() >= 8) return false;
-                            walls.tanks.add(tank);
-                        } else if (be instanceof BlockEntityEnergyStorageSC storage
-                                && validStorage(storage)) {
-                            if (walls.storages.size() >= 4) return false;
-                            walls.storages.add(storage);
-                        } else {
-                            return false;
-                        }
-                        continue;
-                    }
-
-                    if (Math.abs(y) == 1 && distance == 1) {
-                        if (!part(state, PartKind.GRAVITY_COIL)) return false;
-                        walls.gravityCoils.add(p);
-                    } else if (!state.isAir()) {
-                        return false;
-                    }
-                }
-            }
-        }
-
-        if (!permitted) return false;
-        if (!level.isClientSide) {
-            for (var dp : walls.dataPorts) dp.bind(c);
-            for (var cp : walls.capsulePorts) cp.bind(c);
-            for (var gp : walls.gravityCoils) {
-                BlockState gs = level.getBlockState(gp);
-                if (gs.hasProperty(BlockReactorPartSC.LIT)
-                        && gs.getValue(BlockReactorPartSC.LIT) != lit) {
-                    level.setBlock(gp, gs.setValue(BlockReactorPartSC.LIT, lit), 3);
-                }
-            }
+        if (type == GeneratorType.SINGULAR_REACTOR) {
+            return validateSingular(level, gen);
         }
         return true;
     }
@@ -698,116 +635,571 @@ public final class MultiblockReactorsSC {
 
     // ------------------------------------------------------------------ #9 Singular Reactor (SV, 7x5x7)
 
-    private static Walls singularWalls(ServerLevel level, BlockPos c) {
+    private static int singGasIndexOf(FluidStack fs) {
+        if (fs == null || fs.isEmpty()) return -1;
+        String path = BuiltInRegistries.FLUID.getKey(fs.getFluid()).getPath();
+        for (int i = 0; i < SING_GAS_PATHS.length; i++) {
+            if (SING_GAS_PATHS[i].equals(path)) return i;
+        }
+        return -1;
+    }
+
+    private static int singGasIndexByName(String path) {
+        if (path == null) return -1;
+        for (int i = 0; i < SING_GAS_PATHS.length; i++) {
+            if (SING_GAS_PATHS[i].equals(path)) return i;
+        }
+        return -1;
+    }
+
+    private static Walls scanSingularWalls(Level level, BlockPos c, BlockEntityGeneratorSC gen) {
+        SingularReactorStateSC st = gen.getSingularState();
         Walls walls = new Walls();
-        for (int y = -1; y <= 1; y++) {
-            for (int x = -3; x <= 3; x++) {
-                for (int z = -3; z <= 3; z++) {
-                    if (Math.abs(x) != 3 && Math.abs(z) != 3) continue;
-                    var be = level.getBlockEntity(c.offset(x, y, z));
-                    if (be instanceof BlockEntityTankSC tank && walls.tanks.size() < 8) {
-                        walls.tanks.add(tank);
-                    } else if (be instanceof BlockEntityEnergyStorageSC storage
-                            && walls.storages.size() < 4 && validStorage(storage)) {
-                        walls.storages.add(storage);
+        int coilMask = 0;
+        int[] wl = new int[3];
+        int[] pm = new int[3];
+        int[] jk = new int[3];
+        long capTop = 0L, capBottom = 0L;
+        int capMissing = 0, weakStores = 0;
+        boolean permitted = true;
+        int[] pFluid = new int[3];
+        int[] pCap = new int[3];
+        long storesHave = 0L, storesMax = 0L;
+
+        // Caps: floor (y=-2) & roof (y=+2), 7x7 = 49 blocks each
+        for (int dz = -3; dz <= 3; dz++) {
+            for (int dx = -3; dx <= 3; dx++) {
+                int bit = (dz + 3) * 7 + (dx + 3);
+                BlockPos pt = c.offset(dx, 2, dz);
+                if (isLeadShell(level, pt)) {
+                    capTop |= (1L << bit);
+                    if (part(level.getBlockState(pt), PartKind.DATA_PORT)
+                            && level.getBlockEntity(pt) instanceof DataPortBlockEntity dp) {
+                        walls.dataPorts.add(dp);
+                        if (!st.hasHole() && dp.getMode() == DataPortBlockEntity.MODE_PERMIT
+                                && !level.hasNeighborSignal(pt)) permitted = false;
+                    }
+                } else {
+                    capMissing++;
+                }
+
+                BlockPos pb = c.offset(dx, -2, dz);
+                if (isLeadShell(level, pb)) {
+                    capBottom |= (1L << bit);
+                    if (part(level.getBlockState(pb), PartKind.DATA_PORT)
+                            && level.getBlockEntity(pb) instanceof DataPortBlockEntity dp) {
+                        walls.dataPorts.add(dp);
+                        if (!st.hasHole() && dp.getMode() == DataPortBlockEntity.MODE_PERMIT
+                                && !level.hasNeighborSignal(pb)) permitted = false;
+                    }
+                } else {
+                    capMissing++;
+                }
+            }
+        }
+
+        // Three interior & wall layers: l=0 (y=-1), l=1 (y=0), l=2 (y=+1)
+        for (int l = 0; l < 3; l++) {
+            int dy = l - 1;
+            for (int dz = -3; dz <= 3; dz++) {
+                for (int dx = -3; dx <= 3; dx++) {
+                    int role = SingularReactorStateSC.cellRole(dx, dy, dz);
+                    if (role == 4) continue;
+                    BlockPos p = c.offset(dx, dy, dz);
+                    BlockState state = level.getBlockState(p);
+                    if (role == 2) {
+                        if (part(state, PartKind.GRAVITY_COIL)) {
+                            coilMask |= (1 << (SingularReactorStateSC.ringIndex(dx, dz) + (dy > 0 ? 8 : 0)));
+                            walls.gravityCoils.add(p);
+                        }
+                        continue;
+                    }
+                    if (role == 3) {
+                        if (!state.isAir()) {
+                            jk[l] |= (1 << ((dz + 2) * 5 + (dx + 2)));
+                        }
+                        continue;
+                    }
+
+                    int wi = wallIndex(dx, dz);
+                    int cell = l * 24 + wi;
+                    st.wallLabels[cell] = SingularReactorStateSC.LABEL_NONE;
+                    if (isLeadShell(level, p)) {
+                        wl[l] |= (1 << wi);
+                        st.portMem[cell] = null;
+                        if (part(state, PartKind.DATA_PORT)
+                                && level.getBlockEntity(p) instanceof DataPortBlockEntity dp) {
+                            walls.dataPorts.add(dp);
+                            if (!st.hasHole() && dp.getMode() == DataPortBlockEntity.MODE_PERMIT
+                                    && !level.hasNeighborSignal(p)) permitted = false;
+                        }
+                    } else {
+                        var be = level.getBlockEntity(p);
+                        if (part(state, PartKind.CAPSULE_PORT) && be instanceof CapsulePortBlockEntity cp) {
+                            wl[l] |= (1 << wi);
+                            pm[l] |= (1 << wi);
+                            st.portMem[cell] = null;
+                            st.wallLabels[cell] = SingularReactorStateSC.LABEL_CAPSULE;
+                            walls.capsulePorts.add(cp);
+                        } else if (be instanceof BlockEntityTankSC tank) {
+                            if (walls.tanks.size() < 8) {
+                                walls.tanks.add(tank);
+                                wl[l] |= (1 << wi);
+                                pm[l] |= (1 << wi);
+                                FluidStack fs = tank.getTank().getFluid();
+                                String path = fs.isEmpty() ? null : BuiltInRegistries.FLUID.getKey(fs.getFluid()).getPath();
+                                if (path != null) st.portMem[cell] = path;
+                                String memPath = st.portMem[cell];
+                                if ("singular_matter".equals(memPath)) {
+                                    walls.smTanks.add(tank);
+                                    st.wallLabels[cell] = SingularReactorStateSC.LABEL_OTHER;
+                                } else {
+                                    int gi = singGasIndexOf(fs);
+                                    if (gi >= 0) {
+                                        pFluid[gi] += fs.getAmount();
+                                        pCap[gi] += tank.getTank().getCapacity();
+                                        st.wallLabels[cell] = SingularReactorStateSC.LABEL_HE + gi;
+                                    } else if (fs.isEmpty()) {
+                                        int rem = singGasIndexByName(memPath);
+                                        if (rem >= 0) {
+                                            pCap[rem] += tank.getTank().getCapacity();
+                                            st.wallLabels[cell] = SingularReactorStateSC.LABEL_HE + rem;
+                                        } else {
+                                            st.wallLabels[cell] = SingularReactorStateSC.LABEL_FREE;
+                                        }
+                                    } else {
+                                        st.wallLabels[cell] = SingularReactorStateSC.LABEL_OTHER;
+                                    }
+                                }
+                            }
+                        } else if (be instanceof BlockEntityEnergyStorageSC storage) {
+                            st.portMem[cell] = null;
+                            if (validStorage(storage)) {
+                                if (walls.storages.size() < 4) {
+                                    walls.storages.add(storage);
+                                    wl[l] |= (1 << wi);
+                                    pm[l] |= (1 << wi);
+                                    st.wallLabels[cell] = SingularReactorStateSC.LABEL_STORE;
+                                    storesHave += storage.getEnergyStored();
+                                    storesMax += storage.getMaxEnergyStored();
+                                }
+                            } else {
+                                weakStores++;
+                            }
+                        } else {
+                            st.portMem[cell] = null;
+                        }
                     }
                 }
             }
         }
+
+        st.coilMask = coilMask;
+        System.arraycopy(wl, 0, st.wallMask, 0, 3);
+        System.arraycopy(pm, 0, st.portMask, 0, 3);
+        System.arraycopy(jk, 0, st.junkMask, 0, 3);
+        st.capTop = capTop;
+        st.capBottom = capBottom;
+        st.capMissing = capMissing;
+        st.portTanks = walls.tanks.size();
+        st.portStores = walls.storages.size();
+        st.weakStores = weakStores;
+        st.dataPorts = walls.dataPorts.size();
+        st.capsulePorts = walls.capsulePorts.size();
+        st.smPorts = walls.smTanks.size();
+        st.permitted = permitted;
+        System.arraycopy(pFluid, 0, st.portFluid, 0, 3);
+        System.arraycopy(pCap, 0, st.portCap, 0, 3);
+        st.storesHave = storesHave;
+        st.storesMax = storesMax;
         return walls;
     }
 
-    private static void pushEnergy(BlockEntityGeneratorSC gen,
-                                   List<BlockEntityEnergyStorageSC> storages) {
-        int voltage = gen.outputTier().getVoltage();
-        for (var storage : storages) {
-            long send = Math.min(gen.energyStored, (long) voltage);
-            if (send <= 0) break;
-            long accepted = storage.receiveEnergy(null, voltage, send, false);
-            if (accepted > 0) gen.consumeEnergyInternal(Math.min(send, accepted));
+    private static boolean validateSingular(Level level, BlockEntityGeneratorSC gen) {
+        BlockPos c = gen.getBlockPos();
+        if (!level.isAreaLoaded(c, 3)) return false;
+        Walls walls = scanSingularWalls(level, c, gen);
+        SingularReactorStateSC st = gen.getSingularState();
+        if (!level.isClientSide) {
+            for (var dp : walls.dataPorts) dp.bind(c);
+            for (var cp : walls.capsulePorts) cp.bind(c);
+            boolean lit = st.isChamberLit();
+            for (var gp : walls.gravityCoils) {
+                BlockState gs = level.getBlockState(gp);
+                if (gs.hasProperty(BlockReactorPartSC.LIT)
+                        && gs.getValue(BlockReactorPartSC.LIT) != lit) {
+                    level.setBlock(gp, gs.setValue(BlockReactorPartSC.LIT, lit), 3);
+                }
+            }
         }
-    }
-
-    private static void transfer(FluidTank from, FluidTank to, Fluid fluid) {
-        if (from.isEmpty() || from.getFluid().getFluid() != fluid) return;
-        int amount = to.fill(from.getFluid().copy(), FluidAction.SIMULATE);
-        if (amount <= 0) return;
-
-        FluidStack drained = from.drain(amount, FluidAction.EXECUTE);
-        if (drained.isEmpty()) return;
-        int filled = to.fill(drained.copy(), FluidAction.EXECUTE);
-        if (filled < drained.getAmount()) {
-            from.fill(drained.copyWithAmount(drained.getAmount() - filled),
-                    FluidAction.EXECUTE);
-        }
+        return st.coilMask == 0xFFFF
+                && st.wallMask[0] == 0xFFFFFF && st.wallMask[1] == 0xFFFFFF && st.wallMask[2] == 0xFFFFFF
+                && st.junkMask[0] == 0 && st.junkMask[1] == 0 && st.junkMask[2] == 0
+                && st.capMissing == 0
+                && st.weakStores == 0
+                && st.permitted;
     }
 
     public static double getSingularMass(BlockEntityGeneratorSC gen) {
-        var data = gen.getPersistentData();
-        return data.contains("scSingMass") ? data.getDouble("scSingMass") : 0.50;
+        SingularReactorStateSC st = gen.getSingularState();
+        return st.hasHole() ? st.mass : SingularReactorStateSC.START_MASS;
+    }
+
+    private static void returnSingularCharge(Walls walls) {
+        long left = Math.round(SingularReactorStateSC.IGNITION_EU * SingularReactorStateSC.RETURN_SHARE);
+        for (var storage : walls.storages) {
+            if (left <= 0L) break;
+            int v = storage.inputTier().getVoltage();
+            while (left > 0L) {
+                long accepted = storage.receiveEnergy(null, v, left, false);
+                if (accepted <= 0L) break;
+                left -= accepted;
+            }
+            storage.setChanged();
+        }
+    }
+
+    private static void handleSingularAction(BlockEntityGeneratorSC gen, int action) {
+        SingularReactorStateSC st = gen.getSingularState();
+        if (!(gen.getLevel() instanceof ServerLevel sl)) return;
+        Walls walls = scanSingularWalls(sl, gen.getBlockPos(), gen);
+        switch (action) {
+            case 0 -> { // LIGHT ("Зажечь")
+                if (st.phase == SingularReactorStateSC.PHASE_IDLE
+                        && st.event == SingularReactorStateSC.EVENT_NONE
+                        && gen.isStructureValid()
+                        && st.portStores > 0) {
+                    st.phase = SingularReactorStateSC.PHASE_CHARGE;
+                    st.phaseTicks = 0;
+                    gen.markDirtyAndSync();
+                }
+            }
+            case 1 -> { // STOP / CANCEL / ALLOW RESTART
+                switch (st.phase) {
+                    case SingularReactorStateSC.PHASE_IDLE -> {
+                        if (st.event != SingularReactorStateSC.EVENT_NONE) {
+                            st.event = SingularReactorStateSC.EVENT_NONE;
+                            st.containment = 100.0F;
+                        }
+                    }
+                    case SingularReactorStateSC.PHASE_CHARGE -> st.phase = SingularReactorStateSC.PHASE_IDLE;
+                    case SingularReactorStateSC.PHASE_COMPRESS -> {
+                        returnSingularCharge(walls);
+                        st.phase = SingularReactorStateSC.PHASE_IDLE;
+                        st.phaseTicks = 0;
+                    }
+                    case SingularReactorStateSC.PHASE_RUN -> {
+                        st.phase = SingularReactorStateSC.PHASE_DRAIN;
+                        st.phaseTicks = SingularReactorStateSC.DRAIN_TICKS;
+                        st.drainFrom = st.mass;
+                    }
+                    default -> {}
+                }
+                gen.markDirtyAndSync();
+            }
+            case 2 -> { // CYCLE FEED MODE (Eco -> Normal -> Force)
+                st.feedMode = (st.feedMode + 1) % 3;
+                gen.setChanged();
+            }
+            case 3 -> { // TOGGLE AUTO
+                st.auto = !st.auto;
+                gen.setChanged();
+            }
+            default -> {}
+        }
+    }
+
+    private static boolean drainSingularHelium(BlockEntityGeneratorSC gen, Walls walls, SingularReactorStateSC st) {
+        st.heDebt += SingularReactorStateSC.HE_PER_TICK;
+        int need = (int) st.heDebt;
+        if (need <= 0) return true;
+        int got = drainPortsXv(walls, SCFluidId.LIQUID_HELIUM, need, false);
+        // Fallback to direct internal fuelTankA for backwards compatibility & direct-piped setups
+        if (got < need) {
+            FluidTank ft = gen.getFuelTankA();
+            Fluid he = SCFluids.source(SCFluidId.LIQUID_HELIUM).get();
+            if (!ft.isEmpty() && ft.getFluid().getFluid() == he) {
+                FluidStack d = ft.drain(need - got, FluidAction.EXECUTE);
+                got += d.getAmount();
+            }
+        }
+        st.heDebt -= got;
+        st.heShort = got < need;
+        if (st.heShort) st.heDebt = 0.0D;
+        return !st.heShort;
+    }
+
+    private static void drainSingularDeuterium(Walls walls, SingularReactorStateSC st) {
+        st.dDebt += SingularReactorStateSC.D_PER_TICK;
+        int need = (int) st.dDebt;
+        if (need <= 0) return;
+        int got = drainPortsXv(walls, SCFluidId.DEUTERIUM, need, false);
+        st.dDebt -= got;
+        st.dShort = got < need;
+        if (st.dShort) st.dDebt = 0.0D;
+    }
+
+    private static void feedSingularCapsule(BlockEntityGeneratorSC gen, SingularReactorStateSC st) {
+        double want = SingularReactorStateSC.feedRate(st.feedMode, st.auto, st.mass);
+        if (want <= 0.0D) {
+            st.noCapsule = false;
+            return;
+        }
+        if (st.capsuleLeft < want) {
+            var inv = gen.getItemInventory();
+            if (hasItemComponent(inv.getStackInSlot(0), SimpleComponentId.MATTER_CAPSULE)) {
+                inv.extractItem(0, 1, false);
+                st.capsuleLeft += SingularReactorStateSC.CAPSULE_MASS;
+            }
+        }
+        double put = Math.min(want, st.capsuleLeft);
+        st.noCapsule = put < want;
+        st.capsuleLeft -= put;
+        st.mass = Math.min(1.0D, st.mass + put);
+    }
+
+    private static void endSingularHole(BlockEntityGeneratorSC gen, SingularReactorStateSC st, int eventCode) {
+        st.phase = SingularReactorStateSC.PHASE_IDLE;
+        st.phaseTicks = 0;
+        st.event = eventCode;
+        st.mass = 0.0D;
+        st.capsuleLeft = 0.0D;
+        st.containment = 100.0F;
+        st.heShort = false;
+        st.dShort = false;
+        st.noCapsule = false;
+        gen.setIgnitedDirectFromHook(false);
+    }
+
+    private static void pullEntitiesTowardSingular(ServerLevel level, BlockPos c) {
+        double cx = c.getX() + 0.5D, cy = c.getY() + 0.5D, cz = c.getZ() + 0.5D;
+        int r = SingularReactorStateSC.PULL_RADIUS;
+        var box = new net.minecraft.world.phys.AABB(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r);
+        for (var e : level.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, box)) {
+            if (!(e instanceof net.minecraft.world.entity.item.ItemEntity)
+                    && !(e instanceof net.minecraft.world.entity.LivingEntity)) continue;
+            if (e instanceof net.minecraft.world.entity.player.Player p
+                    && (p.isCreative() || p.getAbilities().flying)) continue;
+            double dx = cx - e.getX(), dy = cy - e.getY(), dz = cz - e.getZ();
+            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d > r || d < 0.8D) continue;
+            double k = 0.06D * (1.0D - d / (r + 1.0D)) / d;
+            var v = e.getDeltaMovement();
+            double vx = Math.clamp(v.x + dx * k, -0.6D, 0.6D);
+            double vy = Math.clamp(v.y + dy * k + 0.02D, -0.6D, 0.6D);
+            double vz = Math.clamp(v.z + dz * k, -0.6D, 0.6D);
+            e.setDeltaMovement(vx, vy, vz);
+            e.fallDistance = 0.0F;
+            e.hurtMarked = true;
+        }
+    }
+
+    private static void knockGravityCoils(ServerLevel level, BlockPos c, int count) {
+        List<BlockPos> coils = new ArrayList<>(16);
+        for (int dy = -1; dy <= 1; dy += 2) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (dx == 0 && dz == 0) continue;
+                    BlockPos p = c.offset(dx, dy, dz);
+                    if (part(level.getBlockState(p), PartKind.GRAVITY_COIL)) {
+                        coils.add(p);
+                    }
+                }
+            }
+        }
+        Collections.shuffle(coils, new java.util.Random(level.getRandom().nextLong()));
+        for (int i = 0; i < count && i < coils.size(); i++) {
+            level.destroyBlock(coils.get(i), true);
+        }
+    }
+
+    private static void emitSingularBurst(ServerLevel level, BlockPos c, SingularReactorStateSC st, float rad, int radius) {
+        st.burstLevel = rad;
+        st.burstRadius = radius;
+        st.burstTicks = SingularReactorStateSC.BURST_TICKS;
+        level.playSound(null, c, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1.8F, 0.5F);
+        radiationReporter.report(level, c, rad, radius);
+    }
+
+    private static void singularByProduct(BlockEntityGeneratorSC gen, Walls walls) {
+        Fluid matter = SCFluids.source(SCFluidId.SINGULAR_MATTER).get();
+        FluidTank out = gen.getOutputTank();
+        out.fill(new FluidStack(matter, SingularReactorStateSC.SM_PER_SECOND), FluidAction.EXECUTE);
+        for (var smTank : walls.smTanks) {
+            if (out.isEmpty()) break;
+            FluidTank dst = smTank.getTank();
+            int fit = dst.fill(out.getFluid().copy(), FluidAction.SIMULATE);
+            if (fit > 0) {
+                FluidStack drained = out.drain(fit, FluidAction.EXECUTE);
+                if (!drained.isEmpty()) {
+                    dst.fill(drained, FluidAction.EXECUTE);
+                    smTank.setChanged();
+                }
+            }
+        }
     }
 
     public static long tickSingular(ServerLevel level, BlockEntityGeneratorSC gen) {
         BlockPos c = gen.getBlockPos();
-        if (!gen.isIgnited() || !gen.isStructureValid() || !gen.isEffectivePowerOn()
-                || !level.isAreaLoaded(c, 3)) return 0L;
-
-        var data = gen.getPersistentData();
-        double mass = data.contains("scSingMass") ? data.getDouble("scSingMass") : 0.50;
-        int capsuleTicks = data.getInt("scSingTicks");
-
-        Walls walls = singularWalls(level, c);
-        Fluid helium = SCFluids.source(SCFluidId.LIQUID_HELIUM).get();
-        FluidTank fuel = gen.getFuelTankA();
-
-        for (var wall : walls.tanks) {
-            if (fuel.getFluidAmount() >= fuel.getCapacity()) break;
-            transfer(wall.getTank(), fuel, helium);
-        }
-
-        if (fuel.getFluidAmount() < 2 || fuel.getFluid().getFluid() != helium) return 0L;
-
-        if (capsuleTicks <= 0) {
-            var inventory = gen.getItemInventory();
-            if (inventory.getStackInSlot(0).is(
-                    SCContent1.component(SimpleComponentId.MATTER_CAPSULE).get())) {
-                if (inventory.extractItem(0, 1, false).isEmpty()) return 0L;
-                capsuleTicks = 1200;
-                mass = Math.min(0.90, mass + 0.10);
-            } else if (mass <= 0.10) {
-                data.remove("scSingMass");
-                data.remove("scSingTicks");
-                gen.setIgnitedForTest(false);
-                return 0L;
+        if (!level.isAreaLoaded(c, 3)) return 0L;
+        SingularReactorStateSC st = gen.getSingularState();
+        long time = level.getGameTime();
+        if (st.burstTicks > 0) {
+            st.burstTicks--;
+            if (time % 20L == 0L) {
+                float lvl = Math.max(SingularReactorStateSC.PULL_LEVEL,
+                        st.burstLevel * st.burstTicks / (float) SingularReactorStateSC.BURST_TICKS);
+                radiationReporter.report(level, c, lvl, st.burstRadius);
             }
         }
+        if (time % 20L == 5L) {
+            st.recordMassSample();
+        }
 
-        fuel.drain(2, FluidAction.EXECUTE);
-        capsuleTicks--;
-        mass = Math.max(0.05, mass
-                - (0.10 / 9000.0) * (0.55 / Math.max(0.05, mass)));
-        data.putDouble("scSingMass", mass);
-        data.putInt("scSingTicks", capsuleTicks);
-        gen.setChanged();
+        Walls walls = scanSingularWalls(level, c, gen);
+        boolean ready = gen.isStructureValid();
+        boolean powerOn = gen.isEffectivePowerOn();
+        int prevPhase = st.phase;
+        long outEu = 0L;
 
-        double factor = mass < 0.20 ? 1.5 : mass < 0.40 ? 1.2 : mass <= 0.70 ? 1.0 : 0.6;
-
-        if (level.getGameTime() % 20 == 0) {
-            Fluid matter = SCFluids.source(SCFluidId.SINGULAR_MATTER).get();
-            FluidTank output = gen.getOutputTank();
-            output.fill(new FluidStack(matter, 1), FluidAction.EXECUTE);
-
-            for (var wall : walls.tanks) {
-                if (output.isEmpty()) break;
-                FluidTank target = wall.getTank();
-                if (!target.isEmpty() && target.getFluid().getFluid() == matter) {
-                    transfer(output, target, matter);
+        switch (st.phase) {
+            case SingularReactorStateSC.PHASE_CHARGE -> {
+                if (ready && powerOn) {
+                    long need = Math.min(SingularReactorStateSC.CHARGE_PER_TICK,
+                            SingularReactorStateSC.IGNITION_EU - gen.getIgnitionEu());
+                    for (var storage : walls.storages) {
+                        if (need <= 0L) break;
+                        long took = storage.extractForReactorIgnition(need);
+                        if (took > 0L) {
+                            gen.setIgnitionEuInternal(gen.getIgnitionEu() + took);
+                            need -= took;
+                        }
+                    }
+                    var inv = gen.getItemInventory();
+                    if (gen.getIgnitionEu() >= SingularReactorStateSC.IGNITION_EU
+                            && hasItemComponent(inv.getStackInSlot(0), SimpleComponentId.MATTER_CAPSULE)
+                            && portAmountXv(walls, SCFluidId.LIQUID_HELIUM) >= SingularReactorStateSC.HE_START
+                            && drainPortsXv(walls, SCFluidId.DEUTERIUM, SingularReactorStateSC.D_IGNITION, true)
+                                    == SingularReactorStateSC.D_IGNITION) {
+                        inv.extractItem(0, 1, false);
+                        gen.setIgnitionEuInternal(gen.getIgnitionEu() - SingularReactorStateSC.IGNITION_EU);
+                        st.phase = SingularReactorStateSC.PHASE_COMPRESS;
+                        st.phaseTicks = SingularReactorStateSC.COMPRESS_TICKS;
+                        st.heDebt = 0.0D;
+                        level.playSound(null, c, SoundEvents.ENDERMAN_TELEPORT, SoundSource.BLOCKS, 1.4F, 0.5F);
+                    }
                 }
             }
-            radiationReporter.report(level, c, mass < 0.20 ? 16.0F : 9.0F, 20);
+            case SingularReactorStateSC.PHASE_COMPRESS -> {
+                if (!ready || !drainSingularHelium(gen, walls, st)) {
+                    returnSingularCharge(walls);
+                    endSingularHole(gen, st, SingularReactorStateSC.EVENT_SOFT);
+                } else if (--st.phaseTicks <= 0) {
+                    st.phase = SingularReactorStateSC.PHASE_RUN;
+                    st.mass = SingularReactorStateSC.START_MASS;
+                    st.capsuleLeft = 0.0D;
+                    st.containment = 100.0F;
+                    st.dDebt = 0.0D;
+                    gen.setIgnitedDirectFromHook(true);
+                    level.playSound(null, c, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1.2F, 0.35F);
+                }
+            }
+            case SingularReactorStateSC.PHASE_RUN -> {
+                if (time % 20L == 0L) {
+                    singularByProduct(gen, walls);
+                }
+                drainSingularHelium(gen, walls, st);
+                drainSingularDeuterium(walls, st);
+                feedSingularCapsule(gen, st);
+                st.mass -= SingularReactorStateSC.evaporation(st.mass);
+                if (st.mass < SingularReactorStateSC.EVAP_MASS) {
+                    emitSingularBurst(level, c, st, SingularReactorStateSC.EVAP_LEVEL, SingularReactorStateSC.EVAP_RADIUS);
+                    endSingularHole(gen, st, SingularReactorStateSC.EVENT_EVAP);
+                    break;
+                }
+                if (time % 20L == 0L) {
+                    st.containment = Math.clamp(
+                            st.containment + SingularReactorStateSC.containmentDelta(st.heShort, st.dShort, ready, st.mass),
+                            0.0F, 100.0F);
+                    if (st.containment < SingularReactorStateSC.CONT_ARGON
+                            && drainPortsXv(walls, SCFluidId.ARGON, SingularReactorStateSC.ARGON_STOP, true)
+                                    == SingularReactorStateSC.ARGON_STOP) {
+                        endSingularHole(gen, st, SingularReactorStateSC.EVENT_SOFT);
+                        break;
+                    }
+                    if (st.containment <= 0.0F) {
+                        st.phase = SingularReactorStateSC.PHASE_PULL;
+                        st.phaseTicks = SingularReactorStateSC.PULL_TICKS;
+                        gen.setIgnitedDirectFromHook(false);
+                        level.playSound(null, c, SoundEvents.WITHER_SPAWN, SoundSource.BLOCKS, 1.4F, 0.5F);
+                        break;
+                    }
+                    if (!gen.hasRadShielding()) {
+                        radiationReporter.report(level, c,
+                                SingularReactorStateSC.radiationLevelFor(st.mass),
+                                SingularReactorStateSC.radiationRadiusFor(st.mass));
+                    }
+                }
+                if (powerOn) {
+                    long produced = SingularReactorStateSC.outputFor(st.mass);
+                    outEu = pushEnergyToPorts(gen, walls, produced);
+                }
+            }
+            case SingularReactorStateSC.PHASE_DRAIN -> {
+                drainSingularHelium(gen, walls, st);
+                if (time % 20L == 0L) {
+                    st.containment = Math.clamp(
+                            st.containment + SingularReactorStateSC.containmentDelta(st.heShort, false, ready, SingularReactorStateSC.START_MASS),
+                            0.0F, 100.0F);
+                    if (st.containment < SingularReactorStateSC.CONT_ARGON
+                            && drainPortsXv(walls, SCFluidId.ARGON, SingularReactorStateSC.ARGON_STOP, true)
+                                    == SingularReactorStateSC.ARGON_STOP) {
+                        endSingularHole(gen, st, SingularReactorStateSC.EVENT_SOFT);
+                        break;
+                    }
+                    if (st.containment <= 0.0F) {
+                        st.phase = SingularReactorStateSC.PHASE_PULL;
+                        st.phaseTicks = SingularReactorStateSC.PULL_TICKS;
+                        gen.setIgnitedDirectFromHook(false);
+                        break;
+                    }
+                }
+                st.phaseTicks--;
+                st.mass = st.drainFrom * Math.max(0, st.phaseTicks) / (double) SingularReactorStateSC.DRAIN_TICKS;
+                if (st.phaseTicks <= 0) {
+                    returnSingularCharge(walls);
+                    endSingularHole(gen, st, SingularReactorStateSC.EVENT_SOFT);
+                } else if (powerOn) {
+                    outEu = pushEnergyToPorts(gen, walls, SingularReactorStateSC.outputFor(st.mass));
+                }
+            }
+            case SingularReactorStateSC.PHASE_PULL -> {
+                pullEntitiesTowardSingular(level, c);
+                if (time % 20L == 0L) {
+                    radiationReporter.report(level, c, SingularReactorStateSC.PULL_LEVEL, SingularReactorStateSC.PULL_RADIUS);
+                }
+                if (--st.phaseTicks <= 0) {
+                    emitSingularBurst(level, c, st, SingularReactorStateSC.EJECT_LEVEL, SingularReactorStateSC.EJECT_RADIUS);
+                    knockGravityCoils(level, c, 2 + level.getRandom().nextInt(3)); // 2..4 gravity coils thrown
+                    endSingularHole(gen, st, SingularReactorStateSC.EVENT_EJECT);
+                }
+            }
+            default -> {}
         }
 
-        pushEnergy(gen, walls.storages);
-        return Math.round(GeneratorType.SINGULAR_REACTOR.euPerTick() * factor);
+        if (st.phase != prevPhase) {
+            boolean lit = st.isChamberLit();
+            for (var gp : walls.gravityCoils) {
+                BlockState gs = level.getBlockState(gp);
+                if (gs.hasProperty(BlockReactorPartSC.LIT)
+                        && gs.getValue(BlockReactorPartSC.LIT) != lit) {
+                    level.setBlock(gp, gs.setValue(BlockReactorPartSC.LIT, lit), 3);
+                }
+            }
+            gen.markDirtyAndSync();
+        } else if (st.phase != SingularReactorStateSC.PHASE_IDLE) {
+            gen.setChanged();
+        }
+        return outEu;
     }
 }

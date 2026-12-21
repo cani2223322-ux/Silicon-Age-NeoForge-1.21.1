@@ -24,22 +24,29 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Native NeoForge connected-texture (CTM) wrapper for #8 Tokamak XV (7x3x7) — Variant 2 "Cryo-Station XV":
- * - Applies dark graphite-lead armor plating, steel-cobalt structural ribs, corner hazard pillars,
- *   and clean panoramic lead-glass (with selective inter-glass face hiding, 0 X-ray) ONLY to Lead Block
- *   and Lead Glass blocks that belong to a formed Tokamak XV.
- * - Standalone Lead Blocks and Lead Glass outside a formed Tokamak XV remain 100% vanilla-style.
+ * Native NeoForge connected-texture (CTM) wrapper for formed lead-shell multiblock reactors:
+ * - #8 Tokamak XV (7x3x7) — Variant 2 "Cryo-Station XV": dark graphite-lead armor, steel-cobalt ribs,
+ *   corner hazard pillars, and seamless panoramic lead glass.
+ * - #9 Singular Reactor (SV, 7x5x7) — Variant 2 "Gravity-Cage Crimson Cube": heavy graphite armor plating,
+ *   radiation-hazard corner bands, crimson-cyan trim plates, and seamless 3-high panoramic lead glass.
+ * Standalone Lead Blocks and Lead Glass outside formed reactors stay 100% vanilla-style (0 X-ray).
  */
 public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
 
     public enum Role { LEAD_BLOCK, LEAD_GLASS }
 
-    // Packed (dx+3) | ((dz+3) << 3) | ((dy+1) << 6), or -1 if not part of a formed Tokamak XV
-    private static final ModelProperty<Integer> XV_POS = new ModelProperty<>();
+    private static final int KIND_XV = 1;
+    private static final int KIND_SINGULAR = 2;
+
+    // Packed: (dx+3) [0..2] | ((dz+3) << 3) [3..5] | ((dy+2) << 6) [6..8] | (kind << 9) [9..10]
+    private static final ModelProperty<Integer> REACTOR_POS = new ModelProperty<>();
     private static final ModelProperty<Integer> GLASS_HIDE_MASK = new ModelProperty<>();
 
     private final Role role;
-    private TextureAtlasSprite wallPanel, wallRib, wallCorner, wallGlass, roofPanel, roofEdge;
+    // Tokamak XV sprites
+    private TextureAtlasSprite xvWallPanel, xvWallRib, xvWallCorner, xvWallGlass, xvRoofPanel, xvRoofEdge;
+    // Singular Reactor ("Crimson Cube") sprites
+    private TextureAtlasSprite sgWallPanel, sgWallHazard, sgWallCorner, sgWallTrim, sgWallGlass, sgRoofPanel, sgRoofEdge;
     private boolean resolved;
 
     public TokamakXvCtmModelSC(BakedModel original, Role role) {
@@ -50,30 +57,49 @@ public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
     private void ensureSprites() {
         if (resolved) return;
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        String p = "block/tokamak_xv_ctm/";
-        wallPanel = atlas.apply(SiliconAgeMod.id(p + "wall_panel"));
-        wallRib = atlas.apply(SiliconAgeMod.id(p + "wall_rib"));
-        wallCorner = atlas.apply(SiliconAgeMod.id(p + "wall_corner"));
-        wallGlass = atlas.apply(SiliconAgeMod.id(p + "wall_glass"));
-        roofPanel = atlas.apply(SiliconAgeMod.id(p + "roof_panel"));
-        roofEdge = atlas.apply(SiliconAgeMod.id(p + "roof_edge"));
+        String pXv = "block/tokamak_xv_ctm/";
+        xvWallPanel = atlas.apply(SiliconAgeMod.id(pXv + "wall_panel"));
+        xvWallRib = atlas.apply(SiliconAgeMod.id(pXv + "wall_rib"));
+        xvWallCorner = atlas.apply(SiliconAgeMod.id(pXv + "wall_corner"));
+        xvWallGlass = atlas.apply(SiliconAgeMod.id(pXv + "wall_glass"));
+        xvRoofPanel = atlas.apply(SiliconAgeMod.id(pXv + "roof_panel"));
+        xvRoofEdge = atlas.apply(SiliconAgeMod.id(pXv + "roof_edge"));
+
+        String pSg = "block/singular_ctm/";
+        sgWallPanel = atlas.apply(SiliconAgeMod.id(pSg + "wall_panel"));
+        sgWallHazard = atlas.apply(SiliconAgeMod.id(pSg + "wall_hazard"));
+        sgWallCorner = atlas.apply(SiliconAgeMod.id(pSg + "wall_corner"));
+        sgWallTrim = atlas.apply(SiliconAgeMod.id(pSg + "wall_trim"));
+        sgWallGlass = atlas.apply(SiliconAgeMod.id(pSg + "wall_glass"));
+        sgRoofPanel = atlas.apply(SiliconAgeMod.id(pSg + "roof_panel"));
+        sgRoofEdge = atlas.apply(SiliconAgeMod.id(pSg + "roof_edge"));
         resolved = true;
     }
 
-    private static @Nullable BlockPos findFormedXvCenter(BlockAndTintGetter level, BlockPos pos) {
-        for (int dy = -1; dy <= 1; dy++) {
+    private static int findPackedReactorPos(BlockAndTintGetter level, BlockPos pos) {
+        for (int dy = -2; dy <= 2; dy++) {
             for (int dz = -3; dz <= 3; dz++) {
                 for (int dx = -3; dx <= 3; dx++) {
                     BlockPos c = pos.offset(dx, dy, dz);
-                    if (level.getBlockEntity(c) instanceof BlockEntityGeneratorSC g
-                            && g.getGeneratorType() == GeneratorType.TOKAMAK_XV
-                            && g.isStructureValid()) {
-                        return c;
+                    if (level.getBlockEntity(c) instanceof BlockEntityGeneratorSC g && g.isStructureValid()) {
+                        GeneratorType t = g.getGeneratorType();
+                        if (t == GeneratorType.TOKAMAK_XV && Math.abs(dy) <= 1) {
+                            int rdx = pos.getX() - c.getX();
+                            int rdy = pos.getY() - c.getY();
+                            int rdz = pos.getZ() - c.getZ();
+                            return (rdx + 3) | ((rdz + 3) << 3) | ((rdy + 2) << 6) | (KIND_XV << 9);
+                        }
+                        if (t == GeneratorType.SINGULAR_REACTOR) {
+                            int rdx = pos.getX() - c.getX();
+                            int rdy = pos.getY() - c.getY();
+                            int rdz = pos.getZ() - c.getZ();
+                            return (rdx + 3) | ((rdz + 3) << 3) | ((rdy + 2) << 6) | (KIND_SINGULAR << 9);
+                        }
                     }
                 }
             }
         }
-        return null;
+        return -1;
     }
 
     @Override
@@ -83,15 +109,10 @@ public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
             @NotNull BlockState state,
             @NotNull ModelData modelData
     ) {
-        BlockPos center = findFormedXvCenter(level, pos);
-        if (center == null) {
+        int packed = findPackedReactorPos(level, pos);
+        if (packed < 0) {
             return ModelData.EMPTY;
         }
-        int dx = pos.getX() - center.getX();
-        int dy = pos.getY() - center.getY();
-        int dz = pos.getZ() - center.getZ();
-        int packed = (dx + 3) | ((dz + 3) << 3) | ((dy + 1) << 6);
-
         int hideMask = 0;
         if (role == Role.LEAD_GLASS) {
             // Selectively hide ONLY seams between adjacent lead glass blocks (0 X-ray on opaque walls/pillars!)
@@ -102,7 +123,7 @@ public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
             }
         }
         return ModelData.builder()
-                .with(XV_POS, packed)
+                .with(REACTOR_POS, packed)
                 .with(GLASS_HIDE_MASK, hideMask)
                 .build();
     }
@@ -119,14 +140,15 @@ public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
         if (state == null || base.isEmpty()) {
             return base;
         }
-        Integer packedObj = extraData.get(XV_POS);
+        Integer packedObj = extraData.get(REACTOR_POS);
         if (packedObj == null || packedObj < 0) {
             return base;
         }
         int packed = packedObj;
         int dx = (packed & 7) - 3;
         int dz = ((packed >> 3) & 7) - 3;
-        int dy = ((packed >> 6) & 3) - 1;
+        int dy = ((packed >> 6) & 7) - 2;
+        int kind = (packed >> 9) & 3;
         int hideMask = extraData.get(GLASS_HIDE_MASK) != null ? extraData.get(GLASS_HIDE_MASK) : 0;
 
         ensureSprites();
@@ -142,16 +164,34 @@ public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
                 continue;
             }
             TextureAtlasSprite target;
-            if (role == Role.LEAD_GLASS) {
-                target = wallGlass;
-            } else if (dy == 1 && face == Direction.UP) {
-                target = (corner || outerEdge) ? roofEdge : roofPanel;
-            } else if (face.getAxis().isHorizontal()) {
-                if (corner) target = wallCorner;
-                else if (rib) target = wallRib;
-                else target = wallPanel;
+            if (kind == KIND_SINGULAR) {
+                if (role == Role.LEAD_GLASS) {
+                    target = sgWallGlass;
+                } else if (dy == 2 && face == Direction.UP) {
+                    target = (corner || outerEdge) ? sgRoofEdge : sgRoofPanel;
+                } else if (face.getAxis().isHorizontal()) {
+                    if (corner) {
+                        target = Math.abs(dy) == 1 ? sgWallHazard : sgWallCorner;
+                    } else if (Math.abs(dy) == 2 && rib) {
+                        target = sgWallTrim;
+                    } else {
+                        target = sgWallPanel;
+                    }
+                } else {
+                    target = sgRoofPanel;
+                }
             } else {
-                target = roofPanel;
+                if (role == Role.LEAD_GLASS) {
+                    target = xvWallGlass;
+                } else if (dy == 1 && face == Direction.UP) {
+                    target = (corner || outerEdge) ? xvRoofEdge : xvRoofPanel;
+                } else if (face.getAxis().isHorizontal()) {
+                    if (corner) target = xvWallCorner;
+                    else if (rib) target = xvWallRib;
+                    else target = xvWallPanel;
+                } else {
+                    target = xvRoofPanel;
+                }
             }
             out.add(remapQuad(quad, target));
         }

@@ -775,8 +775,9 @@ public final class ShowcaseWorldBuilderSC {
                     BlockPos p = center.offset(x, y, z);
                     int d = Math.max(Math.abs(x), Math.abs(z));
                     if (Math.abs(y) == 2 || d == 3) {
-                        boolean frontWindow = Math.abs(y) <= 1 && z == -3 && Math.abs(x) <= 1;
-                        level.setBlock(p, (frontWindow ? glass : lead).defaultBlockState(), 3);
+                        boolean panoramaWindow = Math.abs(y) <= 1 && d == 3
+                                && ((Math.abs(z) == 3 && Math.abs(x) <= 1) || (Math.abs(x) == 3 && Math.abs(z) <= 1));
+                        level.setBlock(p, (panoramaWindow ? glass : lead).defaultBlockState(), 3);
                     } else if (Math.abs(y) == 1 && d == 1) {
                         level.setBlock(p, gravCoil.defaultBlockState(), 3);
                     } else {
@@ -785,12 +786,15 @@ public final class ShowcaseWorldBuilderSC {
                 }
             }
         }
-        // Wall ports (capsule port, data port, SV energy storage, singular tank)
+        // Wall ports (capsule port, data port, SV energy storage, 3 gas tanks He/D/Ar + 1 Singular Matter tank)
         level.setBlock(center.offset(-2, -1, -3), SCContent5.CAPSULE_PORT.get().defaultBlockState(), 3);
         level.setBlock(center.offset(2, -1, -3), SCContent5.DATA_PORT.get().defaultBlockState(), 3);
-        placeFacingNorth(level, center.offset(-3, -1, 0), SCContent2.ENERGY_STORAGES.get(Tier.SV).get());
-        level.setBlock(center.offset(3, -1, 0),
-                SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.SINGULAR).get().defaultBlockState(), 3);
+        placeFacingNorth(level, center.offset(-3, -1, -2), SCContent2.ENERGY_STORAGES.get(Tier.SV).get());
+        Block tankBlock = SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.SINGULAR).get();
+        level.setBlock(center.offset(-3, -1, 2), tankBlock.defaultBlockState(), 3);
+        level.setBlock(center.offset(3, -1, -2), tankBlock.defaultBlockState(), 3);
+        level.setBlock(center.offset(3, -1, 2), tankBlock.defaultBlockState(), 3);
+        level.setBlock(center.offset(2, -1, 3), tankBlock.defaultBlockState(), 3);
 
         placeFacingNorth(level, center, SCContent4.generatorBlock(GeneratorType.SINGULAR_REACTOR).get());
         placeSign(level, new BlockPos(minX + 3, baseY, minZ - 1),

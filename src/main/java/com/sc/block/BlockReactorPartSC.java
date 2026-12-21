@@ -115,8 +115,10 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                                 Player player, BlockHitResult hit) {
-        if (kind == PartKind.TOKAMAK_COIL) {
-            BlockEntityGeneratorSC reactor = findAdjacentTokamak(level, pos);
+        if (kind == PartKind.TOKAMAK_COIL || kind == PartKind.GRAVITY_COIL) {
+            BlockEntityGeneratorSC reactor = kind == PartKind.TOKAMAK_COIL
+                    ? findAdjacentTokamak(level, pos)
+                    : BlockLeadShellSC.findBigReactorContaining(level, pos);
             if (reactor == null) return InteractionResult.PASS;
             if (level.isClientSide) return InteractionResult.SUCCESS;
             if (player instanceof ServerPlayer sp
@@ -353,8 +355,13 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
 
         public int getComparatorLevel() {
             var r = resolveReactor();
-            if (r == null || !r.isIgnited()) return 0;
-            if (r.getGeneratorType() == GeneratorType.SINGULAR_REACTOR) return 8;
+            if (r == null) return 0;
+            if (r.getGeneratorType() == GeneratorType.SINGULAR_REACTOR) {
+                var st = r.getSingularState();
+                if (!st.hasHole()) return 0;
+                return Math.clamp((int) Math.round(st.mass * 15.0D), 1, 15);
+            }
+            if (!r.isIgnited()) return 0;
             if (r.getGeneratorType() == GeneratorType.TOKAMAK_XV) {
                 return Math.clamp(Math.round(r.getXvStability() * 15.0F / 100.0F), 1, 15);
             }

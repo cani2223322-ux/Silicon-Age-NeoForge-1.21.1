@@ -47,6 +47,8 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             tokamakXvTicker = null;
     public static volatile java.util.function.Consumer<BlockEntityGeneratorSC>
             tokamakXvManualStopper = null;
+    public static volatile java.util.function.BiConsumer<BlockEntityGeneratorSC, Integer>
+            singularActionHandler = null;
 
     // 1.7.10 Tokamak XV canonical physics constants
     public static final double BIG_D_PER_TICK = 0.5D;
@@ -110,6 +112,9 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     private long xvStoresHave, xvStoresMax;
     private final byte[] xvStabHist = new byte[60];
     private int xvStabHead;
+
+    // Singular Reactor SV (7x5x7) canonical state & telemetry
+    private final SingularReactorStateSC singularState = new SingularReactorStateSC();
 
     {
         java.util.Arrays.fill(xvStabHist, (byte) -1);
@@ -330,10 +335,28 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         }
     }
 
+    public SingularReactorStateSC getSingularState() { return singularState; }
+
+    public void handleSingularAction(int action) {
+        if (generatorType != GeneratorType.SINGULAR_REACTOR) return;
+        if (singularActionHandler != null) {
+            singularActionHandler.accept(this, action);
+        }
+    }
+
+    public void setIgnitedDirectFromHook(boolean value) {
+        this.ignited = value;
+        invalidateNetwork();
+    }
+
     public void triggerDataPortStop() {
         if (generatorType == GeneratorType.TOKAMAK_XV) {
             xvEvent = EVENT_PORT;
             setIgnition(false);
+            return;
+        }
+        if (generatorType == GeneratorType.SINGULAR_REACTOR) {
+            handleSingularAction(1);
             return;
         }
         setIgnitedForTest(false);
@@ -496,6 +519,20 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     public void setIgnitedForTest(boolean value) {
         if (value && generatorType.kind() == GeneratorType.Kind.FUSION && moduleLifeRemaining <= 0) {
             moduleLifeRemaining = MODULE_LIFE_TICKS;
+        }
+        if (generatorType == GeneratorType.SINGULAR_REACTOR) {
+            if (value) {
+                singularState.phase = SingularReactorStateSC.PHASE_RUN;
+                singularState.mass = SingularReactorStateSC.START_MASS;
+                singularState.containment = 100.0F;
+                singularState.event = SingularReactorStateSC.EVENT_NONE;
+                singularState.heShort = false;
+                singularState.dShort = false;
+            } else {
+                singularState.phase = SingularReactorStateSC.PHASE_IDLE;
+                singularState.mass = 0.0D;
+                singularState.phaseTicks = 0;
+            }
         }
         setIgnition(value);
     }
@@ -882,7 +919,12 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             inventory.setStackInSlot(0, new ItemStack(Items.BUCKET, count));
             owedBuckets -= count;
         }
-        if (isEffectivePowerOn()) {
+        if (generatorType == GeneratorType.SINGULAR_REACTOR && singularReactorTicker != null) {
+            lastOutputEu = Math.max(0L, singularReactorTicker.applyAsLong(server, this));
+            if (isEffectivePowerOn()) {
+                chargeBattery();
+            }
+        } else if (isEffectivePowerOn()) {
             chargeBattery();
             long rated = (long) generatorType.euPerTick()
                     * (100 + 25 * upgradeCount(UpgradeType.OVERDRIVE)) / 100;
@@ -921,7 +963,8 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             ramp--;
             setChanged();
         }
-        boolean lit = lastOutputEu > 0;
+        boolean lit = lastOutputEu > 0
+                || (generatorType == GeneratorType.SINGULAR_REACTOR && singularState.isChamberLit());
         if (state.hasProperty(BlockGeneratorSC.LIT) && state.getValue(BlockGeneratorSC.LIT) != lit)
             server.setBlock(pos, state.setValue(BlockGeneratorSC.LIT, lit), 3);
         if (generatorType == GeneratorType.TOKAMAK_XV) {
@@ -1025,6 +1068,8 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             tag.putDouble("XvH2Debt", xvH2Debt);
             tag.putDouble("XvDDebt", xvDDebt);
             tag.putDouble("XvBlanketDebt", xvBlanketDebt);
+        } else if (generatorType == GeneratorType.SINGULAR_REACTOR) {
+            singularState.save(tag);
         }
         if (level != null && !outputTank.isEmpty()) {
             tag.put("OutputTank", outputTank.writeToNBT(level.registryAccess(), new CompoundTag()));
@@ -1058,6 +1103,8 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             xvH2Debt = tag.getDouble("XvH2Debt");
             xvDDebt = tag.getDouble("XvDDebt");
             xvBlanketDebt = tag.getDouble("XvBlanketDebt");
+        } else if (generatorType == GeneratorType.SINGULAR_REACTOR) {
+            singularState.load(tag);
         }
         if (level != null && tag.contains("OutputTank")) {
             outputTank.readFromNBT(level.registryAccess(), tag.getCompound("OutputTank"));

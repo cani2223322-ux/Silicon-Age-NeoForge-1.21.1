@@ -52,6 +52,10 @@ public final class TokamakRendererSC implements BlockEntityRenderer<BlockEntityG
             return new AABB(p.getX() - 4, p.getY() - 1, p.getZ() - 4,
                     p.getX() + 5, p.getY() + 4.5, p.getZ() + 5);
         }
+        if (be.getGeneratorType() == GeneratorType.SINGULAR_REACTOR) {
+            return new AABB(p.getX() - 4, p.getY() - 2, p.getZ() - 4,
+                    p.getX() + 5, p.getY() + 5.5, p.getZ() + 5);
+        }
         return new AABB(p);
     }
 
@@ -71,6 +75,10 @@ public final class TokamakRendererSC implements BlockEntityRenderer<BlockEntityG
     ) {
         if (be.getGeneratorType() == GeneratorType.TOKAMAK_XV) {
             TokamakXvRendererSC.render(be, partialTick, pose, buffers);
+            return;
+        }
+        if (be.getGeneratorType() == GeneratorType.SINGULAR_REACTOR) {
+            SingularReactorRendererSC.render(be, partialTick, pose, buffers);
             return;
         }
         if (be.getGeneratorType() != GeneratorType.TOKAMAK || !be.isStructureValid()) {

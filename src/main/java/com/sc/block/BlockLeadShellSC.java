@@ -53,6 +53,17 @@ public class BlockLeadShellSC extends Block {
                 return CROWN_RING_COLLISION;
             }
         }
+        BlockEntityGeneratorSC sing = findFormedSingularRoof(level, pos);
+        if (sing != null) {
+            int dx = pos.getX() - sing.getBlockPos().getX();
+            int dz = pos.getZ() - sing.getBlockPos().getZ();
+            if (Math.abs(dx) == 2 && Math.abs(dz) == 2) {
+                return CRYO_TOWER_COLLISION;
+            }
+            if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && (dx != 0 || dz != 0)) {
+                return CROWN_RING_COLLISION;
+            }
+        }
         return super.getCollisionShape(state, level, pos, ctx);
     }
 
@@ -68,6 +79,20 @@ public class BlockLeadShellSC extends Block {
                 BlockPos c = roofPos.offset(dx, -1, dz);
                 if (level.getBlockEntity(c) instanceof BlockEntityGeneratorSC g
                         && g.getGeneratorType() == GeneratorType.TOKAMAK_XV
+                        && g.isStructureValid()) {
+                    return g;
+                }
+            }
+        }
+        return null;
+    }
+
+    public static @Nullable BlockEntityGeneratorSC findFormedSingularRoof(BlockGetter level, BlockPos roofPos) {
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                BlockPos c = roofPos.offset(dx, -2, dz);
+                if (level.getBlockEntity(c) instanceof BlockEntityGeneratorSC g
+                        && g.getGeneratorType() == GeneratorType.SINGULAR_REACTOR
                         && g.isStructureValid()) {
                     return g;
                 }

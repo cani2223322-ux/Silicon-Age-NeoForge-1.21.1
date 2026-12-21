@@ -593,4 +593,180 @@ public final class Phase5GameTestsSC {
             });
         });
     }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void singularReactorSvCanon7x5x7ChargeCompressHawkingDrainPullAndCollision(GameTestHelper h) {
+        var level = h.getLevel();
+        var center = new BlockPos(4, 4, 4);
+        var lead = SCContent1.LEAD_BLOCK.get();
+        var glass = SCContent1.LEAD_GLASS.get();
+        var gravCoil = SCContent5.GRAVITY_COIL.get();
+        var tankBlock = SCContent3.EXTRA_TANKS.get(com.sc.block.BlockTankSC.TankTier.SINGULAR).get();
+
+        // Build complete 7x5x7 Singular Reactor shell + 16 inner gravity coils (2 rings at y = +-1)
+        for (int y = -2; y <= 2; y++) {
+            for (int x = -3; x <= 3; x++) {
+                for (int z = -3; z <= 3; z++) {
+                    if (x == 0 && y == 0 && z == 0) continue;
+                    BlockPos p = center.offset(x, y, z);
+                    int d = Math.max(Math.abs(x), Math.abs(z));
+                    if (Math.abs(y) == 2 || d == 3) {
+                        boolean win = Math.abs(y) <= 1 && d == 3
+                                && ((Math.abs(z) == 3 && Math.abs(x) <= 1) || (Math.abs(x) == 3 && Math.abs(z) <= 1));
+                        h.setBlock(p, win ? glass : lead);
+                    } else if (Math.abs(y) == 1 && d == 1) {
+                        h.setBlock(p, gravCoil);
+                    } else {
+                        h.setBlock(p, net.minecraft.world.level.block.Blocks.AIR);
+                    }
+                }
+            }
+        }
+        // Wall ports: 3 gas tanks (He, D, Ar) + 1 SM output tank + 1 SV Storage + CapsulePort + DataPort
+        var heTank = place(h, center.offset(-3, -1, 2), tankBlock, com.sc.blockentity.BlockEntityTankSC.class);
+        var dTank = place(h, center.offset(3, -1, -2), tankBlock, com.sc.blockentity.BlockEntityTankSC.class);
+        var arTank = place(h, center.offset(3, -1, 2), tankBlock, com.sc.blockentity.BlockEntityTankSC.class);
+        var smTank = place(h, center.offset(2, -1, 3), tankBlock, com.sc.blockentity.BlockEntityTankSC.class);
+        var store = place(h, center.offset(-3, -1, -2), SCContent2.ENERGY_STORAGES.get(com.sc.energy.Tier.SV).get(),
+                com.sc.blockentity.BlockEntityEnergyStorageSC.class);
+        h.setBlock(center.offset(-2, -1, -3), SCContent5.CAPSULE_PORT.get());
+        h.setBlock(center.offset(2, -1, -3), SCContent5.DATA_PORT.get());
+
+        var sr = place(h, center, SCContent4.generatorBlock(GeneratorType.SINGULAR_REACTOR).get(),
+                BlockEntityGeneratorSC.class);
+        var st = sr.getSingularState();
+
+        // 1. Standard #1: starts powered OFF
+        check(h, !sr.isPowerOn(), "Singular Reactor must start powered OFF");
+
+        // 2. Fill wall tanks, charge SV port storage (1B EU), insert Matter Capsules
+        heTank.getTank().fill(new FluidStack(SCFluids.source(SCFluidId.LIQUID_HELIUM).get(), 200_000), FluidAction.EXECUTE);
+        dTank.getTank().fill(new FluidStack(SCFluids.source(SCFluidId.DEUTERIUM).get(), 100_000), FluidAction.EXECUTE);
+        arTank.getTank().fill(new FluidStack(SCFluids.source(SCFluidId.ARGON).get(), 10_000), FluidAction.EXECUTE);
+        smTank.getTank().fill(new FluidStack(SCFluids.source(SCFluidId.SINGULAR_MATTER).get(), 1), FluidAction.EXECUTE);
+        store.setPowerOn(true);
+        store.setEnergyStoredDirect(900_000_000L);
+        put(h, sr.getItemInventory(), 0, new ItemStack(SCContent1.component(SimpleComponentId.MATTER_CAPSULE).get(), 4));
+
+        sr.serverTick();
+        check(h, sr.isStructureValid(), "Singular Reactor 7x5x7 must form cleanly");
+        check(h, st.coilMask == 0xFFFF && st.capMissing == 0 && st.portStores == 1,
+                "Singular Reactor scan must detect all 16 gravity coils, complete cap/floor, and SV storage");
+
+        // 3. Solid 3D roof collision on cryo cooler (dx=2, dy=+2, dz=2) and central gravity lens (dx=1, dy=+2, dz=0)
+        BlockPos cryoRoofAbs = h.absolutePos(center.offset(2, 2, 2));
+        var cryoAbove = new net.minecraft.world.phys.AABB(
+                cryoRoofAbs.getX() + 0.3, cryoRoofAbs.getY() + 1.1, cryoRoofAbs.getZ() + 0.3,
+                cryoRoofAbs.getX() + 0.7, cryoRoofAbs.getY() + 1.9, cryoRoofAbs.getZ() + 0.7);
+        check(h, level.getBlockCollisions(null, cryoAbove).iterator().hasNext(),
+                "Cryo module on Singular Reactor roof must have solid collision");
+        BlockPos lensRoofAbs = h.absolutePos(center.offset(1, 2, 0));
+        var lensAbove = new net.minecraft.world.phys.AABB(
+                lensRoofAbs.getX() + 0.3, lensRoofAbs.getY() + 1.1, lensRoofAbs.getZ() + 0.3,
+                lensRoofAbs.getX() + 0.7, lensRoofAbs.getY() + 1.8, lensRoofAbs.getZ() + 0.7);
+        check(h, level.getBlockCollisions(null, lensAbove).iterator().hasNext(),
+                "Gravity lens ring on Singular Reactor roof must have solid collision");
+
+        // 4. LIGHT action + power ON -> draws 700M EU -> drains 50k mB D + 1 capsule -> PHASE_COMPRESS -> PHASE_RUN
+        sr.setPowerOn(true);
+        sr.handleSingularAction(0);
+        check(h, st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_CHARGE,
+                "Action 0 (LIGHT) must enter PHASE_CHARGE");
+        for (int t = 0; t < 700 && st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_CHARGE; t++) {
+            sr.serverTick();
+        }
+        check(h, st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_COMPRESS,
+                "After 700M EU charge + 50k mB D + capsule must enter PHASE_COMPRESS, got phase=" + st.phase);
+        check(h, dTank.getTank().getFluidAmount() <= 50_000, "Compression start must consume 50 000 mB Deuterium");
+
+        for (int t = 0; t < 610 && st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_COMPRESS; t++) {
+            sr.serverTick();
+        }
+        check(h, st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_RUN && st.mass >= 0.45D,
+                "After 600-tick compression must enter PHASE_RUN at 50% mass, got phase=" + st.phase + " mass=" + st.mass);
+        check(h, h.getBlockState(center.offset(1, 1, 1)).getValue(BlockReactorPartSC.LIT),
+                "Gravity coils must light up (LIT=true) during PHASE_RUN");
+
+        // 5. Verify rated SV output (131 072 EU/t) into port storage AND x1.5 overclock (196 608 EU/t) at <20% mass
+        long euBefore = store.getEnergyStored();
+        sr.serverTick();
+        check(h, sr.getLastOutputEu() == 131_072L && store.getEnergyStored() >= euBefore + 131_072L,
+                "At 50% mass must push 131 072 EU/t into SV port storage, got " + sr.getLastOutputEu());
+
+        st.mass = 0.15D;
+        sr.serverTick();
+        check(h, sr.getLastOutputEu() == 196_608L,
+                "At <20% mass overclock must produce 196 608 EU/t (x1.5), got " + sr.getLastOutputEu());
+        st.mass = 0.50D;
+
+        // 6. Soft-stop (Action 1 -> PHASE_DRAIN 1200t -> returns 140M EU to SV port storage + latches EVENT_SOFT)
+        store.setEnergyStoredDirect(100_000_000L);
+        sr.handleSingularAction(1);
+        check(h, st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_DRAIN,
+                "STOP during PHASE_RUN must enter PHASE_DRAIN");
+        for (int t = 0; t < 1210 && st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_DRAIN; t++) {
+            sr.serverTick();
+        }
+        check(h, st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_IDLE
+                        && st.event == com.sc.blockentity.SingularReactorStateSC.EVENT_SOFT,
+                "Completed PHASE_DRAIN must end in PHASE_IDLE with EVENT_SOFT");
+        check(h, store.getEnergyStored() >= 240_000_000L,
+                "Soft-stop must return 20% (140M EU) ignition energy to port storage, got " + store.getEnergyStored());
+        check(h, !h.getBlockState(center.offset(1, 1, 1)).getValue(BlockReactorPartSC.LIT),
+                "Gravity coils must extinguish (LIT=false) after soft-stop");
+
+        // 7. Allow restart, enter PHASE_RUN, test evaporation flash (<5% mass -> EVENT_EVAP)
+        sr.handleSingularAction(1); // clears EVENT_SOFT
+        check(h, st.event == com.sc.blockentity.SingularReactorStateSC.EVENT_NONE, "Allow restart must clear EVENT_SOFT");
+        sr.setIgnitedForTest(true);
+        st.mass = 0.04D;
+        sr.serverTick();
+        check(h, st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_IDLE
+                        && st.event == com.sc.blockentity.SingularReactorStateSC.EVENT_EVAP,
+                "Mass < 5% must trigger evaporation flash (EVENT_EVAP), got ev=" + st.event);
+
+        // 8. Test Argon auto-quench at containment < 10% (wait for gameTime % 20 == 0 boundary)
+        sr.handleSingularAction(1);
+        sr.setIgnitedForTest(true);
+        heTank.getTank().drain(200_000, FluidAction.EXECUTE);
+        st.containment = 8.0F;
+        int arBefore = arTank.getTank().getFluidAmount();
+        h.runAfterDelay(25, () -> {
+            sr.serverTick();
+            check(h, st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_IDLE
+                            && st.event == com.sc.blockentity.SingularReactorStateSC.EVENT_SOFT,
+                    "Low containment with Argon must auto-quench to EVENT_SOFT (phase=" + st.phase + ", ev=" + st.event + ")");
+            check(h, arTank.getTank().getFluidAmount() <= arBefore - 1_000,
+                    "Argon auto-quench must consume 1000 mB Argon");
+
+            // 9. Test Zero containment WITHOUT Argon -> PHASE_PULL (100t) -> knocks 2..4 gravity coils + EVENT_EJECT!
+            sr.handleSingularAction(1);
+            arTank.getTank().drain(10_000, FluidAction.EXECUTE);
+            sr.setIgnitedForTest(true);
+            st.containment = 1.0F;
+            h.runAfterDelay(25, () -> {
+                sr.serverTick();
+                check(h, st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_PULL,
+                        "Zero containment without Argon must enter PHASE_PULL, got phase=" + st.phase);
+                for (int t = 0; t < 110 && st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_PULL; t++) {
+                    sr.serverTick();
+                }
+                check(h, st.phase == com.sc.blockentity.SingularReactorStateSC.PHASE_IDLE
+                                && st.event == com.sc.blockentity.SingularReactorStateSC.EVENT_EJECT,
+                        "End of PHASE_PULL must trigger EVENT_EJECT");
+                int remainingCoils = 0;
+                for (int dy = -1; dy <= 1; dy += 2) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            if (dx == 0 && dz == 0) continue;
+                            if (h.getBlockState(center.offset(dx, dy, dz)).is(gravCoil)) remainingCoils++;
+                        }
+                    }
+                }
+                int thrown = 16 - remainingCoils;
+                check(h, thrown >= 2 && thrown <= 4, "Singularity pull must knock 2..4 gravity coils, knocked " + thrown);
+                h.succeed();
+            });
+        });
+    }
 }
