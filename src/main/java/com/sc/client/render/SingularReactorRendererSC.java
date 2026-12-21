@@ -171,7 +171,6 @@ public final class SingularReactorRendererSC {
         //    (Blocky coils & central block are hidden by CTM whenever active!)
         // =====================================================================
         if (active) {
-            VertexConsumer diskVc = buffers.getBuffer(RenderType.entitySolid(TEX_DISK));
             VertexConsumer haloVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_HALO));
 
             // 3A. Upper (y = +1.76) & Lower (y = -0.76) 16-Segment Circular Gravity Stabilizer Rings
@@ -218,114 +217,50 @@ public final class SingularReactorRendererSC {
                 pose.popPose();
             }
 
-            // 3B. Central Singularity / Black Hole & Wide Accretion Ring at (0, 0.5, 0)
+            // 3B. Central Singularity / Black Hole suspended INSIDE a Spherical Containment Energy Shield
+            //     formed by the 16 beams from the upper & lower stabilizer rings (no middle spinning ring!)
             pose.pushPose();
             pose.translate(0.0D, 0.50D, 0.0D);
 
             if (st.phase == SingularReactorStateSC.PHASE_CHARGE) {
-                // Charging ignition (0..700M EU): growing violet-crimson focus orb + convergence beams
+                // Charging ignition (0..700M EU): forming energy shield with condensing dark core inside
                 float chargeFrac = Math.clamp((float) ((double) be.getIgnitionEu()
                         / SingularReactorStateSC.IGNITION_EU), 0.05F, 1.0F);
-                float rOrb = (0.18F + 0.38F * chargeFrac) * (1.0F + 0.06F * (float) Math.sin(time * 0.45F));
-                pose.pushPose();
-                pose.mulPose(Axis.YP.rotationDegrees((time * 6.0F) % 360.0F));
-                pose.mulPose(Axis.XP.rotationDegrees((time * 3.5F) % 360.0F));
-                drawBox(pose, diskVc, -rOrb * 0.65F, -rOrb * 0.65F, -rOrb * 0.65F,
-                        rOrb * 0.65F, rOrb * 0.65F, rOrb * 0.65F, LightTexture.FULL_BRIGHT, 255);
-                drawBox(pose, haloVc, -rOrb, -rOrb, -rOrb, rOrb, rOrb, rOrb, LightTexture.FULL_BRIGHT, 195);
-                pose.popPose();
+                float rCore = (0.14F + 0.24F * chargeFrac) * (1.0F + 0.05F * (float) Math.sin(time * 0.45F));
+                float rShield = rCore + 0.28F;
 
-                renderStabilizerBeams(pose, haloVc, time, 0.25F, 170);
+                VertexConsumer holeVc = buffers.getBuffer(RenderType.entitySolid(TEX_HOLE));
+                drawSmoothSphere(pose, holeVc, rCore, 10, 18, LightTexture.FULL_BRIGHT, 255);
+                renderContainmentShield(pose, haloVc, rShield, time, 68, 120);
+                renderStabilizerBeamsToShield(pose, haloVc, time, rShield, 165);
             } else {
-                // PHASE_COMPRESS / PHASE_RUN / PHASE_DRAIN / PHASE_PULL: Full Black Hole + Wide Accretion Disk!
+                // PHASE_COMPRESS / PHASE_RUN / PHASE_DRAIN / PHASE_PULL:
+                // Smooth pure-black Singularity Core suspended inside the translucent purple-violet Energy Shield!
                 float massF = (float) Math.clamp(st.mass, 0.05D, 1.0D);
                 float compressFrac = st.phase == SingularReactorStateSC.PHASE_COMPRESS
                         ? Math.clamp(1.0F - (float) st.phaseTicks / SingularReactorStateSC.COMPRESS_TICKS, 0.15F, 1.0F)
                         : 1.0F;
                 float rHole = hasHole
-                        ? (0.42F + 0.30F * massF) // Large dramatic event horizon (0.42..0.72 blocks radius!)
-                        : (0.20F + 0.34F * compressFrac);
-                float pulse = 1.0F + 0.03F * (float) Math.sin(time * (hasHole ? 0.55F : 0.32F));
+                        ? (0.34F + 0.18F * massF) // Clean dark sphere inside the shield (0.34..0.52 blocks)
+                        : (0.16F + 0.22F * compressFrac);
+                float pulse = 1.0F + 0.025F * (float) Math.sin(time * (hasHole ? 0.50F : 0.30F));
+                float rShield = rHole + 0.30F; // Clear visible gap between black hole and energy shield (0.64..0.82)
 
-                // 1) Pitch-black faceted Event Horizon sphere (3 rotated obsidian cubes -> crisp Minecraft orb!)
+                // 1) Pure pitch-black smooth Event Horizon sphere inside the shield (zero white spots!)
                 VertexConsumer holeVc = buffers.getBuffer(RenderType.entitySolid(TEX_HOLE));
-                float hr = rHole * pulse;
                 pose.pushPose();
-                pose.mulPose(Axis.YP.rotationDegrees((time * 2.0F) % 360.0F));
-                drawBox(pose, holeVc, -hr, -hr, -hr, hr, hr, hr, LightTexture.FULL_BRIGHT, 255);
-                pose.mulPose(Axis.YP.rotationDegrees(45.0F));
-                pose.mulPose(Axis.XP.rotationDegrees(35.0F));
-                drawBox(pose, holeVc, -hr * 0.97F, -hr * 0.97F, -hr * 0.97F, hr * 0.97F, hr * 0.97F, hr * 0.97F,
-                        LightTexture.FULL_BRIGHT, 255);
-                pose.mulPose(Axis.ZP.rotationDegrees(45.0F));
-                drawBox(pose, holeVc, -hr * 0.94F, -hr * 0.94F, -hr * 0.94F, hr * 0.94F, hr * 0.94F, hr * 0.94F,
-                        LightTexture.FULL_BRIGHT, 255);
+                pose.mulPose(Axis.YP.rotationDegrees((time * 1.4F) % 360.0F));
+                drawSmoothSphere(pose, holeVc, rHole * pulse, 12, 20, LightTexture.FULL_BRIGHT, 255);
                 pose.popPose();
 
-                // 2) Wide Tilted Blazing Accretion Disk filling the space inside the stabilizers!
-                pose.pushPose();
-                pose.mulPose(Axis.ZP.rotationDegrees(10.5F * (float) Math.sin(time * 0.028F)));
-                pose.mulPose(Axis.XP.rotationDegrees(9.0F * (float) Math.cos(time * 0.022F)));
+                // 2) Translucent spherical Containment Energy Shield matching the stabilizer beams
+                int shieldAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 102 : (hasHole ? 82 : 66);
+                int arcAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 175 : (hasHole ? 142 : 115);
+                renderContainmentShield(pose, haloVc, rShield, time, shieldAlpha, arcAlpha);
 
-                int diskSegs = 32;
-                float step = 360.0F / diskSegs;
-                float rotInner = (time * (hasHole ? 10.5F : 5.0F)) % 360.0F;
-
-                // Inner blazing crimson-gold photon ring (solid, hugs event horizon)
-                float rIn = rHole + (hasHole ? 0.36F : 0.24F);
-                float lenIn = (float) (2.0 * Math.PI * rIn / diskSegs) * 0.70F;
-                float wIn = hasHole ? 0.24F : 0.14F;
-                float hIn = hasHole ? 0.065F : 0.04F;
-                pose.pushPose();
-                pose.mulPose(Axis.YP.rotationDegrees(rotInner));
-                for (int s = 0; s < diskSegs; s++) {
-                    pose.pushPose();
-                    pose.mulPose(Axis.YP.rotationDegrees(s * step));
-                    drawBox(pose, diskVc, rIn - wIn, -hIn, -lenIn, rIn + wIn, hIn, lenIn,
-                            LightTexture.FULL_BRIGHT, 255);
-                    pose.popPose();
-                }
-                pose.popPose();
-
-                // Wide outer swirling crimson-magenta-violet plasma disk (counter-rotating, reaches ~1.65 radius!)
-                float rOut = Math.min(1.52F, rHole + (hasHole ? 0.86F : 0.56F));
-                float lenOut = (float) (2.0 * Math.PI * rOut / diskSegs) * 0.74F;
-                float wOut = hasHole ? 0.38F : 0.22F;
-                float hOut = hasHole ? 0.11F : 0.06F;
-                int haloAlpha = hasHole ? 215 : 155;
-                pose.pushPose();
-                pose.mulPose(Axis.YP.rotationDegrees(-rotInner * 0.52F));
-                for (int s = 0; s < diskSegs; s++) {
-                    pose.pushPose();
-                    pose.mulPose(Axis.YP.rotationDegrees(s * step));
-                    drawBox(pose, haloVc, rOut - wOut, -hOut, -lenOut, rOut + wOut, hOut, lenOut,
-                            LightTexture.FULL_BRIGHT, haloAlpha);
-                    pose.popPose();
-                }
-                pose.popPose();
-
-                // 3) Vertical Gravitational Lensing Halo Ring (warped light bending over & under the black hole!)
-                if (hasHole) {
-                    float rLens = rHole + 0.18F;
-                    int lSegs = 20;
-                    float lStep = 360.0F / lSegs;
-                    float lLen = (float) (2.0 * Math.PI * rLens / lSegs) * 0.68F;
-                    pose.pushPose();
-                    pose.mulPose(Axis.YP.rotationDegrees((time * 1.6F) % 360.0F));
-                    for (int s = 0; s < lSegs; s++) {
-                        pose.pushPose();
-                        pose.mulPose(Axis.ZP.rotationDegrees(s * lStep));
-                        drawBox(pose, haloVc, rLens - 0.06F, -lLen, -0.06F, rLens + 0.06F, lLen, 0.06F,
-                                LightTexture.FULL_BRIGHT, 145);
-                        pose.popPose();
-                    }
-                    pose.popPose();
-                }
-                pose.popPose(); // end tilted accretion disk
-
-                // 4) 8 Confinement Beams linking the Upper & Lower Stabilizer Rings to the Black Hole!
-                renderStabilizerBeams(pose, haloVc, time, rHole * 0.85F,
-                        st.phase == SingularReactorStateSC.PHASE_PULL ? 235 : 185);
+                // 3) 16 Confinement Beams (8 upper + 8 lower) terminating cleanly ON the Energy Shield surface!
+                renderStabilizerBeamsToShield(pose, haloVc, time, rShield,
+                        st.phase == SingularReactorStateSC.PHASE_PULL ? 225 : 185);
             }
 
             pose.popPose(); // end chamber center
@@ -334,31 +269,170 @@ public final class SingularReactorRendererSC {
         pose.popPose();
     }
 
-    private static void renderStabilizerBeams(
-            PoseStack pose, VertexConsumer haloVc, float time, float innerOffset, int alpha
+    /**
+     * Renders the spherical translucent containment energy shield surrounding the black hole,
+     * plus subtle rotating field lattice bands along its surface so the shield clearly reads as
+     * a live force field fed by the upper and lower stabilizer beams.
+     */
+    private static void renderContainmentShield(
+            PoseStack pose, VertexConsumer haloVc, float radius, float time, int shellAlpha, int bandAlpha
     ) {
+        float shieldPulse = 1.0F + 0.018F * (float) Math.sin(time * 0.22F);
+        float r = radius * shieldPulse;
+
+        // Smooth translucent spherical energy dome
         pose.pushPose();
-        pose.mulPose(Axis.YP.rotationDegrees((time * 2.4F) % 360.0F));
-        for (int a = 0; a < 8; a++) {
-            pose.pushPose();
-            pose.mulPose(Axis.YP.rotationDegrees(a * 45.0F));
-            // Upper beam from stabilizer ring (y=+1.32, r=1.40) angled inward toward black hole
-            pose.pushPose();
-            pose.translate(innerOffset, 0.16F, 0.0F);
-            pose.mulPose(Axis.ZP.rotationDegrees(-38.0F));
-            drawBox(pose, haloVc, -0.045F, 0.00F, -0.045F, 0.045F, 1.48F, 0.045F,
-                    LightTexture.FULL_BRIGHT, alpha);
-            pose.popPose();
-            // Lower beam from stabilizer ring (y=-1.32, r=1.40) angled inward toward black hole
-            pose.pushPose();
-            pose.translate(innerOffset, -0.16F, 0.0F);
-            pose.mulPose(Axis.ZP.rotationDegrees(38.0F));
-            drawBox(pose, haloVc, -0.045F, -1.48F, -0.045F, 0.045F, 0.00F, 0.045F,
-                    LightTexture.FULL_BRIGHT, alpha);
-            pose.popPose();
-            pose.popPose();
+        pose.mulPose(Axis.YP.rotationDegrees((time * 1.1F) % 360.0F));
+        drawSmoothSphere(pose, haloVc, r, 12, 24, LightTexture.FULL_BRIGHT, shellAlpha);
+        pose.popPose();
+
+        // Subtle glowing containment field bands hugging the shield surface (upper & lower beam-contact latitudes)
+        float bandLat = (float) Math.toRadians(42.0D);
+        float bandR = (r + 0.014F) * (float) Math.cos(bandLat);
+        float bandY = (r + 0.014F) * (float) Math.sin(bandLat);
+        int segs = 24;
+        float step = 360.0F / segs;
+        float segLen = (float) (2.0D * Math.PI * bandR / segs) * 0.56F;
+
+        pose.pushPose();
+        pose.mulPose(Axis.YP.rotationDegrees((-time * 2.2F) % 360.0F));
+        for (float sy : new float[]{-bandY, bandY}) {
+            for (int s = 0; s < segs; s++) {
+                pose.pushPose();
+                pose.translate(0.0D, sy, 0.0D);
+                pose.mulPose(Axis.YP.rotationDegrees(s * step));
+                drawBox(pose, haloVc, bandR - 0.022F, -0.022F, -segLen, bandR + 0.022F, 0.022F, segLen,
+                        LightTexture.FULL_BRIGHT, bandAlpha);
+                pose.popPose();
+            }
         }
         pose.popPose();
+    }
+
+    /**
+     * Connects the 8 upper and 8 lower stabilizer ring emitters straight to the outer surface of
+     * the spherical containment shield (never penetrating inside the shield into the black hole!).
+     */
+    private static void renderStabilizerBeamsToShield(
+            PoseStack pose, VertexConsumer haloVc, float time, float shieldR, int alpha
+    ) {
+        float contactLat = (float) Math.toRadians(42.0D);
+        float hitR = shieldR * (float) Math.cos(contactLat);
+        float hitY = shieldR * (float) Math.sin(contactLat);
+        float stabR = 1.36F;
+        float stabY = 1.28F;
+        float beamHalf = 0.036F + 0.008F * (float) Math.sin(time * 0.30F);
+
+        pose.pushPose();
+        pose.mulPose(Axis.YP.rotationDegrees((time * 1.8F) % 360.0F));
+        for (int a = 0; a < 8; a++) {
+            float rad = (float) Math.toRadians(a * 45.0D);
+            float cos = (float) Math.cos(rad);
+            float sin = (float) Math.sin(rad);
+
+            float sx = stabR * cos;
+            float sz = stabR * sin;
+            float hx = hitR * cos;
+            float hz = hitR * sin;
+
+            // Upper beam: stabilizer emitter -> upper shield contact node
+            drawBeamBetween(pose, haloVc, sx, stabY, sz, hx, hitY, hz, beamHalf, LightTexture.FULL_BRIGHT, alpha);
+            // Lower beam: stabilizer emitter -> lower shield contact node
+            drawBeamBetween(pose, haloVc, sx, -stabY, sz, hx, -hitY, hz, beamHalf, LightTexture.FULL_BRIGHT, alpha);
+
+            // Glowing energy contact nodes on the shield surface where each beam projects the field
+            float node = 0.068F;
+            drawBox(pose, haloVc, hx - node, hitY - node, hz - node, hx + node, hitY + node, hz + node,
+                    LightTexture.FULL_BRIGHT, Math.min(240, alpha + 35));
+            drawBox(pose, haloVc, hx - node, -hitY - node, hz - node, hx + node, -hitY + node, hz + node,
+                    LightTexture.FULL_BRIGHT, Math.min(240, alpha + 35));
+        }
+        pose.popPose();
+    }
+
+    private static void drawSmoothSphere(
+            PoseStack pose, VertexConsumer vc, float radius, int latSteps, int lonSteps, int light, int alpha
+    ) {
+        PoseStack.Pose last = pose.last();
+        Matrix4f m = last.pose();
+        int ov = OverlayTexture.NO_OVERLAY;
+
+        for (int i = 0; i < latSteps; i++) {
+            double lat0 = Math.PI * (-0.5D + (double) i / latSteps);
+            double lat1 = Math.PI * (-0.5D + (double) (i + 1) / latSteps);
+            float y0 = (float) Math.sin(lat0);
+            float r0 = (float) Math.cos(lat0);
+            float y1 = (float) Math.sin(lat1);
+            float r1 = (float) Math.cos(lat1);
+            float v0 = (float) i / latSteps;
+            float v1 = (float) (i + 1) / latSteps;
+
+            for (int j = 0; j < lonSteps; j++) {
+                double lon0 = 2.0D * Math.PI * j / lonSteps;
+                double lon1 = 2.0D * Math.PI * (j + 1) / lonSteps;
+                float c0 = (float) Math.cos(lon0);
+                float s0 = (float) Math.sin(lon0);
+                float c1 = (float) Math.cos(lon1);
+                float s1 = (float) Math.sin(lon1);
+                float u0 = (float) j / lonSteps;
+                float u1 = (float) (j + 1) / lonSteps;
+
+                float nx00 = r0 * c0, ny00 = y0, nz00 = r0 * s0;
+                float nx01 = r0 * c1, ny01 = y0, nz01 = r0 * s1;
+                float nx11 = r1 * c1, ny11 = y1, nz11 = r1 * s1;
+                float nx10 = r1 * c0, ny10 = y1, nz10 = r1 * s0;
+
+                float shade = 0.78F + 0.22F * ((ny00 + ny10) * 0.5F + 1.0F) * 0.5F;
+                int c = Math.clamp(Math.round(255 * shade), 0, 255);
+
+                vc.addVertex(m, nx00 * radius, ny00 * radius, nz00 * radius).setColor(c, c, c, alpha).setUv(u0, v0).setOverlay(ov).setLight(light).setNormal(last, nx00, ny00, nz00);
+                vc.addVertex(m, nx10 * radius, ny10 * radius, nz10 * radius).setColor(c, c, c, alpha).setUv(u0, v1).setOverlay(ov).setLight(light).setNormal(last, nx10, ny10, nz10);
+                vc.addVertex(m, nx11 * radius, ny11 * radius, nz11 * radius).setColor(c, c, c, alpha).setUv(u1, v1).setOverlay(ov).setLight(light).setNormal(last, nx11, ny11, nz11);
+                vc.addVertex(m, nx01 * radius, ny01 * radius, nz01 * radius).setColor(c, c, c, alpha).setUv(u1, v0).setOverlay(ov).setLight(light).setNormal(last, nx01, ny01, nz01);
+            }
+        }
+    }
+
+    private static void drawBeamBetween(
+            PoseStack pose, VertexConsumer vc,
+            float x0, float y0, float z0,
+            float x1, float y1, float z1,
+            float halfW, int light, int alpha
+    ) {
+        float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+        float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 1.0E-4F) return;
+        float ux = dx / len, uy = dy / len, uz = dz / len;
+
+        // Orthonormal basis (px,py,pz) and (qx,qy,qz) perpendicular to beam direction u
+        float rx = Math.abs(uy) < 0.9F ? 0.0F : 1.0F;
+        float ry = Math.abs(uy) < 0.9F ? 1.0F : 0.0F;
+        float rz = 0.0F;
+        float px = uy * rz - uz * ry;
+        float py = uz * rx - ux * rz;
+        float pz = ux * ry - uy * rx;
+        float plen = (float) Math.sqrt(px * px + py * py + pz * pz);
+        px = px / plen * halfW;
+        py = py / plen * halfW;
+        pz = pz / plen * halfW;
+
+        float qx = (uy * pz - uz * py) / halfW * halfW;
+        float qy = (uz * px - ux * pz) / halfW * halfW;
+        float qz = (ux * py - uy * px) / halfW * halfW;
+
+        PoseStack.Pose last = pose.last();
+        Matrix4f m = last.pose();
+        int ov = OverlayTexture.NO_OVERLAY;
+
+        // 4 sides of the beam prism
+        quad(m, last, vc, x0 + px + qx, y0 + py + qy, z0 + pz + qz, x1 + px + qx, y1 + py + qy, z1 + pz + qz,
+                x1 - px + qx, y1 - py + qy, z1 - pz + qz, x0 - px + qx, y0 - py + qy, z0 - pz + qz, 0, 1, 0, 1.0F, light, ov, alpha);
+        quad(m, last, vc, x0 - px - qx, y0 - py - qy, z0 - pz - qz, x1 - px - qx, y1 - py - qy, z1 - pz - qz,
+                x1 + px - qx, y1 + py - qy, z1 + pz - qz, x0 + px - qx, y0 + py - qy, z0 + pz - qz, 0, -1, 0, 0.85F, light, ov, alpha);
+        quad(m, last, vc, x0 + px - qx, y0 + py - qy, z0 + pz - qz, x1 + px - qx, y1 + py - qy, z1 + pz - qz,
+                x1 + px + qx, y1 + py + qy, z1 + pz + qz, x0 + px + qx, y0 + py + qy, z0 + pz + qz, 1, 0, 0, 0.92F, light, ov, alpha);
+        quad(m, last, vc, x0 - px + qx, y0 - py + qy, z0 - pz + qz, x1 - px + qx, y1 - py + qy, z1 - pz + qz,
+                x1 - px - qx, y1 - py - qy, z1 - pz - qz, x0 - px - qx, y0 - py - qy, z0 - pz - qz, -1, 0, 0, 0.92F, light, ov, alpha);
     }
 
     private static void drawBox(
