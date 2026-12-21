@@ -125,11 +125,11 @@ public final class TokamakRendererSC implements BlockEntityRenderer<BlockEntityG
             pose.popPose();
         }
 
-        // 3. Glowing Floating Plasma Torus Ring (only when active or charging; completely dark when OFF)
+        // 3. Dense Monotone Dark-Violet Rotating Plasma Torus Ring (only when active or charging; completely dark when OFF)
         if (active || charging) {
             ResourceLocation plasmaTex = active ? TEX_PLASMA_ON : TEX_PLASMA_CHARGE;
-            float pulse = 1.0F + 0.05F * (float) Math.sin(time * (active ? 0.35F : 0.18F));
-            float rotDeg = (time * (active ? 3.2F : 1.1F)) % 360.0F;
+            float pulse = 1.0F + 0.035F * (float) Math.sin(time * (active ? 0.45F : 0.22F));
+            float rotDeg = (time * (active ? 7.8F : 2.6F)) % 360.0F;
             float ringR = 0.88F;
             float ringY = 0.54F;
 
@@ -137,14 +137,16 @@ public final class TokamakRendererSC implements BlockEntityRenderer<BlockEntityG
             VertexConsumer coreGlow = buffers.getBuffer(RenderType.entitySolid(plasmaTex));
             drawBox(pose, coreGlow, -0.16F, 1.30F, -0.16F, 0.16F, 1.38F, 0.16F, LightTexture.FULL_BRIGHT, 255);
 
-            // Inner white-hot solid plasma ring (16 segments)
+            // Dense continuous inner solid plasma stream (24 overlapping segments)
+            int segments = 24;
+            float stepDeg = 360.0F / segments;
+            float segLen = (float) (2.0 * Math.PI * ringR / segments) * 0.68F;
             pose.pushPose();
             pose.mulPose(Axis.YP.rotationDegrees(rotDeg));
-            float innerHalf = (active ? 0.075F : 0.045F) * pulse;
-            float segLen = (float) (2.0 * Math.PI * ringR / 16.0) * 0.54F;
-            for (int s = 0; s < 16; s++) {
+            float innerHalf = (active ? 0.115F : 0.065F) * pulse;
+            for (int s = 0; s < segments; s++) {
                 pose.pushPose();
-                pose.mulPose(Axis.YP.rotationDegrees(s * 22.5F));
+                pose.mulPose(Axis.YP.rotationDegrees(s * stepDeg));
                 drawBox(pose, coreGlow,
                         ringR - innerHalf, ringY - innerHalf, -segLen,
                         ringR + innerHalf, ringY + innerHalf, segLen,
@@ -153,18 +155,18 @@ public final class TokamakRendererSC implements BlockEntityRenderer<BlockEntityG
             }
             pose.popPose();
 
-            // Outer translucent violet-pink plasma aura sheath (counter-rotating, 16 segments)
+            // Rich thick dark-violet outer containment sheath (counter-rotating, high opacity, 24 overlapping segments)
             VertexConsumer aura = buffers.getBuffer(RenderType.entityTranslucent(plasmaTex));
             pose.pushPose();
-            pose.mulPose(Axis.YP.rotationDegrees(-rotDeg * 0.65F));
-            float outerHalf = (active ? 0.145F : 0.095F) * pulse;
-            int alpha = active ? 155 : 105;
-            for (int s = 0; s < 16; s++) {
+            pose.mulPose(Axis.YP.rotationDegrees(-rotDeg * 0.60F));
+            float outerHalf = (active ? 0.175F : 0.115F) * pulse;
+            int alpha = active ? 222 : 145;
+            for (int s = 0; s < segments; s++) {
                 pose.pushPose();
-                pose.mulPose(Axis.YP.rotationDegrees(s * 22.5F));
+                pose.mulPose(Axis.YP.rotationDegrees(s * stepDeg));
                 drawBox(pose, aura,
-                        ringR - outerHalf, ringY - outerHalf, -segLen * 1.06F,
-                        ringR + outerHalf, ringY + outerHalf, segLen * 1.06F,
+                        ringR - outerHalf, ringY - outerHalf, -segLen * 1.12F,
+                        ringR + outerHalf, ringY + outerHalf, segLen * 1.12F,
                         LightTexture.FULL_BRIGHT, alpha);
                 pose.popPose();
             }

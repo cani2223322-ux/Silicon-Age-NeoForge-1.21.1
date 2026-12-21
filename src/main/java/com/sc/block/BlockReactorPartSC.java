@@ -1,12 +1,14 @@
 package com.sc.block;
 
 import com.sc.blockentity.BlockEntityGeneratorSC;
+import com.sc.energy.EnergyNetSC;
 import com.sc.energy.GeneratorType;
 import com.sc.init.SCContent1;
 import com.sc.material.SimpleComponentId;
 import java.util.Objects;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -17,6 +19,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -29,6 +32,9 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.Nullable;
 
@@ -42,7 +48,7 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
 
     public BlockReactorPartSC(BlockBehaviour.Properties props, PartKind kind,
                               @Nullable Supplier<BlockEntityType<?>> beTypeSupplier) {
-        super(props);
+        super(kind == PartKind.TOKAMAK_COIL ? props.dynamicShape() : props);
         this.kind = Objects.requireNonNull(kind);
         this.beTypeSupplier = switch (kind) {
             case CAPSULE_PORT, DATA_PORT -> Objects.requireNonNull(beTypeSupplier);
@@ -52,6 +58,34 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
     }
 
     public PartKind getPartKind() { return kind; }
+
+    private static final VoxelShape TOKAMAK_COIL_CROWN_COLLISION = Shapes.or(
+            Shapes.block(),
+            Block.box(1.5D, 16.0D, 1.5D, 14.5D, 34.0D, 14.5D)
+    );
+
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        if (kind == PartKind.TOKAMAK_COIL && hasFormedTokamakQv(level, pos)) {
+            return TOKAMAK_COIL_CROWN_COLLISION;
+        }
+        return super.getCollisionShape(state, level, pos, ctx);
+    }
+
+    private static boolean hasFormedTokamakQv(BlockGetter level, BlockPos coilPos) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                BlockPos p = coilPos.offset(dx, 0, dz);
+                if (level.getBlockEntity(p) instanceof BlockEntityGeneratorSC g
+                        && g.getGeneratorType() == GeneratorType.TOKAMAK
+                        && g.isStructureValid()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -99,6 +133,54 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
                     ? "sc.dataport.mode.permit" : "sc.dataport.mode.stop"), true);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (kind == PartKind.TOKAMAK_COIL && !state.is(oldState.getBlock())) {
+            level.invalidateCapabilities(pos);
+            if (!level.isClientSide) {
+                EnergyNetSC.instance().invalidate(level);
+            }
+        }
+    }
+
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        if (kind == PartKind.TOKAMAK_COIL && !state.is(newState.getBlock())) {
+            level.invalidateCapabilities(pos);
+            if (!level.isClientSide) {
+                EnergyNetSC.instance().invalidate(level);
+            }
+        }
+        super.onRemove(state, level, pos, newState, movedByPiston);
+    }
+
+    /**
+     * Resolves an adjacent formed #7 Tokamak (QV, 3x1x3) for a Tokamak Coil block so energy cables
+     * and item tubes can connect cleanly to the outer side or bottom faces of the 8 coils without
+     * obstructing the 3D magnetic crown on top.
+     */
+    public static @Nullable BlockEntityGeneratorSC findFormedTokamakQvForSide(
+            Level level, BlockPos coilPos, @Nullable Direction side) {
+        if (side == Direction.UP) return null;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                BlockPos p = coilPos.offset(dx, 0, dz);
+                if (!level.hasChunkAt(p)) continue;
+                if (level.getBlockEntity(p) instanceof BlockEntityGeneratorSC g
+                        && g.getGeneratorType() == GeneratorType.TOKAMAK
+                        && g.isStructureValid()) {
+                    if (side != null && coilPos.relative(side).equals(p)) {
+                        return null;
+                    }
+                    return g;
+                }
+            }
+        }
+        return null;
     }
 
     private static @Nullable BlockEntityGeneratorSC findAdjacentTokamak(Level level, BlockPos coilPos) {

@@ -216,6 +216,20 @@ public final class SCCapabilityRegistrar {
         );
 
         // Phase 5 capabilities
+        event.registerBlock(
+                SCCapabilities.EU_BLOCK,
+                (level, pos, state, be, side) ->
+                        com.sc.block.BlockReactorPartSC.findFormedTokamakQvForSide(level, pos, side),
+                com.sc.init.SCContent5.TOKAMAK_COIL.get()
+        );
+        event.registerBlock(
+                Capabilities.ItemHandler.BLOCK,
+                (level, pos, state, be, side) -> {
+                    var tok = com.sc.block.BlockReactorPartSC.findFormedTokamakQvForSide(level, pos, side);
+                    return tok != null ? tok.getItemInventory() : null;
+                },
+                com.sc.init.SCContent5.TOKAMAK_COIL.get()
+        );
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 com.sc.init.SCContent5.CAPSULE_PORT_BE.get(),

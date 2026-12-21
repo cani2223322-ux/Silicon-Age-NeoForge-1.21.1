@@ -206,9 +206,50 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         super.onUpgradesChanged();
     }
 
+    private void invalidateTokamakRingCapabilities() {
+        if (level == null || generatorType != GeneratorType.TOKAMAK) return;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                BlockPos cp = worldPosition.offset(dx, 0, dz);
+                if (!level.hasChunkAt(cp)) continue;
+                BlockState cs = level.getBlockState(cp);
+                if (cs.getBlock() instanceof com.sc.block.BlockReactorPartSC p
+                        && p.getPartKind() == com.sc.block.BlockReactorPartSC.PartKind.TOKAMAK_COIL) {
+                    level.invalidateCapabilities(cp);
+                    if (!level.isClientSide) {
+                        level.updateNeighborsAt(cp, cs.getBlock());
+                    }
+                }
+            }
+        }
+    }
+
+    @Override
+    @Nullable
+    public Tier strongestAdjacentLineTier() {
+        Tier best = super.strongestAdjacentLineTier();
+        if (level == null || generatorType != GeneratorType.TOKAMAK || !structureValid) {
+            return best;
+        }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                BlockPos cp = worldPosition.offset(dx, 0, dz);
+                if (!level.hasChunkAt(cp)) continue;
+                Tier t = EnergyNetSC.instance().strongestAdjacentLineTier(level, cp);
+                if (t != null && (best == null || t.ordinal() > best.ordinal())) {
+                    best = t;
+                }
+            }
+        }
+        return best;
+    }
+
     private void invalidateNetwork() {
         if (level instanceof ServerLevel server) {
             level.invalidateCapabilities(worldPosition);
+            invalidateTokamakRingCapabilities();
             EnergyNetSC.instance().invalidate(server);
         }
         markDirtyAndSync();
@@ -699,6 +740,10 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
                 }
             }
         }
+        if (previousStructure != structureValid) {
+            invalidateTokamakRingCapabilities();
+            EnergyNetSC.instance().invalidate(server);
+        }
         if (previous != lastOutputEu || previousStructure != structureValid) markDirtyAndSync();
         else if (previousHeat != heat) setChanged();
     }
@@ -797,10 +842,15 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         fuelTankB.readFromNBT(registries, tag.getCompound("FuelB"));
         owedBuckets = Math.max(0, tag.getInt("OwedBuckets"));
         lastOutputEu = Math.max(0L, tag.getLong("LastOutput"));
+        boolean prevValid = structureValid;
         structureValid = !tag.contains("StructureValid") || tag.getBoolean("StructureValid");
         readSavedExtra(tag);
         if (tag.contains("OutTank")) {
             outputTank.readFromNBT(registries, tag.getCompound("OutTank"));
+        }
+        if (level != null && level.isClientSide && generatorType == GeneratorType.TOKAMAK
+                && prevValid != structureValid) {
+            invalidateTokamakRingCapabilities();
         }
     }
 }

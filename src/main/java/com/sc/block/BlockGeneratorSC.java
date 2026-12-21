@@ -19,6 +19,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -34,6 +35,9 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidUtil;
 import org.jetbrains.annotations.Nullable;
@@ -56,7 +60,7 @@ public class BlockGeneratorSC extends Block implements EntityBlock {
             @Nullable BiConsumer<ServerPlayer, BlockEntityGeneratorSC> menuOpener,
             BlockBehaviour.Properties properties
     ) {
-        super(properties);
+        super(generatorType == GeneratorType.TOKAMAK ? properties.dynamicShape() : properties);
         this.generatorType = Objects.requireNonNull(generatorType);
         this.beTypeSupplier = Objects.requireNonNull(beTypeSupplier);
         this.menuOpener = menuOpener;
@@ -67,6 +71,21 @@ public class BlockGeneratorSC extends Block implements EntityBlock {
 
     public GeneratorType getGeneratorType() {
         return generatorType;
+    }
+
+    private static final VoxelShape TOKAMAK_CROWN_COLLISION = Shapes.or(
+            Shapes.block(),
+            Block.box(3.0D, 16.0D, 3.0D, 13.0D, 38.0D, 13.0D)
+    );
+
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        if (generatorType == GeneratorType.TOKAMAK
+                && level.getBlockEntity(pos) instanceof BlockEntityGeneratorSC be
+                && be.isStructureValid()) {
+            return TOKAMAK_CROWN_COLLISION;
+        }
+        return super.getCollisionShape(state, level, pos, ctx);
     }
 
     @Override
@@ -182,10 +201,13 @@ public class BlockGeneratorSC extends Block implements EntityBlock {
                             BlockPos cp = pos.offset(dx, 0, dz);
                             BlockState cs = level.getBlockState(cp);
                             if (cs.getBlock() instanceof BlockReactorPartSC p
-                                    && p.getPartKind() == BlockReactorPartSC.PartKind.TOKAMAK_COIL
-                                    && cs.hasProperty(BlockReactorPartSC.LIT)
-                                    && cs.getValue(BlockReactorPartSC.LIT)) {
-                                level.setBlock(cp, cs.setValue(BlockReactorPartSC.LIT, false), 3);
+                                    && p.getPartKind() == BlockReactorPartSC.PartKind.TOKAMAK_COIL) {
+                                if (cs.hasProperty(BlockReactorPartSC.LIT)
+                                        && cs.getValue(BlockReactorPartSC.LIT)) {
+                                    level.setBlock(cp, cs.setValue(BlockReactorPartSC.LIT, false), 3);
+                                }
+                                level.invalidateCapabilities(cp);
+                                level.updateNeighborsAt(cp, cs.getBlock());
                             }
                         }
                     }

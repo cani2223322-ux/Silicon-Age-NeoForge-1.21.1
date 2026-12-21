@@ -363,47 +363,101 @@ public final class Phase5GameTestsSC {
                         && syncTag.getInt("TokamakMask") == 0xFF,
                 "Tokamak sync tag missing client 3D renderer state");
 
-        // 7. OVERDRIVE increases output & runningHeat; RAD_SHIELDING raises runningHeat and suppresses radiation
-        long baseRated = tok.getRatedOutputEu();
-        int baseNormHeat = tok.runningHeat(600);
-        tok.getUpgradeInventory().setStackInSlot(0, new ItemStack(
-                net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
-                        com.sc.SiliconAgeMod.id("upgrade_overdrive")), 2));
-        tok.getUpgradeInventory().setStackInSlot(1, new ItemStack(
-                net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
-                        com.sc.SiliconAgeMod.id("upgrade_rad_shielding")), 1));
-        check(h, tok.getRatedOutputEu() > baseRated && tok.runningHeat(600) > baseNormHeat
-                        && tok.hasRadShielding(),
-                "OVERDRIVE / RAD_SHIELDING did not apply to Tokamak");
+        // 6a. Physical collision above formed Tokamak core (solenoid) & coils (upper magnetic yokes) prevents walking through
+        BlockPos absCenter = h.absolutePos(center);
+        BlockPos absEastCoil = h.absolutePos(center.offset(1, 0, 0));
+        var coreCol = level.getBlockState(absCenter).getCollisionShape(level, absCenter);
+        var coilCol = level.getBlockState(absEastCoil).getCollisionShape(level, absEastCoil);
+        check(h, coreCol.max(net.minecraft.core.Direction.Axis.Y) > 2.2D,
+                "Formed Tokamak central solenoid must block walking through above core, maxY=" + coreCol.max(net.minecraft.core.Direction.Axis.Y));
+        check(h, coilCol.max(net.minecraft.core.Direction.Axis.Y) > 2.0D,
+                "Formed Tokamak Coil upper yoke must block walking through above coil, maxY=" + coilCol.max(net.minecraft.core.Direction.Axis.Y));
+        var playerAboveCore = new net.minecraft.world.phys.AABB(
+                absCenter.getX() + 0.2, absCenter.getY() + 1.1, absCenter.getZ() + 0.2,
+                absCenter.getX() + 0.8, absCenter.getY() + 2.9, absCenter.getZ() + 0.8);
+        var playerAboveCoil = new net.minecraft.world.phys.AABB(
+                absEastCoil.getX() + 0.2, absEastCoil.getY() + 1.1, absEastCoil.getZ() + 0.2,
+                absEastCoil.getX() + 0.8, absEastCoil.getY() + 2.9, absEastCoil.getZ() + 0.8);
+        check(h, level.getBlockCollisions(null, playerAboveCore).iterator().hasNext(),
+                "Engine BlockCollisions must block entity walking through Tokamak solenoid at Y+1");
+        check(h, level.getBlockCollisions(null, playerAboveCoil).iterator().hasNext(),
+                "Engine BlockCollisions must block entity walking through Tokamak upper coil yoke at Y+1");
 
-        // 8. Full buffer overheating at full ramp (with 2x OVERDRIVE + RAD_SHIELDING: runningHeat=900) softly shuts down with coolingDown = true (no blast)
-        for (int t = 0; t < 950; t++) {
-            tok.setEnergyStoredDirect(0L);
-            tok.serverTick();
-        }
-        int heatBeforeFull = tok.getHeat();
-        check(h, heatBeforeFull >= 850 && tok.getRamp() == BlockEntityGeneratorSC.RAMP_FULL,
-                "Tokamak heat/ramp did not reach full load: heat=" + heatBeforeFull + ", ramp=" + tok.getRamp());
-        tok.setEnergyStoredDirect(tok.getMaxEnergyStored());
-        int fullTicks = 0;
-        while (tok.isIgnited() && fullTicks < 600) {
-            tok.setEnergyStoredDirect(tok.getMaxEnergyStored());
-            tok.serverTick();
-            fullTicks++;
-        }
-        check(h, !tok.isIgnited() && tok.isCoolingDown(),
-                "Full buffer must trigger soft overheat shutdown with coolingDown=true (heat=" + tok.getHeat() + ")");
+        // 6b. Side/bottom coil proxy: QV cable visually connects to outer Tokamak Coil face, transfers EU out to storage, and item handler accepts deuterium
+        BlockPos eastCoil = center.offset(1, 0, 0);
+        BlockPos cablePos = center.offset(2, 0, 0);
+        BlockPos storePos = center.offset(3, 0, 0);
+        var qvCable = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
+                com.sc.SiliconAgeMod.id("cable_quantum"));
+        var qvStoreBlock = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
+                com.sc.SiliconAgeMod.id("energy_storage_qv"));
+        h.setBlock(cablePos, qvCable);
+        var store = place(h, storePos, qvStoreBlock, com.sc.blockentity.BlockEntityEnergyStorageSC.class);
+        store.setPowerOn(true);
+        // Trigger neighbor connection refresh & network tick
+        BlockPos absCable = h.absolutePos(cablePos);
+        BlockPos absCoil = h.absolutePos(eastCoil);
+        level.updateNeighborsAt(absCoil, SCContent5.TOKAMAK_COIL.get());
+        level.updateNeighborsAt(absCable, qvCable);
+        check(h, h.getBlockState(cablePos).getValue(com.sc.block.BlockCableSC.WEST),
+                "QV cable must visually connect to outer side of Tokamak Coil");
+        check(h, level.getCapability(com.sc.capability.SCCapabilities.EU_BLOCK, absCoil, net.minecraft.core.Direction.UP) == null,
+                "Top face of Tokamak Coil must NOT connect cables (reserved for 3D magnetic crown)");
+        var coilItemCap = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK,
+                absCoil, net.minecraft.core.Direction.EAST);
+        check(h, coilItemCap != null && coilItemCap.isItemValid(0, new ItemStack(
+                        SCContent1.component(SimpleComponentId.DEUTERIUM_CELL).get())),
+                "Outer side of Tokamak Coil must expose ItemHandler proxy to Tokamak");
+        com.sc.energy.EnergyNetSC.instance().invalidate(level);
+        tok.setEnergyStoredDirect(100_000L);
+        h.runAfterDelay(5, () -> {
+            check(h, store.getEnergyStored() > 0L,
+                    "Tokamak must deliver EU to storage through cable attached to Tokamak Coil");
+            h.setBlock(cablePos, Blocks.AIR);
+            h.setBlock(storePos, Blocks.AIR);
 
-        // 9. Power OFF -> all 8 coils extinguish (LIT = false)
-        tok.setPowerOn(false);
-        tok.serverTick();
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                if (dx == 0 && dz == 0) continue;
-                check(h, !h.getBlockState(center.offset(dx, 0, dz)).getValue(BlockReactorPartSC.LIT),
-                        "Coil at " + dx + "," + dz + " must turn OFF when Tokamak stops");
+            // 7. OVERDRIVE increases output & runningHeat; RAD_SHIELDING raises runningHeat and suppresses radiation
+            long baseRated = tok.getRatedOutputEu();
+            int baseNormHeat = tok.runningHeat(600);
+            tok.getUpgradeInventory().setStackInSlot(0, new ItemStack(
+                    net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                            com.sc.SiliconAgeMod.id("upgrade_overdrive")), 2));
+            tok.getUpgradeInventory().setStackInSlot(1, new ItemStack(
+                    net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                            com.sc.SiliconAgeMod.id("upgrade_rad_shielding")), 1));
+            check(h, tok.getRatedOutputEu() > baseRated && tok.runningHeat(600) > baseNormHeat
+                            && tok.hasRadShielding(),
+                    "OVERDRIVE / RAD_SHIELDING did not apply to Tokamak");
+
+            // 8. Full buffer overheating at full ramp (with 2x OVERDRIVE + RAD_SHIELDING: runningHeat=900) softly shuts down with coolingDown = true (no blast)
+            for (int t = 0; t < 950; t++) {
+                tok.setEnergyStoredDirect(0L);
+                tok.serverTick();
             }
-        }
-        h.succeed();
+            int heatBeforeFull = tok.getHeat();
+            check(h, heatBeforeFull >= 850 && tok.getRamp() == BlockEntityGeneratorSC.RAMP_FULL,
+                    "Tokamak heat/ramp did not reach full load: heat=" + heatBeforeFull + ", ramp=" + tok.getRamp());
+            tok.setEnergyStoredDirect(tok.getMaxEnergyStored());
+            int fullTicks = 0;
+            while (tok.isIgnited() && fullTicks < 600) {
+                tok.setEnergyStoredDirect(tok.getMaxEnergyStored());
+                tok.serverTick();
+                fullTicks++;
+            }
+            check(h, !tok.isIgnited() && tok.isCoolingDown(),
+                    "Full buffer must trigger soft overheat shutdown with coolingDown=true (heat=" + tok.getHeat() + ")");
+
+            // 9. Power OFF -> all 8 coils extinguish (LIT = false)
+            tok.setPowerOn(false);
+            tok.serverTick();
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (dx == 0 && dz == 0) continue;
+                    check(h, !h.getBlockState(center.offset(dx, 0, dz)).getValue(BlockReactorPartSC.LIT),
+                            "Coil at " + dx + "," + dz + " must turn OFF when Tokamak stops");
+                }
+            }
+            h.succeed();
+        });
     }
 }
