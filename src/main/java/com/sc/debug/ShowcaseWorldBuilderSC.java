@@ -846,7 +846,12 @@ public final class ShowcaseWorldBuilderSC {
 
         if (level.getBlockEntity(ctrlPos) instanceof BlockEntityEnergyBankControllerSC ctl) {
             ctl.scan(level);
-            return ctl.isFormed() && ctl.getSize() == n;
+            if (ctl.isFormed() && ctl.getSize() == n) {
+                // Pre-charge showcase banks at 20% (3x3x3), 55% (5x5x5), 90% (7x7x7) to showcase scaling core
+                double fill = n == 3 ? 0.20D : (n == 5 ? 0.55D : 0.90D);
+                ctl.setEnergyDirect(Math.round(ctl.getCapacity() * fill));
+                return true;
+            }
         }
         return false;
     }

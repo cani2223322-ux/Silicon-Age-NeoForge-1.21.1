@@ -17,6 +17,8 @@ import com.sc.client.render.FactoryStructureRendererSC;
 import com.sc.client.render.FieldRendererSC;
 import com.sc.client.render.QuarryRendererSC;
 import com.sc.client.render.TankRendererSC;
+import com.sc.client.render.EnergyBankCtmModelSC;
+import com.sc.client.render.EnergyBankRendererSC;
 import com.sc.client.render.TokamakCtmModelSC;
 import com.sc.client.render.TokamakRendererSC;
 import com.sc.client.render.TokamakXvCtmModelSC;
@@ -168,6 +170,10 @@ public final class SCClientEvents {
                 SCContent4.GENERATOR_BE.get(),
                 TokamakRendererSC::new
         );
+        event.registerBlockEntityRenderer(
+                SCContent2.ENERGY_BANK_CONTROLLER_BE.get(),
+                EnergyBankRendererSC::new
+        );
     }
 
     @SubscribeEvent
@@ -269,6 +275,26 @@ public final class SCClientEvents {
             var existing = models.get(loc);
             if (existing != null) {
                 models.put(loc, new TokamakXvCtmModelSC(existing, TokamakXvCtmModelSC.Role.LEAD_GLASS));
+            }
+        }
+        // #10 Energy Bank (3x3x3, 5x5x5, 7x7x7) Variant C CTM: titanium frame, seamless glass, hidden interior cells
+        wrapEnergyBankBlock(models, SCContent2.ENERGY_BANK_CASING.get(), EnergyBankCtmModelSC.Role.CASING);
+        wrapEnergyBankBlock(models, SCContent2.ENERGY_BANK_GLASS.get(), EnergyBankCtmModelSC.Role.GLASS);
+        wrapEnergyBankBlock(models, SCContent2.ENERGY_BANK_CELL4.get(), EnergyBankCtmModelSC.Role.CELL);
+        wrapEnergyBankBlock(models, SCContent2.ENERGY_BANK_CELL16.get(), EnergyBankCtmModelSC.Role.CELL);
+    }
+
+    private static void wrapEnergyBankBlock(
+            java.util.Map<net.minecraft.client.resources.model.ModelResourceLocation,
+                    net.minecraft.client.resources.model.BakedModel> models,
+            net.minecraft.world.level.block.Block block,
+            EnergyBankCtmModelSC.Role role
+    ) {
+        for (var state : block.getStateDefinition().getPossibleStates()) {
+            var loc = net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state);
+            var existing = models.get(loc);
+            if (existing != null) {
+                models.put(loc, new EnergyBankCtmModelSC(existing, role));
             }
         }
     }

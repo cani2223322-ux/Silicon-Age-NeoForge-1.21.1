@@ -335,6 +335,86 @@ public final class Phase2GameTestsSC {
         });
     }
 
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void energyBankCanonPortTiersHistoryLookupAndAllSizes(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var casing = SCContent2.ENERGY_BANK_CASING.get();
+        var glass = SCContent2.ENERGY_BANK_GLASS.get();
+        var cell4 = SCContent2.ENERGY_BANK_CELL4.get();
+        var cell16 = SCContent2.ENERGY_BANK_CELL16.get();
+        var portHv = SCContent2.ENERGY_BANK_PORTS.get(Tier.HV).get();
+        var portSv = SCContent2.ENERGY_BANK_PORTS.get(Tier.SV).get();
+
+        // Build 3x3x3 Energy Bank with mixed HV IN port + SV OUT port + 16B cell
+        BlockPos o = new BlockPos(2, 2, 2);
+        BlockPos ctrlPos = o.offset(1, 1, 0);
+        BlockPos inPos = o.offset(0, 1, 1);
+        BlockPos outPos = o.offset(2, 1, 1);
+        for (int dx = 0; dx < 3; dx++) {
+            for (int dy = 0; dy < 3; dy++) {
+                for (int dz = 0; dz < 3; dz++) {
+                    BlockPos p = o.offset(dx, dy, dz);
+                    int b = (dx == 0 || dx == 2 ? 1 : 0)
+                            + (dy == 0 || dy == 2 ? 1 : 0)
+                            + (dz == 0 || dz == 2 ? 1 : 0);
+                    if (b >= 2) helper.setBlock(p, casing);
+                    else if (b == 0) helper.setBlock(p, cell16);
+                    else if (p.equals(ctrlPos)) helper.setBlock(p, SCContent2.ENERGY_BANK_CONTROLLER.get());
+                    else if (p.equals(inPos)) helper.setBlock(p, portHv.defaultBlockState().setValue(BlockEnergyBankPortSC.OUT, false));
+                    else if (p.equals(outPos)) helper.setBlock(p, portSv.defaultBlockState().setValue(BlockEnergyBankPortSC.OUT, true));
+                    else helper.setBlock(p, glass);
+                }
+            }
+        }
+
+        var ctrl = entity(helper, ctrlPos, BlockEntityEnergyBankControllerSC.class);
+        var inPort = entity(helper, inPos, BlockEntityEnergyBankPortSC.class);
+        var outPort = entity(helper, outPos, BlockEntityEnergyBankPortSC.class);
+        ctrl.scan(level);
+
+        helper.assertTrue(ctrl.isFormed() && ctrl.getSize() == 3, "3x3x3 Energy Bank must form");
+        helper.assertTrue(ctrl.getCapacity() == 16_000_000_000L, "1x 16B cell must give 16B EU capacity");
+        helper.assertTrue(ctrl.getBigCells() == 1 && ctrl.getSmallCells() == 0, "Expected 1 big cell");
+        helper.assertTrue(ctrl.getPortTierPacked(Tier.HV.ordinal()) == 1, "Expected 1 HV IN port");
+        helper.assertTrue(ctrl.getPortTierPacked(Tier.SV.ordinal()) == (1 << 16), "Expected 1 SV OUT port");
+
+        // Any block of the formed bank resolves back to its controller (for right-click GUI & CTM)
+        helper.assertTrue(BlockEntityEnergyBankControllerSC.findFormedControllerContaining(
+                level, helper.absolutePos(o)) == ctrl, "Corner casing must resolve formed controller");
+        helper.assertTrue(BlockEntityEnergyBankControllerSC.findFormedControllerContaining(
+                level, helper.absolutePos(o.offset(1, 2, 1))) == ctrl, "Top glass must resolve formed controller");
+        helper.assertTrue(BlockEntityEnergyBankControllerSC.findFormedControllerContaining(
+                level, helper.absolutePos(o.offset(1, 1, 1))) == ctrl, "Interior cell must resolve formed controller");
+        helper.assertTrue(BlockEntityEnergyBankControllerSC.findFormedControllerContaining(
+                level, helper.absolutePos(inPos)) == ctrl, "Port must resolve formed controller");
+
+        // Feed energy through IN port & drain through OUT port -> verify 60s history + comparator
+        ctrl.setEnergyDirect(8_000_000_000L); // 50% -> comparator ~ 7
+        helper.assertTrue(ctrl.getComparatorOutput() == 7, "50% charge must output comparator 7, got " + ctrl.getComparatorOutput());
+        inPort.bankPut(2_048L);
+        for (int t = 0; t < 25; t++) {
+            BlockEntityEnergyBankControllerSC.serverTick(level, helper.absolutePos(ctrlPos),
+                    level.getBlockState(helper.absolutePos(ctrlPos)), ctrl);
+        }
+        helper.assertTrue(outPort.getPortEnergy() > 0L, "OUT port must draw energy from Energy Bank");
+        helper.assertTrue(ctrl.getNowOut() > 0L, "1-second flow history must record outflow EU/t");
+
+        // Break one glass -> bank disbands cleanly WITHOUT losing stored energy
+        long savedEu = ctrl.getEnergy();
+        helper.setBlock(o.offset(1, 2, 1), net.minecraft.world.level.block.Blocks.AIR);
+        ctrl.scan(level);
+        helper.assertTrue(!ctrl.isFormed() && ctrl.getEnergy() == savedEu && ctrl.getBadReason() == com.sc.energy.EnergyBankMathSC.R_FACE,
+                "Disbanded bank must keep energy and report R_FACE");
+
+        // Swap interior cell to 4B + restore glass -> reforms with 4B capacity while preserving excess energy for discharge
+        helper.setBlock(o.offset(1, 1, 1), cell4);
+        helper.setBlock(o.offset(1, 2, 1), glass);
+        ctrl.scan(level);
+        helper.assertTrue(ctrl.isFormed() && ctrl.getCapacity() == 4_000_000_000L && ctrl.getEnergy() == savedEu,
+                "Reformed 4B bank must keep excess energy available for discharge");
+        helper.succeed();
+    }
+
     private static <T extends BlockEntity> T entity(
             GameTestHelper helper, BlockPos pos, Class<T> type
     ) {

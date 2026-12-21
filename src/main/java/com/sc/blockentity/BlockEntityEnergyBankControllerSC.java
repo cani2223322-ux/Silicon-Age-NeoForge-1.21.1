@@ -2,7 +2,9 @@ package com.sc.blockentity;
 
 import com.sc.component.SCDataComponents;
 import com.sc.energy.EnergyBankMathSC;
+import com.sc.energy.Tier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -43,6 +45,8 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
     private int bigCells;
     private int portsIn;
     private int portsOut;
+    private final int[] portTiers = new int[Tier.values().length];
+    private long lastSyncedEnergy = Long.MIN_VALUE;
 
     private int badReason = EnergyBankMathSC.R_SIZE;
     private BlockPos badPos = BlockPos.ZERO;
@@ -338,6 +342,7 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
         int nextBig = 0;
         int nextIn = 0;
         int nextOut = 0;
+        int[] nextPortTiers = new int[Tier.values().length];
 
         List<BlockPos> nextPorts = new ArrayList<>();
 
@@ -355,11 +360,14 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
                 if (level.getBlockEntity(pos)
                         instanceof EnergyBankMathSC.IBankPortAccess port) {
                     port.bindController(worldPosition);
+                    int tierOrd = Math.clamp(kind - EnergyBankMathSC.K_PORT_FIRST, 0, nextPortTiers.length - 1);
 
                     if (port.isOut()) {
                         nextOut++;
+                        nextPortTiers[tierOrd] += (1 << 16);
                     } else {
                         nextIn++;
+                        nextPortTiers[tierOrd]++;
                     }
                 } else {
                     waitingOnChunks = true;
@@ -376,6 +384,7 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
                 || bigCells != nextBig
                 || portsIn != nextIn
                 || portsOut != nextOut
+                || !Arrays.equals(portTiers, nextPortTiers)
                 || badReason != 0
                 || !portPositions.equals(nextPorts);
 
@@ -385,6 +394,7 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
         bigCells = nextBig;
         portsIn = nextIn;
         portsOut = nextOut;
+        System.arraycopy(nextPortTiers, 0, portTiers, 0, portTiers.length);
         capacity = nextCapacity;
 
         badReason = 0;
@@ -413,6 +423,7 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
         bigCells = 0;
         portsIn = 0;
         portsOut = 0;
+        Arrays.fill(portTiers, 0);
 
         portPositions.clear();
 
@@ -540,6 +551,12 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
                     getBlockState().getBlock()
             );
         }
+
+        // Keep client core render smoothly updated (max 1 packet/sec when charge changes)
+        if (formed() && energy != lastSyncedEnergy) {
+            lastSyncedEnergy = energy;
+            markDirtyAndSync();
+        }
     }
 
     @Override
@@ -558,6 +575,7 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
         tag.putInt("BigCells", bigCells);
         tag.putInt("PortsIn", portsIn);
         tag.putInt("PortsOut", portsOut);
+        tag.putIntArray("PortTiers", portTiers);
 
         tag.putInt("BadReason", badReason);
         tag.putLong("BadPos", badPos.asLong());
@@ -568,6 +586,8 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
             CompoundTag tag,
             HolderLookup.Provider registries
     ) {
+        int prevSize = size;
+        BlockPos prevOrigin = origin;
         super.loadAdditional(tag, registries);
 
         energy = Math.max(0L, tag.getLong("Energy"));
@@ -593,6 +613,11 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
         bigCells = valid ? Math.max(0, tag.getInt("BigCells")) : 0;
         portsIn = valid ? Math.max(0, tag.getInt("PortsIn")) : 0;
         portsOut = valid ? Math.max(0, tag.getInt("PortsOut")) : 0;
+        Arrays.fill(portTiers, 0);
+        if (valid && tag.contains("PortTiers")) {
+            int[] savedTiers = tag.getIntArray("PortTiers");
+            System.arraycopy(savedTiers, 0, portTiers, 0, Math.min(savedTiers.length, portTiers.length));
+        }
 
         badReason = tag.contains("BadReason")
                 ? tag.getInt("BadReason")
@@ -605,6 +630,26 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
         waitingOnChunks = false;
         lastScan = -FULL_SCAN_INTERVAL;
         lastComparator = -1;
+        lastSyncedEnergy = energy;
+
+        // Refresh client CTM chunks immediately whenever a bank forms or unforms
+        if (level != null && level.isClientSide && (prevSize != size || !prevOrigin.equals(origin))) {
+            refreshClientCube(level, prevOrigin, prevSize);
+            refreshClientCube(level, origin, size);
+        }
+    }
+
+    private static void refreshClientCube(Level level, BlockPos base, int n) {
+        if (!EnergyBankMathSC.validSize(n)) return;
+        for (int z = 0; z < n; z++) {
+            for (int y = 0; y < n; y++) {
+                for (int x = 0; x < n; x++) {
+                    BlockPos p = base.offset(x, y, z);
+                    BlockState bs = level.getBlockState(p);
+                    level.sendBlockUpdated(p, bs, bs, 8);
+                }
+            }
+        }
     }
 
     @Override
@@ -687,6 +732,37 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
 
     public int getPortsOut() {
         return portsOut;
+    }
+
+    public int getPortTierPacked(int ordinal) {
+        return ordinal >= 0 && ordinal < portTiers.length ? portTiers[ordinal] : 0;
+    }
+
+    public boolean containsBlock(BlockPos pos) {
+        if (!formed()) return false;
+        int dx = pos.getX() - origin.getX();
+        int dy = pos.getY() - origin.getY();
+        int dz = pos.getZ() - origin.getZ();
+        return dx >= 0 && dx < size && dy >= 0 && dy < size && dz >= 0 && dz < size;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public static BlockEntityEnergyBankControllerSC findFormedControllerContaining(
+            net.minecraft.world.level.BlockAndTintGetter level,
+            BlockPos pos
+    ) {
+        int r = EnergyBankMathSC.SIZE_MAX - 1;
+        for (int dy = -r; dy <= r; dy++) {
+            for (int dz = -r; dz <= r; dz++) {
+                for (int dx = -r; dx <= r; dx++) {
+                    BlockPos p = pos.offset(dx, dy, dz);
+                    if (level.getBlockEntity(p) instanceof BlockEntityEnergyBankControllerSC c && c.containsBlock(pos)) {
+                        return c;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     public int getBadReason() {

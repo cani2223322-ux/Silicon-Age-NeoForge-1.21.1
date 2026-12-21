@@ -118,6 +118,7 @@ public final class SCContent2 {
                             EnergyBankMathSC.K_CELL_4,
                             false,
                             BlockBehaviour.Properties.of()
+                                    .noOcclusion()
                                     .strength(4.0F, 10.0F)
                                     .sound(SoundType.METAL)
                                     .requiresCorrectToolForDrops()
@@ -132,6 +133,7 @@ public final class SCContent2 {
                             EnergyBankMathSC.K_CELL_16,
                             false,
                             BlockBehaviour.Properties.of()
+                                    .noOcclusion()
                                     .strength(4.5F, 12.0F)
                                     .sound(SoundType.METAL)
                                     .requiresCorrectToolForDrops()

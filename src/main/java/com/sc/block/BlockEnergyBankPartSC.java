@@ -1,13 +1,18 @@
 package com.sc.block;
 
+import com.sc.blockentity.BlockEntityEnergyBankControllerSC;
 import com.sc.energy.EnergyBankMathSC;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 
 public class BlockEnergyBankPartSC extends Block
         implements EnergyBankMathSC.IEnergyBankBlock {
@@ -40,13 +45,17 @@ public class BlockEnergyBankPartSC extends Block
                 || super.skipRendering(state, adjacentState, direction);
     }
 
+    private boolean isCell() {
+        return bankKind == EnergyBankMathSC.K_CELL_4 || bankKind == EnergyBankMathSC.K_CELL_16;
+    }
+
     @Override
     public float getShadeBrightness(
             BlockState state,
             BlockGetter level,
             BlockPos pos
     ) {
-        return transparentGlass
+        return (transparentGlass || isCell())
                 ? 1.0F
                 : super.getShadeBrightness(state, level, pos);
     }
@@ -57,8 +66,39 @@ public class BlockEnergyBankPartSC extends Block
             BlockGetter level,
             BlockPos pos
     ) {
-        return transparentGlass
+        return transparentGlass || isCell()
                 || super.propagatesSkylightDown(state, level, pos);
+    }
+
+    @Override
+    protected int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
+        return (transparentGlass || isCell()) ? 0 : super.getLightBlock(state, level, pos);
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            BlockHitResult hit
+    ) {
+        if (player.isShiftKeyDown()) {
+            return InteractionResult.PASS;
+        }
+        var ctrl = BlockEntityEnergyBankControllerSC.findFormedControllerContaining(level, pos);
+        if (ctrl == null) {
+            return InteractionResult.PASS;
+        }
+        if (level.isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        var opener = BlockEnergyBankControllerSC.menuOpener;
+        if (opener != null && player instanceof ServerPlayer sp) {
+            opener.accept(sp, ctrl);
+            return InteractionResult.CONSUME;
+        }
+        return InteractionResult.PASS;
     }
 
     @Override

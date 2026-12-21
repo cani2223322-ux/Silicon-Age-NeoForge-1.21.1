@@ -1,5 +1,6 @@
 package com.sc.block;
 
+import com.sc.blockentity.BlockEntityEnergyBankControllerSC;
 import com.sc.blockentity.BlockEntityEnergyBankPortSC;
 import com.sc.energy.EnergyBankMathSC;
 import com.sc.energy.EnergyNetSC;
@@ -10,7 +11,9 @@ import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -192,6 +195,32 @@ public class BlockEnergyBankPortSC extends Block
                 hand,
                 hitResult
         );
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            BlockHitResult hit
+    ) {
+        if (player.isShiftKeyDown()) {
+            return InteractionResult.PASS;
+        }
+        var ctrl = BlockEntityEnergyBankControllerSC.findFormedControllerContaining(level, pos);
+        if (ctrl == null) {
+            return InteractionResult.PASS;
+        }
+        if (level.isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        var opener = BlockEnergyBankControllerSC.menuOpener;
+        if (opener != null && player instanceof ServerPlayer sp) {
+            opener.accept(sp, ctrl);
+            return InteractionResult.CONSUME;
+        }
+        return InteractionResult.PASS;
     }
 
     @Override
