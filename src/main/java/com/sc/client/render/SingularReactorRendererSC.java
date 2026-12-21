@@ -49,6 +49,8 @@ public final class SingularReactorRendererSC {
             SiliconAgeMod.id("textures/block/singular_ctm/accretion_disk.png");
     private static final ResourceLocation TEX_HALO =
             SiliconAgeMod.id("textures/block/singular_ctm/accretion_halo.png");
+    private static final ResourceLocation TEX_FIELD =
+            SiliconAgeMod.id("textures/block/singular_ctm/field_curtain.png");
 
     private SingularReactorRendererSC() {}
 
@@ -218,49 +220,66 @@ public final class SingularReactorRendererSC {
             }
 
             // 3B. Central Singularity / Black Hole suspended INSIDE a Spherical Containment Energy Shield
-            //     formed by the 16 beams from the upper & lower stabilizer rings (no middle spinning ring!)
+            //     + Rotating Cylindrical Containment Field spanning between the upper & lower stabilizer rings!
+            VertexConsumer fieldVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_FIELD));
             pose.pushPose();
             pose.translate(0.0D, 0.50D, 0.0D);
 
             if (st.phase == SingularReactorStateSC.PHASE_CHARGE) {
-                // Charging ignition (0..700M EU): forming energy shield with condensing dark core inside
+                // Charging ignition (0..700M EU): forming energy shield + faint rotating cylinder field
                 float chargeFrac = Math.clamp((float) ((double) be.getIgnitionEu()
                         / SingularReactorStateSC.IGNITION_EU), 0.05F, 1.0F);
-                float rCore = (0.14F + 0.24F * chargeFrac) * (1.0F + 0.05F * (float) Math.sin(time * 0.45F));
-                float rShield = rCore + 0.28F;
+                float rCore = (0.14F + 0.22F * chargeFrac) * (1.0F + 0.04F * (float) Math.sin(time * 0.45F));
+                float rShield = rCore + 0.24F;
+                float coreIntensity = Math.clamp(chargeFrac * 0.35F, 0.08F, 0.35F);
 
                 VertexConsumer holeVc = buffers.getBuffer(RenderType.entitySolid(TEX_HOLE));
                 drawSmoothSphere(pose, holeVc, rCore, 10, 18, LightTexture.FULL_BRIGHT, 255);
-                renderContainmentShield(pose, haloVc, rShield, time, 68, 120);
-                renderStabilizerBeamsToShield(pose, haloVc, time, rShield, 165);
+                renderContainmentShield(pose, haloVc, rShield, time, 64, 115);
+                renderStabilizerBeamsToShield(pose, haloVc, time, rShield, 160);
+                renderStabilizerCylinderField(pose, fieldVc, time, coreIntensity);
             } else {
                 // PHASE_COMPRESS / PHASE_RUN / PHASE_DRAIN / PHASE_PULL:
-                // Smooth pure-black Singularity Core suspended inside the translucent purple-violet Energy Shield!
-                float massF = (float) Math.clamp(st.mass, 0.05D, 1.0D);
+                // Large smooth pure-black Singularity Core that grows with mass and smoothly shrinks during PHASE_DRAIN!
+                float massF = (float) Math.clamp(st.mass, 0.0D, 1.0D);
                 float compressFrac = st.phase == SingularReactorStateSC.PHASE_COMPRESS
-                        ? Math.clamp(1.0F - (float) st.phaseTicks / SingularReactorStateSC.COMPRESS_TICKS, 0.15F, 1.0F)
+                        ? Math.clamp(1.0F - (float) st.phaseTicks / SingularReactorStateSC.COMPRESS_TICKS, 0.05F, 1.0F)
                         : 1.0F;
-                float rHole = hasHole
-                        ? (0.34F + 0.18F * massF) // Clean dark sphere inside the shield (0.34..0.52 blocks)
-                        : (0.16F + 0.22F * compressFrac);
-                float pulse = 1.0F + 0.025F * (float) Math.sin(time * (hasHole ? 0.50F : 0.30F));
-                float rShield = rHole + 0.30F; // Clear visible gap between black hole and energy shield (0.64..0.82)
+                float rHole;
+                if (hasHole) {
+                    // Smooth unified curve (0.06 at mass=0 during drain -> 0.55 at mass=0.55 -> 0.84 at mass=1.0)
+                    rHole = massF <= 0.001F
+                            ? 0.05F
+                            : (0.06F + 0.78F * (float) Math.pow(massF, 0.80D));
+                } else {
+                    rHole = 0.12F + 0.40F * compressFrac;
+                }
+                float pulse = 1.0F + 0.022F * (float) Math.sin(time * (hasHole ? 0.50F : 0.30F));
+                float rShield = Math.min(1.06F, rHole + 0.22F);
+                // Core intensity (0..1) drives brightness & vividness of the rotating outer cylinder field
+                float coreIntensity = Math.clamp((rHole - 0.06F) / 0.78F, 0.05F, 1.0F);
 
-                // 1) Pure pitch-black smooth Event Horizon sphere inside the shield (zero white spots!)
+                // 1) Pure pitch-black smooth Event Horizon sphere inside the shield
                 VertexConsumer holeVc = buffers.getBuffer(RenderType.entitySolid(TEX_HOLE));
                 pose.pushPose();
                 pose.mulPose(Axis.YP.rotationDegrees((time * 1.4F) % 360.0F));
-                drawSmoothSphere(pose, holeVc, rHole * pulse, 12, 20, LightTexture.FULL_BRIGHT, 255);
+                drawSmoothSphere(pose, holeVc, rHole * pulse, 14, 24, LightTexture.FULL_BRIGHT, 255);
                 pose.popPose();
 
                 // 2) Translucent spherical Containment Energy Shield matching the stabilizer beams
-                int shieldAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 102 : (hasHole ? 82 : 66);
-                int arcAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 175 : (hasHole ? 142 : 115);
+                int shieldAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 105
+                        : Math.round(48 + 46 * coreIntensity);
+                int arcAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 180
+                        : Math.round(90 + 70 * coreIntensity);
                 renderContainmentShield(pose, haloVc, rShield, time, shieldAlpha, arcAlpha);
 
                 // 3) 16 Confinement Beams (8 upper + 8 lower) terminating cleanly ON the Energy Shield surface!
                 renderStabilizerBeamsToShield(pose, haloVc, time, rShield,
-                        st.phase == SingularReactorStateSC.PHASE_PULL ? 225 : 185);
+                        st.phase == SingularReactorStateSC.PHASE_PULL ? 225 : Math.round(135 + 70 * coreIntensity));
+
+                // 4) Rotating translucent Cylindrical Energy Field spanning between the upper & lower stabilizer rings!
+                renderStabilizerCylinderField(pose, fieldVc, time,
+                        st.phase == SingularReactorStateSC.PHASE_PULL ? 1.0F : coreIntensity);
             }
 
             pose.popPose(); // end chamber center
@@ -348,6 +367,69 @@ public final class SingularReactorRendererSC {
                     LightTexture.FULL_BRIGHT, Math.min(240, alpha + 35));
         }
         pose.popPose();
+    }
+
+    /**
+     * Renders a rotating translucent cylindrical energy field spanning the full diameter
+     * between the upper and lower circular stabilizer rings. Its color vibrancy and opacity
+     * scale smoothly with the black hole core size (intensity 0..1): subtle dim violet when
+     * the core is tiny (start/drain), vivid glowing crimson-violet when the core is large.
+     */
+    private static void renderStabilizerCylinderField(
+            PoseStack pose, VertexConsumer fieldVc, float time, float intensity
+    ) {
+        float t = Math.clamp(intensity, 0.0F, 1.0F);
+        float pulse = 0.90F + 0.10F * (float) Math.sin(time * 0.20F);
+
+        // Color shifts smoothly from muted deep violet (tiny core) to vivid glowing magenta-violet (large core)
+        int r = Math.clamp(Math.round((105 + 150 * t) * pulse), 0, 255);
+        int g = Math.clamp(Math.round((32 + 54 * t) * pulse), 0, 255);
+        int b = Math.clamp(Math.round((150 + 105 * t) * pulse), 0, 255);
+        int outerAlpha = Math.clamp(Math.round((26 + 86 * t) * pulse), 20, 120);
+        int innerAlpha = Math.clamp(Math.round((16 + 52 * t) * pulse), 12, 76);
+
+        // Outer rotating energy curtain hugging the stabilizer rings (r = 1.48, y = -1.24..+1.24)
+        pose.pushPose();
+        pose.mulPose(Axis.YP.rotationDegrees((time * (1.8F + 2.4F * t)) % 360.0F));
+        drawCylinderShell(pose, fieldVc, 1.48F, -1.24F, 1.24F, 32, r, g, b, outerAlpha, 4);
+        pose.popPose();
+
+        // Subtle counter-rotating inner harmonic layer for richer depth & unmistakable spinning motion
+        int r2 = Math.clamp(Math.round((130 + 125 * t) * pulse), 0, 255);
+        int g2 = Math.clamp(Math.round((24 + 42 * t) * pulse), 0, 255);
+        int b2 = Math.clamp(Math.round((175 + 80 * t) * pulse), 0, 255);
+        pose.pushPose();
+        pose.mulPose(Axis.YP.rotationDegrees((-time * (1.2F + 1.6F * t)) % 360.0F));
+        drawCylinderShell(pose, fieldVc, 1.42F, -1.24F, 1.24F, 32, r2, g2, b2, innerAlpha, 8);
+        pose.popPose();
+    }
+
+    private static void drawCylinderShell(
+            PoseStack pose, VertexConsumer vc,
+            float radius, float y0, float y1, int segs,
+            int r, int g, int b, int alpha, int segsPerTile
+    ) {
+        PoseStack.Pose last = pose.last();
+        Matrix4f m = last.pose();
+        int ov = OverlayTexture.NO_OVERLAY;
+        int light = LightTexture.FULL_BRIGHT;
+
+        for (int i = 0; i < segs; i++) {
+            double a0 = 2.0D * Math.PI * i / segs;
+            double a1 = 2.0D * Math.PI * (i + 1) / segs;
+            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
+            float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+            float x0 = radius * c0, z0 = radius * s0;
+            float x1 = radius * c1, z1 = radius * s1;
+            int local = i % segsPerTile;
+            float u0 = (float) local / segsPerTile;
+            float u1 = (float) (local + 1) / segsPerTile;
+
+            vc.addVertex(m, x0, y0, z0).setColor(r, g, b, alpha).setUv(u0, 0.0F).setOverlay(ov).setLight(light).setNormal(last, c0, 0.0F, s0);
+            vc.addVertex(m, x0, y1, z0).setColor(r, g, b, alpha).setUv(u0, 1.0F).setOverlay(ov).setLight(light).setNormal(last, c0, 0.0F, s0);
+            vc.addVertex(m, x1, y1, z1).setColor(r, g, b, alpha).setUv(u1, 1.0F).setOverlay(ov).setLight(light).setNormal(last, c1, 0.0F, s1);
+            vc.addVertex(m, x1, y0, z1).setColor(r, g, b, alpha).setUv(u1, 0.0F).setOverlay(ov).setLight(light).setNormal(last, c1, 0.0F, s1);
+        }
     }
 
     private static void drawSmoothSphere(

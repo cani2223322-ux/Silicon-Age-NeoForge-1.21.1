@@ -1198,7 +1198,12 @@ public final class MultiblockReactorsSC {
             }
             gen.markDirtyAndSync();
         } else if (st.phase != SingularReactorStateSC.PHASE_IDLE) {
-            gen.setChanged();
+            long syncPeriod = (st.phase == SingularReactorStateSC.PHASE_RUN) ? 10L : 5L;
+            if (time % syncPeriod == 0L) {
+                gen.markDirtyAndSync();
+            } else {
+                gen.setChanged();
+            }
         }
         return outEu;
     }
