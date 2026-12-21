@@ -71,12 +71,15 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             @Override
             @Nullable
             public Tier lineTier() {
-                return null;
+                // Overvoltage check applies while an ignition reactor is acting as an energy sink
+                return menu.getSyncedGeneratorType().needsIgnition() && !menu.isSyncedIgnited()
+                        ? menu.getSyncedLineTier()
+                        : null;
             }
 
             @Override
             public boolean acceptsAnyVoltage() {
-                return true;
+                return !(menu.getSyncedGeneratorType().needsIgnition() && !menu.isSyncedIgnited());
             }
         });
     }
@@ -131,6 +134,12 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         if (HighTierReactorViewSC.handles(type)) {
             HighTierReactorViewSC.renderBg(
                     g, font, menu, powerWidget, clearArm, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (TokamakViewSC.handles(type)) {
+            TokamakViewSC.renderBg(
+                    g, font, menu, powerWidget, title, x, y, mouseX, mouseY
             );
             return;
         }
@@ -460,6 +469,13 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         if (HighTierReactorViewSC.handles(type)) {
             HighTierReactorViewSC.renderTooltip(
                     g, font, menu, powerWidget, clearArm, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            );
+            return;
+        }
+        if (TokamakViewSC.handles(type)) {
+            TokamakViewSC.renderTooltip(
+                    g, font, menu, powerWidget, hoveredSlot,
                     leftPos, topPos, mouseX, mouseY
             );
             return;

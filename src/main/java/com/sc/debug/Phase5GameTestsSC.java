@@ -296,4 +296,114 @@ public final class Phase5GameTestsSC {
             h.succeed();
         });
     }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void tokamakQvCanonRingIgnitionModulesOverheatRadAndLit(GameTestHelper h) {
+        var level = h.getLevel();
+        var center = new BlockPos(2, 3, 2);
+        var tok = place(h, center, SCContent4.generatorBlock(GeneratorType.TOKAMAK).get(),
+                BlockEntityGeneratorSC.class);
+
+        // 1. Standard #1: starts powered OFF
+        check(h, !tok.isPowerOn(), "Tokamak QV must start powered OFF");
+
+        // 2. Module acceptance rules (Standard 7.15 + 1.7.10 canon: no TANK_EXTENSION, accepts OVERDRIVE/ECONOMIZER/RAD_SHIELDING/TRANSFORMER/ENERGY_STORAGE)
+        check(h, !tok.canAcceptUpgrade(com.sc.machine.UpgradeType.TANK_EXTENSION), "Tokamak must reject TANK_EXTENSION");
+        check(h, tok.canAcceptUpgrade(com.sc.machine.UpgradeType.OVERDRIVE)
+                        && tok.canAcceptUpgrade(com.sc.machine.UpgradeType.ECONOMIZER)
+                        && tok.canAcceptUpgrade(com.sc.machine.UpgradeType.RAD_SHIELDING)
+                        && tok.canAcceptUpgrade(com.sc.machine.UpgradeType.TRANSFORMER)
+                        && tok.canAcceptUpgrade(com.sc.machine.UpgradeType.ENERGY_STORAGE),
+                "Tokamak must accept OVERDRIVE, ECONOMIZER, RAD_SHIELDING, TRANSFORMER, ENERGY_STORAGE");
+
+        // 3. Incomplete ring (7/8 coils): mask has 7 bits, not formed, cannot ignite even with 10M EU
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if ((dx == 0 && dz == 0) || (dx == 1 && dz == 1)) continue;
+                h.setBlock(center.offset(dx, 0, dz), SCContent5.TOKAMAK_COIL.get());
+            }
+        }
+        tok.setPowerOn(true);
+        tok.serverTick();
+        check(h, !tok.isStructureValid() && Integer.bitCount(tok.getTokamakMask()) == 7,
+                "Expected 7/8 coil mask, got " + Integer.toBinaryString(tok.getTokamakMask()));
+
+        // Charge full 10M EU ignition while ring is open -> charge kept, NOT ignited
+        long accepted = tok.receiveEnergy(null, com.sc.energy.Tier.QV.getVoltage(),
+                GeneratorType.TOKAMAK.ignitionThreshold(), false);
+        check(h, accepted == GeneratorType.TOKAMAK.ignitionThreshold() && !tok.isIgnited(),
+                "Tokamak must store 10M ignition EU without igniting on open ring");
+
+        // 4. Complete 3x1x3 ring (8/8 coils) without blanket -> still not ignited
+        h.setBlock(center.offset(1, 0, 1), SCContent5.TOKAMAK_COIL.get());
+        tok.serverTick();
+        check(h, tok.isStructureValid() && tok.getTokamakMask() == 0xFF && !tok.isIgnited(),
+                "Tokamak with 8/8 ring but no blanket must wait for blanket");
+
+        // 5. Feed Deuterium Cell + Li-Blanket Module -> ignites, consumes blanket, produces EU, lights all 8 coils
+        put(h, tok.getItemInventory(), 0, new ItemStack(
+                SCContent1.component(SimpleComponentId.DEUTERIUM_CELL).get(), 2));
+        put(h, tok.getItemInventory(), 1, new ItemStack(
+                SCContent1.component(SimpleComponentId.LI_BLANKET_MODULE).get(), 1));
+        for (int t = 0; t < 20; t++) tok.serverTick();
+        check(h, tok.isIgnited() && tok.getLastOutputEu() > 0L && tok.getModuleLifeRemaining() > 0
+                        && tok.getItemInventory().getStackInSlot(1).isEmpty(),
+                "Tokamak failed to ignite and consume blanket on 8/8 ring");
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                check(h, h.getBlockState(center.offset(dx, 0, dz)).getValue(BlockReactorPartSC.LIT),
+                        "Coil at " + dx + "," + dz + " must be LIT while Tokamak runs");
+            }
+        }
+
+        // 6. Client sync tag carries Ignited, StructureValid, TokamakMask for 3D crown renderer
+        var syncTag = tok.getUpdateTag(level.registryAccess());
+        check(h, syncTag.getBoolean("Ignited") && syncTag.getBoolean("StructureValid")
+                        && syncTag.getInt("TokamakMask") == 0xFF,
+                "Tokamak sync tag missing client 3D renderer state");
+
+        // 7. OVERDRIVE increases output & runningHeat; RAD_SHIELDING raises runningHeat and suppresses radiation
+        long baseRated = tok.getRatedOutputEu();
+        int baseNormHeat = tok.runningHeat(600);
+        tok.getUpgradeInventory().setStackInSlot(0, new ItemStack(
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                        com.sc.SiliconAgeMod.id("upgrade_overdrive")), 2));
+        tok.getUpgradeInventory().setStackInSlot(1, new ItemStack(
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                        com.sc.SiliconAgeMod.id("upgrade_rad_shielding")), 1));
+        check(h, tok.getRatedOutputEu() > baseRated && tok.runningHeat(600) > baseNormHeat
+                        && tok.hasRadShielding(),
+                "OVERDRIVE / RAD_SHIELDING did not apply to Tokamak");
+
+        // 8. Full buffer overheating at full ramp (with 2x OVERDRIVE + RAD_SHIELDING: runningHeat=900) softly shuts down with coolingDown = true (no blast)
+        for (int t = 0; t < 950; t++) {
+            tok.setEnergyStoredDirect(0L);
+            tok.serverTick();
+        }
+        int heatBeforeFull = tok.getHeat();
+        check(h, heatBeforeFull >= 850 && tok.getRamp() == BlockEntityGeneratorSC.RAMP_FULL,
+                "Tokamak heat/ramp did not reach full load: heat=" + heatBeforeFull + ", ramp=" + tok.getRamp());
+        tok.setEnergyStoredDirect(tok.getMaxEnergyStored());
+        int fullTicks = 0;
+        while (tok.isIgnited() && fullTicks < 600) {
+            tok.setEnergyStoredDirect(tok.getMaxEnergyStored());
+            tok.serverTick();
+            fullTicks++;
+        }
+        check(h, !tok.isIgnited() && tok.isCoolingDown(),
+                "Full buffer must trigger soft overheat shutdown with coolingDown=true (heat=" + tok.getHeat() + ")");
+
+        // 9. Power OFF -> all 8 coils extinguish (LIT = false)
+        tok.setPowerOn(false);
+        tok.serverTick();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                check(h, !h.getBlockState(center.offset(dx, 0, dz)).getValue(BlockReactorPartSC.LIT),
+                        "Coil at " + dx + "," + dz + " must turn OFF when Tokamak stops");
+            }
+        }
+        h.succeed();
+    }
 }

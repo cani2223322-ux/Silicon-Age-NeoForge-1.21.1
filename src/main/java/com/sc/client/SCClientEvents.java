@@ -17,7 +17,10 @@ import com.sc.client.render.FactoryStructureRendererSC;
 import com.sc.client.render.FieldRendererSC;
 import com.sc.client.render.QuarryRendererSC;
 import com.sc.client.render.TankRendererSC;
+import com.sc.client.render.TokamakCtmModelSC;
+import com.sc.client.render.TokamakRendererSC;
 import com.sc.client.render.WorkZoneRendererSC;
+import com.sc.energy.GeneratorType;
 import com.sc.init.SCContent5;
 import com.sc.init.SCContent6;
 import com.sc.machine.PlantKind;
@@ -160,6 +163,10 @@ public final class SCClientEvents {
                 SCContent6.FACTORY_CONTROLLER_BE.get(),
                 FactoryStructureRendererSC::new
         );
+        event.registerBlockEntityRenderer(
+                SCContent4.GENERATOR_BE.get(),
+                TokamakRendererSC::new
+        );
     }
 
     @SubscribeEvent
@@ -227,6 +234,23 @@ public final class SCClientEvents {
                         models.put(loc, new FactoryCtmModelSC(existing, kind, part));
                     }
                 }
+            }
+        }
+        // #7 Tokamak (QV, 3x1x3) Variant 4 CTM: central tokamak + 8 tokamak_coil blocks
+        var tokBlock = SCContent4.generatorBlock(GeneratorType.TOKAMAK).get();
+        for (var state : tokBlock.getStateDefinition().getPossibleStates()) {
+            var loc = net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state);
+            var existing = models.get(loc);
+            if (existing != null) {
+                models.put(loc, new TokamakCtmModelSC(existing, TokamakCtmModelSC.Role.CORE));
+            }
+        }
+        var coilBlock = SCContent5.TOKAMAK_COIL.get();
+        for (var state : coilBlock.getStateDefinition().getPossibleStates()) {
+            var loc = net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state);
+            var existing = models.get(loc);
+            if (existing != null) {
+                models.put(loc, new TokamakCtmModelSC(existing, TokamakCtmModelSC.Role.COIL));
             }
         }
     }

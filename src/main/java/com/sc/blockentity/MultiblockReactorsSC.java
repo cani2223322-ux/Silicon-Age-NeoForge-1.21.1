@@ -83,18 +83,37 @@ public final class MultiblockReactorsSC {
 
         if (type == GeneratorType.TOKAMAK) {
             if (!level.isAreaLoaded(c, 1)) return false;
-            for (int x = -1; x <= 1; x++) {
-                for (int z = -1; z <= 1; z++) {
+            int mask = 0;
+            int bit = 0;
+            List<BlockPos> coils = new ArrayList<>(8);
+            for (int z = -1; z <= 1; z++) {
+                for (int x = -1; x <= 1; x++) {
                     if (x == 0 && z == 0) continue;
-                    if (!part(level.getBlockState(c.offset(x, 0, z)),
-                            PartKind.TOKAMAK_COIL)) return false;
+                    BlockPos p = c.offset(x, 0, z);
+                    if (part(level.getBlockState(p), PartKind.TOKAMAK_COIL)) {
+                        mask |= (1 << bit);
+                        coils.add(p);
+                    }
+                    bit++;
                 }
             }
-            if (level instanceof ServerLevel sl && gen.isIgnited()
+            gen.setTokamakMask(mask);
+            boolean formed = (mask == 0xFF);
+            if (!level.isClientSide && !formed) {
+                for (BlockPos cp : coils) {
+                    BlockState cs = level.getBlockState(cp);
+                    if (cs.hasProperty(BlockReactorPartSC.LIT)
+                            && cs.getValue(BlockReactorPartSC.LIT)) {
+                        level.setBlock(cp, cs.setValue(BlockReactorPartSC.LIT, false), 3);
+                    }
+                }
+            }
+            if (formed && level instanceof ServerLevel sl && gen.isIgnited()
+                    && gen.isEffectivePowerOn() && !gen.hasRadShielding()
                     && sl.getGameTime() % 20 == 0) {
                 radiationReporter.report(sl, c, 6.0F, 12);
             }
-            return true;
+            return formed;
         }
 
         boolean singular = type == GeneratorType.SINGULAR_REACTOR;

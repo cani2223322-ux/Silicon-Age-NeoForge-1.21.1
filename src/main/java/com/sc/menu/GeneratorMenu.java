@@ -39,7 +39,7 @@ public class GeneratorMenu extends AbstractContainerMenu
     private static final int HOTBAR_START = 34;
     private static final int PLAYER_END = 43;
 
-    private static final int STATE_SIZE = 16;
+    private static final int STATE_SIZE = 22;
     private static final int TANK_COUNT = 3;
     private static final double MAX_DISTANCE_SQR = 64.0D;
 
@@ -160,6 +160,10 @@ public class GeneratorMenu extends AbstractContainerMenu
             addMachineSlot(items, 0, 13, 42);
             addMachineSlot(items, 1, 13, 74);
             addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+        } else if (initialType == GeneratorType.TOKAMAK) {
+            addMachineSlot(items, 0, 15, 95);
+            addMachineSlot(items, 1, 113, 95);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
         } else {
             addMachineSlot(items, 0, 46, 40);
             addMachineSlot(items, 1, 46, 62);
@@ -172,9 +176,18 @@ public class GeneratorMenu extends AbstractContainerMenu
             syncedState[13] = generator.getTankCapacity();
             syncedState[14] = generator.getRatedOutputEu();
             syncedState[15] = generator.getFuelPercent();
+            syncedState[16] = generator.getTokamakMask();
+            syncedState[17] = generator.getCellBurnRemaining();
+            syncedState[18] = generator.getModuleLifeRemaining();
+            syncedState[19] = generator.runningHeat(600);
+            syncedState[20] = (generator.isCoolingDown() ? 1L : 0L) | (generator.hasRadShielding() ? 2L : 0L);
+            Tier line = generator.strongestAdjacentLineTier();
+            syncedState[21] = line != null ? line.ordinal() : -1L;
         } else {
             syncedState[14] = initialType.euPerTick();
             syncedState[15] = 100L;
+            syncedState[19] = 600L;
+            syncedState[21] = -1L;
         }
 
         for (int i = 0; i < 4; i++) {
@@ -220,6 +233,7 @@ public class GeneratorMenu extends AbstractContainerMenu
             return;
         }
 
+        Tier adjLine = generator.strongestAdjacentLineTier();
         long[] state = {
                 generator.getEnergyStored(),
                 generator.getMaxEnergyStored(),
@@ -236,7 +250,13 @@ public class GeneratorMenu extends AbstractContainerMenu
                 generator.getCreativeTier().ordinal(),
                 generator.getTankCapacity(),
                 generator.getRatedOutputEu(),
-                generator.getFuelPercent()
+                generator.getFuelPercent(),
+                (long) generator.getTokamakMask(),
+                (long) generator.getCellBurnRemaining(),
+                (long) generator.getModuleLifeRemaining(),
+                (long) generator.runningHeat(600),
+                (generator.isCoolingDown() ? 1L : 0L) | (generator.hasRadShielding() ? 2L : 0L),
+                adjLine != null ? adjLine.ordinal() : -1L
         };
 
         List<SimpleFluidContent> fluids = List.of(
@@ -356,6 +376,37 @@ public class GeneratorMenu extends AbstractContainerMenu
     public int getSyncedFuelPercent() {
         long pct = syncedState[15];
         return pct > 0L ? (int) Math.min(pct, 10_000L) : 100;
+    }
+
+    public int getSyncedTokamakMask() {
+        return (int) (syncedState[16] & 0xFFL);
+    }
+
+    public int getSyncedCellBurnRemaining() {
+        return Math.clamp(syncedState[17], 0, Integer.MAX_VALUE);
+    }
+
+    public int getSyncedModuleLifeRemaining() {
+        return Math.clamp(syncedState[18], 0, Integer.MAX_VALUE);
+    }
+
+    public int getSyncedRunningHeat() {
+        long h = syncedState[19];
+        return h > 0L ? (int) Math.min(h, 1000L) : 600;
+    }
+
+    public boolean isSyncedCoolingDown() {
+        return (syncedState[20] & 1L) != 0L;
+    }
+
+    public boolean isSyncedRadShielded() {
+        return (syncedState[20] & 2L) != 0L;
+    }
+
+    @Nullable
+    public Tier getSyncedLineTier() {
+        long ord = syncedState[21];
+        return ord >= 0L && ord < TIERS.length ? TIERS[(int) ord] : null;
     }
 
     private Tier syncedTier(int index) {

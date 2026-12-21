@@ -49,11 +49,19 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     private static final IFluidHandler.FluidAction EXECUTE = IFluidHandler.FluidAction.EXECUTE;
     private static final IFluidHandler.FluidAction SIMULATE = IFluidHandler.FluidAction.SIMULATE;
 
+    public static final int CELL_BURN_TICKS = 6000;
+    public static final int MODULE_LIFE_TICKS = 1_000_000;
+    public static final int HEAT_LIMIT = 1000;
+    public static final int RAMP_FULL = 1000;
+    public static final int RUNNING_HEAT_MARGIN = 50;
+    public static final int SHIELDED_HEAT = 100;
+
     private final GeneratorType generatorType;
     private final FluidTank fuelTankA, fuelTankB, outputTank;
     private long ignitionEu, lastOutputEu;
-    private boolean ignited, structureValid = true;
+    private boolean ignited, structureValid = true, coolingDown;
     private int heat, ramp, burnTicks, wearTicks, owedBuckets;
+    private int moduleLifeRemaining, tokamakMask;
     private int fuelFractionA, fuelFractionB;
     private Tier creativeTier = Tier.XV;
 
@@ -146,6 +154,22 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     public long getLastOutputEu() { return lastOutputEu; }
     public boolean isStructureValid() { return structureValid; }
     public Tier getCreativeTier() { return creativeTier; }
+    public int getCellBurnRemaining() { return burnTicks; }
+    public int getModuleLifeRemaining() { return moduleLifeRemaining; }
+    public boolean isCoolingDown() { return coolingDown; }
+    public int getTokamakMask() { return tokamakMask; }
+    public void setTokamakMask(int mask) {
+        int clamped = mask & 0xFF;
+        if (tokamakMask != clamped) {
+            tokamakMask = clamped;
+            markDirtyAndSync();
+        }
+    }
+    public boolean hasRadShielding() { return upgradeCount(UpgradeType.RAD_SHIELDING) > 0; }
+    public int runningHeat(int base) {
+        return Math.min(HEAT_LIMIT - RUNNING_HEAT_MARGIN,
+                base + 100 * upgradeCount(UpgradeType.OVERDRIVE) + (hasRadShielding() ? SHIELDED_HEAT : 0));
+    }
 
     public int getTankCapacity() {
         return 4_000 + 8_000 * Math.min(4, upgradeCount(UpgradeType.TANK_EXTENSION));
@@ -154,8 +178,14 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     @Override
     public boolean canAcceptUpgrade(UpgradeType type) {
         return switch (type) {
-            case TRANSFORMER, ENERGY_STORAGE, TANK_EXTENSION -> true;
-            case OVERDRIVE, ECONOMIZER -> generatorType != null && generatorType.burnsFuel();
+            case ENERGY_STORAGE -> true;
+            case TRANSFORMER -> generatorType != null && generatorType.tier().ordinal() < Tier.SV.ordinal();
+            case TANK_EXTENSION -> generatorType != null && (generatorType.kind() == GeneratorType.Kind.FLUID_FUEL
+                    || generatorType.kind() == GeneratorType.Kind.DUAL_FLUID
+                    || generatorType.kind() == GeneratorType.Kind.EXO
+                    || generatorType.kind() == GeneratorType.Kind.SINGULAR);
+            case OVERDRIVE, ECONOMIZER -> generatorType != null
+                    && (generatorType.burnsFuel() || generatorType.kind() == GeneratorType.Kind.FUSION);
             case RAD_SHIELDING -> generatorType != null && (generatorType.kind() == GeneratorType.Kind.RTG
                     || generatorType.kind() == GeneratorType.Kind.FUSION
                     || generatorType.kind() == GeneratorType.Kind.EXO
@@ -227,14 +257,41 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     }
 
     public void setIgnitedForTest(boolean value) {
+        if (value && generatorType.kind() == GeneratorType.Kind.FUSION && moduleLifeRemaining <= 0) {
+            moduleLifeRemaining = MODULE_LIFE_TICKS;
+        }
         setIgnition(value);
     }
 
     private void setIgnition(boolean value) {
         ignited = value;
         ignitionEu = value ? generatorType.ignitionThreshold() : 0L;
-        if (!value) ramp = 0;
+        ramp = value && generatorType.kind() == GeneratorType.Kind.FUSION ? RAMP_FULL / 10 : 0;
         invalidateNetwork();
+    }
+
+    private boolean tryIgniteFusion() {
+        if (ignited || generatorType.kind() != GeneratorType.Kind.FUSION) return ignited;
+        if (coolingDown && heat > 0) return false;
+        coolingDown = false;
+        if (generatorType.isMultiblockReactor() && !structureValid) return false;
+        if (ignitionEu < generatorType.ignitionThreshold()) return false;
+        boolean hasOldBlanket = moduleLifeRemaining > 0;
+        if (!hasOldBlanket && !component(inventory.getStackInSlot(1), SimpleComponentId.LI_BLANKET_MODULE)) {
+            return false;
+        }
+        if (burnTicks <= 0 && !component(inventory.getStackInSlot(0), SimpleComponentId.DEUTERIUM_CELL)) {
+            return false;
+        }
+        if (!hasOldBlanket) {
+            inventory.extractItem(1, 1, false);
+            moduleLifeRemaining = MODULE_LIFE_TICKS;
+        }
+        ignitionEu = 0L;
+        ignited = true;
+        ramp = RAMP_FULL / 10;
+        invalidateNetwork();
+        return true;
     }
 
     @Override
@@ -248,8 +305,15 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         long accepted = Math.min(amount, demandedEnergy());
         if (!simulate && accepted > 0) {
             ignitionEu += accepted;
-            if (ignitionEu >= generatorType.ignitionThreshold()) setIgnition(true);
-            else setChanged();
+            if (ignitionEu >= generatorType.ignitionThreshold()) {
+                if (generatorType.kind() == GeneratorType.Kind.FUSION) {
+                    tryIgniteFusion();
+                } else {
+                    setIgnition(true);
+                }
+            } else {
+                setChanged();
+            }
         }
         return accepted;
     }
@@ -456,9 +520,12 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     }
 
     private long reactor(ServerLevel server, long rated) {
-        if (!ignited || !structureValid) return 0;
         ItemStack fuel = inventory.getStackInSlot(0);
         if (generatorType.kind() == GeneratorType.Kind.EXO) {
+            if (!ignited || !structureValid) {
+                heat = Math.max(0, heat - 5);
+                return 0;
+            }
             if (fuelTankA.getFluidAmount() < 2
                     && component(fuel, SimpleComponentId.LIQUID_HE_CELL)) {
                 FluidStack helium = new FluidStack(SCFluids.source(SCFluidId.LIQUID_HELIUM).get(), 1000);
@@ -469,35 +536,79 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             }
             if (!matches(fuelTankA.getFluid(), "liquid_helium")
                     || !consumeFluids(fuelTankA, 1, fuelTankB, 0)) {
-                heat = Math.min(1000, heat + 1);
-                if (heat == 1000) setIgnition(false);
+                heat = Math.min(HEAT_LIMIT, heat + 1);
+                if (heat == HEAT_LIMIT) setIgnition(false);
                 return 0;
             }
             heat = Math.max(0, heat - 2);
-            return rated;
+            return energyStored < getMaxEnergyStored() ? rated : 0;
         }
         boolean singular = generatorType.kind() == GeneratorType.Kind.SINGULAR;
         if (singular) {
+            if (!ignited || !structureValid) return 0;
             var ticker = singularReactorTicker;
             if (ticker != null) return Math.max(0, ticker.applyAsLong(server, this));
             if (!matches(fuelTankA.getFluid(), "liquid_helium")
                     || fuelTankA.getFluidAmount() < 2) return 0;
-        } else if (!component(inventory.getStackInSlot(1), SimpleComponentId.LI_BLANKET_MODULE))
-            return 0;
-        if (burnTicks <= 0) {
-            if (!component(fuel, singular ? SimpleComponentId.MATTER_CAPSULE
-                    : SimpleComponentId.DEUTERIUM_CELL)) return 0;
-            inventory.extractItem(0, 1, false);
-            burnTicks = singular ? 1200 : 6000;
-            if (!singular) returnRemainder(new ItemStack(Items.BUCKET));
-        }
-        burnTicks--;
-        if (singular) {
+            if (burnTicks <= 0) {
+                if (!component(fuel, SimpleComponentId.MATTER_CAPSULE)) return 0;
+                inventory.extractItem(0, 1, false);
+                burnTicks = 1200;
+            }
+            burnTicks--;
             fuelTankA.drain(2, EXECUTE);
             return rated;
         }
-        ramp = Math.min(1000, ramp + 1);
-        return rated * ramp / 1000;
+
+        // FUSION (Fusion Reactor EV, Tokamak QV, Tokamak XV) — 1.7.10 canon
+        if (!ignited) {
+            heat = Math.max(0, heat - 5);
+            if (coolingDown && heat > 0) return 0;
+            coolingDown = false;
+            if (!tryIgniteFusion()) return 0;
+        }
+        if (generatorType.isMultiblockReactor() && !structureValid) {
+            heat = Math.max(0, heat - 2);
+            return 0;
+        }
+        if (moduleLifeRemaining <= 0) {
+            if (component(inventory.getStackInSlot(1), SimpleComponentId.LI_BLANKET_MODULE)) {
+                inventory.extractItem(1, 1, false);
+                moduleLifeRemaining = MODULE_LIFE_TICKS;
+            } else {
+                setIgnition(false);
+                return 0;
+            }
+        }
+        // Full buffer overheating mechanic (1.7.10 canon: throttles down, heats up, soft shutdown at 1000)
+        if (energyStored >= getMaxEnergyStored()) {
+            ramp = Math.max(RAMP_FULL / 10, ramp - 3);
+            heat = Math.clamp(heat + (ramp > RAMP_FULL * 3 / 10 ? 1 : -1), 0, HEAT_LIMIT);
+            if (heat >= HEAT_LIMIT) {
+                coolingDown = true;
+                setIgnition(false);
+            }
+            return 0;
+        }
+        if (burnTicks <= 0) {
+            if (!component(fuel, SimpleComponentId.DEUTERIUM_CELL)) {
+                heat = Math.max(0, heat - 2);
+                ramp = Math.max(0, ramp - 2);
+                return 0;
+            }
+            inventory.extractItem(0, 1, false);
+            burnTicks = CELL_BURN_TICKS;
+            returnRemainder(new ItemStack(Items.BUCKET));
+        }
+        int rawFuel = fuelFractionA + fuelPercent();
+        burnTicks = Math.max(0, burnTicks - rawFuel / 100);
+        fuelFractionA = rawFuel % 100;
+        moduleLifeRemaining = Math.max(0, moduleLifeRemaining - 1);
+        ramp = Math.min(RAMP_FULL, ramp + 1);
+        int targetHeat = runningHeat(600) * ramp / RAMP_FULL;
+        if (heat < targetHeat) heat = Math.min(targetHeat, heat + 2);
+        else if (heat > targetHeat) heat = Math.max(targetHeat, heat - 1);
+        return Math.max(1L, rated * ramp / RAMP_FULL);
     }
 
     private void chargeBattery() {
@@ -538,6 +649,10 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             if (generatorType == GeneratorType.CREATIVE) {
                 if (energyStored != getMaxEnergyStored()) setEnergyStoredDirect(getMaxEnergyStored());
                 lastOutputEu = creativeTier.getVoltage();
+            } else if (generatorType.kind() == GeneratorType.Kind.FUSION
+                    || generatorType.kind() == GeneratorType.Kind.EXO) {
+                long generated = reactor(server, rated);
+                lastOutputEu = generated > 0 ? addEnergyInternal(generated) : 0;
             } else if (getMaxEnergyStored() - energyStored >= rated) {
                 long generated = switch (generatorType.kind()) {
                     case PASSIVE, WIND, WATER, THERMO -> environmental(server, pos, rated);
@@ -552,19 +667,38 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
                                 && consumeFluids(fuelTankA, generatorType.fuelRateMb(), fuelTankB, 0)
                                 ? rated : 0;
                     }
-                    case FUSION, EXO, SINGULAR -> reactor(server, rated);
+                    case SINGULAR -> reactor(server, rated);
                     default -> 0;
                 };
                 lastOutputEu = addEnergyInternal(generated);
             }
+        } else if (generatorType.kind() == GeneratorType.Kind.FUSION && heat > 0) {
+            heat = Math.max(0, heat - 2);
         }
-        if (generatorType.kind() == GeneratorType.Kind.FUSION && lastOutputEu == 0 && ramp > 0) {
+        if (generatorType.kind() == GeneratorType.Kind.FUSION && lastOutputEu == 0 && !ignited && ramp > 0) {
             ramp--;
             setChanged();
         }
         boolean lit = lastOutputEu > 0;
         if (state.hasProperty(BlockGeneratorSC.LIT) && state.getValue(BlockGeneratorSC.LIT) != lit)
             server.setBlock(pos, state.setValue(BlockGeneratorSC.LIT, lit), 3);
+        if (generatorType == GeneratorType.TOKAMAK) {
+            boolean coilLit = lit && structureValid;
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (dx == 0 && dz == 0) continue;
+                    BlockPos cp = pos.offset(dx, 0, dz);
+                    if (!server.hasChunkAt(cp)) continue;
+                    BlockState cs = server.getBlockState(cp);
+                    if (cs.getBlock() instanceof com.sc.block.BlockReactorPartSC p
+                            && p.getPartKind() == com.sc.block.BlockReactorPartSC.PartKind.TOKAMAK_COIL
+                            && cs.hasProperty(com.sc.block.BlockReactorPartSC.LIT)
+                            && cs.getValue(com.sc.block.BlockReactorPartSC.LIT) != coilLit) {
+                        server.setBlock(cp, cs.setValue(com.sc.block.BlockReactorPartSC.LIT, coilLit), 3);
+                    }
+                }
+            }
+        }
         if (previous != lastOutputEu || previousStructure != structureValid) markDirtyAndSync();
         else if (previousHeat != heat) setChanged();
     }
@@ -598,9 +732,12 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     @Override protected void writeSavedExtra(CompoundTag tag) {
         tag.putLong("IgnitionEu", ignitionEu);
         tag.putBoolean("Ignited", ignited);
+        tag.putBoolean("CoolingDown", coolingDown);
         tag.putInt("Heat", heat);
         tag.putInt("Ramp", ramp);
         tag.putInt("BurnTicks", burnTicks);
+        tag.putInt("ModuleLife", moduleLifeRemaining);
+        tag.putInt("TokamakMask", tokamakMask);
         tag.putInt("WearTicks", wearTicks);
         tag.putInt("FractionA", fuelFractionA);
         tag.putInt("FractionB", fuelFractionB);
@@ -614,10 +751,13 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     @Override protected void readSavedExtra(CompoundTag tag) {
         ignitionEu = Math.clamp(tag.getLong("IgnitionEu"), 0L, generatorType.ignitionThreshold());
         ignited = generatorType.needsIgnition() && tag.getBoolean("Ignited");
+        coolingDown = tag.getBoolean("CoolingDown");
         if (ignited) ignitionEu = generatorType.ignitionThreshold();
-        heat = Math.clamp(tag.getInt("Heat"), 0, 1000);
-        ramp = Math.clamp(tag.getInt("Ramp"), 0, 1000);
+        heat = Math.clamp(tag.getInt("Heat"), 0, HEAT_LIMIT);
+        ramp = Math.clamp(tag.getInt("Ramp"), 0, RAMP_FULL);
         burnTicks = Math.max(0, tag.getInt("BurnTicks"));
+        moduleLifeRemaining = Math.clamp(tag.getInt("ModuleLife"), 0, MODULE_LIFE_TICKS);
+        tokamakMask = tag.getInt("TokamakMask") & 0xFF;
         wearTicks = Math.clamp(tag.getInt("WearTicks"), 0, 19);
         fuelFractionA = Math.clamp(tag.getInt("FractionA"), 0, 99);
         fuelFractionB = Math.clamp(tag.getInt("FractionB"), 0, 99);

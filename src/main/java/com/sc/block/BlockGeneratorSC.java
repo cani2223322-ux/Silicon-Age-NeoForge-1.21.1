@@ -148,6 +148,12 @@ public class BlockGeneratorSC extends Block implements EntityBlock {
         return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }
 
+    public boolean openMenu(ServerPlayer player, BlockEntityGeneratorSC be) {
+        if (menuOpener == null) return false;
+        menuOpener.accept(player, be);
+        return true;
+    }
+
     @Override
     protected InteractionResult useWithoutItem(
             BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
@@ -165,8 +171,26 @@ public class BlockGeneratorSC extends Block implements EntityBlock {
     protected void onRemove(BlockState state, Level level, BlockPos pos,
                             BlockState newState, boolean moving) {
         if (!state.is(newState.getBlock())) {
-            if (!level.isClientSide && level.getBlockEntity(pos) instanceof BlockEntityGeneratorSC be)
-                be.dropLooseWorkingInventory();
+            if (!level.isClientSide) {
+                if (level.getBlockEntity(pos) instanceof BlockEntityGeneratorSC be) {
+                    be.dropLooseWorkingInventory();
+                }
+                if (generatorType == GeneratorType.TOKAMAK) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            if (dx == 0 && dz == 0) continue;
+                            BlockPos cp = pos.offset(dx, 0, dz);
+                            BlockState cs = level.getBlockState(cp);
+                            if (cs.getBlock() instanceof BlockReactorPartSC p
+                                    && p.getPartKind() == BlockReactorPartSC.PartKind.TOKAMAK_COIL
+                                    && cs.hasProperty(BlockReactorPartSC.LIT)
+                                    && cs.getValue(BlockReactorPartSC.LIT)) {
+                                level.setBlock(cp, cs.setValue(BlockReactorPartSC.LIT, false), 3);
+                            }
+                        }
+                    }
+                }
+            }
             level.updateNeighbourForOutputSignal(pos, this);
         }
         super.onRemove(state, level, pos, newState, moving);

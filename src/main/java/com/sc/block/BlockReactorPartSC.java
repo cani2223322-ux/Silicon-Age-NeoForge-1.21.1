@@ -13,6 +13,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -80,6 +81,17 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                                 Player player, BlockHitResult hit) {
+        if (kind == PartKind.TOKAMAK_COIL) {
+            BlockEntityGeneratorSC reactor = findAdjacentTokamak(level, pos);
+            if (reactor == null) return InteractionResult.PASS;
+            if (level.isClientSide) return InteractionResult.SUCCESS;
+            if (player instanceof ServerPlayer sp
+                    && reactor.getBlockState().getBlock() instanceof BlockGeneratorSC gb
+                    && gb.openMenu(sp, reactor)) {
+                return InteractionResult.CONSUME;
+            }
+            return InteractionResult.PASS;
+        }
         if (kind != PartKind.DATA_PORT) return InteractionResult.PASS;
         if (!level.isClientSide && level.getBlockEntity(pos) instanceof DataPortBlockEntity be) {
             int mode = be.toggleMode();
@@ -87,6 +99,31 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
                     ? "sc.dataport.mode.permit" : "sc.dataport.mode.stop"), true);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    private static @Nullable BlockEntityGeneratorSC findAdjacentTokamak(Level level, BlockPos coilPos) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                BlockPos p = coilPos.offset(dx, 0, dz);
+                if (level.hasChunkAt(p) && level.getBlockEntity(p) instanceof BlockEntityGeneratorSC g
+                        && (g.getGeneratorType() == GeneratorType.TOKAMAK
+                        || g.getGeneratorType() == GeneratorType.TOKAMAK_XV)) {
+                    return g;
+                }
+            }
+        }
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) continue;
+                BlockPos p = coilPos.offset(dx, 0, dz);
+                if (level.hasChunkAt(p) && level.getBlockEntity(p) instanceof BlockEntityGeneratorSC g
+                        && g.getGeneratorType() == GeneratorType.TOKAMAK_XV) {
+                    return g;
+                }
+            }
+        }
+        return null;
     }
 
     @Override

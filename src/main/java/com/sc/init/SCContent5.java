@@ -80,7 +80,8 @@ public final class SCContent5 {
     // Reactor parts
     public static final DeferredBlock<BlockReactorPartSC> TOKAMAK_COIL =
             block("tokamak_coil", () -> new BlockReactorPartSC(
-                    metal(), PartKind.TOKAMAK_COIL, null));
+                    metal().lightLevel(s -> s.getValue(BlockReactorPartSC.LIT) ? 13 : 0),
+                    PartKind.TOKAMAK_COIL, null));
     public static final DeferredBlock<BlockReactorPartSC> GRAVITY_COIL =
             block("gravity_coil", () -> new BlockReactorPartSC(
                     metal().lightLevel(s -> s.getValue(BlockReactorPartSC.LIT) ? 12 : 0),
