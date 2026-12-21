@@ -17,6 +17,8 @@ import com.sc.client.render.FactoryStructureRendererSC;
 import com.sc.client.render.FieldRendererSC;
 import com.sc.client.render.QuarryRendererSC;
 import com.sc.client.render.TankRendererSC;
+import com.sc.client.render.BridgeCtmModelSC;
+import com.sc.client.render.BridgeRendererSC;
 import com.sc.client.render.ClientMultiblockRegistrySC;
 import com.sc.client.render.EnergyBankCtmModelSC;
 import com.sc.client.render.EnergyBankRendererSC;
@@ -27,6 +29,7 @@ import com.sc.client.render.WorkZoneRendererSC;
 import com.sc.energy.GeneratorType;
 import com.sc.init.SCContent5;
 import com.sc.init.SCContent6;
+import com.sc.init.SCContent8;
 import com.sc.machine.PlantKind;
 import com.sc.machine.PlantPartKind;
 import com.sc.init.SCContent0;
@@ -175,6 +178,10 @@ public final class SCClientEvents {
                 SCContent2.ENERGY_BANK_CONTROLLER_BE.get(),
                 EnergyBankRendererSC::new
         );
+        event.registerBlockEntityRenderer(
+                SCContent8.BRIDGE_CONTROLLER_BE.get(),
+                BridgeRendererSC::new
+        );
     }
 
     @SubscribeEvent
@@ -297,6 +304,34 @@ public final class SCClientEvents {
         wrapEnergyBankBlock(models, SCContent2.ENERGY_BANK_GLASS.get(), EnergyBankCtmModelSC.Role.GLASS);
         wrapEnergyBankBlock(models, SCContent2.ENERGY_BANK_CELL4.get(), EnergyBankCtmModelSC.Role.CELL);
         wrapEnergyBankBlock(models, SCContent2.ENERGY_BANK_CELL16.get(), EnergyBankCtmModelSC.Role.CELL);
+
+        // #11 Ground Bridge (5x5) & #12 Space Bridge (7x7) Variant 2 green CTM (chained after Singular Reactor on GRAVITY_COIL)
+        wrapBridgeBlock(models, SCContent5.GRAVITY_COIL.get(), BridgeCtmModelSC.Role.RING_COIL);
+        wrapBridgeBlock(models, SCContent8.BRIDGE_CONTROLLER.get(), BridgeCtmModelSC.Role.PODIUM);
+        wrapBridgeBlock(models, SCContent8.BRIDGE_CAPACITOR.get(), BridgeCtmModelSC.Role.PODIUM);
+        wrapBridgeBlock(models, SCContent8.BRIDGE_ENERGY_PORT.get(), BridgeCtmModelSC.Role.PODIUM);
+        wrapBridgeBlock(models, SCContent8.BRIDGE_GAS_PORT.get(), BridgeCtmModelSC.Role.PODIUM);
+        wrapBridgeBlock(models, SCContent8.BRIDGE_RING_COOLER.get(), BridgeCtmModelSC.Role.PODIUM);
+        wrapBridgeBlock(models, SCContent8.BRIDGE_NAV_COMPUTER.get(), BridgeCtmModelSC.Role.PODIUM);
+        wrapBridgeBlock(models, SCContent8.BRIDGE_MASS_COMPENSATOR.get(), BridgeCtmModelSC.Role.PODIUM);
+        wrapBridgeBlock(models, SCContent8.BRIDGE_PORTAL_SHIELD.get(), BridgeCtmModelSC.Role.PODIUM);
+        wrapBridgeBlock(models, SCContent8.BRIDGE_FOCUSER.get(), BridgeCtmModelSC.Role.FOCUSER);
+        wrapBridgeBlock(models, SCContent8.BRIDGE_VORTEX.get(), BridgeCtmModelSC.Role.VORTEX);
+    }
+
+    private static void wrapBridgeBlock(
+            java.util.Map<net.minecraft.client.resources.model.ModelResourceLocation,
+                    net.minecraft.client.resources.model.BakedModel> models,
+            net.minecraft.world.level.block.Block block,
+            BridgeCtmModelSC.Role role
+    ) {
+        for (var state : block.getStateDefinition().getPossibleStates()) {
+            var loc = net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state);
+            var existing = models.get(loc);
+            if (existing != null) {
+                models.put(loc, new BridgeCtmModelSC(existing, role));
+            }
+        }
     }
 
     private static void wrapEnergyBankBlock(

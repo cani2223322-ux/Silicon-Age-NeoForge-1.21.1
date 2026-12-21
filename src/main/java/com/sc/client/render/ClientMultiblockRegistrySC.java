@@ -3,11 +3,14 @@ package com.sc.client.render;
 import com.sc.SiliconAgeMod;
 import com.sc.blockentity.BlockEntityEnergyBankControllerSC;
 import com.sc.blockentity.BlockEntityGeneratorSC;
+import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity;
+import com.sc.bridge.BridgeCoreSC;
 import com.sc.energy.GeneratorType;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
@@ -52,15 +55,44 @@ public final class ClientMultiblockRegistrySC {
         }
     }
 
+    public record BridgeEntry(BlockPos controllerPos, int ringSize, Direction.Axis axis, int kind, boolean vortexOpen) {
+        public boolean contains(BlockPos pos) {
+            int r = ringSize / 2;
+            int dx = pos.getX() - controllerPos.getX();
+            int dy = pos.getY() - controllerPos.getY();
+            int dz = pos.getZ() - controllerPos.getZ();
+            int u = axis == Direction.Axis.X ? dx : dz;
+            int d = axis == Direction.Axis.X ? dz : dx;
+            if (dy == 0 && Math.abs(u) <= r + 1 && Math.abs(d) <= 1) return true;
+            if (dy >= 1 && dy <= ringSize && Math.abs(u) <= r && d == 0) {
+                return dy == 1 || dy == ringSize || Math.abs(u) == r;
+            }
+            return kind == BridgeCoreSC.SPACE && d == 0 && Math.abs(u) == r + 1 && (dy == 0 || dy == ringSize + 1);
+        }
+
+        public boolean containsInterior(BlockPos pos) {
+            if (!vortexOpen) return false;
+            int r = ringSize / 2;
+            int dx = pos.getX() - controllerPos.getX();
+            int dy = pos.getY() - controllerPos.getY();
+            int dz = pos.getZ() - controllerPos.getZ();
+            int u = axis == Direction.Axis.X ? dx : dz;
+            int d = axis == Direction.Axis.X ? dz : dx;
+            return d == 0 && dy >= 2 && dy < ringSize && Math.abs(u) < r;
+        }
+    }
+
     private static volatile @Nullable ResourceKey<Level> activeDim;
     private static final Map<BlockPos, ReactorEntry> REACTORS = new ConcurrentHashMap<>();
     private static final Map<BlockPos, BankEntry> BANKS = new ConcurrentHashMap<>();
+    private static final Map<BlockPos, BridgeEntry> BRIDGES = new ConcurrentHashMap<>();
 
     private ClientMultiblockRegistrySC() {}
 
     public static void installHooks() {
         BlockEntityGeneratorSC.setClientMultiblockHook(ClientMultiblockRegistrySC::onGeneratorUpdate);
         BlockEntityEnergyBankControllerSC.setClientMultiblockHook(ClientMultiblockRegistrySC::onBankUpdate);
+        BridgeControllerBlockEntity.setClientMultiblockHook(ClientMultiblockRegistrySC::onBridgeUpdate);
     }
 
     private static void ensureDimension(@Nullable Level level) {
@@ -70,6 +102,7 @@ public final class ClientMultiblockRegistrySC {
             activeDim = dim;
             REACTORS.clear();
             BANKS.clear();
+            BRIDGES.clear();
         }
     }
 
@@ -160,10 +193,62 @@ public final class ClientMultiblockRegistrySC {
         return null;
     }
 
+    private static void onBridgeUpdate(BridgeControllerBlockEntity be, boolean removed) {
+        Level level = be.getLevel();
+        if (level == null || !level.isClientSide) return;
+        ensureDimension(level);
+
+        BlockPos pos = be.getBlockPos().immutable();
+        if (removed || !be.isClientValid()) {
+            BridgeEntry prev = BRIDGES.remove(pos);
+            if (prev != null) {
+                markBridgeDirty(prev);
+            }
+            return;
+        }
+
+        BridgeEntry next = new BridgeEntry(pos, be.getSyncedRingSize(), be.getSyncedAxis(),
+                be.getSyncedKind(), be.isVortexOpen());
+        BridgeEntry prev = BRIDGES.put(pos, next);
+        if (!next.equals(prev)) {
+            if (prev != null) markBridgeDirty(prev);
+            markBridgeDirty(next);
+        }
+    }
+
+    private static void markBridgeDirty(BridgeEntry e) {
+        int r = e.ringSize() / 2 + 1;
+        BlockPos p = e.controllerPos();
+        if (e.axis() == Direction.Axis.X) {
+            markDirtyRegion(p.getX() - r, p.getY(), p.getZ() - 1, p.getX() + r, p.getY() + e.ringSize() + 1, p.getZ() + 1);
+        } else {
+            markDirtyRegion(p.getX() - 1, p.getY(), p.getZ() - r, p.getX() + 1, p.getY() + e.ringSize() + 1, p.getZ() + r);
+        }
+    }
+
+    public static @Nullable BridgeEntry findBridgeContaining(BlockPos pos) {
+        for (BridgeEntry entry : BRIDGES.values()) {
+            if (entry.contains(pos)) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    public static boolean isInsideOpenBridgeVortex(BlockPos pos) {
+        for (BridgeEntry entry : BRIDGES.values()) {
+            if (entry.containsInterior(pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @SubscribeEvent
     public static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         activeDim = null;
         REACTORS.clear();
         BANKS.clear();
+        BRIDGES.clear();
     }
 }

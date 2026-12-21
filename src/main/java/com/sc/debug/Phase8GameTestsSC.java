@@ -240,4 +240,68 @@ public final class Phase8GameTestsSC {
         ctl.closeBridge(false);
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void bridgeCanonClientSyncCoordsDimensionLitAndLookup(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        clearBox(h, 0, 6, 1, 8, 0, 6);
+
+        BlockPos ctlRel = new BlockPos(3, 1, 3);
+        h.setBlock(ctlRel, SCContent8.BRIDGE_CONTROLLER.get());
+        h.setBlock(new BlockPos(2, 1, 3), SCContent8.BRIDGE_ENERGY_PORT.get());
+        h.setBlock(new BlockPos(4, 1, 3), SCContent8.BRIDGE_GAS_PORT.get());
+        for (int x = 1; x <= 5; x++) {
+            for (int y = 2; y <= 6; y++) {
+                if (x == 1 || x == 5 || y == 2 || y == 6) {
+                    h.setBlock(new BlockPos(x, y, 3), SCContent5.GRAVITY_COIL.get());
+                }
+            }
+        }
+
+        BlockPos ctlAbs = h.absolutePos(ctlRel);
+        BridgeControllerBlockEntity ctl = (BridgeControllerBlockEntity) level.getBlockEntity(ctlAbs);
+        h.assertTrue(ctl != null, "Missing BridgeControllerBlockEntity");
+
+        // Skill canon: freshly placed from item starts powerOn = false
+        ctl.applyPlacedFromItem(new ItemStack(SCContent8.BRIDGE_CONTROLLER.get()));
+        h.assertTrue(!ctl.isPowerOn(), "BridgeController must start powerOn = false when placed");
+
+        ctl.rescan(level);
+        h.assertTrue(ctl.isClientValid() && ctl.getSyncedRingSize() == 5,
+                "Client-synced bridge snapshot did not update after rescan");
+
+        // Any block of formed bridge (ring coil & energy port) must resolve controller for right-click GUI!
+        BlockPos topCoilAbs = h.absolutePos(new BlockPos(3, 6, 3));
+        BlockPos ePortAbs = h.absolutePos(new BlockPos(2, 1, 3));
+        h.assertTrue(com.sc.bridge.BridgeBlocksAndEntitiesSC.findFormedBridgeContaining(level, topCoilAbs) == ctl,
+                "findFormedBridgeContaining failed on GRAVITY_COIL ring block");
+        h.assertTrue(com.sc.bridge.BridgeBlocksAndEntitiesSC.findFormedBridgeContaining(level, ePortAbs) == ctl,
+                "findFormedBridgeContaining failed on BRIDGE_ENERGY_PORT podium block");
+
+        // GUI actions: setTargetToSelf, adjustTargetCoord, clearGas
+        h.assertTrue(ctl.setTargetToSelf(), "setTargetToSelf failed");
+        BlockPos before = ctl.getEffectiveTarget().pos();
+        h.assertTrue(ctl.adjustTargetCoord(0, 100) && ctl.adjustTargetCoord(2, -50), "adjustTargetCoord failed");
+        BlockPos after = ctl.getEffectiveTarget().pos();
+        h.assertTrue(after.getX() == before.getX() + 100 && after.getZ() == before.getZ() - 50,
+                "Target coords mismatch after adjustTargetCoord");
+
+        ctl.fillGas("argon", 500, false);
+        h.assertTrue(ctl.clearGas(1) && ctl.getGasAmount("argon") == 0, "clearGas failed for Argon");
+
+        // Ring GRAVITY_COIL LIT property must turn true on openBridge and false on closeBridge
+        ctl.setEnergyStoredDirect(300_000_000L);
+        ctl.fillGas("krypton", 2_000, false);
+        ctl.fillGas("argon", 2_000, false);
+        h.assertTrue(ctl.calibrate(), "Calibration failed");
+        h.assertTrue(!level.getBlockState(topCoilAbs).getValue(com.sc.block.BlockReactorPartSC.LIT),
+                "Ring coil should not be LIT before opening");
+        h.assertTrue(ctl.openBridge(), "openBridge failed");
+        h.assertTrue(level.getBlockState(topCoilAbs).getValue(com.sc.block.BlockReactorPartSC.LIT),
+                "Ring coil must become LIT when vortex opens");
+        ctl.closeBridge(false);
+        h.assertTrue(!level.getBlockState(topCoilAbs).getValue(com.sc.block.BlockReactorPartSC.LIT),
+                "Ring coil must extinguish LIT when vortex closes");
+        h.succeed();
+    }
 }

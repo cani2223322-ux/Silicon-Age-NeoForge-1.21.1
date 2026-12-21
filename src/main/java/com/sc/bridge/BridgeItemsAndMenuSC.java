@@ -44,6 +44,10 @@ public final class BridgeItemsAndMenuSC {
     private BridgeItemsAndMenuSC() {}
 
     public static final int BTN_CALIBRATE = 10, BTN_OPEN = 11, BTN_CLOSE = 12;
+    public static final int BTN_CYCLE_DIM = 13, BTN_TARGET_SELF = 14;
+    public static final int BTN_ADJ_X = 15, BTN_ADJ_Y = 16, BTN_ADJ_Z = 17;
+    public static final int BTN_TAB = 18;
+    public static final int BTN_CLEAR_GAS_BASE = 30; // 30..35
 
     public static class ItemCoordinatorSC extends Item {
         public ItemCoordinatorSC(Properties props) { super(props.stacksTo(16)); }
@@ -256,37 +260,93 @@ public final class BridgeItemsAndMenuSC {
     }
 
     public static final class BridgeControllerMenu extends Phase7MenusSC.Base<BridgeControllerBlockEntity> {
+        public static final int SLOT_COORD_X = 213;
+        public static final int SLOT_MOD_X = 237;
+        public static final int SLOT_ROW_Y = 138;
+        private int activeTab = 0;
+
         public BridgeControllerMenu(int id, Inventory inv, FriendlyByteBuf buf) {
             this(id, inv, (BridgeControllerBlockEntity) inv.player.level().getBlockEntity(buf.readBlockPos()));
         }
+
         public BridgeControllerMenu(int id, Inventory inv, BridgeControllerBlockEntity be) {
             super(SCContent8.BRIDGE_MENU.get(), id, inv, be);
-            grid(be.getItemInventory(), 0, 1, 1, 44, 28);
-            grid(be.getItemInventory(), 1, 1, 1, 44, 50);
-            finish(inv, be.getUpgradeInventory());
+            addCustomSlot(new net.neoforged.neoforge.items.SlotItemHandler(be.getItemInventory(), 0, SLOT_COORD_X, SLOT_ROW_Y) {
+                @Override public boolean isActive() { return activeTab == 0; }
+            });
+            addCustomSlot(new net.neoforged.neoforge.items.SlotItemHandler(be.getItemInventory(), 1, SLOT_MOD_X, SLOT_ROW_Y) {
+                @Override public boolean isActive() { return activeTab == 0; }
+            });
+            finishWide(inv, be.getUpgradeInventory());
         }
+
+        public int getActiveTab() { return activeTab; }
+        public void setClientTab(int tab) { activeTab = Math.clamp(tab, 0, 2); }
+
         @Override protected long[] snapshot() {
             var scan = be.getLastScan();
-            return new long[]{be.getEnergyStored(), be.getMaxEnergyStored(),
+            boolean valid = scan != null ? scan.valid() : be.isClientValid();
+            int kind = scan != null ? scan.kind() : be.getSyncedKind();
+            int ringSize = scan != null ? scan.ringSize() : be.getSyncedRingSize();
+            int axis = (scan != null ? scan.ringAxis() : be.getSyncedAxis()) == net.minecraft.core.Direction.Axis.Z ? 1 : 0;
+            GlobalPos t = be.getEffectiveTarget();
+            int dimIdx = BridgeControllerBlockEntity.dimIndexOf(t != null ? t.dimension() : null);
+            String pk = be.getProblemKey();
+            int probIdx = switch (pk) {
+                case "bridge.error.ring" -> 1;
+                case "bridge.error.interior" -> 2;
+                case "bridge.error.clearance" -> 3;
+                case "bridge.error.focuser" -> 4;
+                case "bridge.error.energy_port" -> 5;
+                case "bridge.error.gas_port" -> 6;
+                default -> pk.isEmpty() ? 0 : 7;
+            };
+            int flags = (be.hasNav() ? 1 : 0)
+                    | (be.hasMass() ? 2 : 0)
+                    | (be.hasCooler() ? 4 : 0)
+                    | (be.hasShield() ? 8 : 0)
+                    | (t != null ? 16 : 0)
+                    | ((dimIdx & 7) << 5)
+                    | ((probIdx & 15) << 8);
+            return new long[]{
+                    be.getEnergyStored(), be.getMaxEnergyStored(),
                     be.isPowerOn() ? 1 : 0, be.getRedstoneMode(), be.isCalibrated() ? 1 : 0,
                     be.isVortexOpen() ? 1 : 0, be.getRemainingLifeTicks(), be.getCoolingTicks(),
-                    scan != null && scan.valid() ? 1 : 0, scan != null ? scan.kind() : 0};
+                    valid ? 1 : 0, kind,
+                    ringSize, axis, be.getBoundCapacitors(), be.getBoundGasPorts(), be.getSyncedStabilisers(),
+                    flags,
+                    t != null ? t.pos().getX() : 0L,
+                    t != null ? t.pos().getY() : 64L,
+                    t != null ? t.pos().getZ() : 0L,
+                    be.estimateJumpEuCost()
+            };
         }
+
         @Override protected List<SimpleFluidContent> tanks() {
             var result = new ArrayList<SimpleFluidContent>(6);
             for (int i = 0; i < 6; i++)
                 result.add(SimpleFluidContent.copyOf(be.getFluidHandler().getFluidInTank(i)));
             return result;
         }
+
         @Override protected boolean click(int button, int arg) {
+            if (button >= BTN_CLEAR_GAS_BASE && button < BTN_CLEAR_GAS_BASE + 6) {
+                return arg == 0 && be.clearGas(button - BTN_CLEAR_GAS_BASE);
+            }
             return switch (button) {
-                case BTN_CALIBRATE -> be.calibrate();
-                case BTN_OPEN -> be.openBridge();
+                case BTN_CALIBRATE -> arg == 0 && be.calibrate();
+                case BTN_OPEN -> arg == 0 && be.openBridge();
                 case BTN_CLOSE -> {
-                    if (!be.isVortexOpen()) yield false;
+                    if (arg != 0 || !be.isVortexOpen()) yield false;
                     be.closeBridge(true);
                     yield true;
                 }
+                case BTN_CYCLE_DIM -> arg == 0 && be.cycleTargetDimension();
+                case BTN_TARGET_SELF -> arg == 0 && be.setTargetToSelf();
+                case BTN_ADJ_X -> arg != 0 && be.adjustTargetCoord(0, Math.clamp(arg, -10000, 10000));
+                case BTN_ADJ_Y -> arg != 0 && be.adjustTargetCoord(1, Math.clamp(arg, -512, 512));
+                case BTN_ADJ_Z -> arg != 0 && be.adjustTargetCoord(2, Math.clamp(arg, -10000, 10000));
+                case BTN_TAB -> { activeTab = Math.clamp(arg, 0, 2); yield true; }
                 default -> false;
             };
         }

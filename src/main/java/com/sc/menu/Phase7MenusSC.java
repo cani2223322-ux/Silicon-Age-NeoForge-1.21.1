@@ -80,6 +80,18 @@ public final class Phase7MenusSC {
             SCMenuLayout.addPlayerInventory(inv, INV_X, INV_Y, HOTBAR_Y, this::addSlot);
         }
 
+        protected final void finishWide(Inventory inv, IItemHandler upgrades) {
+            for (int i = 0; i < 4; i++) {
+                addSlot(new SlotItemHandler(upgrades, i, 187 + (i % 2) * 20, 196 + (i / 2) * 20));
+            }
+            machineSlots = slots.size();
+            SCMenuLayout.addPlayerInventory(inv, 9, 182, 240, this::addSlot);
+        }
+
+        protected final void addCustomSlot(Slot slot) {
+            addSlot(slot);
+        }
+
         protected abstract long[] snapshot();
         protected abstract List<SimpleFluidContent> tanks();
         protected abstract boolean click(int button, int arg);
@@ -152,10 +164,16 @@ public final class Phase7MenusSC {
 
         public final void handleMenuButton(ServerPlayer sp, int button, int arg) {
             if (sp.containerMenu != this || !sp.mayBuild() || sp.isSpectator()
-                    || !stillValid(sp) || arg != 0) return;
+                    || !stillValid(sp)) return;
             switch (button) {
-                case SCMenuLayout.BTN_POWER -> be.setPowerOn(!be.isPowerOn());
-                case SCMenuLayout.BTN_REDSTONE -> be.setRedstoneMode((be.getRedstoneMode() + 1) % 3);
+                case SCMenuLayout.BTN_POWER -> {
+                    if (arg != 0) return;
+                    be.setPowerOn(!be.isPowerOn());
+                }
+                case SCMenuLayout.BTN_REDSTONE -> {
+                    if (arg != 0) return;
+                    be.setRedstoneMode((be.getRedstoneMode() + 1) % 3);
+                }
                 default -> {
                     if (!click(button, arg)) return;
                 }

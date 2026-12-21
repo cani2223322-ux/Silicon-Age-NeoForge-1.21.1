@@ -5,6 +5,7 @@ import com.sc.component.SCDataComponents;
 import com.sc.energy.Tier;
 import com.sc.init.SCContent8;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -65,6 +66,20 @@ public final class BridgeBlocksAndEntitiesSC {
                     return ItemInteractionResult.sidedSuccess(l.isClientSide);
             }
             return super.useItemOn(stack, s, l, p, player, hand, hit);
+        }
+        @Override protected InteractionResult useWithoutItem(BlockState s, Level l, BlockPos p,
+                Player player, BlockHitResult hit) {
+            if (player.isShiftKeyDown()) return InteractionResult.PASS;
+            BridgeControllerBlockEntity ctrl = findFormedBridgeContaining(l, p);
+            if (ctrl == null) return InteractionResult.PASS;
+            if (l.isClientSide) return InteractionResult.SUCCESS;
+            if (player instanceof ServerPlayer sp) {
+                sp.openMenu(new SimpleMenuProvider((id, inv, pl) ->
+                        new BridgeItemsAndMenuSC.BridgeControllerMenu(id, inv, ctrl),
+                        ctrl.getBlockState().getBlock().getName()), ctrl.getBlockPos());
+                return InteractionResult.CONSUME;
+            }
+            return InteractionResult.PASS;
         }
     }
 
@@ -197,12 +212,43 @@ public final class BridgeBlocksAndEntitiesSC {
         }
     }
 
+    public static @Nullable BridgeControllerBlockEntity findFormedBridgeContaining(Level level, BlockPos pos) {
+        if (level == null) return null;
+        for (int dy = -8; dy <= 1; dy++) {
+            for (int dz = -4; dz <= 4; dz++) {
+                for (int dx = -4; dx <= 4; dx++) {
+                    BlockPos c = pos.offset(dx, dy, dz);
+                    if (!level.hasChunkAt(c)) continue;
+                    if (level.getBlockEntity(c) instanceof BridgeControllerBlockEntity ctl && ctl.containsBlock(pos)) {
+                        return ctl;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     public static class BridgeControllerBlockEntity extends BlockEntityEnergyBase {
+        private static volatile java.util.function.BiConsumer<BridgeControllerBlockEntity, Boolean>
+                clientMultiblockHook = (b, r) -> {};
+
+        public static void setClientMultiblockHook(
+                java.util.function.BiConsumer<BridgeControllerBlockEntity, Boolean> hook
+        ) {
+            clientMultiblockHook = hook != null ? hook : (b, r) -> {};
+        }
+
         private final int[] gases = new int[6];
         private int boundGasPorts = 1, boundCapacitors, remainingLife, coolTicks, shortageTicks;
         private long calibratedSig, holdEu;
         private boolean vortexOpen;
         private @Nullable ScanResult lastScan;
+        // Client-synced structure snapshot (for Sodium-safe CTM, 3D vortex renderer & right-click GUI)
+        private boolean clientValid;
+        private int clientKind, clientRingSize = GROUND_RING, clientStabilisers;
+        private Direction.Axis clientAxis = Direction.Axis.X;
+        private boolean clientHasNav, clientHasMass, clientHasCooler, clientHasShield;
+        private String clientProblem = "";
         private @Nullable GlobalPos customTarget, openedTarget;
         private String targetLabel = "";
         private final ItemStackHandler items = new ItemStackHandler(2) {
@@ -221,6 +267,112 @@ public final class BridgeBlocksAndEntitiesSC {
         public int getCoolingTicks() { return coolTicks; }
         public String getTargetLabel() { return targetLabel; }
         public @Nullable ScanResult getLastScan() { return lastScan; }
+        public boolean isClientValid() { return lastScan != null ? lastScan.valid() : clientValid; }
+        public int getSyncedKind() { return lastScan != null ? lastScan.kind() : clientKind; }
+        public int getSyncedRingSize() { return lastScan != null ? lastScan.ringSize() : clientRingSize; }
+        public Direction.Axis getSyncedAxis() { return lastScan != null ? lastScan.ringAxis() : clientAxis; }
+        public int getBoundCapacitors() { return boundCapacitors; }
+        public int getBoundGasPorts() { return boundGasPorts; }
+        public int getSyncedStabilisers() { return lastScan != null ? lastScan.stabiliserCount() : clientStabilisers; }
+        public boolean hasNav() { return lastScan != null ? lastScan.hasNav() : clientHasNav; }
+        public boolean hasMass() { return lastScan != null ? lastScan.hasMass() : clientHasMass; }
+        public boolean hasCooler() { return lastScan != null ? lastScan.hasCooler() : clientHasCooler; }
+        public boolean hasShield() { return lastScan != null ? lastScan.hasShield() : clientHasShield; }
+        public String getProblemKey() { return lastScan != null ? lastScan.problemKey() : clientProblem; }
+
+        public boolean containsBlock(BlockPos pos) {
+            if (!isClientValid()) return false;
+            int n = getSyncedRingSize();
+            int r = n / 2;
+            Direction.Axis ax = getSyncedAxis();
+            int dx = pos.getX() - worldPosition.getX();
+            int dy = pos.getY() - worldPosition.getY();
+            int dz = pos.getZ() - worldPosition.getZ();
+            int u = ax == Direction.Axis.X ? dx : dz;
+            int d = ax == Direction.Axis.X ? dz : dx;
+            if (dy == 0 && Math.abs(u) <= r + 1 && Math.abs(d) <= 1) return true;
+            if (dy >= 1 && dy <= n && Math.abs(u) <= r && d == 0) {
+                return dy == 1 || dy == n || Math.abs(u) == r;
+            }
+            if (getSyncedKind() == SPACE && d == 0 && Math.abs(u) == r + 1 && (dy == 0 || dy == n + 1)) {
+                return true;
+            }
+            return false;
+        }
+
+        public boolean clearGas(int idx) {
+            if (idx < 0 || idx >= 6 || gases[idx] <= 0) return false;
+            gases[idx] = 0;
+            markDirtyAndSync();
+            return true;
+        }
+
+        private static final List<ResourceKey<Level>> TARGET_DIMS = List.of(
+                Level.OVERWORLD,
+                Level.NETHER,
+                Level.END,
+                ResourceKey.create(Registries.DIMENSION, ResourceLocation.fromNamespaceAndPath("siliconage", "substrate"))
+        );
+
+        public static int dimIndexOf(@Nullable ResourceKey<Level> dim) {
+            if (dim == null) return 0;
+            for (int i = 0; i < TARGET_DIMS.size(); i++) {
+                if (TARGET_DIMS.get(i).equals(dim)) return i;
+            }
+            return 0;
+        }
+
+        public boolean cycleTargetDimension() {
+            if (!(level instanceof ServerLevel sl)) return false;
+            GlobalPos cur = customTarget != null ? customTarget
+                    : GlobalPos.of(sl.dimension(), worldPosition.offset(0, 2, 16));
+            int curIdx = dimIndexOf(cur.dimension());
+            int kind = getSyncedKind();
+            if (kind != SPACE) {
+                customTarget = GlobalPos.of(sl.dimension(), cur.pos());
+                markDirtyAndSync();
+                return true;
+            }
+            for (int step = 1; step <= TARGET_DIMS.size(); step++) {
+                ResourceKey<Level> nextDim = TARGET_DIMS.get((curIdx + step) % TARGET_DIMS.size());
+                if (sl.getServer().getLevel(nextDim) != null) {
+                    customTarget = GlobalPos.of(nextDim, cur.pos());
+                    markDirtyAndSync();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public boolean adjustTargetCoord(int axis, int delta) {
+            if (!(level instanceof ServerLevel sl)) return false;
+            GlobalPos cur = customTarget != null ? customTarget
+                    : GlobalPos.of(sl.dimension(), worldPosition.offset(0, 2, 0));
+            BlockPos p = cur.pos();
+            int nx = axis == 0 ? p.getX() + delta : p.getX();
+            int ny = axis == 1 ? Math.clamp(p.getY() + delta, -60, 310) : p.getY();
+            int nz = axis == 2 ? p.getZ() + delta : p.getZ();
+            customTarget = GlobalPos.of(cur.dimension(), new BlockPos(nx, ny, nz));
+            markDirtyAndSync();
+            return true;
+        }
+
+        public boolean setTargetToSelf() {
+            if (!(level instanceof ServerLevel sl)) return false;
+            customTarget = GlobalPos.of(sl.dimension(), worldPosition.above(2));
+            targetLabel = "Мост";
+            markDirtyAndSync();
+            return true;
+        }
+
+        public long estimateJumpEuCost() {
+            if (!(level instanceof ServerLevel sl)) return getSyncedKind() == SPACE ? 100_000_000L : 20_000_000L;
+            GlobalPos t = getEffectiveTarget();
+            if (t == null) return getSyncedKind() == SPACE ? 100_000_000L : 20_000_000L;
+            ServerLevel dest = sl.getServer().getLevel(t.dimension());
+            if (dest == null) dest = sl;
+            return computeCost(sl, worldPosition, getSyncedKind(), getSyncedStabilisers(), dest, t.pos()).eu();
+        }
         private static int index(String name) { return BRIDGE_GASES.indexOf(name); }
         private static Fluid fluid(int i) {
             return BuiltInRegistries.FLUID.get(ResourceLocation.fromNamespaceAndPath(SCContent8.BRIDGE_CONTROLLER.getId().getNamespace(), BRIDGE_GASES.get(i)));
@@ -260,11 +412,44 @@ public final class BridgeBlocksAndEntitiesSC {
             if (lastScan != null) for (BlockPos p : lastScan.gasPorts())
                 if (!scan.gasPorts().contains(p) && sl.hasChunkAt(p) && sl.getBlockEntity(p) instanceof BridgeGasPortBlockEntity g
                         && worldPosition.equals(g.controllerPos)) g.bind(null);
+            boolean prevValid = clientValid;
+            int prevSize = clientRingSize;
+            Direction.Axis prevAxis = clientAxis;
             lastScan = scan; boundCapacitors = scan.capacitorCount(); boundGasPorts = Math.max(1, scan.gasPorts().size());
+            clientValid = scan.valid(); clientKind = scan.kind(); clientRingSize = scan.ringSize();
+            clientAxis = scan.ringAxis(); clientStabilisers = scan.stabiliserCount();
+            clientHasNav = scan.hasNav(); clientHasMass = scan.hasMass();
+            clientHasCooler = scan.hasCooler(); clientHasShield = scan.hasShield();
+            clientProblem = scan.problemKey();
             energyStored = Math.min(energyStored, getMaxEnergyStored());
             for (int i = 0; i < 6; i++) gases[i] = Math.min(gases[i], tankCapacity(i, boundGasPorts));
             for (BlockPos p : scan.gasPorts()) if (sl.getBlockEntity(p) instanceof BridgeGasPortBlockEntity g) g.bind(worldPosition);
-            setChanged();
+            syncRingCoilsLit(sl, scan);
+            if (prevValid != clientValid || prevSize != clientRingSize || prevAxis != clientAxis) {
+                markDirtyAndSync();
+            } else {
+                setChanged();
+            }
+        }
+
+        private void syncRingCoilsLit(ServerLevel sl, ScanResult scan) {
+            int n = scan.ringSize();
+            int r = n / 2;
+            Direction.Axis ax = scan.ringAxis();
+            boolean lit = vortexOpen && scan.valid();
+            for (int v = 1; v <= n; v++) {
+                for (int u = -r; u <= r; u++) {
+                    if (v != 1 && v != n && Math.abs(u) != r) continue;
+                    BlockPos cp = ax == Direction.Axis.X ? worldPosition.offset(u, v, 0) : worldPosition.offset(0, v, u);
+                    if (!sl.hasChunkAt(cp)) continue;
+                    BlockState cs = sl.getBlockState(cp);
+                    if (cs.is(com.sc.init.SCContent5.GRAVITY_COIL.get())
+                            && cs.hasProperty(com.sc.block.BlockReactorPartSC.LIT)
+                            && cs.getValue(com.sc.block.BlockReactorPartSC.LIT) != lit) {
+                        sl.setBlock(cp, cs.setValue(com.sc.block.BlockReactorPartSC.LIT, lit), 3);
+                    }
+                }
+            }
         }
         public boolean isCalibrated() { return lastScan != null && lastScan.valid() && calibratedSig == lastScan.signature(); }
         public boolean calibrate() {
@@ -296,12 +481,16 @@ public final class BridgeBlocksAndEntitiesSC {
                     .setValue(BlockBridgeVortexSC.SPACE, lastScan.kind() == BridgeCoreSC.SPACE);
             vortexOpen = true; openedTarget = t; remainingLife = c.lifeTicks(); holdEu = c.holdEuPerTick(); shortageTicks = 0;
             for (BlockPos p : lastScan.interiorCells()) sl.setBlockAndUpdate(p, v);
+            syncRingCoilsLit(sl, lastScan);
             active(true); markDirtyAndSync(); return true;
         }
         public void closeBridge(boolean cooling) {
             boolean wasOpen = vortexOpen; vortexOpen = false; openedTarget = null; remainingLife = shortageTicks = 0; holdEu = 0;
-            if (wasOpen && level instanceof ServerLevel sl && lastScan != null) for (BlockPos p : lastScan.interiorCells())
-                if (sl.hasChunkAt(p) && sl.getBlockState(p).is(SCContent8.BRIDGE_VORTEX.get())) sl.setBlockAndUpdate(p, Blocks.AIR.defaultBlockState());
+            if (wasOpen && level instanceof ServerLevel sl && lastScan != null) {
+                for (BlockPos p : lastScan.interiorCells())
+                    if (sl.hasChunkAt(p) && sl.getBlockState(p).is(SCContent8.BRIDGE_VORTEX.get())) sl.setBlockAndUpdate(p, Blocks.AIR.defaultBlockState());
+                syncRingCoilsLit(sl, lastScan);
+            }
             if (cooling) coolTicks = COOL_TICKS;
             active(false); markDirtyAndSync();
         }
@@ -348,14 +537,44 @@ public final class BridgeBlocksAndEntitiesSC {
         @Override protected void saveAdditional(CompoundTag t, HolderLookup.Provider r) {
             super.saveAdditional(t, r); writeSavedExtra(t); t.put("Items", items.serializeNBT(r));
             t.putBoolean("Open", vortexOpen); t.putInt("Life", remainingLife); t.putLong("Hold", holdEu); t.putInt("Shortage", shortageTicks);
+            t.putBoolean("ScanValid", isClientValid()); t.putInt("ScanKind", getSyncedKind());
+            t.putInt("ScanSize", getSyncedRingSize()); t.putInt("ScanAxis", getSyncedAxis() == Direction.Axis.Z ? 1 : 0);
+            t.putInt("ScanStab", getSyncedStabilisers());
+            int flags = (hasNav() ? 1 : 0) | (hasMass() ? 2 : 0) | (hasCooler() ? 4 : 0) | (hasShield() ? 8 : 0);
+            t.putInt("ScanFlags", flags); t.putString("ScanProblem", getProblemKey());
             if (openedTarget != null) { t.putString("OpenDim", openedTarget.dimension().location().toString()); t.putLong("OpenTarget", openedTarget.pos().asLong()); }
         }
         @Override protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
             readSavedExtra(t); super.loadAdditional(t, r); if (t.contains("Items")) items.deserializeNBT(r, t.getCompound("Items"));
             vortexOpen = t.getBoolean("Open"); remainingLife = t.getInt("Life"); holdEu = Math.max(0, t.getLong("Hold"));
+            clientValid = t.getBoolean("ScanValid"); clientKind = t.getInt("ScanKind");
+            int sz = t.getInt("ScanSize"); clientRingSize = (sz == SPACE_RING ? SPACE_RING : GROUND_RING);
+            clientAxis = t.getInt("ScanAxis") == 1 ? Direction.Axis.Z : Direction.Axis.X;
+            clientStabilisers = Math.clamp(t.getInt("ScanStab"), 0, 4);
+            int flags = t.getInt("ScanFlags");
+            clientHasNav = (flags & 1) != 0; clientHasMass = (flags & 2) != 0;
+            clientHasCooler = (flags & 4) != 0; clientHasShield = (flags & 8) != 0;
+            clientProblem = t.getString("ScanProblem");
             ResourceLocation od = ResourceLocation.tryParse(t.getString("OpenDim"));
             openedTarget = od == null ? null : GlobalPos.of(ResourceKey.create(Registries.DIMENSION, od), BlockPos.of(t.getLong("OpenTarget")));
             shortageTicks = t.getInt("Shortage"); lastScan = null;
+            if (level != null && level.isClientSide) clientMultiblockHook.accept(this, false);
+        }
+        @Override public void applyPlacedFromItem(ItemStack stack) {
+            super.applyPlacedFromItem(stack);
+            powerOn = false;
+        }
+        @Override public void onLoad() {
+            super.onLoad();
+            if (level != null && level.isClientSide) clientMultiblockHook.accept(this, false);
+        }
+        @Override public void setRemoved() {
+            if (level != null && level.isClientSide) clientMultiblockHook.accept(this, true);
+            super.setRemoved();
+        }
+        @Override public void onChunkUnloaded() {
+            if (level != null && level.isClientSide) clientMultiblockHook.accept(this, true);
+            super.onChunkUnloaded();
         }
     }
 }

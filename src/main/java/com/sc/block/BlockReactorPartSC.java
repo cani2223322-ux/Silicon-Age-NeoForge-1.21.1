@@ -119,12 +119,26 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
             BlockEntityGeneratorSC reactor = kind == PartKind.TOKAMAK_COIL
                     ? findAdjacentTokamak(level, pos)
                     : BlockLeadShellSC.findBigReactorContaining(level, pos);
-            if (reactor == null) return InteractionResult.PASS;
-            if (level.isClientSide) return InteractionResult.SUCCESS;
-            if (player instanceof ServerPlayer sp
-                    && reactor.getBlockState().getBlock() instanceof BlockGeneratorSC gb
-                    && gb.openMenu(sp, reactor)) {
-                return InteractionResult.CONSUME;
+            if (reactor != null) {
+                if (level.isClientSide) return InteractionResult.SUCCESS;
+                if (player instanceof ServerPlayer sp
+                        && reactor.getBlockState().getBlock() instanceof BlockGeneratorSC gb
+                        && gb.openMenu(sp, reactor)) {
+                    return InteractionResult.CONSUME;
+                }
+                return InteractionResult.PASS;
+            }
+            if (kind == PartKind.GRAVITY_COIL) {
+                var bridge = com.sc.bridge.BridgeBlocksAndEntitiesSC.findFormedBridgeContaining(level, pos);
+                if (bridge != null) {
+                    if (level.isClientSide) return InteractionResult.SUCCESS;
+                    if (player instanceof ServerPlayer sp) {
+                        sp.openMenu(new net.minecraft.world.SimpleMenuProvider(
+                                (id, inv, pl) -> new com.sc.bridge.BridgeItemsAndMenuSC.BridgeControllerMenu(id, inv, bridge),
+                                bridge.getBlockState().getBlock().getName()), bridge.getBlockPos());
+                        return InteractionResult.CONSUME;
+                    }
+                }
             }
             return InteractionResult.PASS;
         }
