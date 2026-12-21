@@ -33,10 +33,11 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
 
-    public enum Role { LEAD_BLOCK, LEAD_GLASS }
+    public enum Role { LEAD_BLOCK, LEAD_GLASS, SINGULAR_INTERIOR }
 
     private static final int KIND_XV = 1;
     private static final int KIND_SINGULAR = 2;
+    private static final int HIDE_INTERIOR = -2;
 
     // Packed: (dx+3) [0..2] | ((dz+3) << 3) [3..5] | ((dy+2) << 6) [6..8] | (kind << 9) [9..10]
     private static final ModelProperty<Integer> REACTOR_POS = new ModelProperty<>();
@@ -119,6 +120,14 @@ public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
             @NotNull BlockState state,
             @NotNull ModelData modelData
     ) {
+        if (role == Role.SINGULAR_INTERIOR) {
+            // Hide inner gravity coils & central reactor cube ONLY when Singular Reactor ignition is active!
+            ClientMultiblockRegistrySC.ReactorEntry entry = ClientMultiblockRegistrySC.findReactorContaining(pos);
+            if (entry != null && entry.kind() == KIND_SINGULAR && entry.active()) {
+                return ModelData.builder().with(REACTOR_POS, HIDE_INTERIOR).build();
+            }
+            return ModelData.EMPTY;
+        }
         int packed = findPackedReactorPos(level, pos);
         if (packed < 0) {
             return ModelData.EMPTY;
@@ -146,11 +155,14 @@ public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
             @NotNull ModelData extraData,
             @Nullable RenderType renderType
     ) {
+        Integer packedObj = extraData.get(REACTOR_POS);
+        if (packedObj != null && packedObj == HIDE_INTERIOR) {
+            return List.of();
+        }
         List<BakedQuad> base = super.getQuads(state, side, rand, extraData, renderType);
         if (state == null || base.isEmpty()) {
             return base;
         }
-        Integer packedObj = extraData.get(REACTOR_POS);
         if (packedObj == null || packedObj < 0) {
             return base;
         }

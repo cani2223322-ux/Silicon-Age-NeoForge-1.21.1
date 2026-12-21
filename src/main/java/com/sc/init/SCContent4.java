@@ -205,11 +205,18 @@ public final class SCContent4 {
                                             ),
                                             be.getBlockPos()
                                     ),
-                                    BlockBehaviour.Properties.of()
-                                            .strength(4.0F, 9.0F)
-                                            .sound(SoundType.METAL)
-                                            .requiresCorrectToolForDrops()
-                                            .lightLevel(st -> st.getValue(BlockStateProperties.LIT) ? 12 : 0)
+                                    type == GeneratorType.SINGULAR_REACTOR
+                                            ? BlockBehaviour.Properties.of()
+                                                    .noOcclusion()
+                                                    .strength(4.0F, 9.0F)
+                                                    .sound(SoundType.METAL)
+                                                    .requiresCorrectToolForDrops()
+                                                    .lightLevel(st -> st.getValue(BlockStateProperties.LIT) ? 12 : 0)
+                                            : BlockBehaviour.Properties.of()
+                                                    .strength(4.0F, 9.0F)
+                                                    .sound(SoundType.METAL)
+                                                    .requiresCorrectToolForDrops()
+                                                    .lightLevel(st -> st.getValue(BlockStateProperties.LIT) ? 12 : 0)
                             ),
                             "generator." + type.id()
                     )

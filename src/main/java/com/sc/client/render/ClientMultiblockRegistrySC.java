@@ -31,7 +31,7 @@ public final class ClientMultiblockRegistrySC {
     public static final int KIND_XV = 1;
     public static final int KIND_SINGULAR = 2;
 
-    public record ReactorEntry(BlockPos center, int kind) {
+    public record ReactorEntry(BlockPos center, int kind, boolean active) {
         public int halfY() {
             return kind == KIND_SINGULAR ? 2 : 1;
         }
@@ -93,7 +93,9 @@ public final class ClientMultiblockRegistrySC {
             return;
         }
 
-        ReactorEntry next = new ReactorEntry(pos, kind);
+        boolean active = type == GeneratorType.SINGULAR_REACTOR
+                && be.getSingularState().phase != com.sc.blockentity.SingularReactorStateSC.PHASE_IDLE;
+        ReactorEntry next = new ReactorEntry(pos, kind, active);
         ReactorEntry prev = REACTORS.put(pos, next);
         if (!next.equals(prev)) {
             markDirtyRegion(pos.getX() - 3, pos.getY() - halfY, pos.getZ() - 3,

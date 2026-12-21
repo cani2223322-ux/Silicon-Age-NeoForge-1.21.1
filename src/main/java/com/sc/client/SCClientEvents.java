@@ -279,6 +279,19 @@ public final class SCClientEvents {
                 models.put(loc, new TokamakXvCtmModelSC(existing, TokamakXvCtmModelSC.Role.LEAD_GLASS));
             }
         }
+        // Hide inner Singular Reactor core & 16 Gravity Coils when ignition is active (replaced by 3D stabilizers & black hole)
+        for (var block : new net.minecraft.world.level.block.Block[]{
+                SCContent4.generatorBlock(GeneratorType.SINGULAR_REACTOR).get(),
+                SCContent5.GRAVITY_COIL.get()
+        }) {
+            for (var state : block.getStateDefinition().getPossibleStates()) {
+                var loc = net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state);
+                var existing = models.get(loc);
+                if (existing != null) {
+                    models.put(loc, new TokamakXvCtmModelSC(existing, TokamakXvCtmModelSC.Role.SINGULAR_INTERIOR));
+                }
+            }
+        }
         // #10 Energy Bank (3x3x3, 5x5x5, 7x7x7) Variant C CTM: titanium frame, seamless glass, hidden interior cells
         wrapEnergyBankBlock(models, SCContent2.ENERGY_BANK_CASING.get(), EnergyBankCtmModelSC.Role.CASING);
         wrapEnergyBankBlock(models, SCContent2.ENERGY_BANK_GLASS.get(), EnergyBankCtmModelSC.Role.GLASS);

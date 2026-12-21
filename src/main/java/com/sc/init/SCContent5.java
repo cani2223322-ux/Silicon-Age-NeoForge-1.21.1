@@ -84,7 +84,7 @@ public final class SCContent5 {
                     PartKind.TOKAMAK_COIL, null));
     public static final DeferredBlock<BlockReactorPartSC> GRAVITY_COIL =
             block("gravity_coil", () -> new BlockReactorPartSC(
-                    metal().lightLevel(s -> s.getValue(BlockReactorPartSC.LIT) ? 12 : 0),
+                    metal().noOcclusion().lightLevel(s -> s.getValue(BlockReactorPartSC.LIT) ? 12 : 0),
                     PartKind.GRAVITY_COIL, null));
     public static final DeferredBlock<BlockReactorPartSC> CAPSULE_PORT =
             block("capsule_port", () -> new BlockReactorPartSC(
