@@ -49,6 +49,14 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             tokamakXvManualStopper = null;
     public static volatile java.util.function.BiConsumer<BlockEntityGeneratorSC, Integer>
             singularActionHandler = null;
+    public static volatile java.util.function.BiConsumer<BlockEntityGeneratorSC, Boolean>
+            clientMultiblockHook = (g, r) -> {};
+
+    public static void setClientMultiblockHook(
+            java.util.function.BiConsumer<BlockEntityGeneratorSC, Boolean> hook
+    ) {
+        clientMultiblockHook = hook != null ? hook : (g, r) -> {};
+    }
 
     // 1.7.10 Tokamak XV canonical physics constants
     public static final double BIG_D_PER_TICK = 0.5D;
@@ -1150,5 +1158,36 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
                 && prevValid != structureValid) {
             invalidateTokamakRingCapabilities();
         }
+        if (level != null && level.isClientSide
+                && (generatorType == GeneratorType.TOKAMAK_XV || generatorType == GeneratorType.SINGULAR_REACTOR)) {
+            clientMultiblockHook.accept(this, false);
+        }
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && level.isClientSide
+                && (generatorType == GeneratorType.TOKAMAK_XV || generatorType == GeneratorType.SINGULAR_REACTOR)) {
+            clientMultiblockHook.accept(this, false);
+        }
+    }
+
+    @Override
+    public void setRemoved() {
+        if (level != null && level.isClientSide
+                && (generatorType == GeneratorType.TOKAMAK_XV || generatorType == GeneratorType.SINGULAR_REACTOR)) {
+            clientMultiblockHook.accept(this, true);
+        }
+        super.setRemoved();
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        if (level != null && level.isClientSide
+                && (generatorType == GeneratorType.TOKAMAK_XV || generatorType == GeneratorType.SINGULAR_REACTOR)) {
+            clientMultiblockHook.accept(this, true);
+        }
+        super.onChunkUnloaded();
     }
 }

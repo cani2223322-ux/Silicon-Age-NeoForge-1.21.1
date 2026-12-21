@@ -77,6 +77,16 @@ public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
     }
 
     private static int findPackedReactorPos(BlockAndTintGetter level, BlockPos pos) {
+        // Primary: thread-safe ClientMultiblockRegistrySC (100% reliable under Sodium LevelSlice across chunk borders!)
+        ClientMultiblockRegistrySC.ReactorEntry entry = ClientMultiblockRegistrySC.findReactorContaining(pos);
+        if (entry != null) {
+            BlockPos c = entry.center();
+            int rdx = pos.getX() - c.getX();
+            int rdy = pos.getY() - c.getY();
+            int rdz = pos.getZ() - c.getZ();
+            return (rdx + 3) | ((rdz + 3) << 3) | ((rdy + 2) << 6) | (entry.kind() << 9);
+        }
+        // Fallback: direct lookup when not using Sodium or during non-world renders
         for (int dy = -2; dy <= 2; dy++) {
             for (int dz = -3; dz <= 3; dz++) {
                 for (int dx = -3; dx <= 3; dx++) {

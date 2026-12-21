@@ -27,6 +27,15 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
     private static final Map<ServerLevel, Set<BlockEntityEnergyBankControllerSC>> LOADED =
             new IdentityHashMap<>();
 
+    private static volatile java.util.function.BiConsumer<BlockEntityEnergyBankControllerSC, Boolean>
+            clientMultiblockHook = (b, r) -> {};
+
+    public static void setClientMultiblockHook(
+            java.util.function.BiConsumer<BlockEntityEnergyBankControllerSC, Boolean> hook
+    ) {
+        clientMultiblockHook = hook != null ? hook : (b, r) -> {};
+    }
+
     private static final int UNLOADED = -2;
     private static final int DIRTY_INTERVAL = 4;
     private static final int CHUNK_INTERVAL = 20;
@@ -112,17 +121,25 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
             waitingOnChunks = false;
             lastScan = server.getGameTime() - FULL_SCAN_INTERVAL;
             lastComparator = -1;
+        } else if (level != null && level.isClientSide) {
+            clientMultiblockHook.accept(this, false);
         }
     }
 
     @Override
     public void setRemoved() {
+        if (level != null && level.isClientSide) {
+            clientMultiblockHook.accept(this, true);
+        }
         unregister();
         super.setRemoved();
     }
 
     @Override
     public void onChunkUnloaded() {
+        if (level != null && level.isClientSide) {
+            clientMultiblockHook.accept(this, true);
+        }
         unregister();
         super.onChunkUnloaded();
     }
@@ -632,23 +649,9 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
         lastComparator = -1;
         lastSyncedEnergy = energy;
 
-        // Refresh client CTM chunks immediately whenever a bank forms or unforms
-        if (level != null && level.isClientSide && (prevSize != size || !prevOrigin.equals(origin))) {
-            refreshClientCube(level, prevOrigin, prevSize);
-            refreshClientCube(level, origin, size);
-        }
-    }
-
-    private static void refreshClientCube(Level level, BlockPos base, int n) {
-        if (!EnergyBankMathSC.validSize(n)) return;
-        for (int z = 0; z < n; z++) {
-            for (int y = 0; y < n; y++) {
-                for (int x = 0; x < n; x++) {
-                    BlockPos p = base.offset(x, y, z);
-                    BlockState bs = level.getBlockState(p);
-                    level.sendBlockUpdated(p, bs, bs, 8);
-                }
-            }
+        // Refresh client CTM registry & chunks immediately whenever a bank forms or unforms
+        if (level != null && level.isClientSide) {
+            clientMultiblockHook.accept(this, false);
         }
     }
 

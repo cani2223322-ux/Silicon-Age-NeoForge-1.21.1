@@ -65,6 +65,13 @@ public final class TokamakRendererSC implements BlockEntityRenderer<BlockEntityG
     }
 
     @Override
+    public boolean shouldRenderOffScreen(BlockEntityGeneratorSC be) {
+        GeneratorType t = be.getGeneratorType();
+        return be.isStructureValid()
+                && (t == GeneratorType.TOKAMAK || t == GeneratorType.TOKAMAK_XV || t == GeneratorType.SINGULAR_REACTOR);
+    }
+
+    @Override
     public void render(
             BlockEntityGeneratorSC be,
             float partialTick,

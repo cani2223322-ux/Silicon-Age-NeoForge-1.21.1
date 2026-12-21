@@ -66,13 +66,22 @@ public final class EnergyBankCtmModelSC extends BakedModelWrapper<BakedModel> {
             @NotNull BlockState state,
             @NotNull ModelData modelData
     ) {
-        BlockEntityEnergyBankControllerSC ctrl =
-                BlockEntityEnergyBankControllerSC.findFormedControllerContaining(level, pos);
-        if (ctrl == null) {
-            return ModelData.EMPTY;
+        BlockPos o;
+        int n;
+        // Primary: thread-safe ClientMultiblockRegistrySC (100% reliable under Sodium LevelSlice!)
+        ClientMultiblockRegistrySC.BankEntry entry = ClientMultiblockRegistrySC.findEnergyBankContaining(pos);
+        if (entry != null) {
+            o = entry.origin();
+            n = entry.size();
+        } else {
+            BlockEntityEnergyBankControllerSC ctrl =
+                    BlockEntityEnergyBankControllerSC.findFormedControllerContaining(level, pos);
+            if (ctrl == null) {
+                return ModelData.EMPTY;
+            }
+            o = ctrl.getOrigin();
+            n = ctrl.getSize();
         }
-        int n = ctrl.getSize();
-        BlockPos o = ctrl.getOrigin();
         int dx = pos.getX() - o.getX();
         int dy = pos.getY() - o.getY();
         int dz = pos.getZ() - o.getZ();

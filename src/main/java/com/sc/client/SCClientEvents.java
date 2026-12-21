@@ -17,6 +17,7 @@ import com.sc.client.render.FactoryStructureRendererSC;
 import com.sc.client.render.FieldRendererSC;
 import com.sc.client.render.QuarryRendererSC;
 import com.sc.client.render.TankRendererSC;
+import com.sc.client.render.ClientMultiblockRegistrySC;
 import com.sc.client.render.EnergyBankCtmModelSC;
 import com.sc.client.render.EnergyBankRendererSC;
 import com.sc.client.render.TokamakCtmModelSC;
@@ -178,6 +179,7 @@ public final class SCClientEvents {
 
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
+        ClientMultiblockRegistrySC.installHooks();
         event.enqueueWork(() -> {
             ResourceLocation chargeProp = ResourceLocation.fromNamespaceAndPath(
                     SiliconAgeMod.MODID, "charge_step"

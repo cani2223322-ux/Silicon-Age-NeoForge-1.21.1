@@ -48,6 +48,11 @@ public final class EnergyBankRendererSC implements BlockEntityRenderer<BlockEnti
     }
 
     @Override
+    public boolean shouldRenderOffScreen(BlockEntityEnergyBankControllerSC be) {
+        return be.isFormed();
+    }
+
+    @Override
     public void render(
             BlockEntityEnergyBankControllerSC be,
             float partialTick,
