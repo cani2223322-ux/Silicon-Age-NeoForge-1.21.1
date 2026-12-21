@@ -60,9 +60,19 @@ public final class FactoryProcessEngineSC {
         cachedByMachine = frozen;
         cachedCrusherRecipes = rm.getAllRecipesFor(CrusherRecipe.TYPE_INSTANCE)
                 .stream()
-                .sorted(Comparator.comparing(r -> r.id().toString()))
+                .sorted(Comparator.<RecipeHolder<CrusherRecipe>>comparingInt(
+                                r -> crusherRecipeSpecificity(r.value()))
+                        .thenComparing(r -> r.id().toString()))
                 .toList();
         cachedManager = rm;
+    }
+
+    /** Lower value = higher priority: explicit item recipes beat broad tag recipes (e.g. quartzite_ore over c:ores/quartz). */
+    private static int crusherRecipeSpecificity(CrusherRecipe r) {
+        Ingredient ing = r.ingredient();
+        boolean hasTag = !ing.isCustom() && Arrays.stream(ing.getValues()).anyMatch(v -> v instanceof Ingredient.TagValue);
+        int items = ing.getItems().length;
+        return (hasTag ? 1000 : 0) + (items == 0 ? 500 : items);
     }
 
     private static int oxidationRecipePriority(MachineRecipe r) {
@@ -940,7 +950,8 @@ public final class FactoryProcessEngineSC {
                             consumedInputs.add(st.copyWithCount(takeCount));
                             st.shrink(takeCount);
                             ctl.setChemAdvCatalyst(ctl.getChemAdvCatalyst() + BlockEntityFactoryControllerSC.CA_CATALYST_RUNS - 1);
-                        } else if (t == MachineType.REFINERY && id(st).equals("dust_platinum")) {
+                        } else if (t == MachineType.REFINERY
+                                && (id(st).equals("dust_platinum") || id(st).equals("dust_palladium"))) {
                             catalyst = (catalyst + 1) % 4;
                             if (catalyst == 0) {
                                 consumedInputs.add(st.copyWithCount(takeCount));
@@ -1172,7 +1183,7 @@ public final class FactoryProcessEngineSC {
                 if (found.isEmpty()) continue;
                 var h = found.get();
                 ItemStack out = h.value().assemble(input, level.registryAccess());
-                if (out.isEmpty()) continue;
+                if (out.isEmpty() || !isFactorySmeltOutput(out)) continue;
                 if (!canAcceptOutputsPreview(List.of(out), mt, false)) continue;
 
                 ItemStack sample = st.copyWithCount(1);
@@ -1654,8 +1665,7 @@ public final class FactoryProcessEngineSC {
                     case "hf" -> chemLineNeedsMore(4);
                     case "bcl3" -> chemLineNeedsMore(5);
                     case "hcl" -> chemLineNeedsMore(6);
-                    case "heavy_water", "ash3", "ph3", "sihcl3", "ticl4" -> false;
-                    default -> !r.itemInputs().isEmpty();
+                    default -> false;
                 };
             }
             if (mt == MachineType.CHLOR_ALKALI_ELECTROLYZER) {
@@ -1782,6 +1792,15 @@ public final class FactoryProcessEngineSC {
             return path.startsWith("ingot_") || path.endsWith("_ingot");
         }
 
+        /** 1.7.10 TileEntityFactorySC.smelts(): ore-plant furnaces smelt only to ingots (or netherite scrap), never burning alumina into ceramic rods. */
+        private static boolean isFactorySmeltOutput(ItemStack out) {
+            if (out.isEmpty()) return false;
+            String p = id(out);
+            return isFinishedIngot(p)
+                    || p.equals("netherite_scrap")
+                    || out.is(net.neoforged.neoforge.common.Tags.Items.INGOTS);
+        }
+
         private int countInWork(String path) {
             int sum = 0;
             for (int i = invSlots; i < stock.size(); i++) {
@@ -1792,6 +1811,10 @@ public final class FactoryProcessEngineSC {
         }
 
         private boolean hasCarbonFeedstock() {
+            if (pendingItemCounts.getOrDefault("coke", 0) > 0
+                    || pendingItemCounts.getOrDefault("dust_carbon", 0) > 0) {
+                return true;
+            }
             for (int i = 0; i < stock.size(); i++) {
                 if (i >= 12 && i < BlockEntityFactoryControllerSC.REAGENT_START) continue;
                 ItemStack s = stock.get(i);
@@ -1805,13 +1828,24 @@ public final class FactoryProcessEngineSC {
         }
 
         private boolean hasTitaniumFeedstock() {
-            if (chemFluidAmount("ticl4") > 0) return true;
+            if (chemFluidWithPending("ticl4") > 0) return true;
+            if (pendingItemCounts.getOrDefault("crushed_ore_titanium", 0) > 0
+                    || pendingItemCounts.getOrDefault("dust_titanium", 0) > 0) {
+                return true;
+            }
+            for (ActiveJob aj : activeJobs.values()) {
+                if (aj.advLine == BlockEntityFactoryControllerSC.LINE_TITANIUM
+                        && aj.type != MachineType.CHLOR_ALKALI_ELECTROLYZER) {
+                    return true;
+                }
+            }
             for (int i = 0; i < stock.size(); i++) {
                 if (i >= 12 && i < BlockEntityFactoryControllerSC.REAGENT_START) continue;
                 ItemStack s = stock.get(i);
                 if (s.isEmpty()) continue;
                 String p = id(s);
                 if (p.contains("ilmenite") || p.contains("rutile")
+                        || p.equals("raw_titanium")
                         || p.equals("crushed_ore_titanium") || p.equals("dust_titanium")) {
                     return true;
                 }
@@ -1900,7 +1934,9 @@ public final class FactoryProcessEngineSC {
                     && (installed.contains(MachineType.ELECTRIC_FURNACE)
                     || installed.contains(MachineType.INDUCTION_FURNACE))
                     && level.getRecipeManager().getRecipeFor(RecipeType.SMELTING,
-                    new SingleRecipeInput(item), level).isPresent();
+                    new SingleRecipeInput(item), level)
+                    .map(h -> isFactorySmeltOutput(h.value().assemble(new SingleRecipeInput(item), level.registryAccess())))
+                    .orElse(false);
         }
 
         void publishEmptyTelemetry() {
