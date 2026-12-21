@@ -49,8 +49,9 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
     ) {
         super(menu, playerInventory, title);
 
-        imageWidth = SCMenuLayout.W;
-        imageHeight = SCMenuLayout.H;
+        boolean tokamakXv = menu.getSyncedGeneratorType() == GeneratorType.TOKAMAK_XV;
+        imageWidth = tokamakXv ? SCMenuLayout.QW : SCMenuLayout.W;
+        imageHeight = tokamakXv ? SCMenuLayout.QH : SCMenuLayout.H;
 
         powerWidget = new GuiPowerSC(new GuiPowerSC.PowerView() {
             @Override
@@ -139,6 +140,12 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         }
         if (TokamakViewSC.handles(type)) {
             TokamakViewSC.renderBg(
+                    g, font, menu, powerWidget, title, x, y, mouseX, mouseY
+            );
+            return;
+        }
+        if (TokamakXvViewSC.handles(type)) {
+            TokamakXvViewSC.renderBg(
                     g, font, menu, powerWidget, title, x, y, mouseX, mouseY
             );
             return;
@@ -396,6 +403,9 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             WaterWheelViewSC.renderLabels(g, font, menu, playerInventoryTitle);
             return;
         }
+        if (TokamakXvViewSC.handles(menu.getSyncedGeneratorType())) {
+            return;
+        }
         if (menu.getSyncedGeneratorType() == GeneratorType.CREATIVE) {
             GuiBigSC.labels(g, font, null, playerInventoryTitle);
             return;
@@ -475,6 +485,13 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         }
         if (TokamakViewSC.handles(type)) {
             TokamakViewSC.renderTooltip(
+                    g, font, menu, powerWidget, hoveredSlot,
+                    leftPos, topPos, mouseX, mouseY
+            );
+            return;
+        }
+        if (TokamakXvViewSC.handles(type)) {
+            TokamakXvViewSC.renderTooltip(
                     g, font, menu, powerWidget, hoveredSlot,
                     leftPos, topPos, mouseX, mouseY
             );
@@ -656,6 +673,18 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         }
 
         GeneratorType clickType = menu.getSyncedGeneratorType();
+        if (TokamakXvViewSC.handles(clickType)) {
+            if (TokamakXvViewSC.mouseClicked(menu, mouseX, mouseY, button, leftPos, topPos)) {
+                return true;
+            }
+            if (powerWidget.mouseClicked(
+                    mouseX, mouseY, button, leftPos + TokamakXvViewSC.powerShiftX(), topPos,
+                    menu.containerId, menu.getBlockPos()
+            )) {
+                return true;
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
         if (SolarPanelViewSC.handles(clickType)
                 || WaterWheelViewSC.handles(clickType)
                 || WindRtgGeneratorViewSC.handles(clickType)) {

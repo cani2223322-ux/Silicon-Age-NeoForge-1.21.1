@@ -32,6 +32,18 @@ public class GeneratorMenu extends AbstractContainerMenu
 
     public static final int BTN_CLEAR_TANK_BASE = 10;
     public static final int BTN_CREATIVE_TIER = 15;
+    public static final int BTN_XV_SOFT_STOP = 16;
+    public static final int BTN_XV_TAB = 17;
+
+    // Tokamak XV (316x264) tabbed console slot coordinates
+    public static final int XV_SLOT_D_X = 206;
+    public static final int XV_SLOT_B_X = 244;
+    public static final int XV_SLOT_Y = 126;
+    public static final int XV_INV_X = 12;
+    public static final int XV_INV_Y = 186;
+    public static final int XV_HOTBAR_Y = 242;
+    public static final int XV_UPG_X = 188;
+    public static final int XV_UPG_Y = 194;
 
     private static final int ITEM_END = 3;
     private static final int UPGRADE_START = 3;
@@ -39,9 +51,12 @@ public class GeneratorMenu extends AbstractContainerMenu
     private static final int HOTBAR_START = 34;
     private static final int PLAYER_END = 43;
 
-    private static final int STATE_SIZE = 22;
+    private static final int STATE_SIZE = 50;
     private static final int TANK_COUNT = 3;
     private static final double MAX_DISTANCE_SQR = 64.0D;
+
+    private int xvActiveTab;
+    private boolean xvFuelSlotsVisible = true;
 
     private static final Tier[] TIERS = Tier.values();
     private static final GeneratorType[] TYPES = GeneratorType.values();
@@ -130,6 +145,7 @@ public class GeneratorMenu extends AbstractContainerMenu
                 : GeneratorType.COMBUSTION;
 
         boolean creative = initialType == GeneratorType.CREATIVE;
+        boolean tokamakXv = initialType == GeneratorType.TOKAMAK_XV;
         if (initialType == GeneratorType.COMBUSTION
                 || initialType.kind() == GeneratorType.Kind.PASSIVE
                 || initialType.kind() == GeneratorType.Kind.WATER
@@ -141,69 +157,63 @@ public class GeneratorMenu extends AbstractContainerMenu
                 || initialType == GeneratorType.PLASMA_REACTOR
                 || initialType == GeneratorType.EXO_REACTOR
                 || creative) {
-            addMachineSlot(items, 0, -2000, -2000);
-            addMachineSlot(items, 1, -2000, -2000);
-            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+            addMachineSlot(items, 0, -2000, -2000, false);
+            addMachineSlot(items, 1, -2000, -2000, false);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y, false);
         } else if (initialType == GeneratorType.WIND_TURBINE) {
-            addMachineSlot(items, 0, 16, 40);
-            addMachineSlot(items, 1, -2000, -2000);
-            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+            addMachineSlot(items, 0, 16, 40, false);
+            addMachineSlot(items, 1, -2000, -2000, false);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y, false);
         } else if (initialType == GeneratorType.GEOTHERMAL) {
-            addMachineSlot(items, 0, 13, 30);
-            addMachineSlot(items, 1, -2000, -2000);
-            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+            addMachineSlot(items, 0, 13, 30, false);
+            addMachineSlot(items, 1, -2000, -2000, false);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y, false);
         } else if (initialType == GeneratorType.RTG) {
-            addMachineSlot(items, 0, 16, 36);
-            addMachineSlot(items, 1, 16, 70);
-            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+            addMachineSlot(items, 0, 16, 36, false);
+            addMachineSlot(items, 1, 16, 70, false);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y, false);
         } else if (initialType == GeneratorType.FUSION_REACTOR) {
-            addMachineSlot(items, 0, 13, 42);
-            addMachineSlot(items, 1, 13, 74);
-            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+            addMachineSlot(items, 0, 13, 42, false);
+            addMachineSlot(items, 1, 13, 74, false);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y, false);
         } else if (initialType == GeneratorType.TOKAMAK) {
-            addMachineSlot(items, 0, 15, 95);
-            addMachineSlot(items, 1, 113, 95);
-            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y);
+            addMachineSlot(items, 0, 15, 95, false);
+            addMachineSlot(items, 1, 113, 95, false);
+            addMachineSlot(items, 2, SCMenuLayout.BATTERY_X, SCMenuLayout.BATTERY_Y, false);
+        } else if (tokamakXv) {
+            addMachineSlot(items, 0, XV_SLOT_D_X, XV_SLOT_Y, true);
+            addMachineSlot(items, 1, XV_SLOT_B_X, XV_SLOT_Y, true);
+            addMachineSlot(items, 2, SCMenuLayout.Q_BATTERY_X, SCMenuLayout.Q_BATTERY_Y, false);
         } else {
-            addMachineSlot(items, 0, 46, 40);
-            addMachineSlot(items, 1, 46, 62);
-            addMachineSlot(items, 2, 152, 62);
+            addMachineSlot(items, 0, 46, 40, false);
+            addMachineSlot(items, 1, 46, 62, false);
+            addMachineSlot(items, 2, 152, 62, false);
         }
 
         if (generator != null) {
-            syncedState[4] = initialType.ordinal();
-            syncedState[5] = generator.outputTier().ordinal();
-            syncedState[13] = generator.getTankCapacity();
-            syncedState[14] = generator.getRatedOutputEu();
-            syncedState[15] = generator.getFuelPercent();
-            syncedState[16] = generator.getTokamakMask();
-            syncedState[17] = generator.getCellBurnRemaining();
-            syncedState[18] = generator.getModuleLifeRemaining();
-            syncedState[19] = generator.runningHeat(600);
-            syncedState[20] = (generator.isCoolingDown() ? 1L : 0L) | (generator.hasRadShielding() ? 2L : 0L);
-            Tier line = generator.strongestAdjacentLineTier();
-            syncedState[21] = line != null ? line.ordinal() : -1L;
+            fillStateArray(syncedState, generator);
         } else {
+            syncedState[4] = initialType.ordinal();
             syncedState[14] = initialType.euPerTick();
             syncedState[15] = 100L;
             syncedState[19] = 600L;
             syncedState[21] = -1L;
+            syncedState[22] = 1000L;
+            syncedState[41] = initialType.ignitionThreshold();
+            for (int w = 42; w < 50; w++) syncedState[w] = -1L;
         }
 
         for (int i = 0; i < 4; i++) {
-            addMachineSlot(
-                    upgrades,
-                    i,
-                    creative ? -2000 : SCMenuLayout.UPG_X + i * 18,
-                    creative ? -2000 : SCMenuLayout.UPG_Y
-            );
+            int ux = tokamakXv ? XV_UPG_X + (i % 2) * 20 : (creative ? -2000 : SCMenuLayout.UPG_X + i * 18);
+            int uy = tokamakXv ? XV_UPG_Y + (i / 2) * 20 : (creative ? -2000 : SCMenuLayout.UPG_Y);
+            addMachineSlot(upgrades, i, ux, uy, false);
         }
 
         SCMenuLayout.addPlayerInventory(
                 playerInv,
-                SCMenuLayout.INV_X,
-                SCMenuLayout.INV_Y,
-                SCMenuLayout.HOTBAR_Y,
+                tokamakXv ? XV_INV_X : SCMenuLayout.INV_X,
+                tokamakXv ? XV_INV_Y : SCMenuLayout.INV_Y,
+                tokamakXv ? XV_HOTBAR_Y : SCMenuLayout.HOTBAR_Y,
                 this::addSlot
         );
     }
@@ -212,14 +222,89 @@ public class GeneratorMenu extends AbstractContainerMenu
             IItemHandler handler,
             int index,
             int x,
-            int y
+            int y,
+            boolean hideWhenXvTabNotZero
     ) {
         addSlot(new SlotItemHandler(handler, index, x, y) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return generator != null && super.mayPlace(stack);
+                return generator != null && (!hideWhenXvTabNotZero || xvFuelSlotsVisible) && super.mayPlace(stack);
+            }
+
+            @Override
+            public boolean isActive() {
+                return !hideWhenXvTabNotZero || xvFuelSlotsVisible;
             }
         });
+    }
+
+    public int getXvActiveTab() {
+        return xvActiveTab;
+    }
+
+    public void setXvActiveTab(int tab) {
+        int clamped = Math.clamp(tab, 0, 2);
+        xvActiveTab = clamped;
+        xvFuelSlotsVisible = (clamped == 0);
+    }
+
+    private static void fillStateArray(long[] s, BlockEntityGeneratorSC g) {
+        Tier adjLine = g.strongestAdjacentLineTier();
+        s[0] = g.getEnergyStored();
+        s[1] = g.getMaxEnergyStored();
+        s[2] = g.isPowerOn() ? 1L : 0L;
+        s[3] = g.getRedstoneMode();
+        s[4] = g.getGeneratorType().ordinal();
+        s[5] = g.outputTier().ordinal();
+        s[6] = g.getIgnitionEu();
+        s[7] = g.isIgnited() ? 1L : 0L;
+        s[8] = g.getHeat();
+        s[9] = g.getRamp();
+        s[10] = g.getLastOutputEu();
+        s[11] = g.isStructureValid() ? 1L : 0L;
+        s[12] = g.getCreativeTier().ordinal();
+        s[13] = g.getTankCapacity();
+        s[14] = g.getRatedOutputEu();
+        s[15] = g.getFuelPercent();
+        s[16] = g.getTokamakMask();
+        s[17] = g.getCellBurnRemaining();
+        s[18] = g.getModuleLifeRemaining();
+        s[19] = g.runningHeat(600);
+        s[20] = (g.isCoolingDown() ? 1L : 0L) | (g.hasRadShielding() ? 2L : 0L);
+        s[21] = adjLine != null ? adjLine.ordinal() : -1L;
+        // Tokamak XV telemetry (indices 22..49)
+        s[22] = Math.round(g.getXvStability() * 10.0F);
+        s[23] = (g.getXvEvent() & 3L)
+                | (g.isXvHeShort() ? 4L : 0L)
+                | (g.isXvH2Short() ? 8L : 0L)
+                | (g.isXvSvOut() ? 16L : 0L)
+                | (g.isXvPermitted() ? 32L : 0L)
+                | ((long) g.getXvBurstTicks() << 8);
+        s[24] = g.getXvCoilMask() & 0xFFFFFFL;
+        s[25] = (g.getXvWallMask() & 0xFFFFFFL) | ((long) (g.getXvPortMask() & 0xFFFFFF) << 24);
+        s[26] = g.getXvCapTop();
+        s[27] = g.getXvCapBottom();
+        s[28] = (g.getXvCapMissing() & 0xFFFL)
+                | ((long) (g.getXvPortTanks() & 0x3F) << 12)
+                | ((long) (g.getXvPortStores() & 0x3F) << 18)
+                | ((long) (g.getXvWeakStores() & 0x3F) << 24)
+                | ((long) (g.getXvDataPorts() & 0x3F) << 30);
+        s[29] = (g.getXvPortLabelWord(0) & 0xFFFFFFL) | ((long) (g.getXvPortLabelWord(1) & 0xFFFFFF) << 24);
+        s[30] = g.getXvPortLabelWord(2) & 0xFFFFFFL;
+        s[31] = g.getXvPortFluid(0);
+        s[32] = g.getXvPortFluid(1);
+        s[33] = g.getXvPortFluid(2);
+        s[34] = g.getXvPortFluid(3);
+        s[35] = g.getXvPortCap(0);
+        s[36] = g.getXvPortCap(1);
+        s[37] = g.getXvPortCap(2);
+        s[38] = g.getXvPortCap(3);
+        s[39] = g.getXvStoresHave();
+        s[40] = g.getXvStoresMax();
+        s[41] = g.getEffectiveIgnitionThreshold();
+        for (int w = 0; w < 8; w++) {
+            s[42 + w] = g.getXvStabHistoryWord(w);
+        }
     }
 
     @Override
@@ -233,31 +318,8 @@ public class GeneratorMenu extends AbstractContainerMenu
             return;
         }
 
-        Tier adjLine = generator.strongestAdjacentLineTier();
-        long[] state = {
-                generator.getEnergyStored(),
-                generator.getMaxEnergyStored(),
-                generator.isPowerOn() ? 1L : 0L,
-                generator.getRedstoneMode(),
-                generator.getGeneratorType().ordinal(),
-                generator.outputTier().ordinal(),
-                generator.getIgnitionEu(),
-                generator.isIgnited() ? 1L : 0L,
-                (long) generator.getHeat(),
-                (long) generator.getRamp(),
-                generator.getLastOutputEu(),
-                generator.isStructureValid() ? 1L : 0L,
-                generator.getCreativeTier().ordinal(),
-                generator.getTankCapacity(),
-                generator.getRatedOutputEu(),
-                generator.getFuelPercent(),
-                (long) generator.getTokamakMask(),
-                (long) generator.getCellBurnRemaining(),
-                (long) generator.getModuleLifeRemaining(),
-                (long) generator.runningHeat(600),
-                (generator.isCoolingDown() ? 1L : 0L) | (generator.hasRadShielding() ? 2L : 0L),
-                adjLine != null ? adjLine.ordinal() : -1L
-        };
+        long[] state = new long[STATE_SIZE];
+        fillStateArray(state, generator);
 
         List<SimpleFluidContent> fluids = List.of(
                 snapshot(generator.getFuelTankA()),
@@ -409,6 +471,50 @@ public class GeneratorMenu extends AbstractContainerMenu
         return ord >= 0L && ord < TIERS.length ? TIERS[(int) ord] : null;
     }
 
+    // ---- Tokamak XV synced getters ----
+    public float getSyncedXvStability() { return syncedState[22] / 10.0F; }
+    public int getSyncedXvEvent() { return (int) (syncedState[23] & 3L); }
+    public boolean isSyncedXvHeShort() { return (syncedState[23] & 4L) != 0L; }
+    public boolean isSyncedXvH2Short() { return (syncedState[23] & 8L) != 0L; }
+    public boolean isSyncedXvSvOut() { return (syncedState[23] & 16L) != 0L; }
+    public boolean isSyncedXvPermitted() { return (syncedState[23] & 32L) != 0L; }
+    public int getSyncedXvBurstTicks() { return (int) Math.max(0L, syncedState[23] >>> 8); }
+    public int getSyncedXvCoilMask() { return (int) (syncedState[24] & 0xFFFFFFL); }
+    public int getSyncedXvWallMask() { return (int) (syncedState[25] & 0xFFFFFFL); }
+    public int getSyncedXvPortMask() { return (int) ((syncedState[25] >>> 24) & 0xFFFFFFL); }
+    public long getSyncedXvCapTop() { return syncedState[26]; }
+    public long getSyncedXvCapBottom() { return syncedState[27]; }
+    public int getSyncedXvCapMissing() { return (int) (syncedState[28] & 0xFFFL); }
+    public int getSyncedXvPortTanks() { return (int) ((syncedState[28] >>> 12) & 0x3FL); }
+    public int getSyncedXvPortStores() { return (int) ((syncedState[28] >>> 18) & 0x3FL); }
+    public int getSyncedXvWeakStores() { return (int) ((syncedState[28] >>> 24) & 0x3FL); }
+    public int getSyncedXvDataPorts() { return (int) ((syncedState[28] >>> 30) & 0x3FL); }
+    public int getSyncedXvPortLabel(int wallIdx) {
+        if (wallIdx < 0 || wallIdx >= 24) return 0;
+        long word = wallIdx < 16 ? syncedState[29] : syncedState[30];
+        int shift = (wallIdx < 16 ? wallIdx : wallIdx - 16) * 3;
+        return (int) ((word >>> shift) & 7L);
+    }
+    public int getSyncedXvPortFluid(int gasIdx) {
+        return gasIdx >= 0 && gasIdx < 4 ? (int) Math.max(0L, syncedState[31 + gasIdx]) : 0;
+    }
+    public int getSyncedXvPortCap(int gasIdx) {
+        return gasIdx >= 0 && gasIdx < 4 ? (int) Math.max(0L, syncedState[35 + gasIdx]) : 0;
+    }
+    public long getSyncedXvStoresHave() { return Math.max(0L, syncedState[39]); }
+    public long getSyncedXvStoresMax() { return Math.max(0L, syncedState[40]); }
+    public long getSyncedEffectiveIgnitionThreshold() {
+        long t = syncedState[41];
+        return t > 0L ? t : getSyncedGeneratorType().ignitionThreshold();
+    }
+    /** Returns stability % (0..100) recorded {@code ago} seconds ago (0..59), or -1 if unlit. */
+    public int getSyncedXvStabilityAgo(int ago) {
+        if (ago < 0 || ago >= 60) return -1;
+        long w = syncedState[42 + (ago / 8)];
+        int b = (int) ((w >>> ((ago % 8) * 8)) & 0xFFL);
+        return b == 0xFF ? -1 : b;
+    }
+
     private Tier syncedTier(int index) {
         long ordinal = syncedState[index];
 
@@ -459,7 +565,7 @@ public class GeneratorMenu extends AbstractContainerMenu
                 || player.isSpectator()
                 || !player.mayBuild()
                 || !player.level().mayInteract(player, this.pos)
-                || (buttonId != BTN_CREATIVE_TIER && arg != 0)) {
+                || (buttonId != BTN_CREATIVE_TIER && buttonId != BTN_XV_TAB && arg != 0)) {
             return;
         }
 
@@ -495,6 +601,21 @@ public class GeneratorMenu extends AbstractContainerMenu
                 } else {
                     return;
                 }
+            }
+
+            case BTN_XV_SOFT_STOP -> {
+                if (generator.getGeneratorType() != GeneratorType.TOKAMAK_XV) {
+                    return;
+                }
+                generator.triggerXvSoftStopOrAllow();
+            }
+
+            case BTN_XV_TAB -> {
+                if (generator.getGeneratorType() != GeneratorType.TOKAMAK_XV) {
+                    return;
+                }
+                setXvActiveTab(arg);
+                return;
             }
 
             default -> {

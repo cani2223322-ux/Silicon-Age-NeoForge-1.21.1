@@ -5,6 +5,7 @@ import com.sc.block.BlockHeveaLeavesSC;
 import com.sc.block.BlockHeveaLogSC;
 import com.sc.block.BlockHeveaSaplingSC;
 import com.sc.block.BlockLatexCupSC;
+import com.sc.block.BlockLeadShellSC;
 import com.sc.item.ItemHeveaTapSC;
 import com.sc.material.Material;
 import com.sc.material.MaterialItemKind;
@@ -53,7 +54,7 @@ public final class SCContent1 {
     public static final DeferredBlock<Block> LEAD_BLOCK =
             registerBlock(
                     "lead_block",
-                    () -> new Block(BlockBehaviour.Properties.of()
+                    () -> new BlockLeadShellSC(BlockBehaviour.Properties.of()
                             .strength(5.0F, 12.0F)
                             .sound(SoundType.METAL)
                             .requiresCorrectToolForDrops()),
@@ -63,7 +64,7 @@ public final class SCContent1 {
     public static final DeferredBlock<TransparentBlock> LEAD_GLASS =
             registerBlock(
                     "lead_glass",
-                    () -> new TransparentBlock(BlockBehaviour.Properties.of()
+                    () -> new BlockLeadShellSC.Glass(BlockBehaviour.Properties.of()
                             .strength(1.5F, 10.0F)
                             .sound(SoundType.GLASS)
                             .noOcclusion()

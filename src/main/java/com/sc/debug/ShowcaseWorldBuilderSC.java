@@ -734,19 +734,23 @@ public final class ShowcaseWorldBuilderSC {
                     BlockPos p = center.offset(x, y, z);
                     int d = Math.max(Math.abs(x), Math.abs(z));
                     if (Math.abs(y) == 1 || d == 3) {
-                        boolean frontWindow = y == 0 && z == -3 && Math.abs(x) <= 1;
-                        level.setBlock(p, (frontWindow ? glass : lead).defaultBlockState(), 3);
+                        boolean panoramaWindow = y == 0 && d == 3
+                                && ((Math.abs(z) == 3 && Math.abs(x) <= 1) || (Math.abs(x) == 3 && Math.abs(z) <= 1));
+                        level.setBlock(p, (panoramaWindow ? glass : lead).defaultBlockState(), 3);
                     } else {
                         level.setBlock(p, coil.defaultBlockState(), 3);
                     }
                 }
             }
         }
-        // Wall ports (valid inside 7x3x7 lead shell)
+        // Wall ports (valid inside 7x3x7 lead shell: DataPort, XV Storage, 4 gas tanks)
         level.setBlock(center.offset(-2, 0, -3), SCContent5.DATA_PORT.get().defaultBlockState(), 3);
         placeFacingNorth(level, center.offset(2, 0, -3), SCContent2.ENERGY_STORAGES.get(Tier.XV).get());
-        level.setBlock(center.offset(-3, 0, 0),
-                SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.SUPERCONDUCTOR).get().defaultBlockState(), 3);
+        Block tankBlock = SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.SUPERCONDUCTOR).get();
+        level.setBlock(center.offset(-3, 0, -2), tankBlock.defaultBlockState(), 3);
+        level.setBlock(center.offset(-3, 0, 2), tankBlock.defaultBlockState(), 3);
+        level.setBlock(center.offset(3, 0, -2), tankBlock.defaultBlockState(), 3);
+        level.setBlock(center.offset(3, 0, 2), tankBlock.defaultBlockState(), 3);
 
         placeFacingNorth(level, center, SCContent4.generatorBlock(GeneratorType.TOKAMAK_XV).get());
         placeSign(level, new BlockPos(minX + 3, baseY, minZ - 1),

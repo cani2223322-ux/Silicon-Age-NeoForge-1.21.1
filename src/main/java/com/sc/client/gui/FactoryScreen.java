@@ -1030,10 +1030,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             TextFitSC.drawCentered(g, font, mbTxt, tx + tankW / 2, tankY + tankH + 2, step - 2,
                     mb == 0 ? TEXT_DIM : ACCENT_CYAN);
             if (GuiBigSC.isOver(tx - x, tankY - y, tankW, tankH, rx, ry)) {
+                String fullName = fluidFullName(sp);
                 if (fs.isEmpty()) {
-                    setHover(sp.label() + ": пусто", "Объём: " + formatNum(cap) + " мБ");
+                    setHover(fullName + ": пусто", "Объём: " + formatNum(cap) + " мБ");
                 } else {
-                    setHover(fs.getHoverName().getString(), formatNum(mb) + " / " + formatNum(cap) + " мБ");
+                    setHover(fullName, formatNum(mb) + " / " + formatNum(cap) + " мБ");
                 }
             }
         }
@@ -1268,6 +1269,23 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             new TankSpec("siliconage:sihcl3", "SiHCl3", 0xFFC2DC82)
     };
 
+    private static String fluidFullNameById(String fluidId, String fallback) {
+        if (fluidId == null || fluidId.isEmpty()) return fallback;
+        ResourceLocation rl = ResourceLocation.tryParse(fluidId);
+        if (rl != null && net.minecraft.core.registries.BuiltInRegistries.FLUID.containsKey(rl)) {
+            var f = net.minecraft.core.registries.BuiltInRegistries.FLUID.get(rl);
+            if (f != net.minecraft.world.level.material.Fluids.EMPTY) {
+                String desc = f.getFluidType().getDescription().getString();
+                if (!desc.isEmpty()) return desc;
+            }
+        }
+        return fallback;
+    }
+
+    private static String fluidFullName(TankSpec sp) {
+        return fluidFullNameById(sp.fluidId(), sp.label());
+    }
+
     private static String shortPinLabel(String pinnedFluid) {
         if (pinnedFluid == null || pinnedFluid.isEmpty()) return "Всё";
         for (TankSpec spec : TANKS_CHEM_ADV) {
@@ -1318,10 +1336,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                             GuiBigSC.isOverClear(cx, cy, rx, ry));
                 }
                 if (GuiBigSC.isOver(tx - x, ty - y, 22, 68, rx, ry)) {
+                    String fullName = fluidFullName(sp);
                     if (fs.isEmpty()) {
-                        setHover(sp.label() + ": пусто", "Объём: " + formatNum(cap) + " мБ");
+                        setHover(fullName + ": пусто", "Объём: " + formatNum(cap) + " мБ");
                     } else {
-                        setHover(fs.getHoverName().getString(),
+                        setHover(fullName,
                                 formatNum(fs.getAmount()) + " / " + formatNum(cap) + " мБ",
                                 "Shift+ЛКМ или кнопка X (2 клика): слить");
                     }
@@ -1367,10 +1386,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                             GuiBigSC.isOverClear(cx, cy, rx, ry));
                 }
                 if (GuiBigSC.isOver(tx - x, tankY - y, tankW, tankH + 10, rx, ry)) {
+                    String fullName = fluidFullName(sp);
                     if (fs.isEmpty()) {
-                        setHover(sp.label() + ": пусто", "Объём: " + formatNum(cap) + " мБ");
+                        setHover(fullName + ": пусто", "Объём: " + formatNum(cap) + " мБ");
                     } else {
-                        setHover(fs.getHoverName().getString(),
+                        setHover(fullName,
                                 formatNum(fs.getAmount()) + " / " + formatNum(cap) + " мБ",
                                 "Shift+ЛКМ или X (2 клика): слить");
                     }
@@ -1411,9 +1431,10 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                 }
                 String pinLbl = shortPinLabel(h.pinnedFluid());
                 boolean pinned = h.pinnedFluid() != null && !h.pinnedFluid().isEmpty();
+                String pinFull = pinned ? fluidFullNameById(h.pinnedFluid(), pinLbl) : "Все вещества";
                 addBtn(sx - x + 150, ryPos - y + 1, 56, 12, FactoryMenu.BTN_HATCH_PIN,
                         h.index() + (hasShiftDown() ? 100 : 0),
-                        pinLbl, "Фильтр люка (ЛКМ: вперёд, Shift+ЛКМ: назад)", pinned, true);
+                        pinLbl, "Фильтр люка: " + pinFull + " (ЛКМ: вперёд, Shift+ЛКМ: назад)", pinned, true);
                 addBtn(sx - x + 210, ryPos - y + 1, 50, 12, ACT_LOCAL_SHOW_HATCH - h.index(), h.index(),
                         "Показать", "Подсветить этот люк в мире на 10 сек", false, true);
             } else {
@@ -1757,10 +1778,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
                         GuiBigSC.isOverClear(cx, cy, rx, ry));
             }
             if (GuiBigSC.isOver(tx - x, ty - y, tankW, tankH + 10, rx, ry)) {
+                String fullName = fluidFullName(sp);
                 if (fs.isEmpty()) {
-                    setHover(sp.label() + ": пусто", "Объём: " + formatNum(cap) + " мБ");
+                    setHover(fullName + ": пусто", "Объём: " + formatNum(cap) + " мБ");
                 } else {
-                    setHover(fs.getHoverName().getString(),
+                    setHover(fullName,
                             formatNum(mb) + " / " + formatNum(cap) + " мБ",
                             "Shift+ЛКМ или кнопка X (2 клика): слить");
                 }

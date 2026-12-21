@@ -43,6 +43,36 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     public static volatile Predicate<BlockEntityGeneratorSC> multiblockValidator = g -> true;
     public static volatile ToLongBiFunction<ServerLevel, BlockEntityGeneratorSC>
             singularReactorTicker = null;
+    public static volatile ToLongBiFunction<ServerLevel, BlockEntityGeneratorSC>
+            tokamakXvTicker = null;
+    public static volatile java.util.function.Consumer<BlockEntityGeneratorSC>
+            tokamakXvManualStopper = null;
+
+    // 1.7.10 Tokamak XV canonical physics constants
+    public static final double BIG_D_PER_TICK = 0.5D;
+    public static final double BIG_HE_PER_TICK = 3.0D;
+    public static final double BIG_H2_PER_TICK = 1.0D;
+    public static final int BIG_CELL_MUL = 12;
+    public static final int BIG_H2_START = 50;
+    public static final int BIG_HE_START = 1000;
+    public static final int BIG_BLANKET_WEAR = 2;
+    public static final int BIG_ARGON_STOP = 1000;
+    public static final float BIG_NO_H2_OUTPUT = 0.7F;
+    public static final float BIG_RADIATION = 12.0F;
+    public static final float BURST_RADIATION = 25.0F;
+    public static final int BIG_RADIUS = 20;
+    public static final int BURST_RADIUS = 24;
+    public static final int BURST_TICKS = 1200;
+    public static final int PORT_CHARGE_PER_TICK = 131_072;
+    public static final float STAB_NO_HE = 5.0F;
+    public static final float STAB_BROKEN = 10.0F;
+    public static final float STAB_OVERDRIVE = 0.5F;
+    public static final float STAB_HOT = 2.0F;
+    public static final float STAB_RECOVER = 1.0F;
+    public static final float STAB_ARGON = 10.0F;
+    public static final int EVENT_NONE = 0, EVENT_SOFT = 1, EVENT_BROKE = 2, EVENT_PORT = 3;
+    public static final int LABEL_NONE = 0, LABEL_HE = 1, LABEL_H2 = 2, LABEL_AR = 3,
+            LABEL_D = 4, LABEL_STORE = 5, LABEL_FREE = 6, LABEL_OTHER = 7;
 
     private static final TagKey<Fluid> FUELS = FluidTags.create(
             ResourceLocation.fromNamespaceAndPath("c", "fuels"));
@@ -64,6 +94,26 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     private int moduleLifeRemaining, tokamakMask;
     private int fuelFractionA, fuelFractionB;
     private Tier creativeTier = Tier.XV;
+
+    // Tokamak XV (7x3x7) canonical state & telemetry
+    private float xvStability = 100.0F;
+    private int xvEvent, xvBurstTicks;
+    private boolean xvHeShort, xvH2Short, xvSvOut, xvPermitted = true;
+    private double xvHeDebt, xvH2Debt, xvDDebt, xvBlanketDebt;
+    private int xvCoilMask, xvWallMask, xvPortMask, xvCapMissing;
+    private int xvPortTanks, xvPortStores, xvWeakStores, xvDataPorts;
+    private long xvCapTop, xvCapBottom;
+    private final int[] xvPortFluid = new int[4];
+    private final int[] xvPortCap = new int[4];
+    private final int[] xvPortLabels = new int[3];
+    private final String[] xvPortMem = new String[24];
+    private long xvStoresHave, xvStoresMax;
+    private final byte[] xvStabHist = new byte[60];
+    private int xvStabHead;
+
+    {
+        java.util.Arrays.fill(xvStabHist, (byte) -1);
+    }
 
     private final ItemStackHandler inventory = new ItemStackHandler(3) {
         @Override
@@ -164,6 +214,150 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             tokamakMask = clamped;
             markDirtyAndSync();
         }
+    }
+
+    // ---- Tokamak XV canonical accessors & mutators ----
+    public float getXvStability() { return xvStability; }
+    public void setXvStability(float v) { xvStability = Math.clamp(v, 0.0F, 100.0F); }
+    public int getXvEvent() { return xvEvent; }
+    public void setXvEvent(int ev) { xvEvent = Math.clamp(ev, EVENT_NONE, EVENT_PORT); }
+    public int getXvBurstTicks() { return xvBurstTicks; }
+    public void setXvBurstTicks(int ticks) { xvBurstTicks = Math.max(0, ticks); }
+    public boolean isXvHeShort() { return xvHeShort; }
+    public void setXvHeShort(boolean v) { xvHeShort = v; }
+    public boolean isXvH2Short() { return xvH2Short; }
+    public void setXvH2Short(boolean v) { xvH2Short = v; }
+    public boolean isXvSvOut() { return xvSvOut; }
+    public void setXvSvOut(boolean v) { xvSvOut = v; }
+    public boolean isXvPermitted() { return xvPermitted; }
+    public void setXvPermitted(boolean v) { xvPermitted = v; }
+    public int getXvCoilMask() { return xvCoilMask; }
+    public int getXvWallMask() { return xvWallMask; }
+    public int getXvPortMask() { return xvPortMask; }
+    public long getXvCapTop() { return xvCapTop; }
+    public long getXvCapBottom() { return xvCapBottom; }
+    public int getXvCapMissing() { return xvCapMissing; }
+    public int getXvPortTanks() { return xvPortTanks; }
+    public int getXvPortStores() { return xvPortStores; }
+    public int getXvWeakStores() { return xvWeakStores; }
+    public int getXvDataPorts() { return xvDataPorts; }
+    public int getXvPortFluid(int idx) { return idx >= 0 && idx < 4 ? xvPortFluid[idx] : 0; }
+    public int getXvPortCap(int idx) { return idx >= 0 && idx < 4 ? xvPortCap[idx] : 0; }
+    public int getXvPortLabelWord(int idx) { return idx >= 0 && idx < 3 ? xvPortLabels[idx] : 0; }
+    public long getXvStoresHave() { return xvStoresHave; }
+    public long getXvStoresMax() { return xvStoresMax; }
+    public String[] getXvPortMem() { return xvPortMem; }
+    public double getXvHeDebt() { return xvHeDebt; }
+    public void setXvHeDebt(double v) { xvHeDebt = v; }
+    public double getXvH2Debt() { return xvH2Debt; }
+    public void setXvH2Debt(double v) { xvH2Debt = v; }
+    public double getXvDDebt() { return xvDDebt; }
+    public void setXvDDebt(double v) { xvDDebt = v; }
+    public double getXvBlanketDebt() { return xvBlanketDebt; }
+    public void setXvBlanketDebt(double v) { xvBlanketDebt = v; }
+    public void setHeatInternal(int v) { heat = Math.clamp(v, 0, HEAT_LIMIT); }
+    public void setRampInternal(int v) { ramp = Math.clamp(v, 0, RAMP_FULL); }
+    public void setBurnTicksInternal(int v) { burnTicks = Math.max(0, v); }
+    public void setModuleLifeInternal(int v) { moduleLifeRemaining = Math.clamp(v, 0, MODULE_LIFE_TICKS); }
+    public void setIgnitionEuInternal(long v) { ignitionEu = Math.clamp(v, 0L, generatorType.ignitionThreshold()); }
+    public void addOwedBucketInternal() { returnRemainder(new ItemStack(Items.BUCKET)); }
+
+    public void updateXvScan(
+            int coilMask, int wallMask, int portMask, long capTop, long capBottom, int capMissing,
+            int portTanks, int portStores, int weakStores, int dataPorts, boolean permitted, boolean svOut,
+            int[] portFluid, int[] portCap, int[] portLabels, long storesHave, long storesMax
+    ) {
+        this.xvCoilMask = coilMask & 0xFFFFFF;
+        this.xvWallMask = wallMask & 0xFFFFFF;
+        this.xvPortMask = portMask & 0xFFFFFF;
+        this.xvCapTop = capTop;
+        this.xvCapBottom = capBottom;
+        this.xvCapMissing = capMissing;
+        this.xvPortTanks = portTanks;
+        this.xvPortStores = portStores;
+        this.xvWeakStores = weakStores;
+        this.xvDataPorts = dataPorts;
+        this.xvPermitted = permitted;
+        this.xvSvOut = svOut;
+        System.arraycopy(portFluid, 0, this.xvPortFluid, 0, 4);
+        System.arraycopy(portCap, 0, this.xvPortCap, 0, 4);
+        System.arraycopy(portLabels, 0, this.xvPortLabels, 0, 3);
+        this.xvStoresHave = storesHave;
+        this.xvStoresMax = storesMax;
+    }
+
+    public void recordXvStabilitySample() {
+        xvStabHead = (xvStabHead + 1) % 60;
+        xvStabHist[xvStabHead] = ignited ? (byte) Math.clamp(Math.round(xvStability), 0, 100) : (byte) -1;
+    }
+
+    /** Packs 60-second ring buffer (index 0 = newest, 59 = oldest) into 8 longs (8 bytes each). */
+    public long getXvStabHistoryWord(int wordIndex) {
+        long w = 0L;
+        int base = wordIndex * 8;
+        for (int i = 0; i < 8; i++) {
+            int ago = base + i;
+            int val = 0xFF;
+            if (ago < 60) {
+                int pos = (xvStabHead - ago + 60) % 60;
+                val = xvStabHist[pos] & 0xFF;
+            }
+            w |= ((long) val) << (i * 8);
+        }
+        return w;
+    }
+
+    public long getEffectiveIgnitionThreshold() {
+        if (generatorType == GeneratorType.TOKAMAK_XV && xvPortFluid[1] >= BIG_H2_START) {
+            return generatorType.ignitionThreshold() / 2L;
+        }
+        return generatorType.ignitionThreshold();
+    }
+
+    public void triggerXvSoftStopOrAllow() {
+        if (generatorType != GeneratorType.TOKAMAK_XV) return;
+        if (ignited) {
+            if (tokamakXvManualStopper != null) {
+                tokamakXvManualStopper.accept(this);
+            } else {
+                xvEvent = EVENT_SOFT;
+                setIgnition(false);
+            }
+        } else if (xvEvent != EVENT_NONE) {
+            xvEvent = EVENT_NONE;
+            xvStability = 100.0F;
+            markDirtyAndSync();
+        }
+    }
+
+    public void triggerDataPortStop() {
+        if (generatorType == GeneratorType.TOKAMAK_XV) {
+            xvEvent = EVENT_PORT;
+            setIgnition(false);
+            return;
+        }
+        setIgnitedForTest(false);
+    }
+
+    public void shutDownXv(int eventCode) {
+        xvEvent = eventCode;
+        ignited = false;
+        ignitionEu = 0L;
+        ramp = 0;
+        xvHeShort = false;
+        xvH2Short = false;
+        invalidateNetwork();
+    }
+
+    public void igniteXvFromHook() {
+        ignitionEu = 0L;
+        ignited = true;
+        xvEvent = EVENT_NONE;
+        xvStability = 100.0F;
+        xvHeShort = false;
+        xvH2Short = false;
+        ramp = RAMP_FULL / 10;
+        invalidateNetwork();
     }
     public boolean hasRadShielding() { return upgradeCount(UpgradeType.RAD_SHIELDING) > 0; }
     public int runningHeat(int base) {
@@ -281,7 +475,9 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     }
 
     @Override public Tier outputTier() {
-        return generatorType == GeneratorType.CREATIVE ? creativeTier : super.outputTier();
+        if (generatorType == GeneratorType.CREATIVE) return creativeTier;
+        if (generatorType == GeneratorType.TOKAMAK_XV && xvSvOut) return Tier.SV;
+        return super.outputTier();
     }
 
     @Override public boolean isEnergySink(@Nullable Direction side) {
@@ -294,7 +490,7 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
 
     @Override public long demandedEnergy() {
         return isEffectivePowerOn() && isEnergySink(null)
-                ? Math.max(0L, generatorType.ignitionThreshold() - ignitionEu) : 0L;
+                ? Math.max(0L, getEffectiveIgnitionThreshold() - ignitionEu) : 0L;
     }
 
     public void setIgnitedForTest(boolean value) {
@@ -602,6 +798,9 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         }
 
         // FUSION (Fusion Reactor EV, Tokamak QV, Tokamak XV) — 1.7.10 canon
+        if (generatorType == GeneratorType.TOKAMAK_XV && tokamakXvTicker != null) {
+            return Math.max(0L, tokamakXvTicker.applyAsLong(server, this));
+        }
         if (!ignited) {
             heat = Math.max(0, heat - 5);
             if (coolingDown && heat > 0) return 0;
@@ -690,6 +889,8 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             if (generatorType == GeneratorType.CREATIVE) {
                 if (energyStored != getMaxEnergyStored()) setEnergyStoredDirect(getMaxEnergyStored());
                 lastOutputEu = creativeTier.getVoltage();
+            } else if (generatorType == GeneratorType.TOKAMAK_XV && tokamakXvTicker != null) {
+                lastOutputEu = reactor(server, rated);
             } else if (generatorType.kind() == GeneratorType.Kind.FUSION
                     || generatorType.kind() == GeneratorType.Kind.EXO) {
                 long generated = reactor(server, rated);
@@ -723,6 +924,32 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         boolean lit = lastOutputEu > 0;
         if (state.hasProperty(BlockGeneratorSC.LIT) && state.getValue(BlockGeneratorSC.LIT) != lit)
             server.setBlock(pos, state.setValue(BlockGeneratorSC.LIT, lit), 3);
+        if (generatorType == GeneratorType.TOKAMAK_XV) {
+            if (xvBurstTicks > 0) {
+                xvBurstTicks--;
+                if (server.getGameTime() % 20L == 0L) {
+                    MultiblockReactorsSC.radiationReporter.report(server, pos, BURST_RADIATION, BURST_RADIUS);
+                }
+            }
+            if (server.getGameTime() % 20L == 0L) {
+                recordXvStabilitySample();
+            }
+            boolean coilLit = lit && structureValid;
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    if (dx == 0 && dz == 0) continue;
+                    BlockPos cp = pos.offset(dx, 0, dz);
+                    if (!server.hasChunkAt(cp)) continue;
+                    BlockState cs = server.getBlockState(cp);
+                    if (cs.getBlock() instanceof com.sc.block.BlockReactorPartSC p
+                            && p.getPartKind() == com.sc.block.BlockReactorPartSC.PartKind.TOKAMAK_COIL
+                            && cs.hasProperty(com.sc.block.BlockReactorPartSC.LIT)
+                            && cs.getValue(com.sc.block.BlockReactorPartSC.LIT) != coilLit) {
+                        server.setBlock(cp, cs.setValue(com.sc.block.BlockReactorPartSC.LIT, coilLit), 3);
+                    }
+                }
+            }
+        }
         if (generatorType == GeneratorType.TOKAMAK) {
             boolean coilLit = lit && structureValid;
             for (int dx = -1; dx <= 1; dx++) {
@@ -787,6 +1014,18 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         tag.putInt("FractionA", fuelFractionA);
         tag.putInt("FractionB", fuelFractionB);
         tag.putInt("CreativeTier", creativeTier.ordinal());
+        if (generatorType == GeneratorType.TOKAMAK_XV) {
+            tag.putFloat("XvStab", xvStability);
+            tag.putInt("XvEvent", xvEvent);
+            tag.putInt("XvBurst", xvBurstTicks);
+            tag.putBoolean("XvHeShort", xvHeShort);
+            tag.putBoolean("XvH2Short", xvH2Short);
+            tag.putBoolean("XvSvOut", xvSvOut);
+            tag.putDouble("XvHeDebt", xvHeDebt);
+            tag.putDouble("XvH2Debt", xvH2Debt);
+            tag.putDouble("XvDDebt", xvDDebt);
+            tag.putDouble("XvBlanketDebt", xvBlanketDebt);
+        }
         if (level != null && !outputTank.isEmpty()) {
             tag.put("OutputTank", outputTank.writeToNBT(level.registryAccess(), new CompoundTag()));
         }
@@ -808,6 +1047,18 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         fuelFractionB = Math.clamp(tag.getInt("FractionB"), 0, 99);
         creativeTier = tag.contains("CreativeTier")
                 ? Tier.byOrdinal(tag.getInt("CreativeTier")) : Tier.XV;
+        if (generatorType == GeneratorType.TOKAMAK_XV) {
+            xvStability = tag.contains("XvStab") ? Math.clamp(tag.getFloat("XvStab"), 0.0F, 100.0F) : 100.0F;
+            xvEvent = Math.clamp(tag.getInt("XvEvent"), EVENT_NONE, EVENT_PORT);
+            xvBurstTicks = Math.max(0, tag.getInt("XvBurst"));
+            xvHeShort = tag.getBoolean("XvHeShort");
+            xvH2Short = tag.getBoolean("XvH2Short");
+            xvSvOut = tag.getBoolean("XvSvOut");
+            xvHeDebt = tag.getDouble("XvHeDebt");
+            xvH2Debt = tag.getDouble("XvH2Debt");
+            xvDDebt = tag.getDouble("XvDDebt");
+            xvBlanketDebt = tag.getDouble("XvBlanketDebt");
+        }
         if (level != null && tag.contains("OutputTank")) {
             outputTank.readFromNBT(level.registryAccess(), tag.getCompound("OutputTank"));
         } else {

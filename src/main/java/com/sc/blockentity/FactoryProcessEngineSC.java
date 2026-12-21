@@ -813,7 +813,14 @@ public final class FactoryProcessEngineSC {
                         return best;
                     }
                     String fa = fluidPath(rec.fluidOutputA());
-                    return fa.isEmpty() ? Integer.MAX_VALUE : chemFluidWithPending(fa);
+                    if (fa.isEmpty()) return Integer.MAX_VALUE;
+                    int score = chemFluidWithPending(fa);
+                    // Prefer water + NaOH splitting over dry_halite when both make H2, preserving halite for brine/BCl3
+                    if (t == MachineType.CHLOR_ALKALI_ELECTROLYZER
+                            && !rec.itemInputs().isEmpty() && fa.equals("hydrogen")) {
+                        score += 25;
+                    }
+                    return score;
                 }));
             } else if (oresAdv && t == MachineType.CHLOR_ALKALI_ELECTROLYZER && baseList.size() > 1) {
                 // Prioritize brine (chlorine) when titanium feedstock is present and chlorine is low,
@@ -917,8 +924,9 @@ public final class FactoryProcessEngineSC {
 
                 // Roll outputs & check fluid/item capacity BEFORE consuming inputs
                 List<PendingFluid> fluidOutputs = new ArrayList<>();
-                addProducedFluid(fluidOutputs, r.fluidOutputA(), false);
-                addProducedFluid(fluidOutputs, r.fluidOutputB(), true);
+                boolean hydrogenPrimary = fluidPath(r.fluidOutputA()).equals("hydrogen");
+                addProducedFluid(fluidOutputs, r.fluidOutputA(), false, false);
+                addProducedFluid(fluidOutputs, r.fluidOutputB(), true, hydrogenPrimary);
                 if (!canFitFluidOutputs(cost, fluidOutputs)) continue;
 
                 // Preview item outputs (without byproducts yet) to avoid starting when Output is full
@@ -1066,14 +1074,18 @@ public final class FactoryProcessEngineSC {
             return false;
         }
 
-        private void addProducedFluid(List<PendingFluid> list, FluidStack f, boolean secondary) {
+        private void addProducedFluid(List<PendingFluid> list, FluidStack f, boolean secondary, boolean hydrogenPrimary) {
             if (f.isEmpty()) return;
             Fluid fluid = f.getFluid();
             String fp = BuiltInRegistries.FLUID.getKey(fluid).getPath();
             // 1.7.10 HV Chemical Plant ignores trace EV deuterium byproduct from dry halite electrolysis
             if (chemBasic && secondary && fp.equals("deuterium")) return;
             boolean disp = !chemAdv && (secondary || fp.equals("naoh"));
-            boolean spill = (chemBasic && (
+            // In HV CHEMISTRY, alkaline water splitting produces H2 (primary) + O2 (secondary):
+            // never deadlock H2 synthesis when the O2 tank is already full from Air Separator!
+            boolean autoVentO2ForH2 = chemBasic && secondary && hydrogenPrimary && fp.equals("oxygen");
+            boolean spill = autoVentO2ForH2
+                    || (chemBasic && (
                     (fp.equals("oxygen") && ctl.isChemSpillEnabled(0))
                     || (fp.equals("argon") && ctl.isChemSpillEnabled(1))
                     || (fp.equals("naoh") && ctl.isChemSpillEnabled(2))
@@ -1616,6 +1628,13 @@ public final class FactoryProcessEngineSC {
         private int classifyChemRecipeLine(MachineType mt, MachineRecipe r) {
             String fa = fluidPath(r.fluidOutputA());
             String fb = fluidPath(r.fluidOutputB());
+            // Check hydrogen BEFORE secondary oxygen so alkaline_water (H2 + O2) is classified under H2-consuming lines!
+            if (fa.equals("hydrogen")) {
+                if (chemLineNeedsMore(2)) return 2;
+                if (chemLineNeedsMore(4)) return 4;
+                if (chemLineNeedsMore(6)) return 6;
+                return 2;
+            }
             if (fa.equals("oxygen") || fb.equals("oxygen")) {
                 if (chemLineNeedsMore(0)) return 0;
                 if (fb.equals("argon") && chemLineNeedsMore(1)) return 1;
@@ -1634,12 +1653,6 @@ public final class FactoryProcessEngineSC {
                 if (chemLineNeedsMore(2)) return 2;
                 if (chemLineNeedsMore(4)) return 4;
                 return 3;
-            }
-            if (fa.equals("hydrogen")) {
-                if (chemLineNeedsMore(2)) return 2;
-                if (chemLineNeedsMore(4)) return 4;
-                if (chemLineNeedsMore(6)) return 6;
-                return 2;
             }
             return -1;
         }

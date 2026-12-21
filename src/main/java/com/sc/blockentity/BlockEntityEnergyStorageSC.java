@@ -147,6 +147,14 @@ public class BlockEntityEnergyStorageSC extends BlockEntityEnergyBase {
         return packetsPerTick();
     }
 
+    /** Extracts up to {@code maxEu} directly for a multiblock reactor's port-based ignition charge. */
+    public long extractForReactorIgnition(long maxEu) {
+        if (maxEu <= 0L || !isEffectivePowerOn() || energyStored <= 0L) {
+            return 0L;
+        }
+        return consumeEnergyInternal(Math.min(maxEu, energyStored));
+    }
+
     @Override
     public boolean canAcceptUpgrade(UpgradeType type) {
         return switch (type) {

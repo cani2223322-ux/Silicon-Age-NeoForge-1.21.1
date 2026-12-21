@@ -484,6 +484,16 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             public FluidStack drain(FluidStack s, FluidAction a) {
                 if (!formed || mode == 1 || s.isEmpty() || !matches(s.getFluid()) || !s.getComponentsPatch().isEmpty())
                     return FluidStack.EMPTY;
+                // 1.7.10 canon: never drain input Water or internal CHEMISTRY intermediates (H2, F2, crude_oil) via hatches!
+                if (plantKind != PlantKind.CHEMISTRY_ADV && s.getFluid() == Fluids.WATER) {
+                    return FluidStack.EMPTY;
+                }
+                if (plantKind == PlantKind.CHEMISTRY) {
+                    String path = BuiltInRegistries.FLUID.getKey(s.getFluid()).getPath();
+                    if (path.equals("hydrogen") || path.equals("fluorine") || path.equals("crude_oil")) {
+                        return FluidStack.EMPTY;
+                    }
+                }
                 int maxDrain = s.getAmount();
                 if (plantKind == PlantKind.CHEMISTRY_ADV) {
                     int idx = chemAdvFluidIndex(s.getFluid());

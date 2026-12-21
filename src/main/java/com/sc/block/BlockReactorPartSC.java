@@ -355,6 +355,9 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
             var r = resolveReactor();
             if (r == null || !r.isIgnited()) return 0;
             if (r.getGeneratorType() == GeneratorType.SINGULAR_REACTOR) return 8;
+            if (r.getGeneratorType() == GeneratorType.TOKAMAK_XV) {
+                return Math.clamp(Math.round(r.getXvStability() * 15.0F / 100.0F), 1, 15);
+            }
             return Math.clamp(r.getRamp() * 15 / 1000, 1, 15);
         }
 
@@ -373,7 +376,7 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
             if (!firstCheck && r != null && r.isIgnited()
                     && ((be.mode == MODE_STOP && powered && !be.lastPowered)
                     || (be.mode == MODE_PERMIT && !powered))) {
-                r.setIgnitedForTest(false);
+                r.triggerDataPortStop();
             }
 
             be.checked = true;

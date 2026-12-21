@@ -276,13 +276,21 @@ final class ChemFactoryLinesViewSC {
         int waterMb = getFluidAmount(menu, Fluids.WATER);
         int naohMb = getFluidAmountById(menu, "siliconage:naoh");
         int clMb = getFluidAmountById(menu, "siliconage:chlorine");
+        int h2Mb = getFluidAmountById(menu, "siliconage:hydrogen");
+        int f2Mb = getFluidAmountById(menu, "siliconage:fluorine");
+        int oilMb = getFluidAmountById(menu, "siliconage:crude_oil");
         TextFitSC.draw(g, font, "Вода: " + formatNum(waterMb) + " мБ", sumX + 7, sumY + 14, cardW - 12,
                 waterMb >= 1000 ? TEXT_MAIN : SOFT_AMBER);
-        TextFitSC.draw(g, font, "Щёл: " + (naohMb / 1000) + "в | Cl2: " + (clMb / 1000) + "в",
+        TextFitSC.draw(g, font, "Щёл:" + (naohMb / 1000) + "в Cl2:" + (clMb / 1000) + "в H2:" + (h2Mb / 1000) + "в",
                 sumX + 7, sumY + 24, cardW - 12, TEXT_DIM);
         TextFitSC.draw(g, font, "В:" + menu.getStageCount(0) + " Э:" + menu.getStageCount(1)
                         + " Р:" + menu.getStageCount(2) + " Н:" + menu.getStageCount(3),
                 sumX + 7, sumY + 34, cardW - 12, SOFT_GREEN);
+        if (rx >= sumX - x && rx < sumX - x + cardW && ry >= sumY - y && ry < sumY - y + cardH) {
+            setTip(hover, "Внутренние реагенты Химзавода",
+                    "Водород: " + formatNum(h2Mb) + " мБ | Фтор: " + formatNum(f2Mb) + " мБ",
+                    "Сырая нефть: " + formatNum(oilMb) + " мБ | Вода: " + formatNum(waterMb) + " мБ");
+        }
 
         // Bottom full-width HV power balance footer
         var extra = menu.getChemExtra();

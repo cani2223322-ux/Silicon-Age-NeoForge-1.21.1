@@ -19,6 +19,7 @@ import com.sc.client.render.QuarryRendererSC;
 import com.sc.client.render.TankRendererSC;
 import com.sc.client.render.TokamakCtmModelSC;
 import com.sc.client.render.TokamakRendererSC;
+import com.sc.client.render.TokamakXvCtmModelSC;
 import com.sc.client.render.WorkZoneRendererSC;
 import com.sc.energy.GeneratorType;
 import com.sc.init.SCContent5;
@@ -251,6 +252,23 @@ public final class SCClientEvents {
             var existing = models.get(loc);
             if (existing != null) {
                 models.put(loc, new TokamakCtmModelSC(existing, TokamakCtmModelSC.Role.COIL));
+            }
+        }
+        // #8 Tokamak XV (7x3x7) Variant 2 "Cryo-Station XV" CTM: wraps lead_block & lead_glass only when part of a formed Tokamak XV
+        var leadBlock = com.sc.init.SCContent1.LEAD_BLOCK.get();
+        for (var state : leadBlock.getStateDefinition().getPossibleStates()) {
+            var loc = net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state);
+            var existing = models.get(loc);
+            if (existing != null) {
+                models.put(loc, new TokamakXvCtmModelSC(existing, TokamakXvCtmModelSC.Role.LEAD_BLOCK));
+            }
+        }
+        var leadGlass = com.sc.init.SCContent1.LEAD_GLASS.get();
+        for (var state : leadGlass.getStateDefinition().getPossibleStates()) {
+            var loc = net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state);
+            var existing = models.get(loc);
+            if (existing != null) {
+                models.put(loc, new TokamakXvCtmModelSC(existing, TokamakXvCtmModelSC.Role.LEAD_GLASS));
             }
         }
     }

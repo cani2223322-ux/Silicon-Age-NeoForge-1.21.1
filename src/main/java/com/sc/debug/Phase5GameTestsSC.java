@@ -460,4 +460,137 @@ public final class Phase5GameTestsSC {
             h.succeed();
         });
     }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void tokamakXvCanon7x3x7PortsIgnitionArgonDisruptionAndCollision(GameTestHelper h) {
+        var level = h.getLevel();
+        var center = new BlockPos(4, 3, 4);
+        var lead = SCContent1.LEAD_BLOCK.get();
+        var glass = SCContent1.LEAD_GLASS.get();
+        var coil = SCContent5.TOKAMAK_COIL.get();
+        var tankBlock = SCContent3.EXTRA_TANKS.get(com.sc.block.BlockTankSC.TankTier.SUPERCONDUCTOR).get();
+
+        // Build complete 7x3x7 Tokamak XV shell + 24 inner coils
+        for (int y = -1; y <= 1; y++) {
+            for (int x = -3; x <= 3; x++) {
+                for (int z = -3; z <= 3; z++) {
+                    if (x == 0 && y == 0 && z == 0) continue;
+                    BlockPos p = center.offset(x, y, z);
+                    int d = Math.max(Math.abs(x), Math.abs(z));
+                    if (Math.abs(y) == 1 || d == 3) {
+                        boolean win = y == 0 && z == -3 && Math.abs(x) <= 1;
+                        h.setBlock(p, win ? glass : lead);
+                    } else {
+                        h.setBlock(p, coil);
+                    }
+                }
+            }
+        }
+        // Wall ports: 4 gas tanks (He, H2, Ar, D) + 1 SV Energy Storage + 1 Data Port
+        var heTank = place(h, center.offset(-3, 0, -2), tankBlock, com.sc.blockentity.BlockEntityTankSC.class);
+        var h2Tank = place(h, center.offset(-3, 0, 2), tankBlock, com.sc.blockentity.BlockEntityTankSC.class);
+        var arTank = place(h, center.offset(3, 0, -2), tankBlock, com.sc.blockentity.BlockEntityTankSC.class);
+        var dTank = place(h, center.offset(3, 0, 2), tankBlock, com.sc.blockentity.BlockEntityTankSC.class);
+        var store = place(h, center.offset(2, 0, -3), SCContent2.ENERGY_STORAGES.get(com.sc.energy.Tier.SV).get(),
+                com.sc.blockentity.BlockEntityEnergyStorageSC.class);
+        h.setBlock(center.offset(-2, 0, -3), SCContent5.DATA_PORT.get());
+
+        var xv = place(h, center, SCContent4.generatorBlock(GeneratorType.TOKAMAK_XV).get(),
+                BlockEntityGeneratorSC.class);
+
+        // 1. Standard #1: starts powered OFF
+        check(h, !xv.isPowerOn(), "Tokamak XV must start powered OFF");
+
+        // 2. Fill wall tanks & charge SV port storage
+        heTank.getTank().fill(new FluidStack(SCFluids.source(SCFluidId.LIQUID_HELIUM).get(), 20_000), FluidAction.EXECUTE);
+        h2Tank.getTank().fill(new FluidStack(SCFluids.source(SCFluidId.HYDROGEN).get(), 10_000), FluidAction.EXECUTE);
+        arTank.getTank().fill(new FluidStack(SCFluids.source(SCFluidId.ARGON).get(), 4_000), FluidAction.EXECUTE);
+        dTank.getTank().fill(new FluidStack(SCFluids.source(SCFluidId.DEUTERIUM).get(), 10_000), FluidAction.EXECUTE);
+        store.setPowerOn(true);
+        store.setEnergyStoredDirect(100_000_000L);
+        put(h, xv.getItemInventory(), 1, new ItemStack(SCContent1.component(SimpleComponentId.LI_BLANKET_MODULE).get()));
+
+        xv.serverTick();
+        check(h, xv.isStructureValid(), "Tokamak XV 7x3x7 must form cleanly");
+        check(h, xv.getXvCoilMask() == 0xFFFFFF && xv.getXvWallMask() == 0xFFFFFF && xv.getXvCapMissing() == 0,
+                "Tokamak XV masks must be 100% complete");
+        check(h, xv.isXvSvOut() && xv.outputTier() == com.sc.energy.Tier.SV,
+                "Tokamak XV with SV port storage must adaptively output at SV tier");
+        check(h, xv.getEffectiveIgnitionThreshold() == 5_000_000L,
+                "50+ mB H2 must halve ignition threshold to 5M EU, got " + xv.getEffectiveIgnitionThreshold());
+
+        // 3. Solid 3D roof collision on cryo tower (dx=2, dz=2, dy=+1) and central crown (dx=1, dz=0, dy=+1)
+        BlockPos towerRoofAbs = h.absolutePos(center.offset(2, 1, 2));
+        var towerAbove = new net.minecraft.world.phys.AABB(
+                towerRoofAbs.getX() + 0.3, towerRoofAbs.getY() + 1.1, towerRoofAbs.getZ() + 0.3,
+                towerRoofAbs.getX() + 0.7, towerRoofAbs.getY() + 1.9, towerRoofAbs.getZ() + 0.7);
+        check(h, level.getBlockCollisions(null, towerAbove).iterator().hasNext(),
+                "Cryo tower on Tokamak XV roof must have solid collision");
+
+        // 4. Power ON -> draws 5M EU from port storage (131 072 EU/t -> ~39 ticks) and ignites!
+        xv.setPowerOn(true);
+        for (int t = 0; t < 45 && !xv.isIgnited(); t++) {
+            xv.serverTick();
+        }
+        check(h, xv.isIgnited(), "Tokamak XV must auto-ignite after drawing 5M EU from port storage");
+        check(h, h2Tank.getTank().getFluidAmount() <= 9_950, "Ignition must consume 50 mB H2");
+
+        // 5. Active tick pushes EU into port storage and lights all 24 inner coils
+        long storeBefore = store.getEnergyStored();
+        xv.serverTick();
+        check(h, xv.getLastOutputEu() > 0L && store.getEnergyStored() > storeBefore,
+                "Ignited Tokamak XV must push EU directly into port storage every tick");
+        check(h, h.getBlockState(center.offset(2, 0, 2)).getValue(BlockReactorPartSC.LIT),
+                "Inner Tokamak coils must light up (LIT=true) when Tokamak XV runs");
+
+        // 6. Argon auto soft-stop when stability drops below 10% (drained He -> stability drops 5%/s -> hits <10% -> consumes 1000 mB Ar & latches EVENT_SOFT)
+        heTank.getTank().drain(20_000, FluidAction.EXECUTE);
+        xv.setXvStability(12.0F);
+        int arBefore = arTank.getTank().getFluidAmount();
+        long savedTime = level.getGameTime();
+        for (int t = 0; t < 40 && xv.isIgnited(); t++) {
+            // Tick on world-time aligned boundary or run via helper delay
+            xv.serverTick();
+            if (xv.isIgnited() && t == 5) {
+                // Force stability evaluation tick by invoking with stability already < 10% if gameTime % 20 != 0
+                xv.setXvStability(9.0F);
+            }
+        }
+        // Wait up to 25 real ticks for gameTime % 20 == 0 evaluation
+        h.runAfterDelay(25, () -> {
+            xv.serverTick();
+            check(h, !xv.isIgnited() && xv.getXvEvent() == BlockEntityGeneratorSC.EVENT_SOFT,
+                    "Low stability with Argon must trigger EVENT_SOFT soft-stop (ignited=" + xv.isIgnited()
+                            + ", ev=" + xv.getXvEvent() + ", stab=" + xv.getXvStability() + ")");
+            check(h, arTank.getTank().getFluidAmount() <= arBefore - 1_000,
+                    "Argon soft-stop must drain 1000 mB Argon");
+            // Verify latched: stays OFF even when He refilled until "Allow Restart" is triggered
+            heTank.getTank().fill(new FluidStack(SCFluids.source(SCFluidId.LIQUID_HELIUM).get(), 20_000), FluidAction.EXECUTE);
+            xv.serverTick();
+            check(h, !xv.isIgnited(), "Tokamak XV must remain latched after EVENT_SOFT until player allows restart");
+
+            // Allow restart & test disruption (NO Argon, stability -> 0 -> throws 3-5 coils!)
+            xv.triggerXvSoftStopOrAllow();
+            check(h, xv.getXvEvent() == BlockEntityGeneratorSC.EVENT_NONE, "Allow restart must clear EVENT_SOFT");
+            arTank.getTank().drain(10_000, FluidAction.EXECUTE);
+            xv.igniteXvFromHook();
+            heTank.getTank().drain(20_000, FluidAction.EXECUTE);
+            xv.setXvStability(1.0F);
+            h.runAfterDelay(25, () -> {
+                xv.serverTick();
+                check(h, !xv.isIgnited() && xv.getXvEvent() == BlockEntityGeneratorSC.EVENT_BROKE,
+                        "Zero stability without Argon must trigger EVENT_BROKE disruption");
+                int remainingCoils = 0;
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        if (dx == 0 && dz == 0) continue;
+                        if (h.getBlockState(center.offset(dx, 0, dz)).is(coil)) remainingCoils++;
+                    }
+                }
+                int thrown = 24 - remainingCoils;
+                check(h, thrown >= 3 && thrown <= 5, "Disruption must throw 3..5 coils, threw " + thrown);
+                h.succeed();
+            });
+        });
+    }
 }

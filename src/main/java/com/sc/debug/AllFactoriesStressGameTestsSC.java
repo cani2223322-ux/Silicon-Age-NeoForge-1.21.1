@@ -435,6 +435,64 @@ public final class AllFactoriesStressGameTestsSC {
         h.succeed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void stressFactory3ChemistryHydrogenWithFullO2AndHatchProtection(GameTestHelper h) {
+        // Reproduce live deadlock: O2 tank 100% full, no Disposal Tank, O2 spill OFF -> alkaline_water must still make H2 -> photoresist & HF!
+        var c = build(h, PlantKind.CHEMISTRY, 1, 3, false, 0,
+                AIR_SEPARATOR,
+                CHLOR_ALKALI_ELECTROLYZER, CHLOR_ALKALI_ELECTROLYZER,
+                CHEM_REACTOR, CHEM_REACTOR,
+                REFINERY);
+        c.getUpgradeInventory().setStackInSlot(0, new ItemStack(item(h, "upgrade_overclocker"), 6));
+        Fluid o2 = fluid(h, "oxygen");
+        Fluid naoh = fluid(h, "naoh");
+        Fluid h2 = fluid(h, "hydrogen");
+        Fluid f2 = fluid(h, "fluorine");
+        Fluid oil = fluid(h, "crude_oil");
+        Fluid resist = fluid(h, "photoresist");
+        Fluid hf = fluid(h, "hf");
+
+        c.fillFluid(o2, c.getTankCapacityMb(), false);
+        c.fillFluid(naoh, 4_000, false);
+        c.fillFluid(Fluids.WATER, c.getTankCapacityMb(), false);
+
+        // Verify fluid hatch NEVER drains input Water or internal intermediates (H2, F2, crude_oil)
+        c.fillFluid(h2, 1_000, false);
+        c.fillFluid(f2, 1_000, false);
+        c.fillFluid(oil, 1_000, false);
+        var fh = c.getHatchFluidHandler(0, null);
+        check(h, fh.drain(new net.neoforged.neoforge.fluids.FluidStack(Fluids.WATER, 1000),
+                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE).isEmpty(),
+                "CHEMISTRY hatch must never drain input Water");
+        check(h, fh.drain(new net.neoforged.neoforge.fluids.FluidStack(h2, 1000),
+                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE).isEmpty(),
+                "CHEMISTRY hatch must never drain internal Hydrogen");
+        check(h, fh.drain(new net.neoforged.neoforge.fluids.FluidStack(f2, 1000),
+                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE).isEmpty(),
+                "CHEMISTRY hatch must never drain internal Fluorine");
+        check(h, fh.drain(new net.neoforged.neoforge.fluids.FluidStack(oil, 1000),
+                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE).isEmpty(),
+                "CHEMISTRY hatch must never drain internal Crude Oil");
+        c.drainFluid(h2, 1_000, false);
+        c.drainFluid(f2, 1_000, false);
+        c.drainFluid(oil, 1_000, false);
+
+        var inv = c.getItemInventory();
+        put(h, inv, 0, Items.COAL, 32);
+        put(h, inv, 1, item(h, "dust_lithium"), 16);
+        put(h, inv, 2, item(h, "dust_platinum"), 4);
+
+        for (int step = 0; step < 2_500; step++) {
+            c.setEnergyStoredDirect(c.getMaxEnergyStored());
+            if (c.getFluidAmount(Fluids.WATER) < 16_000) c.fillFluid(Fluids.WATER, 32_000, false);
+            tick(c);
+            if (c.getFluidAmount(resist) > 0 && c.getFluidAmount(hf) > 0) break;
+        }
+        check(h, c.getFluidAmount(resist) > 0, "CHEMISTRY must synthesize Photoresist via alkaline_water even with O2 tank 100% full");
+        check(h, c.getFluidAmount(hf) > 0, "CHEMISTRY must synthesize HF via alkaline_water even with O2 tank 100% full");
+        h.succeed();
+    }
+
     // ------------------------------------------------------------------ #4 CHEMISTRY_ADV (EV 7x4x7)
 
     @GameTest(template = "empty", timeoutTicks = 600)

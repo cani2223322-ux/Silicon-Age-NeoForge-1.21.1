@@ -48,6 +48,10 @@ public final class TokamakRendererSC implements BlockEntityRenderer<BlockEntityG
             return new AABB(p.getX() - 2, p.getY(), p.getZ() - 2,
                     p.getX() + 3, p.getY() + 3.5, p.getZ() + 3);
         }
+        if (be.getGeneratorType() == GeneratorType.TOKAMAK_XV) {
+            return new AABB(p.getX() - 4, p.getY() - 1, p.getZ() - 4,
+                    p.getX() + 5, p.getY() + 4.5, p.getZ() + 5);
+        }
         return new AABB(p);
     }
 
@@ -65,6 +69,10 @@ public final class TokamakRendererSC implements BlockEntityRenderer<BlockEntityG
             int packedLight,
             int packedOverlay
     ) {
+        if (be.getGeneratorType() == GeneratorType.TOKAMAK_XV) {
+            TokamakXvRendererSC.render(be, partialTick, pose, buffers);
+            return;
+        }
         if (be.getGeneratorType() != GeneratorType.TOKAMAK || !be.isStructureValid()) {
             return;
         }
