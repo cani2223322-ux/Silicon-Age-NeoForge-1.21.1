@@ -1,0 +1,28 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:blade_quantum"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_exo_processor"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:he_loop_module"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:blade_exo"
+    }
+  ],
+  "machine": "upgrade_station_ev",
+  "ticks": 500
+}

@@ -165,7 +165,8 @@ public final class ArmorStationsAndBlocksSC {
         @Override public boolean isEnergySink(Direction side) { return true; }
         @Override public boolean isEnergySource(Direction side) { return false; }
         @Override public int getTanks() { return gases.length; }
-        @Override public int getTankCapacity(int i) { return capacity; }
+        @Override public int getTankCapacity(int i) { return effectiveTankCapacity(); }
+        protected int effectiveTankCapacity() { return capacity; }
         @Override public FluidStack getFluidInTank(int i) {
             var f = BuiltInRegistries.FLUID.get(SiliconAgeMod.id(names.get(i)));
             return gases[i] <= 0 || f == Fluids.EMPTY ? FluidStack.EMPTY : new FluidStack(f, gases[i]);
@@ -179,7 +180,7 @@ public final class ArmorStationsAndBlocksSC {
         public int getGasAmount(String gas) { int i = names.indexOf(gas); return i < 0 ? 0 : gases[i]; }
         public int fillGas(String gas, int amount, boolean simulate) {
             int i = names.indexOf(gas); if (i < 0 || amount <= 0) return 0;
-            int n = Math.min(amount, capacity - gases[i]);
+            int n = Math.min(amount, effectiveTankCapacity() - gases[i]);
             if (!simulate && n > 0) { gases[i] += n; setChanged(); }
             return n;
         }
@@ -200,7 +201,8 @@ public final class ArmorStationsAndBlocksSC {
         @Override protected void writeSavedExtra(CompoundTag t) { t.putIntArray("StationGases", gases.clone()); }
         @Override protected void readSavedExtra(CompoundTag t) {
             int[] a = t.getIntArray("StationGases");
-            for (int i = 0; i < gases.length; i++) gases[i] = i < a.length ? Math.clamp(a[i], 0, capacity) : 0;
+            int cap = effectiveTankCapacity();
+            for (int i = 0; i < gases.length; i++) gases[i] = i < a.length ? Math.clamp(a[i], 0, cap) : 0;
         }
         @Override protected void saveAdditional(CompoundTag t, HolderLookup.Provider r) {
             super.saveAdditional(t, r); writeSavedExtra(t); t.put("StationItems", items.serializeNBT(r));
@@ -228,6 +230,15 @@ public final class ArmorStationsAndBlocksSC {
     public static class ArmorStationBlockEntity extends StationBE {
         public ArmorStationBlockEntity(BlockPos p, BlockState s) { super(SCContent7.ARMOR_STATION_BE.get(), p, s, Tier.MV, 6, SUIT_GASES, 16000); }
         @Override public long getMaxEnergyStored() { return 500_000L + 100_000L * upgradeCount(UpgradeType.ENERGY_STORAGE); }
+        @Override protected int effectiveTankCapacity() {
+            return capacity + UpgradeType.tankBonusMb(upgradeCount(UpgradeType.TANK_EXTENSION));
+        }
+        @Override public boolean canAcceptUpgrade(UpgradeType type) {
+            return type == UpgradeType.ENERGY_STORAGE
+                    || type == UpgradeType.TRANSFORMER
+                    || type == UpgradeType.UNIVERSAL_TRANSFORMER
+                    || type == UpgradeType.TANK_EXTENSION;
+        }
         public boolean installChipIntoSlots() {
             ItemStack chip = items.getStackInSlot(4);
             if (chip.getItem() instanceof ItemArmorChipSC c) for (int i = 0; i < 4; i++)
@@ -264,7 +275,14 @@ public final class ArmorStationsAndBlocksSC {
         private long drawnEu;
         private final int[] drawnGases = new int[4];
         public SingularStationBlockEntity(BlockPos p, BlockState s) { super(SCContent7.SINGULAR_STATION_BE.get(), p, s, Tier.SV, 8, SINGULAR_GASES, 32000); }
-        @Override public long getMaxEnergyStored() { return 500_000_000L; }
+        @Override public long getMaxEnergyStored() {
+            return 500_000_000L + 10_000_000L * upgradeCount(UpgradeType.ENERGY_STORAGE);
+        }
+        @Override public boolean canAcceptUpgrade(UpgradeType type) {
+            return type == UpgradeType.ENERGY_STORAGE
+                    || type == UpgradeType.TRANSFORMER
+                    || type == UpgradeType.UNIVERSAL_TRANSFORMER;
+        }
         public boolean isWorking() { return mode != 0; }
         @Override boolean locked() { return isWorking(); }
         public int getProgressTicks() { return progress; }

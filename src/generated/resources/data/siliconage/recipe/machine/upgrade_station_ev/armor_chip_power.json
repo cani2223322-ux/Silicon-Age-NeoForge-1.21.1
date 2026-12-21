@@ -1,0 +1,28 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_die"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_memory_chip"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:blaze_powder"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:armor_chip_power"
+    }
+  ],
+  "machine": "upgrade_station_ev",
+  "ticks": 300
+}

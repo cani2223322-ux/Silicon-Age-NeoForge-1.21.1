@@ -206,6 +206,7 @@ public final class Phase5GameTestsSC {
         var tank = (FluidTank) invoke(shower, "getWaterTank");
         check(h, tank.fill(new FluidStack(Fluids.WATER, 4000), FluidAction.EXECUTE) == 4000, "Water");
         shower.setEnergyStoredDirect(10_000L);
+        shower.setPowerOn(true);
         var q = shower.getBlockPos();
         player.setPos(q.getX() + .5, q.getY() + 1, q.getZ() + .5);
         check(h, l.addFreshEntity(player), "Mock player not added");

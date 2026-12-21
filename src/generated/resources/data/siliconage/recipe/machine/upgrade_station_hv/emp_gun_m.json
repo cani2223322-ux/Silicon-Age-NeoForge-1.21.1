@@ -1,0 +1,29 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:emp_gun"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:quartz_emitter"
+      }
+    },
+    {
+      "count": 2,
+      "ingredient": {
+        "item": "siliconage:tantalum_capacitor"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:emp_gun_m"
+    }
+  ],
+  "machine": "upgrade_station_hv",
+  "ticks": 400
+}

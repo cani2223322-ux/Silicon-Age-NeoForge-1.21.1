@@ -156,6 +156,10 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         return switch (type) {
             case TRANSFORMER, ENERGY_STORAGE, TANK_EXTENSION -> true;
             case OVERDRIVE, ECONOMIZER -> generatorType != null && generatorType.burnsFuel();
+            case RAD_SHIELDING -> generatorType != null && (generatorType.kind() == GeneratorType.Kind.RTG
+                    || generatorType.kind() == GeneratorType.Kind.FUSION
+                    || generatorType.kind() == GeneratorType.Kind.EXO
+                    || generatorType.kind() == GeneratorType.Kind.SINGULAR);
             default -> false;
         };
     }

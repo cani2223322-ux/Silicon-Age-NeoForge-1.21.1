@@ -1,0 +1,28 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_die"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_memory_chip"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:diamond"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:armor_chip_defense"
+    }
+  ],
+  "machine": "upgrade_station_mv",
+  "ticks": 300
+}

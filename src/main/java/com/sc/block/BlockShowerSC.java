@@ -163,7 +163,7 @@ public class BlockShowerSC extends Block implements EntityBlock {
         public ShowerBlockEntity(BlockEntityType<?> type,
                 BlockPos pos, BlockState state) {
             super(type, pos, state, Tier.MV, 4);
-            this.powerOn = true;
+            this.powerOn = false;
         }
 
         @Override

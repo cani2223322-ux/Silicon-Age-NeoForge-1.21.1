@@ -179,6 +179,17 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
 
         @Override public boolean isEnergySink(@Nullable Direction side) { return true; }
         @Override public boolean isEnergySource(@Nullable Direction side) { return false; }
+        @Override public boolean canAcceptUpgrade(com.sc.machine.UpgradeType type) {
+            return type == com.sc.machine.UpgradeType.ENERGY_STORAGE
+                    || type == com.sc.machine.UpgradeType.TRANSFORMER
+                    || type == com.sc.machine.UpgradeType.UNIVERSAL_TRANSFORMER
+                    || type == com.sc.machine.UpgradeType.CHARGE_BOOSTER;
+        }
+        public long wirelessChargeRatePerTick() {
+            int boosters = Math.min(com.sc.machine.UpgradeType.MAX_CHARGE_BOOSTERS,
+                    upgradeCount(com.sc.machine.UpgradeType.CHARGE_BOOSTER));
+            return 256L << boosters;
+        }
 
         private static @Nullable FieldGeneratorBlockEntity at(Level l, BlockPos p) {
             return l.hasChunkAt(p) && l.getBlockEntity(p) instanceof FieldGeneratorBlockEntity g
@@ -458,13 +469,14 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                             pl.heal(1.0F);
                         }
                         if (wirelessCharge) {
-                            long budget = 256L;
+                            long budget = wirelessChargeRatePerTick();
+                            Tier chargeTier = inputTier();
                             for (int i = 0; i < pl.getInventory().getContainerSize() && budget > 0; i++) {
                                 ItemStack st = pl.getInventory().getItem(i);
                                 if (st.isEmpty() || !(st.getItem() instanceof IEnergyItemSC eu)) continue;
-                                long need = eu.charge(st, budget, Tier.HV, true);
+                                long need = eu.charge(st, budget, chargeTier, true);
                                 if (need > 0 && pay(nodes, need)) {
-                                    eu.charge(st, need, Tier.HV, false);
+                                    eu.charge(st, need, chargeTier, false);
                                     budget -= need;
                                 }
                             }

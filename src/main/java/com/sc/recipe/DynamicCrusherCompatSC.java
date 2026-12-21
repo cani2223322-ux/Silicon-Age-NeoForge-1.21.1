@@ -41,17 +41,69 @@ public final class DynamicCrusherCompatSC {
         if (input == null || input.isEmpty()) {
             return null;
         }
-        RecipeHolder<CrusherRecipe> staticRecipe = level.getRecipeManager()
-                .getRecipeFor(
-                        CrusherRecipe.TYPE_INSTANCE,
-                        new SingleRecipeInput(input),
-                        level
-                )
-                .orElse(null);
-        if (staticRecipe != null) {
-            return staticRecipe;
+        // 1. Pick the most specific static CrusherRecipe (explicit item recipes beat broad tag recipes like c:ores/quartz).
+        SingleRecipeInput single = new SingleRecipeInput(input);
+        RecipeHolder<CrusherRecipe> bestStatic = null;
+        int bestSpec = Integer.MAX_VALUE;
+        for (var holder : level.getRecipeManager().getAllRecipesFor(CrusherRecipe.TYPE_INSTANCE)) {
+            CrusherRecipe r = holder.value();
+            if (!r.matches(single, level)) continue;
+            int spec = crusherSpecificity(r);
+            if (bestStatic == null || spec < bestSpec
+                    || (spec == bestSpec && holder.id().toString().compareTo(bestStatic.id().toString()) < 0)) {
+                bestStatic = holder;
+                bestSpec = spec;
+            }
         }
+        if (bestStatic != null) {
+            return bestStatic;
+        }
+
+        // 2. Also honour siliconage:machine_processing recipes targeting machine="crusher" (e.g. phase10 combat scrap).
+        RecipeHolder<MachineRecipe> bestMachine = null;
+        for (var holder : level.getRecipeManager().getAllRecipesFor(MachineRecipe.TYPE_INSTANCE)) {
+            MachineRecipe mr = holder.value();
+            if (mr.machineType() != com.sc.machine.MachineType.CRUSHER
+                    || mr.itemInputs().size() != 1
+                    || mr.itemOutputs().isEmpty()
+                    || !mr.fluidInputA().isEmpty()
+                    || !mr.fluidInputB().isEmpty()) {
+                continue;
+            }
+            if (!mr.itemInputs().get(0).test(input, mr.consumesToolsWhole())) continue;
+            if (bestMachine == null || mr.specificity() > bestMachine.value().specificity()) {
+                bestMachine = holder;
+            }
+        }
+        if (bestMachine != null) {
+            MachineRecipe mr = bestMachine.value();
+            var req = mr.itemInputs().get(0);
+            ItemStack sec = mr.byproducts().isEmpty() ? ItemStack.EMPTY : mr.byproducts().get(0).stack().copy();
+            float secChance = mr.byproducts().isEmpty() ? 0.0F : mr.byproducts().get(0).chance();
+            return new RecipeHolder<>(
+                    bestMachine.id(),
+                    new CrusherRecipe(
+                            req.ingredient(),
+                            req.count(),
+                            mr.itemOutputs().get(0).copy(),
+                            sec,
+                            secChance,
+                            mr.ticks(),
+                            com.sc.machine.MachineType.CRUSHER.euPerTick()
+                    )
+            );
+        }
+
+        // 3. Finally fall back to dynamic common-tag compat for third-party mod ores/ingots/gems.
         return resolveDynamic(input.getItem()).orElse(null);
+    }
+
+    private static int crusherSpecificity(CrusherRecipe r) {
+        Ingredient ing = r.ingredient();
+        boolean hasTag = !ing.isCustom()
+                && java.util.Arrays.stream(ing.getValues()).anyMatch(v -> v instanceof Ingredient.TagValue);
+        int items = ing.getItems().length;
+        return (hasTag ? 1000 : 0) + (items == 0 ? 500 : items);
     }
 
     private static Optional<RecipeHolder<CrusherRecipe>> resolveDynamic(Item item) {

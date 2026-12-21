@@ -1,0 +1,29 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:blade_nano"
+      }
+    },
+    {
+      "count": 2,
+      "ingredient": {
+        "item": "siliconage:w_ti_plate"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:quartz_emitter"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:blade_quantum"
+    }
+  ],
+  "machine": "upgrade_station_ev",
+  "ticks": 400
+}

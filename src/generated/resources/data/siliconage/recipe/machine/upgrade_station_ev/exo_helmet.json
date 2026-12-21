@@ -1,0 +1,28 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:armor_quantum_helmet"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_exo_processor"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:he_loop_module"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:armor_exo_helmet"
+    }
+  ],
+  "machine": "upgrade_station_ev",
+  "ticks": 500
+}

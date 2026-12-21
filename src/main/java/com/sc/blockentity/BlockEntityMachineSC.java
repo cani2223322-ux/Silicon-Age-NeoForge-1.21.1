@@ -244,6 +244,22 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
 
     @Override public boolean isEnergySink(@Nullable Direction side) { return true; }
     @Override public boolean isEnergySource(@Nullable Direction side) { return false; }
+    @Override public boolean canAcceptUpgrade(UpgradeType type) {
+        if (machineType != null && machineType.isPlantation()) {
+            return type == UpgradeType.FARM_RANGE
+                    || type == UpgradeType.OVERCLOCKER
+                    || type == UpgradeType.TRANSFORMER
+                    || type == UpgradeType.UNIVERSAL_TRANSFORMER
+                    || type == UpgradeType.ENERGY_STORAGE
+                    || type == UpgradeType.EJECTOR
+                    || type == UpgradeType.PULLER;
+        }
+        return super.canAcceptUpgrade(type);
+    }
+
+    public int plantHalfSize() {
+        return 4 + 2 * Math.min(2, upgradeCount(UpgradeType.FARM_RANGE));
+    }
     @Override protected long minimumWorkingBuffer() {
         return Math.max(baseTier.getBuffer(), getEffectiveEuPerTick() * 4L);
     }
@@ -496,14 +512,24 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
     private boolean compress() {
         total = MATTER_PER_CAPSULE;
         boolean active = false;
-        if (matterMass < total && (matterMass + 1 < total || canOutputCompressedMatter())) {
-            for (int i = 0; i < 3; i++) {
-                if (itemInventory.getStackInSlot(i).isEmpty()) continue;
+        int rate = Math.max(1, (int) Math.round(UpgradeType.speedMultiplier(upgradeCount(UpgradeType.OVERCLOCKER))));
+        int toConsume = Math.min(rate, total - matterMass);
+        if (toConsume > 0 && (matterMass + toConsume < total || canOutputCompressedMatter())) {
+            int available = 0;
+            for (int i = 0; i < 3; i++) available += itemInventory.getStackInSlot(i).getCount();
+            int take = Math.min(toConsume, available);
+            if (take > 0) {
                 if (!spend()) return false;
-                itemInventory.extractItem(i, 1, false);
-                matterMass++;
+                int left = take;
+                for (int i = 0; i < 3 && left > 0; i++) {
+                    ItemStack st = itemInventory.getStackInSlot(i);
+                    if (st.isEmpty()) continue;
+                    int n = Math.min(left, st.getCount());
+                    itemInventory.extractItem(i, n, false);
+                    matterMass += n;
+                    left -= n;
+                }
                 active = true;
-                break;
             }
         }
         if (matterMass >= total) {
@@ -530,8 +556,10 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
             var fluid = level.getFluidState(pos.relative(side));
             if (fluid.isSource() && fluid.is(Fluids.WATER)) sources++;
         }
-        FluidStack water = new FluidStack(Fluids.WATER, 200);
-        boolean active = sources >= 2 && canFill(outputTankA, water) && spend();
+        int rate = Math.max(200, (int) Math.round(200.0D * UpgradeType.speedMultiplier(upgradeCount(UpgradeType.OVERCLOCKER))));
+        int amount = Math.min(rate, outputTankA.getSpace());
+        FluidStack water = amount > 0 ? new FluidStack(Fluids.WATER, amount) : FluidStack.EMPTY;
+        boolean active = sources >= 2 && !water.isEmpty() && canFill(outputTankA, water) && spend();
         if (active) outputTankA.fill(water, FluidAction.EXECUTE);
         for (Direction side : Direction.values()) {
             if (outputTankA.isEmpty()) break;
@@ -551,11 +579,12 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
 
     private void updatePlantTreeCount(Level level, BlockPos pos) {
         BlockPos center = pos.offset(plantOffX, 0, plantOffZ);
+        int r = plantHalfSize();
         int minY = center.getY() - 1;
         java.util.Set<Long> trunks = new java.util.HashSet<>();
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int dx = -4; dx <= 4; dx++) {
-            for (int dz = -4; dz <= 4; dz++) {
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
                 int cx = center.getX() + dx;
                 int cz = center.getZ() + dz;
                 cursor.set(cx, minY, cz);
@@ -601,11 +630,12 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
     }
 
     private AABB plantationPickupArea(Level level, BlockPos center) {
+        int r = plantHalfSize();
         int minY = center.getY() - 1;
         int maxY = center.getY() + 7;
         BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
-        for (int dx = -4; dx <= 4; dx++) {
-            for (int dz = -4; dz <= 4; dz++) {
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
                 int cx = center.getX() + dx;
                 int cz = center.getZ() + dz;
                 probe.set(cx, minY, cz);
@@ -615,16 +645,17 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
             }
         }
         return new AABB(
-                center.getX() - 4, minY, center.getZ() - 4,
-                center.getX() + 5, Math.min(level.getMaxBuildHeight(), maxY), center.getZ() + 5);
+                center.getX() - r, minY, center.getZ() - r,
+                center.getX() + r + 1, Math.min(level.getMaxBuildHeight(), maxY), center.getZ() + r + 1);
     }
 
     private boolean hasPlantationWork(Level level, BlockPos center, AABB area) {
         boolean hasSapling = findHeveaSapling() >= 0;
+        int r = plantHalfSize();
         int minY = center.getY() - 1;
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int dx = -4; dx <= 4; dx++) {
-            for (int dz = -4; dz <= 4; dz++) {
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
                 int cx = center.getX() + dx;
                 int cz = center.getZ() + dz;
                 cursor.set(cx, minY, cz);
@@ -657,7 +688,7 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
     }
 
     private boolean plantation(Level level, BlockPos pos) {
-        total = 20;
+        total = UpgradeType.processingTicks(20, upgradeCount(UpgradeType.OVERCLOCKER));
         BlockPos center = pos.offset(plantOffX, 0, plantOffZ);
         AABB area = plantationPickupArea(level, center);
 
@@ -672,10 +703,11 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         if (++progress < total) return true;
         progress = 0;
 
+        int r = plantHalfSize();
         int minY = center.getY() - 1;
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int dx = -4; dx <= 4; dx++) {
-            for (int dz = -4; dz <= 4; dz++) {
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
                 int cx = center.getX() + dx;
                 int cz = center.getZ() + dz;
                 cursor.set(cx, minY, cz);

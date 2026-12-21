@@ -1,0 +1,29 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:drill_nano"
+      }
+    },
+    {
+      "count": 2,
+      "ingredient": {
+        "item": "siliconage:w_ti_plate"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:w_barrel"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:drill_quantum"
+    }
+  ],
+  "machine": "upgrade_station_ev",
+  "ticks": 400
+}

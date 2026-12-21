@@ -1,0 +1,28 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_die"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "siliconage:silicon_material_memory_chip"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:amethyst_shard"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:armor_chip_sensor"
+    }
+  ],
+  "machine": "upgrade_station_ev",
+  "ticks": 300
+}

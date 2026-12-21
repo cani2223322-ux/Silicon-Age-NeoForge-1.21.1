@@ -1,0 +1,30 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:armor_nano_chestplate"
+      }
+    },
+    {
+      "count": 2,
+      "ingredient": {
+        "item": "siliconage:w_ti_plate"
+      }
+    },
+    {
+      "count": 2,
+      "ingredient": {
+        "item": "siliconage:ceramic_package"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:armor_quantum_chestplate"
+    }
+  ],
+  "machine": "upgrade_station_hv",
+  "ticks": 400
+}

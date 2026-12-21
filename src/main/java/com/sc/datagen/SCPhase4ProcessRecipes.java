@@ -93,6 +93,7 @@ public final class SCPhase4ProcessRecipes {
         recipes.rolling();
         recipes.kiln();
         recipes.infrastructure();
+        recipes.upgradeStations();
     }
 
     private void siliconChain() {
@@ -703,6 +704,116 @@ public final class SCPhase4ProcessRecipes {
                 .in(NB3_SN_COIL, 8)
                 .in(registeredItem("cable_superconductor"), 8)
                 .out(FUSION_CORE)
+                .save();
+
+        machine(CHEM_REACTOR, "nanite_paste", 200)
+                .in(dust(TITANIUM), 2)
+                .in(ELECTRONIC_GRADE_SI, 2)
+                .fluidIn(DEVELOPER, 250)
+                .out(registeredItem("nanite_paste"))
+                .save();
+    }
+
+    private void upgradeStations() {
+        List<MachineType> mvUp = List.of(UPGRADE_STATION_MV, UPGRADE_STATION_HV, UPGRADE_STATION_EV);
+        List<MachineType> hvUp = List.of(UPGRADE_STATION_HV, UPGRADE_STATION_EV);
+
+        // MV+ Upgrade Station: 9 canonical armor chips (also craftable on HV & EV stations)
+        Object[][] chipCores = {
+                {"cryo_loop", Items.REDSTONE},
+                {"cryo_tank", Items.GLOWSTONE_DUST},
+                {"defense", Items.DIAMOND},
+                {"mobility", Items.EMERALD},
+                {"oxygen_regen", Items.ENDER_PEARL},
+                {"power", Items.BLAZE_POWDER},
+                {"recuperator", Items.QUARTZ},
+                {"sensor", Items.AMETHYST_SHARD},
+                {"utility", Items.GOLD_INGOT}
+        };
+        for (Object[] entry : chipCores) {
+            String slug = (String) entry[0];
+            Item core = (Item) entry[1];
+            for (MachineType st : mvUp) {
+                machine(st, "armor_chip_" + slug, 300)
+                        .in(DIE)
+                        .in(MEMORY_CHIP)
+                        .in(core)
+                        .out(registeredItem("armor_chip_" + slug))
+                        .save();
+            }
+        }
+
+        // HV+ Upgrade Station: Nano -> Quantum (4 armor pieces, drill, saw, blade) + EMP-1 -> EMP-1M
+        String[] slots = {"helmet", "chestplate", "leggings", "boots"};
+        for (String slot : slots) {
+            for (MachineType st : hvUp) {
+                machine(st, "quantum_" + slot, 400)
+                        .in(registeredItem("armor_nano_" + slot))
+                        .in(W_TI_PLATE, 2)
+                        .in(CERAMIC_PACKAGE, 2)
+                        .out(registeredItem("armor_quantum_" + slot))
+                        .save();
+            }
+        }
+        for (MachineType st : hvUp) {
+            machine(st, "drill_quantum", 400)
+                    .in(registeredItem("drill_nano"))
+                    .in(W_TI_PLATE, 2)
+                    .in(W_BARREL)
+                    .out(registeredItem("drill_quantum"))
+                    .save();
+            machine(st, "saw_quantum", 400)
+                    .in(registeredItem("saw_nano"))
+                    .in(W_TI_PLATE, 2)
+                    .in(W_BARREL)
+                    .out(registeredItem("saw_quantum"))
+                    .save();
+            machine(st, "blade_quantum", 400)
+                    .in(registeredItem("blade_nano"))
+                    .in(W_TI_PLATE, 2)
+                    .in(QUARTZ_EMITTER)
+                    .out(registeredItem("blade_quantum"))
+                    .save();
+            machine(st, "emp_gun_m", 400)
+                    .in(registeredItem("emp_gun"))
+                    .in(QUARTZ_EMITTER)
+                    .in(TANTALUM_CAPACITOR, 2)
+                    .out(registeredItem("emp_gun_m"))
+                    .save();
+        }
+
+        // EV Upgrade Station: Quantum -> Exo (4 armor pieces, drill, saw, blade) + Universal Transformer
+        for (String slot : slots) {
+            machine(UPGRADE_STATION_EV, "exo_" + slot, 500)
+                    .in(registeredItem("armor_quantum_" + slot))
+                    .in(EXO_PROCESSOR)
+                    .in(HE_LOOP_MODULE)
+                    .out(registeredItem("armor_exo_" + slot))
+                    .save();
+        }
+        machine(UPGRADE_STATION_EV, "drill_exo", 500)
+                .in(registeredItem("drill_quantum"))
+                .in(EXO_PROCESSOR)
+                .in(HE_LOOP_MODULE)
+                .out(registeredItem("drill_exo"))
+                .save();
+        machine(UPGRADE_STATION_EV, "saw_exo", 500)
+                .in(registeredItem("saw_quantum"))
+                .in(EXO_PROCESSOR)
+                .in(HE_LOOP_MODULE)
+                .out(registeredItem("saw_exo"))
+                .save();
+        machine(UPGRADE_STATION_EV, "blade_exo", 500)
+                .in(registeredItem("blade_quantum"))
+                .in(EXO_PROCESSOR)
+                .in(HE_LOOP_MODULE)
+                .out(registeredItem("blade_exo"))
+                .save();
+        machine(UPGRADE_STATION_EV, "universal_transformer", 2400)
+                .in(registeredItem("transformer_iv"))
+                .in(registeredItem("upgrade_transformer"), 4)
+                .in(registeredItem("cable_superconductor"), 8)
+                .out(registeredItem("upgrade_universal_transformer"))
                 .save();
     }
 

@@ -1,0 +1,30 @@
+{
+  "type": "siliconage:machine_processing",
+  "item_inputs": [
+    {
+      "ingredient": {
+        "item": "siliconage:transformer_iv"
+      }
+    },
+    {
+      "count": 4,
+      "ingredient": {
+        "item": "siliconage:upgrade_transformer"
+      }
+    },
+    {
+      "count": 8,
+      "ingredient": {
+        "item": "siliconage:cable_superconductor"
+      }
+    }
+  ],
+  "item_outputs": [
+    {
+      "count": 1,
+      "id": "siliconage:upgrade_universal_transformer"
+    }
+  ],
+  "machine": "upgrade_station_ev",
+  "ticks": 2400
+}
