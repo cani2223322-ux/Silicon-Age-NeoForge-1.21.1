@@ -51,6 +51,8 @@ public final class SingularReactorRendererSC {
             SiliconAgeMod.id("textures/block/singular_ctm/accretion_halo.png");
     private static final ResourceLocation TEX_FIELD =
             SiliconAgeMod.id("textures/block/singular_ctm/field_curtain.png");
+    private static final ResourceLocation TEX_ORBIT =
+            SiliconAgeMod.id("textures/block/singular_ctm/orbit_ring.png");
 
     private SingularReactorRendererSC() {}
 
@@ -240,44 +242,55 @@ public final class SingularReactorRendererSC {
                 renderStabilizerCylinderField(pose, fieldVc, time, coreIntensity);
             } else {
                 // PHASE_COMPRESS / PHASE_RUN / PHASE_DRAIN / PHASE_PULL:
-                // Large smooth pure-black Singularity Core that grows with mass and smoothly shrinks during PHASE_DRAIN!
+                // Smooth pure-black Singularity Core + 2 Dyson gyro-orbit rings strictly INSIDE the Energy Shield!
                 float massF = (float) Math.clamp(st.mass, 0.0D, 1.0D);
                 float compressFrac = st.phase == SingularReactorStateSC.PHASE_COMPRESS
                         ? Math.clamp(1.0F - (float) st.phaseTicks / SingularReactorStateSC.COMPRESS_TICKS, 0.05F, 1.0F)
                         : 1.0F;
                 float rHole;
                 if (hasHole) {
-                    // Smooth unified curve (0.06 at mass=0 during drain -> 0.55 at mass=0.55 -> 0.84 at mass=1.0)
+                    // Scales smoothly from 0.06 (end of drain) -> 0.48 (55% auto) -> 0.68 (100% mass)
                     rHole = massF <= 0.001F
                             ? 0.05F
-                            : (0.06F + 0.78F * (float) Math.pow(massF, 0.80D));
+                            : (0.06F + 0.62F * (float) Math.pow(massF, 0.80D));
                 } else {
-                    rHole = 0.12F + 0.40F * compressFrac;
+                    rHole = 0.10F + 0.36F * compressFrac;
                 }
                 float pulse = 1.0F + 0.022F * (float) Math.sin(time * (hasHole ? 0.50F : 0.30F));
-                float rShield = Math.min(1.06F, rHole + 0.22F);
-                // Core intensity (0..1) drives brightness & vividness of the rotating outer cylinder field
-                float coreIntensity = Math.clamp((rHole - 0.06F) / 0.78F, 0.05F, 1.0F);
+                float coreIntensity = Math.clamp((rHole - 0.06F) / 0.62F, 0.05F, 1.0F);
 
-                // 1) Pure pitch-black smooth Event Horizon sphere inside the shield
+                // Two nested gyroscopic Dyson orbit rings strictly inside the spherical shield, scaling with core!
+                float gap = 0.055F + 0.055F * coreIntensity;
+                float rRing1 = rHole + gap;
+                float rRing2 = rRing1 + gap;
+                float rShield = Math.min(1.08F, rRing2 + 0.075F + 0.055F * coreIntensity);
+
+                // 1) Pure pitch-black smooth Event Horizon sphere at the center
                 VertexConsumer holeVc = buffers.getBuffer(RenderType.entitySolid(TEX_HOLE));
                 pose.pushPose();
                 pose.mulPose(Axis.YP.rotationDegrees((time * 1.4F) % 360.0F));
                 drawSmoothSphere(pose, holeVc, rHole * pulse, 14, 24, LightTexture.FULL_BRIGHT, 255);
                 pose.popPose();
 
-                // 2) Translucent spherical Containment Energy Shield matching the stabilizer beams
+                // 2) Two counter-rotating Dyson gyro-orbit rings with textured relief teeth inside the shield!
+                VertexConsumer orbitVc = buffers.getBuffer(RenderType.entitySolid(TEX_ORBIT));
+                float spinMul = st.phase == SingularReactorStateSC.PHASE_PULL ? 2.6F
+                        : st.phase == SingularReactorStateSC.PHASE_DRAIN ? (0.28F + 0.72F * massF)
+                        : (hasHole && massF < SingularReactorStateSC.LIGHT ? 1.85F : 1.0F);
+                renderDysonOrbitRings(pose, orbitVc, rRing1, rRing2, coreIntensity, time, spinMul);
+
+                // 3) Translucent spherical Containment Energy Shield enclosing both the black hole and the 2 rings
                 int shieldAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 105
                         : Math.round(48 + 46 * coreIntensity);
                 int arcAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 180
                         : Math.round(90 + 70 * coreIntensity);
                 renderContainmentShield(pose, haloVc, rShield, time, shieldAlpha, arcAlpha);
 
-                // 3) 16 Confinement Beams (8 upper + 8 lower) terminating cleanly ON the Energy Shield surface!
+                // 4) 16 Confinement Beams (8 upper + 8 lower) terminating cleanly ON the Energy Shield surface!
                 renderStabilizerBeamsToShield(pose, haloVc, time, rShield,
                         st.phase == SingularReactorStateSC.PHASE_PULL ? 225 : Math.round(135 + 70 * coreIntensity));
 
-                // 4) Rotating translucent Cylindrical Energy Field spanning between the upper & lower stabilizer rings!
+                // 5) Rotating translucent Cylindrical Energy Field spanning between the upper & lower stabilizer rings!
                 renderStabilizerCylinderField(pose, fieldVc, time,
                         st.phase == SingularReactorStateSC.PHASE_PULL ? 1.0F : coreIntensity);
             }
@@ -286,6 +299,73 @@ public final class SingularReactorRendererSC {
         }
 
         pose.popPose();
+    }
+
+    /**
+     * Renders two nested metallic Dyson gyro-orbit rings strictly inside the containment shield.
+     * Both rings scale dynamically with the black hole mass and feature micro-textured industrial
+     * structural spires along their outer & inner edges, rotating on crossing tilted axes.
+     */
+    private static void renderDysonOrbitRings(
+            PoseStack pose, VertexConsumer orbitVc,
+            float rInner, float rOuter, float scaleT, float time, float spinMul
+    ) {
+        float thickness = 0.011F + 0.010F * scaleT;
+        float bandHalfH = 0.030F + 0.034F * scaleT;
+
+        // Ring 1 (Inner, steep tilted gyro orbit ~66 deg)
+        pose.pushPose();
+        pose.mulPose(Axis.YP.rotationDegrees((time * 1.45F * spinMul) % 360.0F));
+        pose.mulPose(Axis.XP.rotationDegrees(66.0F));
+        pose.mulPose(Axis.YP.rotationDegrees((time * 3.1F * spinMul) % 360.0F));
+        drawTexturedGyroRing(pose, orbitVc, rInner, thickness, bandHalfH, 32, 1);
+        pose.popPose();
+
+        // Ring 2 (Outer, counter-tilted ~26 deg crossing orbit)
+        pose.pushPose();
+        pose.mulPose(Axis.YP.rotationDegrees((-time * 1.15F * spinMul) % 360.0F));
+        pose.mulPose(Axis.ZP.rotationDegrees(-26.0F));
+        pose.mulPose(Axis.XP.rotationDegrees(14.0F));
+        pose.mulPose(Axis.YP.rotationDegrees((-time * 2.35F * spinMul) % 360.0F));
+        drawTexturedGyroRing(pose, orbitVc, rOuter, thickness * 1.08F, bandHalfH * 1.12F, 32, 2);
+        pose.popPose();
+    }
+
+    private static void drawTexturedGyroRing(
+            PoseStack pose, VertexConsumer vc,
+            float radius, float halfThick, float halfHeight, int segs, int seed
+    ) {
+        float step = 360.0F / segs;
+        float segLen = (float) (2.0D * Math.PI * radius / segs) * 0.56F;
+        for (int s = 0; s < segs; s++) {
+            pose.pushPose();
+            pose.mulPose(Axis.YP.rotationDegrees(s * step));
+            // Core solid metallic band segment
+            drawBox(pose, vc, radius - halfThick, -halfHeight, -segLen,
+                    radius + halfThick, halfHeight, segLen, LightTexture.FULL_BRIGHT, 255);
+
+            // Deterministic jagged Dyson-megastructure spires along outer & inner faces
+            int hCode = (s * 7 + seed * 11) % 5;
+            if (hCode >= 2) {
+                float spireOut = halfThick * (1.2F + 0.65F * (hCode - 1));
+                float spireH = halfHeight * (0.42F + 0.14F * hCode);
+                float spireW = segLen * 0.42F;
+                float yOff = ((s + seed) % 3 - 1) * halfHeight * 0.35F;
+                drawBox(pose, vc, radius + halfThick, yOff - spireH, -spireW,
+                        radius + halfThick + spireOut, yOff + spireH, spireW,
+                        LightTexture.FULL_BRIGHT, 255);
+            }
+            int inCode = (s * 5 + seed * 17) % 4;
+            if (inCode >= 2) {
+                float spireIn = halfThick * (0.85F + 0.45F * (inCode - 1));
+                float spireH = halfHeight * 0.55F;
+                float spireW = segLen * 0.36F;
+                drawBox(pose, vc, radius - halfThick - spireIn, -spireH, -spireW,
+                        radius - halfThick, spireH, spireW,
+                        LightTexture.FULL_BRIGHT, 255);
+            }
+            pose.popPose();
+        }
     }
 
     /**
