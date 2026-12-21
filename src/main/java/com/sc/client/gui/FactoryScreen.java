@@ -812,6 +812,37 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         g.pose().popPose();
     }
 
+    private static final String[] CHEM_MAT_IDS = {
+            "siliconage:halite_ore",
+            "minecraft:coal",
+            "siliconage:dust_lithium",
+            "siliconage:dust_platinum",
+            "siliconage:dust_palladium"
+    };
+    private static final String[] CHEM_MAT_TIPS = {
+            "Для рассола (Щёлочь, Хлор, HCl) и BCl3",
+            "Для синтеза Нефти -> Фоторезиста",
+            "Для электролиза Фтора -> Плавиковой кислоты (HF)",
+            "Катализатор НПЗ (1 пыль = 4 цикла Фоторезиста)",
+            "Альтернативный катализатор НПЗ (1 пыль = 4 цикла)"
+    };
+    private static final String[] ORES_ADV_REAGENT_IDS = {
+            "minecraft:coal",
+            "siliconage:coke",
+            "siliconage:halite_ore",
+            "siliconage:halite_ore",
+            "siliconage:ingot_magnesium",
+            "siliconage:ingot_magnesium"
+    };
+    private static final String[] ORES_ADV_REAGENT_TIPS = {
+            "Уголь или кокс — для стали (домна) и титана",
+            "Кокс или уголь — для стали и восстановления Ti",
+            "Галитовая руда — для рассола и хлора (линия титана)",
+            "Галитовая руда — для рассола и хлора (линия титана)",
+            "Слиток магния — восстановитель для линии титана",
+            "Слиток магния — восстановитель для линии титана"
+    };
+
     private void drawStoreTab(GuiGraphics g, int x, int y, int sx, int sy, int sw, int sh, int rx, int ry) {
         PlantKind pk = menu.getPlantKind();
         if (pk == PlantKind.ELECTRONICS) {
@@ -841,6 +872,13 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         for (int i = 0; i < FactoryMenu.INPUT_COUNT; i++) {
             var sl = menu.getSlot(FactoryMenu.INPUT_START + i);
             GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+            if (chem && !sl.hasItem() && i < CHEM_MAT_IDS.length) {
+                ItemStack ghost = itemById(CHEM_MAT_IDS[i]);
+                drawHoloGhostItem(g, ghost, x + sl.x, y + sl.y);
+                if (GuiBigSC.isOver(sl.x, sl.y, 16, 16, rx, ry)) {
+                    setHover(ghost.getHoverName().getString(), CHEM_MAT_TIPS[i]);
+                }
+            }
         }
         for (int i = 0; i < FactoryMenu.OUTPUT_COUNT; i++) {
             var sl = menu.getSlot(FactoryMenu.OUTPUT_START + i);
@@ -852,6 +890,13 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             for (int i = 0; i < FactoryMenu.REAGENT_COUNT; i++) {
                 var sl = menu.getSlot(FactoryMenu.REAGENT_START + i);
                 GuiHoloSC.slot(g, x + sl.x, y + sl.y, sl.hasItem());
+                if (!sl.hasItem() && i < ORES_ADV_REAGENT_IDS.length) {
+                    ItemStack ghost = itemById(ORES_ADV_REAGENT_IDS[i]);
+                    drawHoloGhostItem(g, ghost, x + sl.x, y + sl.y);
+                    if (GuiBigSC.isOver(sl.x, sl.y, 16, 16, rx, ry)) {
+                        setHover(ghost.getHoverName().getString(), ORES_ADV_REAGENT_TIPS[i]);
+                    }
+                }
             }
             for (int row = 0; row < 3; row++) {
                 int ly = y + FactoryMenu.STORE_REAGENT_Y + row * 18 + 4;
