@@ -26,7 +26,7 @@ public enum ArmorChipKind {
     SENSOR(SlotBind.HELMET, 1, "krypton", null, 30, 1, true,
             "Ночное зрение", "Night Vision Sensor Chip", "Ночное зрение без бликов (Kr)"),
     UTILITY(SlotBind.CHESTPLATE, 2, null, null, 20, 1, true,
-            "Магнит и питание", "Magnet & Utility Chip", "Притягивание лута (8 бл.) и автокормление"),
+            "Магнит и автопитание", "Magnet & Auto-Feed Chip", "Притягивание лута (8 бл.) и автокормление за EU"),
 
     // --- Helmet chips ---
     SEARCHLIGHT(SlotBind.HELMET, 2, "krypton", null, 20, 1, true,
