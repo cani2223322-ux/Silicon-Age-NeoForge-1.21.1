@@ -247,7 +247,7 @@ public final class EnergyShieldSC {
             return switch (type) {
                 case NANO -> 0x38D4F0;
                 case QUANTUM -> 0x5EC8FF;
-                case EXO -> 0x44E68A;
+                case EXO -> 0xD868FF;
                 case SINGULAR -> 0xCC5EFF;
             };
         }
