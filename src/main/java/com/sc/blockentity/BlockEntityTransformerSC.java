@@ -401,6 +401,20 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
         return isStepUp() ? role == ROLE_HIGH : role == ROLE_LOW;
     }
 
+    public boolean tripBreakerOnOvervoltage(Tier packetTier) {
+        if (!breakerEnabled || packetTier == null) {
+            return false;
+        }
+        this.powerOn = false;
+        this.breakerTripped = true;
+        this.trippedTierOrd = packetTier.ordinal();
+        if (level instanceof ServerLevel sl) {
+            EnergyNetSC.instance().invalidate(sl);
+        }
+        markDirtyAndSync();
+        return true;
+    }
+
     @Override
     public long receiveEnergy(
             @Nullable Direction from, int voltage, long amount, boolean simulate
@@ -418,13 +432,7 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
         // Circuit breaker protection: trip power OFF instead of exploding on overvoltage!
         if (!acceptsAnyVoltage() && inputTier().excessTiersOf(packetTier) > 0 && breakerEnabled) {
             if (!simulate) {
-                this.powerOn = false;
-                this.breakerTripped = true;
-                this.trippedTierOrd = packetTier.ordinal();
-                if (level instanceof ServerLevel sl) {
-                    EnergyNetSC.instance().invalidate(sl);
-                }
-                markDirtyAndSync();
+                tripBreakerOnOvervoltage(packetTier);
             }
             return 0L;
         }

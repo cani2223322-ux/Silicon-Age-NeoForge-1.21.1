@@ -64,9 +64,6 @@ public final class TransformerModelSC extends BakedModelWrapper<BakedModel> {
             @NotNull BlockState state,
             @NotNull ModelData modelData
     ) {
-        if (modelData.has(BlockEntityTransformerSC.PROP_SIDE_MASK)) {
-            return modelData;
-        }
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof BlockEntityTransformerSC tr) {
             return tr.getModelData();

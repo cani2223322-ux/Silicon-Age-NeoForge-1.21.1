@@ -22,10 +22,12 @@ import com.sc.machine.MachineType;
 import com.sc.machine.PlantKind;
 import com.sc.machine.PlantPartKind;
 import com.sc.machine.UpgradeType;
+import com.sc.menu.TransformerMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -457,11 +459,91 @@ public final class TransformerUpgradesGameTestsSC {
             return;
         }
 
-        // With breaker disabled, HV overvoltage MUST explode the transformer
-        tr.setBreakerEnabled(false);
-        tr.receiveEnergy(Direction.NORTH, Tier.HV.getVoltage(), 512L, false);
-        if (!tr.isRemoved()) {
-            h.fail("Transformer with circuit breaker DISABLED should explode on HV overvoltage!");
+        // Live cable overvoltage test: HV Storage (facing SOUTH) -> Singular cable -> LV-MV Transformer with breaker ON
+        BlockPos cablePos = pos.north();
+        BlockPos srcPos = cablePos.north();
+        h.setBlock(cablePos, SCContent2.EXTRA_CABLES.get(com.sc.energy.CableType.SINGULAR).get());
+        h.setBlock(srcPos, SCContent2.ENERGY_STORAGES.get(Tier.HV).get().defaultBlockState()
+                .setValue(com.sc.block.BlockEnergyStorageSC.FACING, Direction.SOUTH));
+        BlockEntityEnergyStorageSC hvSrc = h.getBlockEntity(srcPos);
+        if (hvSrc == null) {
+            h.fail("HV Storage missing");
+            return;
+        }
+        hvSrc.setPowerOn(true);
+        hvSrc.receiveEnergy(Direction.UP, Tier.HV.getVoltage(), 4096L, false);
+
+        h.runAfterDelay(10, () -> {
+            if (tr.isRemoved() || !tr.isBreakerTripped() || tr.isPowerOn()) {
+                h.fail("Live HV cable did not safely trip breaker: removed=" + tr.isRemoved()
+                        + " tripped=" + tr.isBreakerTripped() + " on=" + tr.isPowerOn());
+                return;
+            }
+            // Remove HV source before testing breaker-disabled direct overvoltage explosion
+            h.setBlock(srcPos, Blocks.AIR);
+            h.setBlock(cablePos, Blocks.AIR);
+            tr.setPowerOn(true);
+            tr.setBreakerEnabled(false);
+            tr.receiveEnergy(Direction.NORTH, Tier.HV.getVoltage(), 512L, false);
+            if (!tr.isRemoved()) {
+                h.fail("Transformer with circuit breaker DISABLED should explode on HV overvoltage!");
+                return;
+            }
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void transformerPersistsSidesAndSyncsMenuOnReopen(GameTestHelper h) {
+        BlockPos pos = new BlockPos(2, 2, 2);
+        // HV <-> MV transformer (lowTier = MV, highTier = HV)
+        h.setBlock(pos, SCContent2.TRANSFORMERS.get(Tier.MV).get().defaultBlockState()
+                .setValue(BlockTransformerSC.FACING, Direction.EAST)
+                .setValue(BlockTransformerSC.STEP_UP, false));
+        BlockEntityTransformerSC tr = h.getBlockEntity(pos);
+        if (tr == null) {
+            h.fail("HV-MV Transformer BE missing");
+            return;
+        }
+
+        // Customize 6 faces, amperage, breaker, redstone mode 3
+        tr.setSideRole(Direction.UP, BlockEntityTransformerSC.ROLE_HIGH);
+        tr.setSideRole(Direction.WEST, BlockEntityTransformerSC.ROLE_OFF);
+        tr.setSideRole(Direction.EAST, BlockEntityTransformerSC.ROLE_LOW);
+        tr.setAmpLimit(BlockEntityTransformerSC.AMP_2);
+        tr.setRedstoneMode(BlockEntityTransformerSC.REDSTONE_FLIP_MODE);
+
+        // Verify client sync tag (getUpdateTag -> handleUpdateTag) preserves everything
+        var reg = h.getLevel().registryAccess();
+        CompoundTag syncTag = tr.getUpdateTag(reg);
+        BlockEntityTransformerSC copy = new BlockEntityTransformerSC(
+                SCContent2.TRANSFORMER_BE.get(), h.absolutePos(pos), tr.getBlockState()
+        );
+        copy.handleUpdateTag(syncTag, reg);
+        if (copy.getSideRole(Direction.UP) != BlockEntityTransformerSC.ROLE_HIGH
+                || copy.getSideRole(Direction.WEST) != BlockEntityTransformerSC.ROLE_OFF
+                || copy.getSideRole(Direction.EAST) != BlockEntityTransformerSC.ROLE_LOW
+                || copy.getAmpLimit() != BlockEntityTransformerSC.AMP_2
+                || copy.getRedstoneMode() != BlockEntityTransformerSC.REDSTONE_FLIP_MODE) {
+            h.fail("UpdateTag round-trip lost transformer face roles or settings!");
+            return;
+        }
+
+        // Verify opening a brand-new TransformerMenu immediately shows HV <-> MV and saved sides
+        var mockPlayer = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        TransformerMenu menu = new TransformerMenu(
+                SCContent2.TRANSFORMER_MENU.get(), 1, mockPlayer.getInventory(), tr
+        );
+        if (menu.getSyncedLowTier() != Tier.MV || menu.getSyncedHighTier() != Tier.HV) {
+            h.fail("Reopened TransformerMenu showed wrong tier: " + menu.getSyncedHighTier() + " <-> " + menu.getSyncedLowTier());
+            return;
+        }
+        if (menu.getSyncedSideRole(Direction.UP) != BlockEntityTransformerSC.ROLE_HIGH
+                || menu.getSyncedSideRole(Direction.WEST) != BlockEntityTransformerSC.ROLE_OFF
+                || menu.getSyncedSideRole(Direction.EAST) != BlockEntityTransformerSC.ROLE_LOW
+                || menu.getSyncedAmpLimit() != BlockEntityTransformerSC.AMP_2
+                || !menu.isSyncedPowerOn()) {
+            h.fail("Reopened TransformerMenu did not preserve saved side roles or settings!");
             return;
         }
 

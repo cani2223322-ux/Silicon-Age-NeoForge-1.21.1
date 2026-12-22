@@ -413,6 +413,13 @@ public final class EnergyNetSC {
 
         receiver.onOvervoltage(packetTier);
 
+        // Transformer Circuit Breaker: safely trip power OFF instead of exploding on live cable overvoltage!
+        if (receiver instanceof com.sc.blockentity.BlockEntityTransformerSC tr
+                && tr.tripBreakerOnOvervoltage(packetTier)) {
+            invalidate(level);
+            return true;
+        }
+
         if (level.hasChunkAt(pos)) {
             ExplosionLogic.checkOvervoltageAndExplode(
                     level, pos, level.getBlockEntity(pos),
