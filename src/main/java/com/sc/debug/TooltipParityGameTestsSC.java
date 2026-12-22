@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sc.SiliconAgeMod;
+import com.sc.compat.SCGeneratorRecipeInfo;
 import com.sc.util.SCTooltipProviderSC;
 import com.sc.util.TooltipSC;
 import java.io.InputStream;
@@ -116,6 +117,46 @@ public final class TooltipParityGameTestsSC {
                 msg = msg.substring(0, 750) + "...";
             }
             h.fail(msg);
+            return;
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void generatorJeiEmiCardsHaveCleanRussianTelemetry(GameTestHelper h) {
+        Map<String, String> ru = loadRuLang();
+        if (ru.isEmpty()) {
+            h.fail("Failed to load /assets/siliconage/lang/ru_ru.json");
+            return;
+        }
+        List<String> failures = new ArrayList<>();
+        TooltipSC.setTestLookup(ru::get);
+        try {
+            List<SCGeneratorRecipeInfo> cards = SCGeneratorRecipeInfo.buildAll();
+            if (cards.size() < 20) {
+                failures.add("Expected >= 20 generator recipe cards, got " + cards.size());
+            }
+            for (SCGeneratorRecipeInfo c : cards) {
+                if (c.generatorStack().isEmpty()) {
+                    failures.add(c.idSuffix() + ": empty generator stack");
+                }
+                for (String s : List.of(c.line1(), c.line2())) {
+                    if (s == null || s.isBlank()) {
+                        failures.add(c.idSuffix() + ": blank telemetry line");
+                    } else {
+                        if (s.contains("sc.nei.")) failures.add(c.idSuffix() + ": raw key " + s);
+                        if (UNRESOLVED_FMT.matcher(s).find()) failures.add(c.idSuffix() + ": unresolved fmt " + s);
+                        if (s.indexOf('\u00D7') >= 0) failures.add(c.idSuffix() + ": U+00D7 in " + s);
+                        if (s.indexOf('\u00AB') >= 0 || s.indexOf('\u00BB') >= 0) failures.add(c.idSuffix() + ": guillemet in " + s);
+                    }
+                }
+            }
+        } finally {
+            TooltipSC.setTestLookup(null);
+        }
+        if (!failures.isEmpty()) {
+            String msg = String.join(" | ", failures);
+            h.fail(msg.length() > 700 ? msg.substring(0, 700) : msg);
             return;
         }
         h.succeed();

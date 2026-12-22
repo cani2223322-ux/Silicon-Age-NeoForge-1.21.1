@@ -9,6 +9,7 @@ import com.sc.blockentity.BlockEntityPipeSC;
 import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity;
 import com.sc.capability.SCCapabilities;
 import com.sc.energy.CableType;
+import com.sc.energy.GeneratorType;
 import com.sc.energy.IEnergyHandlerSC;
 import com.sc.init.SCContent0;
 import com.sc.init.SCContent4;
@@ -49,6 +50,14 @@ public final class SCCompatInspector {
         }
         var holder = SCContent4.EXTRA_MACHINES.get(type);
         return holder != null ? holder.get() : SCContent0.CRUSHER.get();
+    }
+
+    public static Block blockForGenerator(GeneratorType type) {
+        if (type == GeneratorType.SOLID_FUEL) {
+            return SCContent0.SOLID_FUEL_GENERATOR.get();
+        }
+        var holder = SCContent4.EXTRA_GENERATORS.get(type);
+        return holder != null ? holder.get() : SCContent0.SOLID_FUEL_GENERATOR.get();
     }
 
     public static List<Block> plantControllersFor(MachineType type) {
