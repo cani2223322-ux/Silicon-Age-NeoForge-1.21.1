@@ -76,7 +76,33 @@ public enum ArmorChipKind {
     GRAV_STRIKE(SlotBind.BOOTS, 4, null, null, 800, 2, true,
             "Грави-удар", "Gravitational Strike Chip", "Ударная волна по мобам при приземлении"),
     VOID_RESCUE(SlotBind.BOOTS, 4, "singular_matter", null, 5000, 1, true,
-            "Спасение из пустоты", "Void Rescue Chip", "Возврат из пустоты и плавное парение (СМ)");
+            "Спасение из пустоты", "Void Rescue Chip", "Возврат из пустоты и плавное парение (СМ)"),
+
+    // --- Full Energy Shield & 1.7.10 Exo/Singular Chips (appended to preserve legacy NBT ordinals) ---
+    FULL_ENERGY_SHIELD(SlotBind.CHESTPLATE, 3, "liquid_helium", null, 1000, 2, true,
+            "Полный энергощит", "Full Energy Shield Chip",
+            "При полном комплекте Экзо/Синг. блокирует 100% любого урона (кроме пустоты) за 1000 EU/ед."),
+    BOOSTER(SlotBind.CHESTPLATE, 2, "hydrogen", null, 80, 2, true,
+            "Форсаж двигателя", "Engine Booster Chip",
+            "Ускоряет полёт x2, усиливает рывок (+40%) и смягчает посадку на водороде (H2)"),
+    ANNIHILATION(SlotBind.CHESTPLATE, 3, "liquid_helium", null, 0, 40, true,
+            "Импульс аннигиляции", "Annihilation Pulse Chip",
+            "По бинду: сжигает 95% энергии костюма, уничтожая врагов в 7 бл. (100 урона боссам)"),
+    HEAT_VENT(SlotBind.CHESTPLATE, 4, "liquid_helium", null, 2000, 0, true,
+            "Аварийный сброс тепла", "Emergency Heat Vent Chip",
+            "При 100% перегреве автоматически отбрасывает врагов и мгновенно сбрасывает 50% нагрева"),
+    TIME_SLOW(SlotBind.CHESTPLATE, 4, "singular_matter", null, 15000, 12, true,
+            "Замедление времени", "Time Dilation Chip",
+            "По бинду: на 6 с замедляет всех врагов и снаряды в радиусе 16 блоков (СМ)"),
+    GRAV_DOME(SlotBind.CHESTPLATE, 4, "liquid_helium", null, 10000, 8, true,
+            "Гравитационный купол", "Gravitational Dome Chip",
+            "По бинду: на 8 с создаёт купол радиусом 5 бл., отталкивающий врагов и снаряды (He)"),
+    THERMAL_VISION(SlotBind.HELMET, 3, "krypton", null, 50, 2, true,
+            "Тепловизор", "Thermal Vision Chip",
+            "Подсвечивает всех живых существ и игроков сквозь стены в радиусе 32 бл. (Kr)"),
+    GRAV_WELL(SlotBind.CHESTPLATE, 4, "singular_matter", null, 20000, 15, true,
+            "Грави-сингулярность", "Gravity Well Chip",
+            "По бинду: стягивает врагов в точку перед игроком и наносит гравитационный взрыв (СМ)");
 
     public enum SlotBind {
         ANY("Любая деталь"),

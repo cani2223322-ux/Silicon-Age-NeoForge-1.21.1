@@ -6,8 +6,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.sc.equipment.ArmorChipKind;
-import com.sc.item.EnergyArmorAndPasteSC;
+import com.sc.equipment.ToolChipKind;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.item.ToolModulesSC;
 import com.sc.network.SCNetwork;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,22 +29,22 @@ import net.neoforged.fml.loading.FMLPaths;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * 1.7.10-canonical per-function armor keybind system for NeoForge 1.21.1:
- * - Bind any keyboard key (with optional Ctrl / Shift / Alt) or middle/side mouse button
- *   to ANY toggleable armor chip (Night Vision, Flight, Magnet, Dash, Searchlight, etc.),
- *   Energy Core mode cycle, or Power Mode cycle — directly inside the [K] Armor Console!
- * - Saved persistently to config/siliconage_armorkeys.json.
+ * 1.7.10-canonical per-function armor & tool keybind system for NeoForge 1.21.1:
+ * - Bind any keyboard key (+ Ctrl / Shift / Alt) or middle/side mouse button (M3-M5)
+ *   to ANY armor chip, active armor skill (Dash, Annihilation, Time Slow, Grav Dome, Grav Well),
+ *   tool/blade/weapon/EMP chip or action, or mode cycle directly inside [K]!
+ * - Persisted in config/siliconage_armorkeys.json.
  */
 public final class ArmorKeyBindsSC {
 
     public static final int CTRL = 1;
     public static final int SHIFT = 2;
     public static final int ALT = 4;
-    /** Mouse buttons >= 2 (middle/side) are stored as MOUSE_BASE + button (negative). */
     public static final int MOUSE_BASE = -100;
 
     public static final String BIND_CORE_CYCLE = "mode_core_cycle";
     public static final String BIND_POWER_CYCLE = "mode_power_cycle";
+    public static final String BIND_TOOL_MODE = "mode_tool_cycle";
 
     private static final EquipmentSlot[] EQS = {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
@@ -58,6 +59,10 @@ public final class ArmorKeyBindsSC {
 
     public static String keyForChip(ArmorChipKind chip) {
         return "chip_" + chip.slug();
+    }
+
+    public static String keyForToolChip(ToolChipKind chip) {
+        return "tool_" + chip.slug();
     }
 
     private static Path configPath() {
@@ -188,11 +193,24 @@ public final class ArmorKeyBindsSC {
     public static String displayNameOf(String bindId) {
         if (BIND_CORE_CYCLE.equals(bindId)) return "Режим энергоядра";
         if (BIND_POWER_CYCLE.equals(bindId)) return "Режим мощности";
+        if (BIND_TOOL_MODE.equals(bindId)) return "Режим инструмента";
         if (bindId != null && bindId.startsWith("chip_")) {
             ArmorChipKind k = ArmorChipKind.bySlug(bindId.substring(5));
             if (k != null) return k.ruName();
         }
+        if (bindId != null && bindId.startsWith("tool_")) {
+            ToolChipKind k = ToolChipKind.bySlug(bindId.substring(5));
+            if (k != null) return k.ruName();
+        }
         return bindId;
+    }
+
+    public static boolean isInstantSkill(ArmorChipKind chip) {
+        return chip == ArmorChipKind.DASH
+                || chip == ArmorChipKind.ANNIHILATION
+                || chip == ArmorChipKind.TIME_SLOW
+                || chip == ArmorChipKind.GRAV_DOME
+                || chip == ArmorChipKind.GRAV_WELL;
     }
 
     private static boolean isDown(long win, int[] b) {
@@ -202,7 +220,6 @@ public final class ArmorKeyBindsSC {
         if (!pressed) return false;
         int held = modifiersDown();
         if ((held & b[1]) != b[1]) return false;
-        // Exact 1.7.10 specificity rule: Ctrl+F beats plain F when Ctrl is held
         for (int[] o : BINDS.values()) {
             if (o != b && o[0] == b[0] && (held & o[1]) == o[1]
                     && (o[1] & b[1]) == b[1] && o[1] != b[1]) {
@@ -212,7 +229,6 @@ public final class ArmorKeyBindsSC {
         return true;
     }
 
-    /** Called every client tick when no screen is open. */
     public static void tick(Minecraft mc) {
         ensureLoaded();
         if (BINDS.isEmpty()) return;
@@ -254,13 +270,37 @@ public final class ArmorKeyBindsSC {
             }
             return;
         }
+        if (BIND_TOOL_MODE.equals(id)) {
+            int handIdx = ToolModulesSC.isModularEquipment(p.getMainHandItem()) ? 0
+                    : ToolModulesSC.isModularEquipment(p.getOffhandItem()) ? 1 : -1;
+            if (handIdx >= 0) {
+                SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_TOOL_MODE, handIdx, 0);
+            }
+            return;
+        }
+        if (id.startsWith("tool_")) {
+            ToolChipKind tc = ToolChipKind.bySlug(id.substring(5));
+            if (tc == null) return;
+            int handIdx = ToolModulesSC.hasChip(p.getMainHandItem(), tc) ? 0
+                    : ToolModulesSC.hasChip(p.getOffhandItem(), tc) ? 1 : -1;
+            if (handIdx < 0) return;
+            ItemStack held = handIdx == 0 ? p.getMainHandItem() : p.getOffhandItem();
+            if (tc.isAction()) {
+                SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_TOOL_TRIGGER, handIdx, tc.ordinal());
+            } else if (tc.toggleable()) {
+                boolean wasOff = ToolModulesSC.isChipDisabled(held, tc);
+                SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_TOOL_TOGGLE, handIdx, tc.ordinal());
+                p.displayClientMessage(Component.literal(tc.ruName() + ": " + (wasOff ? "ВКЛ" : "ВЫКЛ"))
+                        .withStyle(wasOff ? ChatFormatting.GREEN : ChatFormatting.GRAY), true);
+            }
+            return;
+        }
         if (!id.startsWith("chip_")) return;
         ArmorChipKind chip = ArmorChipKind.bySlug(id.substring(5));
         if (chip == null || !chip.toggleable()) return;
 
-        // DASH fires immediately instead of toggling passive state
-        if (chip == ArmorChipKind.DASH) {
-            SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_DASH, 2, 0);
+        if (isInstantSkill(chip)) {
+            SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_SKILL, 1, chip.ordinal());
             return;
         }
 

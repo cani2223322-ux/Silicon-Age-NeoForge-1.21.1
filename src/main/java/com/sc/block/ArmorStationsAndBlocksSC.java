@@ -9,12 +9,20 @@ import com.sc.equipment.ArmorCoreKind;
 import com.sc.equipment.ArmorSuit;
 import com.sc.equipment.BladeType;
 import com.sc.equipment.DrillType;
+import com.sc.equipment.EmpModuleKind;
 import com.sc.equipment.SawType;
 import com.sc.equipment.SingularScheme;
+import com.sc.equipment.ToolChipKind;
 import com.sc.init.SCContent7;
+import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
+import com.sc.item.EmpEquipmentSC.ItemEmpModuleSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemArmorChipSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemArmorCoreSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
+import com.sc.item.PoweredMiningToolsSC.ItemSawSC;
+import com.sc.item.ToolModulesSC;
+import com.sc.item.ToolModulesSC.ItemToolChipSC;
 import com.sc.machine.UpgradeType;
 import com.sc.menu.Phase7MenusSC;
 import java.util.Arrays;
@@ -192,6 +200,16 @@ public final class ArmorStationsAndBlocksSC {
         }
     }
 
+    /** Equipment slot indices inside StationBE.items: 0..3 armor, 6 combat/blade/EMP, 7 drill, 8 saw/tool. */
+    public static final int SLOT_COMBAT = 6;
+    public static final int SLOT_DRILL = 7;
+    public static final int SLOT_SAW = 8;
+    public static final int[] EQUIP_SLOTS = {0, 1, 2, 3, SLOT_COMBAT, SLOT_DRILL, SLOT_SAW};
+
+    public static boolean isEquipmentSlotIndex(int idx) {
+        return (idx >= 0 && idx < 4) || idx == SLOT_COMBAT || idx == SLOT_DRILL || idx == SLOT_SAW;
+    }
+
     public abstract static class StationBE extends BlockEntityEnergyBase implements IFluidHandler {
         final List<String> names;
         final int[] gases;
@@ -206,21 +224,24 @@ public final class ArmorStationsAndBlocksSC {
             this.capacity = capacity;
             this.gases = new int[names.size()];
             this.items = new ItemStackHandler(slots) {
-                @Override public int getSlotLimit(int i) { return i < 4 ? 1 : 64; }
+                @Override public int getSlotLimit(int i) { return isEquipmentSlotIndex(i) ? 1 : 64; }
 
                 @Override public boolean isItemValid(int i, ItemStack stack) {
                     if (i < 4) return !locked() && isArmorSlotValid(stack);
                     if (i == 4) return isModuleSlotValid(stack);
                     if (i == 5) return FluidUtil.getFluidHandler(stack).isPresent();
+                    if (i == SLOT_COMBAT) return !locked() && isCombatSlotValid(stack);
+                    if (i == SLOT_DRILL) return !locked() && isDrillSlotValid(stack);
+                    if (i == SLOT_SAW) return !locked() && isSawSlotValid(stack);
                     return true;
                 }
 
                 @Override public ItemStack extractItem(int i, int n, boolean sim) {
-                    return i < 4 && locked() ? ItemStack.EMPTY : super.extractItem(i, n, sim);
+                    return isEquipmentSlotIndex(i) && locked() ? ItemStack.EMPTY : super.extractItem(i, n, sim);
                 }
 
                 @Override public void setStackInSlot(int i, ItemStack stack) {
-                    if (loading || i >= 4 || !locked()) super.setStackInSlot(i, stack);
+                    if (loading || !isEquipmentSlotIndex(i) || !locked()) super.setStackInSlot(i, stack);
                 }
 
                 @Override protected void onContentsChanged(int i) { if (!loading) setChanged(); }
@@ -230,6 +251,22 @@ public final class ArmorStationsAndBlocksSC {
         protected abstract boolean isArmorSlotValid(ItemStack stack);
         protected abstract boolean isModuleSlotValid(ItemStack stack);
         protected abstract boolean canServiceArmor(ArmorSuit suit);
+        protected abstract boolean canServiceTool(ItemStack stack);
+
+        protected boolean isCombatSlotValid(ItemStack stack) {
+            return ToolModulesSC.isCombatSlotItem(stack) && canServiceTool(stack);
+        }
+
+        protected boolean isDrillSlotValid(ItemStack stack) {
+            return stack.getItem() instanceof ItemDrillSC && canServiceTool(stack);
+        }
+
+        protected boolean isSawSlotValid(ItemStack stack) {
+            if (stack.getItem() instanceof ItemSawSC) return canServiceTool(stack);
+            return stack.getItem() instanceof IEnergyItemSC
+                    && !(stack.getItem() instanceof ItemEnergyArmorSC)
+                    && canServiceTool(stack);
+        }
 
         boolean locked() { return false; }
 
@@ -342,15 +379,15 @@ public final class ArmorStationsAndBlocksSC {
 
         // ---- Shared Modular Operations (Install/Eject Chip, Install/Eject Core, Remove All, Charge All) ----
 
-        public boolean installModuleIntoSlot(int armorSlot) {
+        public boolean installModuleIntoSlot(int targetSlot) {
             if (locked()) return false;
             ItemStack mod = items.getStackInSlot(4);
             if (mod.isEmpty()) return false;
 
             if (mod.getItem() instanceof ItemArmorCoreSC coreItem) {
                 ArmorCoreKind core = coreItem.getKind();
-                int[] order = armorSlot >= 0 && armorSlot < 4
-                        ? new int[]{armorSlot, 0, 1, 2, 3}
+                int[] order = targetSlot >= 0 && targetSlot < 4
+                        ? new int[]{targetSlot, 0, 1, 2, 3}
                         : new int[]{0, 1, 2, 3};
                 for (int idx : order) {
                     ItemStack target = items.getStackInSlot(idx);
@@ -367,8 +404,8 @@ public final class ArmorStationsAndBlocksSC {
 
             if (mod.getItem() instanceof ItemArmorChipSC chipItem) {
                 ArmorChipKind chip = chipItem.getKind();
-                int[] order = armorSlot >= 0 && armorSlot < 4
-                        ? new int[]{armorSlot, 0, 1, 2, 3}
+                int[] order = targetSlot >= 0 && targetSlot < 4
+                        ? new int[]{targetSlot, 0, 1, 2, 3}
                         : new int[]{0, 1, 2, 3};
                 for (int idx : order) {
                     ItemStack target = items.getStackInSlot(idx);
@@ -380,8 +417,64 @@ public final class ArmorStationsAndBlocksSC {
                         return true;
                     }
                 }
+                return false;
+            }
+
+            if (mod.getItem() instanceof ItemToolChipSC toolChipItem) {
+                ToolChipKind chip = toolChipItem.getKind();
+                int[] order = isEquipmentSlotIndex(targetSlot)
+                        ? new int[]{targetSlot, SLOT_COMBAT, SLOT_DRILL, SLOT_SAW, 0, 1, 2, 3}
+                        : new int[]{SLOT_COMBAT, SLOT_DRILL, SLOT_SAW, 0, 1, 2, 3};
+                for (int idx : order) {
+                    ItemStack target = items.getStackInSlot(idx);
+                    if (ToolModulesSC.isModularEquipment(target)
+                            && canServiceTool(target)
+                            && ToolModulesSC.installChip(target, chip)) {
+                        mod.shrink(1);
+                        setChanged();
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            if (mod.getItem() instanceof ItemEmpModuleSC empModItem) {
+                EmpModuleKind kind = empModItem.getKind();
+                int[] order = isEquipmentSlotIndex(targetSlot)
+                        ? new int[]{targetSlot, SLOT_COMBAT, SLOT_SAW, 0, 1, 2, 3}
+                        : new int[]{SLOT_COMBAT, SLOT_SAW, 0, 1, 2, 3};
+                for (int idx : order) {
+                    ItemStack target = items.getStackInSlot(idx);
+                    if (target.getItem() instanceof ItemEmpGunSC gun
+                            && canServiceTool(target)
+                            && gun.installModule(target, kind)) {
+                        mod.shrink(1);
+                        setChanged();
+                        return true;
+                    }
+                }
             }
             return false;
+        }
+
+        public boolean ejectToolChipFromSlot(int slotIdx, ToolChipKind chip, Player receiver) {
+            if (locked() || !isEquipmentSlotIndex(slotIdx) || chip == null) return false;
+            ItemStack target = items.getStackInSlot(slotIdx);
+            if (!ToolModulesSC.isModularEquipment(target) || !canServiceTool(target)) return false;
+            if (!ToolModulesSC.removeChip(target, chip)) return false;
+            giveItem(new ItemStack(SCContent7.toolChip(chip).get()), receiver);
+            setChanged();
+            return true;
+        }
+
+        public boolean ejectEmpModuleFromSlot(int slotIdx, EmpModuleKind kind, Player receiver) {
+            if (locked() || !isEquipmentSlotIndex(slotIdx) || kind == null) return false;
+            ItemStack target = items.getStackInSlot(slotIdx);
+            if (!(target.getItem() instanceof ItemEmpGunSC gun) || !canServiceTool(target)) return false;
+            if (!gun.removeModule(target, kind)) return false;
+            giveItem(new ItemStack(SCContent7.empModule(kind).get()), receiver);
+            setChanged();
+            return true;
         }
 
         public boolean ejectChipFromSlot(int armorSlot, ArmorChipKind chip, Player receiver) {
@@ -396,19 +489,36 @@ public final class ArmorStationsAndBlocksSC {
             return true;
         }
 
-        public boolean removeAllChipsFromSlot(int armorSlot, Player receiver) {
-            if (locked() || armorSlot < 0 || armorSlot >= 4) return false;
-            ItemStack target = items.getStackInSlot(armorSlot);
-            if (!(target.getItem() instanceof ItemEnergyArmorSC a) || !canServiceArmor(a.getSuit())) return false;
-            Map<String, Integer> returned = new LinkedHashMap<>();
-            List<ArmorChipKind> removed = ItemEnergyArmorSC.removeAllChips(target, returned);
-            if (removed.isEmpty()) return false;
-            returnGasesToBuffer(returned);
-            for (ArmorChipKind c : removed) {
-                giveItem(new ItemStack(SCContent7.chip(c).get()), receiver);
+        public boolean removeAllChipsFromSlot(int slotIdx, Player receiver) {
+            if (locked() || !isEquipmentSlotIndex(slotIdx)) return false;
+            ItemStack target = items.getStackInSlot(slotIdx);
+            if (target.getItem() instanceof ItemEnergyArmorSC a && canServiceArmor(a.getSuit())) {
+                Map<String, Integer> returned = new LinkedHashMap<>();
+                List<ArmorChipKind> removed = ItemEnergyArmorSC.removeAllChips(target, returned);
+                if (removed.isEmpty()) return false;
+                returnGasesToBuffer(returned);
+                for (ArmorChipKind c : removed) {
+                    giveItem(new ItemStack(SCContent7.chip(c).get()), receiver);
+                }
+                setChanged();
+                return true;
             }
-            setChanged();
-            return true;
+            if (ToolModulesSC.isModularEquipment(target) && canServiceTool(target)) {
+                boolean any = false;
+                for (ToolChipKind c : ToolModulesSC.removeAllChips(target)) {
+                    giveItem(new ItemStack(SCContent7.toolChip(c).get()), receiver);
+                    any = true;
+                }
+                if (target.getItem() instanceof ItemEmpGunSC gun) {
+                    for (EmpModuleKind m : gun.removeAllModules(target)) {
+                        giveItem(new ItemStack(SCContent7.empModule(m).get()), receiver);
+                        any = true;
+                    }
+                }
+                if (any) setChanged();
+                return any;
+            }
+            return false;
         }
 
         public boolean ejectCoreFromSlot(int armorSlot, Player receiver) {
@@ -437,7 +547,7 @@ public final class ArmorStationsAndBlocksSC {
             if (!isEffectivePowerOn() || locked()) return false;
             boolean changed = false;
             long burst = Math.min(getMaxEnergyStored() / 2L, energyStored);
-            for (int i = 0; i < 4; i++) {
+            for (int i : EQUIP_SLOTS) {
                 ItemStack s = items.getStackInSlot(i);
                 if (s.getItem() instanceof ItemEnergyArmorSC a && !canServiceArmor(a.getSuit())) continue;
                 if (s.getItem() instanceof IEnergyItemSC item && burst > 0) {
@@ -561,24 +671,29 @@ public final class ArmorStationsAndBlocksSC {
      */
     public static class ArmorStationBlockEntity extends StationBE {
         public ArmorStationBlockEntity(BlockPos p, BlockState s) {
-            super(SCContent7.ARMOR_STATION_BE.get(), p, s, Tier.MV, 6, SUIT_GASES, 16000);
+            super(SCContent7.ARMOR_STATION_BE.get(), p, s, Tier.MV, 9, SUIT_GASES, 16000);
         }
 
         @Override protected boolean isArmorSlotValid(ItemStack stack) {
             if (stack.getItem() instanceof ItemEnergyArmorSC a) {
                 return canServiceArmor(a.getSuit());
             }
-            return stack.getItem() instanceof IEnergyItemSC;
+            return stack.getItem() instanceof IEnergyItemSC && canServiceTool(stack);
         }
 
         @Override protected boolean isModuleSlotValid(ItemStack stack) {
             if (stack.getItem() instanceof ItemArmorChipSC c) return c.getKind().tier() <= 2;
             if (stack.getItem() instanceof ItemArmorCoreSC c) return c.getKind().tier() <= 2;
-            return false;
+            if (stack.getItem() instanceof ItemToolChipSC c) return c.getKind().tier() <= 2;
+            return stack.getItem() instanceof ItemEmpModuleSC;
         }
 
         @Override protected boolean canServiceArmor(ArmorSuit suit) {
             return suit != null && !suit.requiresSingularStation(); // NANO and QUANTUM only
+        }
+
+        @Override protected boolean canServiceTool(ItemStack stack) {
+            return !ToolModulesSC.requiresSingularStation(stack);
         }
 
         @Override public long getMaxEnergyStored() {
@@ -603,8 +718,8 @@ public final class ArmorStationsAndBlocksSC {
         public static void serverTick(Level l, BlockPos p, BlockState s, ArmorStationBlockEntity be) {
             boolean work = be.tickFluidCapsuleSlot();
             if (be.isEffectivePowerOn()) {
-                long[] budget = {Math.min(2048L, be.energyStored)};
-                for (int i = 0; i < 4; i++) work |= be.serviceItem(be.items.getStackInSlot(i), budget);
+                long[] budget = {Math.min(4096L, be.energyStored)};
+                for (int i : EQUIP_SLOTS) work |= be.serviceItem(be.items.getStackInSlot(i), budget);
                 for (Player player : l.getEntitiesOfClass(Player.class, new AABB(p.above()), x -> !x.isSpectator())) {
                     for (ItemStack armor : player.getArmorSlots()) work |= be.serviceItem(armor, budget);
                 }
@@ -624,22 +739,29 @@ public final class ArmorStationsAndBlocksSC {
         private final int[] drawnGases = new int[2];
 
         public SingularStationBlockEntity(BlockPos p, BlockState s) {
-            super(SCContent7.SINGULAR_STATION_BE.get(), p, s, Tier.SV, 6, SINGULAR_GASES, 32000);
+            super(SCContent7.SINGULAR_STATION_BE.get(), p, s, Tier.SV, 9, SINGULAR_GASES, 32000);
         }
 
         @Override protected boolean isArmorSlotValid(ItemStack stack) {
             if (stack.getItem() instanceof ItemEnergyArmorSC a) {
                 return canServiceArmor(a.getSuit());
             }
-            return target(stack) != null || stack.getItem() instanceof IEnergyItemSC;
+            return target(stack) != null || (stack.getItem() instanceof IEnergyItemSC && canServiceTool(stack));
         }
 
         @Override protected boolean isModuleSlotValid(ItemStack stack) {
-            return stack.getItem() instanceof ItemArmorChipSC || stack.getItem() instanceof ItemArmorCoreSC;
+            return stack.getItem() instanceof ItemArmorChipSC
+                    || stack.getItem() instanceof ItemArmorCoreSC
+                    || stack.getItem() instanceof ItemToolChipSC
+                    || stack.getItem() instanceof ItemEmpModuleSC;
         }
 
         @Override protected boolean canServiceArmor(ArmorSuit suit) {
             return suit != null && suit.requiresSingularStation(); // EXO and SINGULAR
+        }
+
+        @Override protected boolean canServiceTool(ItemStack stack) {
+            return true; // Singular Station services all Exo/Singular tools + PE-1M and backwards-compatible tools
         }
 
         @Override public long getMaxEnergyStored() {
@@ -732,7 +854,7 @@ public final class ArmorStationsAndBlocksSC {
             if (isWorking() || level == null || level.isClientSide || !isEffectivePowerOn()) return false;
             int bits = 0, sum = 0, max = 1;
             var types = EnumSet.noneOf(ArmorItem.Type.class);
-            for (int i = 0; i < 4; i++) {
+            for (int i : EQUIP_SLOTS) {
                 ItemStack s = items.getStackInSlot(i);
                 int lvl = 1;
                 if (s.getCount() != 1) continue;
@@ -784,13 +906,17 @@ public final class ArmorStationsAndBlocksSC {
         private void finish() {
             int kind = mode;
             mode = 0;
-            for (int i = 0; i < 4; i++) {
+            for (int i : EQUIP_SLOTS) {
                 if ((mask & (1 << i)) != 0) {
                     ItemStack s = items.getStackInSlot(i);
                     if (kind == 2 && s.getItem() instanceof ItemEnergyArmorSC a) {
                         a.setSingularLevel(s, a.getSingularLevel(s) + 1);
                     } else if (kind == 1 && target(s) != null) {
-                        items.setStackInSlot(i, s.transmuteCopy(target(s), 1));
+                        ItemStack converted = s.transmuteCopy(target(s), 1);
+                        if (ToolModulesSC.isModularEquipment(s)) {
+                            ToolModulesSC.copyToolChips(s, converted);
+                        }
+                        items.setStackInSlot(i, converted);
                     }
                 }
             }
@@ -810,7 +936,7 @@ public final class ArmorStationsAndBlocksSC {
             }
             if (!be.isWorking() && be.isEffectivePowerOn()) {
                 long[] budget = {Math.min(131_072L, be.energyStored)};
-                for (int i = 0; i < 4; i++) work |= be.serviceItem(be.items.getStackInSlot(i), budget);
+                for (int i : EQUIP_SLOTS) work |= be.serviceItem(be.items.getStackInSlot(i), budget);
                 for (Player player : l.getEntitiesOfClass(Player.class, new AABB(p.above()), x -> !x.isSpectator())) {
                     for (ItemStack armor : player.getArmorSlots()) work |= be.serviceItem(armor, budget);
                 }
@@ -832,7 +958,7 @@ public final class ArmorStationsAndBlocksSC {
                 mode = a[0];
                 totalTicks = Math.max(0, a[2]);
                 progress = Math.clamp(a[1], 0, Math.max(1, totalTicks));
-                mask = a[3] & 0xF;
+                mask = a[3] & 0x1FF;
                 drawnGases[0] = Math.clamp(a[4], 0, effectiveTankCapacity());
                 drawnGases[1] = Math.clamp(a[5], 0, effectiveTankCapacity());
                 drawnEu = Math.clamp(t.getLong("DrawnEU"), 0L, getMaxEnergyStored());

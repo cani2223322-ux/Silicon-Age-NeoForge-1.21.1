@@ -1,12 +1,15 @@
 package com.sc.menu;
 
+import com.sc.block.ArmorStationsAndBlocksSC;
 import com.sc.block.ArmorStationsAndBlocksSC.ArmorStationBlockEntity;
 import com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity;
 import com.sc.block.ArmorStationsAndBlocksSC.StationBE;
 import com.sc.blockentity.BlockEntityEnergyBase;
 import com.sc.energy.Tier;
 import com.sc.equipment.ArmorChipKind;
+import com.sc.equipment.EmpModuleKind;
 import com.sc.equipment.SingularScheme;
+import com.sc.equipment.ToolChipKind;
 import com.sc.init.SCContent7;
 import com.sc.network.ISyncedMenuSC;
 import com.sc.network.SCNetwork;
@@ -33,19 +36,19 @@ import net.neoforged.neoforge.items.SlotItemHandler;
 public final class Phase7MenusSC {
     private Phase7MenusSC() {}
 
-    // Wide 1.7.10-scale GUI dimensions (fits even on 1920x1080 GUI Scale 4 = 480x270!)
-    public static final int WIDE_W = 412;
-    public static final int WIDE_H = 258;
-    public static final int WIDE_INV_X = 124;
-    public static final int WIDE_INV_Y = 175;
-    public static final int WIDE_HOTBAR_Y = 233;
+    // Wide 1.7.10-scale GUI dimensions with dedicated armor + sword/tool bays (fits 1920x1080 GUI Scale 4 = 480x270!)
+    public static final int WIDE_W = 444;
+    public static final int WIDE_H = 266;
+    public static final int WIDE_INV_X = 148;
+    public static final int WIDE_INV_Y = 183;
+    public static final int WIDE_HOTBAR_Y = 241;
     public static final int WIDE_UPG_X = 16;
-    public static final int WIDE_UPG_Y = 202;
+    public static final int WIDE_UPG_Y = 216;
 
     // Shared Station Menu button IDs
-    public static final int BTN_INSTALL_CHIP = 10;      // arg = selected armor slot 0..3 (or -1)
+    public static final int BTN_INSTALL_CHIP = 10;      // arg = selected equipment slot (0..3, 6..8, or -1)
     public static final int BTN_EJECT_CHIP = 11;        // arg = (armorSlot << 8) | chipOrdinal
-    public static final int BTN_REMOVE_ALL_CHIPS = 12;  // arg = armorSlot 0..3
+    public static final int BTN_REMOVE_ALL_CHIPS = 12;  // arg = equipment slot (0..3, 6..8)
     public static final int BTN_EJECT_CORE = 13;        // arg = armorSlot 0..3
     public static final int BTN_CORE_MODE = 14;         // arg = (armorSlot << 4) | mode(0..2)
     public static final int BTN_TOGGLE_AUTOFILL = 15;   // arg = 0
@@ -56,6 +59,8 @@ public final class Phase7MenusSC {
     public static final int BTN_CONVERT = 20;
     public static final int BTN_MODERNISE = 21;
     public static final int BTN_CANCEL = 22;
+    public static final int BTN_EJECT_TOOL_CHIP = 23;   // arg = (slotIdx << 8) | toolChipOrdinal
+    public static final int BTN_EJECT_EMP_MOD = 24;     // arg = (slotIdx << 8) | empModuleOrdinal
 
     private static <T extends BlockEntity> T readBE(
             Inventory inv, FriendlyByteBuf buf, Class<T> type) {
@@ -258,7 +263,7 @@ public final class Phase7MenusSC {
                     return true;
                 }
                 case BTN_INSTALL_CHIP -> {
-                    int slotIdx = arg >= 0 && arg < 4 ? arg : -1;
+                    int slotIdx = ArmorStationsAndBlocksSC.isEquipmentSlotIndex(arg) ? arg : -1;
                     return station.installModuleIntoSlot(slotIdx);
                 }
                 case BTN_EJECT_CHIP -> {
@@ -266,6 +271,18 @@ public final class Phase7MenusSC {
                     int chipOrd = arg & 0xFF;
                     if (chipOrd >= ArmorChipKind.values().length) return false;
                     return station.ejectChipFromSlot(armorSlot, ArmorChipKind.byOrdinal(chipOrd), sp);
+                }
+                case BTN_EJECT_TOOL_CHIP -> {
+                    int eqSlot = (arg >> 8) & 0xF;
+                    int chipOrd = arg & 0xFF;
+                    if (chipOrd >= ToolChipKind.values().length) return false;
+                    return station.ejectToolChipFromSlot(eqSlot, ToolChipKind.byOrdinal(chipOrd), sp);
+                }
+                case BTN_EJECT_EMP_MOD -> {
+                    int eqSlot = (arg >> 8) & 0xF;
+                    int modOrd = arg & 0xFF;
+                    if (modOrd >= EmpModuleKind.values().length) return false;
+                    return station.ejectEmpModuleFromSlot(eqSlot, EmpModuleKind.byOrdinal(modOrd), sp);
                 }
                 case BTN_REMOVE_ALL_CHIPS -> {
                     return station.removeAllChipsFromSlot(arg, sp);
@@ -331,14 +348,18 @@ public final class Phase7MenusSC {
         public ArmorStationMenu(int id, Inventory inv, ArmorStationBlockEntity be) {
             super(SCContent7.ARMOR_STATION_MENU.get(), id, inv, be);
             IItemHandler items = be.getItemInventory();
-            // 0..3: Horizontal piece slots underneath the 3D mannequin
+            // Menu indices 0..3 -> BE 0..3: Horizontal armor piece slots underneath 3D mannequin
             for (int i = 0; i < 4; i++) {
-                addSlot(new SlotItemHandler(items, i, 24 + i * 24, 131));
+                addSlot(new SlotItemHandler(items, i, 18 + i * 28, 119));
             }
-            // 4: Module (Chip / Core) insertion slot — visible on [Сборка] (0) & [Чипы] (1)
-            addTabbedSlot(items, 4, 146, 128, () -> activeTab == 0 || activeTab == 1);
-            // 5: Fluid capsule/bucket slot — visible on [Баки] (2)
-            addTabbedSlot(items, 5, 346, 56, () -> activeTab == 2);
+            // Menu index 4 -> BE 4: Module (Chip / Core / ToolChip / EMP) insertion slot — Tab 0 & 1
+            addTabbedSlot(items, 4, 156, 138, () -> activeTab == 0 || activeTab == 1);
+            // Menu index 5 -> BE 5: Fluid capsule/bucket slot — Tab 2
+            addTabbedSlot(items, 5, 374, 56, () -> activeTab == 2);
+            // Menu indices 6..8 -> BE 6..8: Combat (Blade/Weapon/EMP), Drill, Saw/Tool slots
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_COMBAT, 24, 152));
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_DRILL, 60, 152));
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_SAW, 96, 152));
             finishStationWide(inv, be.getUpgradeInventory());
         }
 
@@ -372,14 +393,18 @@ public final class Phase7MenusSC {
         public SingularStationMenu(int id, Inventory inv, SingularStationBlockEntity be) {
             super(SCContent7.SINGULAR_STATION_MENU.get(), id, inv, be);
             IItemHandler items = be.getItemInventory();
-            // 0..3: Vertical armor slots flanking left of the 3D Singular plasma cylinder
+            // Menu indices 0..3 -> BE 0..3: Vertical armor slots flanking left of 3D cylinder
             for (int i = 0; i < 4; i++) {
-                addSlot(new SlotItemHandler(items, i, 12, 28 + i * 22));
+                addSlot(new SlotItemHandler(items, i, 12, 24 + i * 21));
             }
-            // 4: Module (Chip / Core) insertion slot — visible on [Сборка] (0) & [Чипы] (1)
-            addTabbedSlot(items, 4, 146, 128, () -> activeTab == 0 || activeTab == 1);
-            // 5: Fluid capsule/bucket slot — visible on [Баки] (2)
-            addTabbedSlot(items, 5, 346, 114, () -> activeTab == 2);
+            // Menu index 4 -> BE 4: Module (Chip / Core / ToolChip / EMP) insertion slot — Tab 0 & 1
+            addTabbedSlot(items, 4, 156, 138, () -> activeTab == 0 || activeTab == 1);
+            // Menu index 5 -> BE 5: Fluid capsule/bucket slot — Tab 2
+            addTabbedSlot(items, 5, 374, 114, () -> activeTab == 2);
+            // Menu indices 6..8 -> BE 6..8: Combat (Blade/Weapon/EMP), Drill, Saw/Tool slots
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_COMBAT, 24, 152));
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_DRILL, 60, 152));
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_SAW, 96, 152));
             finishStationWide(inv, be.getUpgradeInventory());
         }
 

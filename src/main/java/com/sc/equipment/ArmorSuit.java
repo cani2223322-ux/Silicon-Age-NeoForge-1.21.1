@@ -108,23 +108,18 @@ public enum ArmorSuit {
     }
 
     /**
-     * Hybrid modular chip slot cap per armor piece:
-     * NANO = 3, QUANTUM = 5, EXO = 7,
-     * SINGULAR = 8..12 on chestplate (8 + L - 1) and 8..10 on helmet/leggings/boots (L1-L2: 8, L3-L4: 9, L5: 10).
+     * Modular chip slot cap per armor piece (Variant 2 + chestplate +2):
+     * NANO = 4 (chestplate 6), QUANTUM = 7 (chestplate 9), EXO = 9 (chestplate 11),
+     * SINGULAR = 11..12 (chestplate 13..14 across L1..L5).
      */
     public int maxChipSlots(ArmorItem.Type slot, int singularLevel) {
-        return switch (this) {
-            case NANO -> 3;
-            case QUANTUM -> 5;
-            case EXO -> 7;
-            case SINGULAR -> {
-                int lvl = Math.clamp(singularLevel, 1, 5);
-                if (slot == ArmorItem.Type.CHESTPLATE) {
-                    yield 8 + (lvl - 1);
-                }
-                yield lvl <= 2 ? 8 : lvl <= 4 ? 9 : 10;
-            }
+        int base = switch (this) {
+            case NANO -> 4;
+            case QUANTUM -> 7;
+            case EXO -> 9;
+            case SINGULAR -> Math.clamp(singularLevel, 1, 5) <= 2 ? 11 : 12;
         };
+        return slot == ArmorItem.Type.CHESTPLATE ? base + 2 : base;
     }
 
     public String itemId(String slotName) {

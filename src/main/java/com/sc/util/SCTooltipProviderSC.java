@@ -68,6 +68,7 @@ import com.sc.item.ItemUpgradeSC;
 import com.sc.item.ItemWrenchSC;
 import com.sc.item.PoweredCombatToolsSC;
 import com.sc.item.PoweredMiningToolsSC;
+import com.sc.item.ToolModulesSC;
 import com.sc.item.QuarryItemsSC;
 import com.sc.item.RadiationItemsSC;
 import com.sc.logistics.PipeType;
@@ -776,77 +777,148 @@ public final class SCTooltipProviderSC {
             return;
         }
 
-        // 7. Blades, Weapons, Drills, Saws
+        // 7. Blades, Weapons, Drills, Saws & Modular Tool Chips
+        if (item instanceof ToolModulesSC.ItemToolChipSC tc) {
+            var k = tc.getKind();
+            String tCol = ToolModulesSC.getTierColorCode(k.tier());
+            TooltipSC.add(out, tCol + "Тир чипа: T" + k.tier() + " | Назначение: " + k.category().ruLabel());
+            TooltipSC.wrap(out, k.ruSummary(), "\u00a77");
+            String details = "Категория: " + k.category().ruLabel()
+                    + " | Требуется снаряжение тира T" + k.tier() + "+"
+                    + (k.euCost() > 0 ? (" | Расход: " + k.euCost() + " EU") : " | Пассивный / режимный модуль");
+            String howto = k.tier() >= 3
+                    ? "Устанавливается на Сингулярной станции обслуживания (SV) в слоты Меча/Бура/Пилы. Управление и бинд: [K]."
+                    : "Устанавливается на Станции обслуживания (MV) или Сингулярной станции (SV). Управление и бинд: [K].";
+            TooltipSC.more(out, shift, ctrl, details, howto);
+            return;
+        }
         if (item instanceof PoweredCombatToolsSC.ItemBladeSC blade) {
             BladeType bt = blade.getBladeType();
+            int tier = ToolModulesSC.getEquipmentTier(stack);
             boolean on = PoweredCombatToolsSC.ItemBladeSC.isActive(stack);
+            TooltipSC.add(out, ToolModulesSC.getTierColorCode(tier) + "Тир клинка: T" + tier
+                    + " (" + bt.suit().ruName() + ", " + bt.chargeTier().name() + ") - чипы до T" + tier);
             TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.charge",
-                    blade.getEnergy(stack), bt.maxCharge()));
+                    blade.getEnergy(stack), blade.getMaxEnergy(stack)));
             String state = TooltipSC.tr(on ? "sc.tooltip.state.on" : "sc.tooltip.state.off");
-            TooltipSC.add(out, TooltipSC.tr("sc.tooltip.blade.state", state, on ? bt.onDamage() : bt.offDamage(), 0));
-            String details = TooltipSC.tr("sc.tooltip.blade.stats", bt.euPerHit(), bt.idlePerSecond(), bt.chargeTier().name());
-            String howto = TooltipSC.tr("sc.tooltip.blade.howto", bt.chargeTier().name());
-            if (bt == BladeType.SINGULAR) {
-                howto += "\n" + TooltipSC.tr("sc.tooltip.tool.sing.blade.keys");
+            TooltipSC.add(out, TooltipSC.tr("sc.tooltip.blade.state", state, on ? bt.onDamage() : bt.offDamage(), ToolModulesSC.getHeatPercent(stack)));
+            var tChips = ToolModulesSC.getInstalledChips(stack);
+            TooltipSC.add(out, "\u00a77Чипы: " + tChips.size() + " / " + ToolModulesSC.getMaxSlots(stack));
+            StringBuilder details = new StringBuilder();
+            details.append(TooltipSC.tr("sc.tooltip.blade.stats", bt.euPerHit(), bt.idlePerSecond(), bt.chargeTier().name()));
+            if (!tChips.isEmpty()) {
+                details.append("\nУстановлено: ");
+                for (int i = 0; i < tChips.size(); i++) {
+                    if (i > 0) details.append(", ");
+                    details.append(tChips.get(i).ruName());
+                }
             }
-            TooltipSC.moreCtrl(out, shift, ctrl, details, howto);
+            String howto = "Shift+ПКМ - вкл/выкл лезвия. Чипы (Размах, Волна, Выпад, Отражение, Формы) ставятся в слот Меча Станции обслуживания; управление и бинды в [K].";
+            TooltipSC.moreCtrl(out, shift, ctrl, details.toString(), howto);
             return;
         }
         if (item instanceof PoweredCombatToolsSC.ItemWeaponSC weap) {
             WeaponType wt = weap.getWeaponType();
+            int tier = ToolModulesSC.getEquipmentTier(stack);
             long energy = weap.getEnergy(stack);
-            TooltipSC.add(out, TooltipSC.tr("sc.tooltip.weapon.charge", energy, wt.maxCharge()));
+            TooltipSC.add(out, ToolModulesSC.getTierColorCode(tier) + "Тир оружия: T" + tier
+                    + " (" + wt.tier().name() + ") - чипы до T" + tier);
+            TooltipSC.add(out, TooltipSC.tr("sc.tooltip.weapon.charge", energy, weap.getMaxEnergy(stack)));
+            var tChips = ToolModulesSC.getInstalledChips(stack);
+            TooltipSC.add(out, "\u00a77Чипы: " + tChips.size() + " / " + ToolModulesSC.getMaxSlots(stack));
             String reload = String.format(Locale.ROOT, "%.1f", wt.cooldownTicks() / 20.0);
-            String details = TooltipSC.tr("sc.tooltip.weapon.stats", wt.damagePerHit(), wt.shotsPerUse(), wt.range(), reload)
-                    + "\n" + TooltipSC.tr("sc.tooltip.weapon.shots", wt.euPerShot(), energy / Math.max(1, wt.euPerShot()), wt.tier().name());
-            TooltipSC.moreCtrl(out, shift, ctrl, details, TooltipSC.tr("sc.tooltip.weapon.use", wt.tier().name()));
+            StringBuilder details = new StringBuilder();
+            details.append(TooltipSC.tr("sc.tooltip.weapon.stats", wt.damagePerHit(), wt.shotsPerUse(), wt.range(), reload))
+                    .append("\n").append(TooltipSC.tr("sc.tooltip.weapon.shots", wt.euPerShot(), energy / Math.max(1, wt.euPerShot()), wt.tier().name()));
+            if (!tChips.isEmpty()) {
+                details.append("\nУстановлено: ");
+                for (int i = 0; i < tChips.size(); i++) {
+                    if (i > 0) details.append(", ");
+                    details.append(tChips.get(i).ruName());
+                }
+            }
+            TooltipSC.moreCtrl(out, shift, ctrl, details.toString(),
+                    "ПКМ - выстрел. Чипы (Перегрузка, Пробитие, Поджог) ставятся в слот Оружия Станции обслуживания; переключение в [K].");
             return;
         }
         if (item instanceof PoweredMiningToolsSC.ItemDrillSC drill) {
             DrillType dt = drill.getDrillType();
+            int tier = ToolModulesSC.getEquipmentTier(stack);
+            TooltipSC.add(out, ToolModulesSC.getTierColorCode(tier) + "Тир бура: T" + tier
+                    + " (" + dt.suit().ruName() + ", " + dt.chargeTier().name() + ") - чипы до T" + tier);
             TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.charge",
-                    drill.getEnergy(stack), dt.maxCharge()));
-            String details = TooltipSC.tr("sc.tooltip.drill.stats", dt.euPerBlock(), 4)
-                    + "\n" + TooltipSC.tr("sc.tooltip.drill.smeltnoxp");
-            String howto = TooltipSC.trOr("sc.tooltip.drill.howto",
-                    "ЛКМ - бурение, меню брони (K) - режимы (жила, тоннель, шёлк, удача). Заряжается в накопителях от %s.",
-                    dt.chargeTier().name());
-            TooltipSC.moreCtrl(out, shift, ctrl, details, howto);
+                    drill.getEnergy(stack), drill.getMaxEnergy(stack)));
+            var tChips = ToolModulesSC.getInstalledChips(stack);
+            int sz = 2 * drill.getAreaRadius(stack) + 1;
+            TooltipSC.add(out, "\u00a77Режим: " + sz + "x" + sz + " | Чипы: " + tChips.size() + " / " + ToolModulesSC.getMaxSlots(stack));
+            StringBuilder details = new StringBuilder();
+            details.append(TooltipSC.tr("sc.tooltip.drill.stats", dt.euPerBlock(), 4));
+            if (!tChips.isEmpty()) {
+                details.append("\nУстановлено: ");
+                for (int i = 0; i < tChips.size(); i++) {
+                    if (i > 0) details.append(", ");
+                    details.append(tChips.get(i).ruName());
+                }
+            }
+            String howto = "Базовая добыча 1x1 работает сразу. Чипы (3x3, 5x5, Шёлк, Удача, Жила, Автоплавка, Лазер) ставятся в слот Бура Станции обслуживания; управление и бинды в [K].";
+            TooltipSC.moreCtrl(out, shift, ctrl, details.toString(), howto);
             return;
         }
         if (item instanceof PoweredMiningToolsSC.ItemSawSC saw) {
             SawType st = saw.getSawType();
+            int tier = ToolModulesSC.getEquipmentTier(stack);
+            TooltipSC.add(out, ToolModulesSC.getTierColorCode(tier) + "Тир пилы: T" + tier
+                    + " (" + st.suit().ruName() + ", " + st.chargeTier().name() + ") - чипы до T" + tier);
             TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.charge",
-                    saw.getEnergy(stack), st.maxCharge()));
-            TooltipSC.wrap(out, TooltipSC.tr("sc.tooltip.saw.summary"), "\u00a77");
-            String details = TooltipSC.trOr("sc.tooltip.saw.stats",
+                    saw.getEnergy(stack), saw.getMaxEnergy(stack)));
+            var tChips = ToolModulesSC.getInstalledChips(stack);
+            TooltipSC.add(out, "\u00a77Чипы: " + tChips.size() + " / " + ToolModulesSC.getMaxSlots(stack));
+            StringBuilder details = new StringBuilder();
+            details.append(TooltipSC.trOr("sc.tooltip.saw.stats",
                     "Расход: %d EU/блок, уровень топора %d, удар %d сердец.",
-                    st.euPerBlock(), 4, Math.max(1, Math.round(st.attackDamage() / 2.0f)));
-            String howto = TooltipSC.trOr("sc.tooltip.saw.howto",
-                    "ЛКМ - рубка деревьев целиком, меню брони (K) - режимы (роща, ножницы, удача). Заряжается в накопителях от %s.",
-                    st.chargeTier().name());
-            TooltipSC.moreCtrl(out, shift, ctrl, details, howto);
+                    st.euPerBlock(), 4, Math.max(1, Math.round(st.attackDamage() / 2.0f))));
+            if (!tChips.isEmpty()) {
+                details.append("\nУстановлено: ");
+                for (int i = 0; i < tChips.size(); i++) {
+                    if (i > 0) details.append(", ");
+                    details.append(tChips.get(i).ruName());
+                }
+            }
+            String howto = "Базовая рубка работает сразу. Чипы (Валка дерева, Ножницы, Роща, Уголь, Лазер) ставятся в слот Пилы Станции обслуживания; управление и бинды в [K].";
+            TooltipSC.moreCtrl(out, shift, ctrl, details.toString(), howto);
             return;
         }
 
         // 8. EMP Gun & Modules
         if (item instanceof EmpEquipmentSC.ItemEmpGunSC gun) {
+            int tier = ToolModulesSC.getEquipmentTier(stack);
+            TooltipSC.add(out, ToolModulesSC.getTierColorCode(tier) + "Тир ПЭ-1: T" + tier
+                    + " (" + gun.getTier(stack).name() + ") | Режим: " + gun.getMode(stack).ruName);
             TooltipSC.add(out, TooltipSC.tr("sc.tooltip.weapon.charge",
                     gun.getEnergy(stack), gun.getMaxEnergy(stack)));
-            TooltipSC.wrap(out, TooltipSC.tr("sc.tooltip.emp.summary"), "\u00a77");
-            String details = TooltipSC.tr("sc.tooltip.emp.modes") + "\n"
-                    + TooltipSC.tr("sc.tooltip.emp.defense");
-            String howto = TooltipSC.tr("sc.tooltip.emp.howto") + "\n"
-                    + TooltipSC.tr("sc.tooltip.emp.charge", "EV");
-            TooltipSC.moreCtrl(out, shift, ctrl, details, howto);
+            TooltipSC.add(out, "\u00a77Модули: " + ToolModulesSC.getUsedSlots(stack) + " / " + ToolModulesSC.getMaxSlots(stack));
+            StringBuilder details = new StringBuilder();
+            details.append("Базовый режим ТОЧЕЧНЫЙ (POINT) работает сразу. Режимы ИМПУЛЬС и СИФОН открываются чипами; модули ПЭ-1 усиливают ёмкость, дальность и охват.");
+            var tChips = ToolModulesSC.getInstalledChips(stack);
+            var eMods = gun.getInstalledModules(stack);
+            if (!tChips.isEmpty() || !eMods.isEmpty()) {
+                details.append("\nУстановлено: ");
+                boolean first = true;
+                for (var c : tChips) { if (!first) details.append(", "); details.append(c.ruName()); first = false; }
+                for (var m : eMods) { if (!first) details.append(", "); details.append(ToolModulesSC.empModuleRuName(m)); first = false; }
+            }
+            String howto = (gun.isModernised() ? "Сингулярная станция (SV)" : "Станция обслуживания (MV)")
+                    + ": слот Меча/Оружия — установка и снятие чипов режимов и модулей ЭМИ. Shift+ПКМ — смена режима, [K] — консоль.";
+            TooltipSC.moreCtrl(out, shift, ctrl, details.toString(), howto);
             return;
         }
         if (item instanceof EmpEquipmentSC.ItemEmpModuleSC mod) {
-            String key = mod.getKind().name().toLowerCase(Locale.ROOT);
-            TooltipSC.wrap(out, TooltipSC.trOr("sc.emp.module." + key + ".desc", "Модуль улучшения ЭМИ-пушки ПЭ-1."), "\u00a77");
+            var kind = mod.getKind();
+            TooltipSC.add(out, "\u00a7eМодуль подавителя ПЭ-1 / ПЭ-1М");
+            TooltipSC.wrap(out, ToolModulesSC.empModuleRuDesc(kind), "\u00a77");
             TooltipSC.more(out, shift, ctrl,
-                    TooltipSC.trOr("sc.tooltip.emp.module.howto", "Устанавливается в ПЭ-1 через вкладку ЭМИ в меню брони (K)."),
-                    TooltipSC.trOr("sc.tooltip.emp.module.slot", "Вкладка ЭМИ в меню брони (K), когда ПЭ-1 находится в инвентаре."));
+                    ToolModulesSC.empModuleRuName(kind) + ": " + ToolModulesSC.empModuleRuDesc(kind),
+                    "Устанавливается и снимается на Станции обслуживания (слот Меча/Оружия) или через Shift+ПКМ из второй руки.");
             return;
         }
 

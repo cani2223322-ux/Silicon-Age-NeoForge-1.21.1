@@ -14,7 +14,9 @@ import com.sc.equipment.BladeType;
 import com.sc.equipment.DrillType;
 import com.sc.equipment.EmpModuleKind;
 import com.sc.equipment.SawType;
+import com.sc.equipment.ToolChipKind;
 import com.sc.equipment.WeaponType;
+import com.sc.item.ToolModulesSC.ItemToolChipSC;
 import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
 import com.sc.item.EmpEquipmentSC.ItemEmpModuleSC;
 import com.sc.item.EnergyArmorAndPasteSC;
@@ -96,6 +98,9 @@ public final class SCContent7 {
 
     public static final Map<EmpModuleKind, DeferredItem<ItemEmpModuleSC>>
             EMP_MODULES = new EnumMap<>(EmpModuleKind.class);
+
+    public static final Map<ToolChipKind, DeferredItem<ItemToolChipSC>>
+            TOOL_CHIPS = new EnumMap<>(ToolChipKind.class);
 
     static {
         for (ArmorSuit suit : ArmorSuit.values()) {
@@ -197,6 +202,14 @@ public final class SCContent7 {
                     mod.id(),
                     () -> new ItemEmpModuleSC(mod, new Item.Properties()),
                     "equipment.emp"
+            ));
+        }
+
+        for (ToolChipKind tc : ToolChipKind.values()) {
+            TOOL_CHIPS.put(tc, registerItem(
+                    tc.id(),
+                    () -> new ItemToolChipSC(tc, new Item.Properties()),
+                    "equipment.armor_chips"
             ));
         }
     }
@@ -335,6 +348,10 @@ public final class SCContent7 {
 
     public static DeferredItem<ItemEmpModuleSC> empModule(EmpModuleKind kind) {
         return EMP_MODULES.get(kind);
+    }
+
+    public static DeferredItem<ItemToolChipSC> toolChip(ToolChipKind kind) {
+        return TOOL_CHIPS.get(kind);
     }
 
     private static <T extends Block> DeferredBlock<T> registerBlock(

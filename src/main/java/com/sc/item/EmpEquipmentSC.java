@@ -7,6 +7,9 @@ import com.sc.energy.IEnergyHandlerSC;
 import com.sc.energy.IEnergyItemSC;
 import com.sc.energy.Tier;
 import com.sc.equipment.EmpModuleKind;
+import com.sc.equipment.ToolChipKind;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -35,19 +38,21 @@ public final class EmpEquipmentSC {
     private EmpEquipmentSC() {}
 
     public enum EmpMode {
-        POINT(50_000L, 32, 100, 20, 0x6ED7FF),
-        PULSE(150_000L, 32, 160, 400, 0xBA84FF),
-        SIPHON(5_000L, 16, 40, 10, 0x82EC64);
+        POINT(50_000L, 32, 100, 20, 0x6ED7FF, "ТОЧЕЧНЫЙ"),
+        PULSE(150_000L, 32, 160, 400, 0xBA84FF, "ИМПУЛЬС"),
+        SIPHON(5_000L, 16, 40, 10, 0x82EC64, "СИФОН");
 
         public final long cost;
         public final int range, jamTicks, cooldown, color;
+        public final String ruName;
 
-        EmpMode(long cost, int range, int jamTicks, int cooldown, int color) {
+        EmpMode(long cost, int range, int jamTicks, int cooldown, int color, String ruName) {
             this.cost = cost;
             this.range = range;
             this.jamTicks = jamTicks;
             this.cooldown = cooldown;
             this.color = color;
+            this.ruName = ruName;
         }
     }
 
@@ -88,53 +93,103 @@ public final class EmpEquipmentSC {
                 EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND
         };
         private final boolean modernised;
-        private final int maxModules, heatCap, dissipation;
+        private final int heatCap, dissipation;
 
         public ItemEmpGunSC(boolean modernised, Item.Properties props) {
             super(props.stacksTo(1));
             this.modernised = modernised;
-            maxModules = modernised ? 4 : 2;
             heatCap = modernised ? 350 : 200;
             dissipation = modernised ? 4 : 2;
         }
+
+        public boolean isModernised() { return modernised; }
 
         public int getModuleMask(ItemStack s) {
             return read(s, MODS) & ((1 << EmpModuleKind.values().length) - 1);
         }
 
         public boolean hasModule(ItemStack s, EmpModuleKind kind) {
-            return (getModuleMask(s) & kind.bit()) != 0;
+            return kind != null && (getModuleMask(s) & kind.bit()) != 0;
         }
 
         public int installedModuleCount(ItemStack s) {
             return Integer.bitCount(getModuleMask(s));
         }
 
+        public List<EmpModuleKind> getInstalledModules(ItemStack s) {
+            List<EmpModuleKind> list = new ArrayList<>();
+            int mask = getModuleMask(s);
+            for (EmpModuleKind k : EmpModuleKind.values()) {
+                if ((mask & k.bit()) != 0) list.add(k);
+            }
+            return list;
+        }
+
         public boolean installModule(ItemStack s, EmpModuleKind kind) {
-            if (!s.is(this) || hasModule(s, kind) || installedModuleCount(s) >= maxModules)
+            if (!s.is(this) || kind == null || hasModule(s, kind)
+                    || ToolModulesSC.getUsedSlots(s) >= ToolModulesSC.getMaxSlots(s)) {
                 return false;
+            }
             write(s, MODS, getModuleMask(s) | kind.bit());
             return true;
         }
 
-        public EmpMode getMode(ItemStack s) {
-            EmpMode[] modes = EmpMode.values();
-            return modes[Math.clamp(read(s, MODE), 0, modes.length - 1)];
+        public boolean removeModule(ItemStack s, EmpModuleKind kind) {
+            if (!s.is(this) || kind == null || !hasModule(s, kind)) return false;
+            write(s, MODS, getModuleMask(s) & ~kind.bit());
+            return true;
         }
 
-        public void setMode(ItemStack s, EmpMode mode) { write(s, MODE, mode.ordinal()); }
+        public List<EmpModuleKind> removeAllModules(ItemStack s) {
+            List<EmpModuleKind> existing = getInstalledModules(s);
+            if (!existing.isEmpty()) write(s, MODS, 0);
+            return existing;
+        }
+
+        /** Base POINT always works; PULSE and SIPHON require their respective modular chips! */
+        public boolean isModeUnlocked(ItemStack s, EmpMode mode) {
+            if (mode == null || mode == EmpMode.POINT) return true;
+            if (mode == EmpMode.PULSE) return ToolModulesSC.isChipActive(s, ToolChipKind.EMP_PULSE);
+            if (mode == EmpMode.SIPHON) return ToolModulesSC.isChipActive(s, ToolChipKind.EMP_SIPHON);
+            return false;
+        }
+
+        public List<EmpMode> unlockedModes(ItemStack s) {
+            List<EmpMode> list = new ArrayList<>();
+            for (EmpMode m : EmpMode.values()) {
+                if (isModeUnlocked(s, m)) list.add(m);
+            }
+            return list;
+        }
+
+        public EmpMode getMode(ItemStack s) {
+            EmpMode[] modes = EmpMode.values();
+            EmpMode selected = modes[Math.clamp(read(s, MODE), 0, modes.length - 1)];
+            return isModeUnlocked(s, selected) ? selected : EmpMode.POINT;
+        }
+
+        public boolean setMode(ItemStack s, EmpMode mode) {
+            if (!isModeUnlocked(s, mode)) return false;
+            write(s, MODE, mode.ordinal());
+            return true;
+        }
 
         public EmpMode cycleMode(ItemStack s) {
-            EmpMode[] modes = EmpMode.values();
-            EmpMode next = modes[(getMode(s).ordinal() + 1) % modes.length];
-            setMode(s, next);
+            List<EmpMode> allowed = unlockedModes(s);
+            if (allowed.isEmpty()) return EmpMode.POINT;
+            EmpMode cur = getMode(s);
+            int idx = allowed.indexOf(cur);
+            EmpMode next = allowed.get((idx + 1) % allowed.size());
+            write(s, MODE, next.ordinal());
             return next;
         }
 
         @Override public Tier getTier(ItemStack s) { return modernised ? Tier.EV : Tier.HV; }
+
         @Override public long getMaxEnergy(ItemStack s) {
-            return (modernised ? 2_000_000L : 500_000L)
+            long base = (modernised ? 2_000_000L : 500_000L)
                     * (hasModule(s, EmpModuleKind.CAPACITY) ? 2 : 1);
+            return ToolModulesSC.applyCapacityMultiplier(s, base);
         }
 
         @Override public long getEnergy(ItemStack s) {
@@ -160,7 +215,7 @@ public final class EmpEquipmentSC {
 
         @Override public boolean isBarVisible(ItemStack s) { return true; }
         @Override public int getBarWidth(ItemStack s) {
-            return Math.round(13F * getEnergy(s) / getMaxEnergy(s));
+            return Math.round(13F * getEnergy(s) / Math.max(1L, getMaxEnergy(s)));
         }
         @Override public int getBarColor(ItemStack s) { return getMode(s).color; }
 
@@ -168,7 +223,8 @@ public final class EmpEquipmentSC {
                                             int slot, boolean selected) {
             if (level.isClientSide) return;
             int heat = read(s, HEAT), jam = read(s, JAM);
-            int cooling = dissipation * (hasModule(s, EmpModuleKind.COOLING) ? 2 : 1);
+            int cooling = ToolModulesSC.applyCooling(s,
+                    dissipation * (hasModule(s, EmpModuleKind.COOLING) ? 2 : 1));
             if (heat > 0) write(s, HEAT, Math.max(0, heat - cooling));
             if (jam > 0) write(s, JAM, jam - 1);
         }
@@ -183,8 +239,12 @@ public final class EmpEquipmentSC {
                     if (off.getItem() instanceof ItemEmpModuleSC mod
                             && installModule(gun, mod.getKind())) {
                         off.shrink(1);
-                        message = "EMP + " + mod.getKind().name();
-                    } else message = "EMP: " + cycleMode(gun).name();
+                        message = "ПЭ-1 + " + ToolModulesSC.empModuleRuName(mod.getKind());
+                    } else {
+                        EmpMode next = cycleMode(gun);
+                        message = "ПЭ-1: " + next.ruName
+                                + (unlockedModes(gun).size() == 1 ? " (чипы режимов — в Станции)" : "");
+                    }
                     p.displayClientMessage(Component.literal(message), true);
                 } else if (p.getCooldowns().isOnCooldown(this) || !fireAtLook(sl, p, gun))
                     return InteractionResultHolder.fail(gun);
@@ -209,7 +269,8 @@ public final class EmpEquipmentSC {
                 if (e.discharge(chest, missing, getTier(gun), false) != missing) return false;
             }
             discharge(gun, own, getTier(gun), false);
-            int heat = switch (mode) { case POINT -> 40; case PULSE -> 120; case SIPHON -> 20; };
+            int heat = ToolModulesSC.applyHeatGain(gun,
+                    switch (mode) { case POINT -> 40; case PULSE -> 120; case SIPHON -> 20; });
             write(gun, HEAT, Math.max(0, read(gun, HEAT)) + heat);
             return true;
         }
@@ -270,7 +331,7 @@ public final class EmpEquipmentSC {
                     ? m : null;
             IEnergyHandlerSC handler = machine != null ? machine : pos == null ? null
                     : level.getCapability(SCCapabilities.EU_BLOCK, pos, null);
-            var targets = new java.util.ArrayList<LivingEntity>();
+            var targets = new ArrayList<LivingEntity>();
             if (target != null && !com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
                     .isProtectedByEmpScreen(level, target.getX(), target.getY(), target.getZ())) {
                 targets.add(target);

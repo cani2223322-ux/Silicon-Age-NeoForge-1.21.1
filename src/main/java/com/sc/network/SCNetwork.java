@@ -556,6 +556,10 @@ public final class SCNetwork {
     public static final int ARMOR_ACT_GLOW_COLOR = 4;
     public static final int ARMOR_ACT_DASH = 5;
     public static final int ARMOR_ACT_QUICK_NV = 6;
+    public static final int ARMOR_ACT_SKILL = 7;
+    public static final int ARMOR_ACT_TOOL_TOGGLE = 8;
+    public static final int ARMOR_ACT_TOOL_TRIGGER = 9;
+    public static final int ARMOR_ACT_TOOL_MODE = 10;
 
     public record ArmorActionPayload(int action, int slotIdx, int arg) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<ArmorActionPayload> TYPE =
@@ -638,6 +642,79 @@ public final class SCNetwork {
                             && com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.hasChip(head, com.sc.equipment.ArmorChipKind.SENSOR)) {
                         boolean off = com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.isChipDisabled(head, com.sc.equipment.ArmorChipKind.SENSOR);
                         com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.setChipDisabled(head, com.sc.equipment.ArmorChipKind.SENSOR, !off);
+                    }
+                }
+                case ARMOR_ACT_SKILL -> {
+                    int ord = payload.arg();
+                    if (ord < 0 || ord >= com.sc.equipment.ArmorChipKind.values().length) return;
+                    var chip = com.sc.equipment.ArmorChipKind.byOrdinal(ord);
+                    switch (chip) {
+                        case DASH -> com.sc.item.ArmorLogicHandlerSC.triggerDash(sp);
+                        case ANNIHILATION -> com.sc.item.ArmorLogicHandlerSC.triggerAnnihilation(sp);
+                        case TIME_SLOW -> com.sc.item.ArmorLogicHandlerSC.triggerTimeSlow(sp);
+                        case GRAV_DOME -> com.sc.item.ArmorLogicHandlerSC.triggerGravDome(sp);
+                        case GRAV_WELL -> com.sc.item.ArmorLogicHandlerSC.triggerGravWell(sp);
+                        default -> {}
+                    }
+                }
+                case ARMOR_ACT_TOOL_TOGGLE -> {
+                    int ord = payload.arg();
+                    if (ord < 0 || ord >= com.sc.equipment.ToolChipKind.values().length) return;
+                    ItemStack held = payload.slotIdx() == 1 ? sp.getOffhandItem() : sp.getMainHandItem();
+                    var chip = com.sc.equipment.ToolChipKind.byOrdinal(ord);
+                    if (com.sc.item.ToolModulesSC.hasChip(held, chip) && chip.toggleable()) {
+                        boolean curOff = com.sc.item.ToolModulesSC.isChipDisabled(held, chip);
+                        com.sc.item.ToolModulesSC.setChipDisabled(held, chip, !curOff);
+                    }
+                }
+                case ARMOR_ACT_TOOL_TRIGGER -> {
+                    int ord = payload.arg();
+                    if (ord < 0 || ord >= com.sc.equipment.ToolChipKind.values().length) return;
+                    ItemStack held = payload.slotIdx() == 1 ? sp.getOffhandItem() : sp.getMainHandItem();
+                    var chip = com.sc.equipment.ToolChipKind.byOrdinal(ord);
+                    if (!com.sc.item.ToolModulesSC.isChipActive(held, chip)) return;
+                    var sl = sp.serverLevel();
+                    if (held.getItem() instanceof com.sc.item.PoweredMiningToolsSC.ItemDrillSC d
+                            && chip == com.sc.equipment.ToolChipKind.DRILL_LASER) {
+                        d.fireLaser(sl, sp, held);
+                    } else if (held.getItem() instanceof com.sc.item.PoweredMiningToolsSC.ItemSawSC sw
+                            && chip == com.sc.equipment.ToolChipKind.SAW_LASER) {
+                        sw.fireLaser(sl, sp, held);
+                    } else if (held.getItem() instanceof com.sc.item.PoweredCombatToolsSC.ItemBladeSC b) {
+                        var bf = switch (chip) {
+                            case BLADE_SWEEP -> com.sc.equipment.BladeFeature.SWEEP;
+                            case BLADE_WAVE -> com.sc.equipment.BladeFeature.WAVE;
+                            case BLADE_LUNGE -> com.sc.equipment.BladeFeature.LUNGE;
+                            case BLADE_SINGULAR -> sp.isShiftKeyDown()
+                                    ? com.sc.equipment.BladeFeature.GRAV_PULL
+                                    : com.sc.equipment.BladeFeature.RIFT_STEP;
+                            default -> null;
+                        };
+                        if (bf != null) b.performAction(sl, sp, held, bf);
+                    }
+                }
+                case ARMOR_ACT_TOOL_MODE -> {
+                    ItemStack held = payload.slotIdx() == 1 ? sp.getOffhandItem() : sp.getMainHandItem();
+                    if (held.getItem() instanceof com.sc.item.PoweredCombatToolsSC.ItemBladeSC) {
+                        if (payload.arg() == 1) {
+                            var form = com.sc.item.PoweredCombatToolsSC.ItemBladeSC.cycleForm(held);
+                            sp.displayClientMessage(net.minecraft.network.chat.Component.literal("Форма клинка: " + form.ruName()), true);
+                        } else {
+                            boolean next = !com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isActive(held);
+                            com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setActive(held, next);
+                            sp.displayClientMessage(net.minecraft.network.chat.Component.literal(next ? "Клинок включён" : "Клинок выключен"), true);
+                        }
+                    } else if (held.getItem() instanceof com.sc.item.PoweredMiningToolsSC.ItemDrillSC d) {
+                        int maxR = d.maxUnlockedRadius(held);
+                        if (maxR > 0) {
+                            int r = (d.getAreaRadius(held) + 1) % (maxR + 1);
+                            d.setAreaRadius(held, r);
+                            int sz = 2 * r + 1;
+                            sp.displayClientMessage(net.minecraft.network.chat.Component.literal("Бур: " + sz + "x" + sz), true);
+                        }
+                    } else if (held.getItem() instanceof com.sc.item.EmpEquipmentSC.ItemEmpGunSC gun) {
+                        var next = gun.cycleMode(held);
+                        sp.displayClientMessage(net.minecraft.network.chat.Component.literal("ПЭ-1: " + next.ruName), true);
                     }
                 }
                 default -> {}

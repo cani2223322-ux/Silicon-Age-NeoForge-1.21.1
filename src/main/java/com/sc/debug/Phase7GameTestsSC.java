@@ -1,6 +1,7 @@
 package com.sc.debug;
 
 import com.sc.SiliconAgeMod;
+import com.sc.block.ArmorStationsAndBlocksSC;
 import com.sc.block.ArmorStationsAndBlocksSC.ArmorStationBlockEntity;
 import com.sc.block.ArmorStationsAndBlocksSC.BlockLightSC;
 import com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity;
@@ -15,9 +16,11 @@ import com.sc.equipment.DrillType;
 import com.sc.equipment.EmpModuleKind;
 import com.sc.equipment.SawType;
 import com.sc.equipment.SingularScheme;
+import com.sc.equipment.ToolChipKind;
 import com.sc.equipment.WeaponType;
 import com.sc.item.ArmorLogicHandlerSC;
 import com.sc.item.EnergyArmorAndPasteSC;
+import com.sc.item.ToolModulesSC;
 import com.sc.init.SCContent0;
 import com.sc.init.SCContent4;
 import com.sc.init.SCContent7;
@@ -73,8 +76,9 @@ public final class Phase7GameTestsSC {
             }
         }
         h.assertTrue(armors == 16, "Expected 16 energy armor pieces");
-        h.assertTrue(ArmorChipKind.values().length == 30, "Expected 30 armor chips, got " + ArmorChipKind.values().length);
+        h.assertTrue(ArmorChipKind.values().length == 38, "Expected 38 armor chips, got " + ArmorChipKind.values().length);
         h.assertTrue(ArmorCoreKind.values().length == 4, "Expected 4 armor cores");
+        h.assertTrue(ToolChipKind.values().length == 34, "Expected 34 tool chips, got " + ToolChipKind.values().length);
         for (DrillType d : DrillType.values())
             h.assertTrue(new ItemStack(SCContent7.drill(d).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Drill EU_ITEM");
         for (SawType sw : SawType.values())
@@ -103,6 +107,9 @@ public final class Phase7GameTestsSC {
 
         ItemDrillSC drillItem = SCContent7.drill(DrillType.QUANTUM).get();
         ItemStack drill = new ItemStack(drillItem);
+        // Without DRILL_3X3 chip, drill stays at base 1x1!
+        h.assertTrue(drillItem.getAreaRadius(drill) == 0, "Bare Quantum drill without DRILL_3X3 chip must stay 1x1");
+        h.assertTrue(ToolModulesSC.installChip(drill, ToolChipKind.DRILL_3X3), "DRILL_3X3 chip install failed");
         drillItem.setAreaRadius(drill, 1); // 3x3
 
         // Drill has 0 EU; chestplate provides all EU!
@@ -125,9 +132,11 @@ public final class Phase7GameTestsSC {
         level.setBlockAndUpdate(placedLog, Blocks.OAK_LOG.defaultBlockState());
         PlacedLogsData.markPlaced(level, placedLog);
 
-        ItemSawSC sawItem = SCContent7.saw(SawType.NANO).get();
+        ItemSawSC sawItem = SCContent7.saw(SawType.QUANTUM).get();
         ItemStack saw = new ItemStack(sawItem);
-        sawItem.charge(saw, 10_000L, Tier.MV, false);
+        sawItem.charge(saw, 10_000L, Tier.HV, false);
+        h.assertTrue(!sawItem.isTreeMode(saw), "Bare saw without SAW_FELL chip must not fell whole trees");
+        h.assertTrue(ToolModulesSC.installChip(saw, ToolChipKind.SAW_FELL), "SAW_FELL chip install failed");
         int felled = ItemSawSC.fellNaturalTree(level, player, saw, h.absolutePos(new BlockPos(1, 1, 4)));
         h.assertTrue(felled == 3, "Expected 3 natural logs felled, got " + felled);
         h.assertTrue(level.getBlockState(placedLog).is(Blocks.OAK_LOG), "Player-placed log must NOT be felled by saw");
@@ -150,7 +159,11 @@ public final class Phase7GameTestsSC {
         bladeItem.charge(blade, 1_000_000L, Tier.SV, false);
         ItemBladeSC.setActive(blade, true);
         h.assertTrue(ItemBladeSC.isActive(blade), "Blade failed to activate");
-        h.assertTrue(ItemBladeSC.cycleForm(blade) != BladeForm.SWORD, "Singular blade form did not cycle");
+        // Without modular chips, SWEEP & Singular forms stay locked
+        h.assertTrue(ItemBladeSC.cycleForm(blade) == BladeForm.SWORD, "Bare blade without BLADE_SINGULAR must stay SWORD");
+        h.assertTrue(ToolModulesSC.installChip(blade, ToolChipKind.BLADE_SINGULAR), "BLADE_SINGULAR chip install failed");
+        h.assertTrue(ToolModulesSC.installChip(blade, ToolChipKind.BLADE_SWEEP), "BLADE_SWEEP chip install failed");
+        h.assertTrue(ItemBladeSC.cycleForm(blade) != BladeForm.SWORD, "Singular blade form did not cycle after BLADE_SINGULAR");
 
         Zombie target = h.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(2, 2, 4));
         float hpBefore = target.getHealth();
@@ -305,13 +318,18 @@ public final class Phase7GameTestsSC {
         h.assertTrue(st.getEnergyStored() == euAfterStart + (euBefore - euAfterStart) / 2, "50% EU refund mismatch");
         h.assertTrue(st.getGasAmount("singular_matter") == smAfterStart + (smBefore - smAfterStart) / 2, "50% SM refund mismatch");
 
-        // EMP PE-1M suppression against armored mob & machine
+        // EMP PE-1M suppression against armored mob & machine (POINT works out of box; PULSE & SIPHON require chips!)
         ItemEmpGunSC gunItem = SCContent7.EMP_GUN_M.get();
         ItemStack gun = new ItemStack(gunItem);
+        h.assertTrue(gunItem.isModeUnlocked(gun, EmpMode.POINT), "EMP POINT must work out of the box");
+        h.assertTrue(!gunItem.isModeUnlocked(gun, EmpMode.PULSE), "EMP PULSE must require EMP_PULSE chip");
+        h.assertTrue(!gunItem.isModeUnlocked(gun, EmpMode.SIPHON), "EMP SIPHON must require EMP_SIPHON chip");
+        h.assertTrue(ToolModulesSC.installChip(gun, ToolChipKind.EMP_PULSE), "EMP_PULSE chip install failed");
+        h.assertTrue(ToolModulesSC.installChip(gun, ToolChipKind.EMP_SIPHON), "EMP_SIPHON chip install failed");
         h.assertTrue(gunItem.installModule(gun, EmpModuleKind.CAPACITY), "EMP CAPACITY install failed");
         h.assertTrue(gunItem.installModule(gun, EmpModuleKind.EFFICIENT), "EMP EFFICIENT install failed");
         gunItem.charge(gun, 1_000_000L, Tier.EV, false);
-        gunItem.setMode(gun, EmpMode.SIPHON);
+        h.assertTrue(gunItem.setMode(gun, EmpMode.SIPHON), "EMP setMode(SIPHON) failed after EMP_SIPHON chip");
 
         Zombie victim = h.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(4, 1, 2));
         victim.setItemSlot(EquipmentSlot.CHEST, singChest.copy());
@@ -350,14 +368,18 @@ public final class Phase7GameTestsSC {
         nanoChestItem.fillGas(nanoChest, "liquid_helium", 1000, false);
         h.assertTrue(nanoChestItem.canOperate(nanoChest), "Charged armor with He > 0 must operate");
 
-        // 2. Hybrid slot cap (NANO=3, T1 only), piece binding, no duplicates
+        // 2. Modular slot cap (Variant 2 + chestplate +2: NANO helmet=4, chestplate=6, T1 only), piece binding, no duplicates
+        h.assertTrue(ItemEnergyArmorSC.getMaxChipSlots(nanoChest) == 6, "NANO chestplate must have 6 chip slots");
+        ItemStack nanoHelm = new ItemStack(SCContent7.armor(ArmorSuit.NANO, ArmorItem.Type.HELMET).get());
+        h.assertTrue(ItemEnergyArmorSC.getMaxChipSlots(nanoHelm) == 4, "NANO helmet must have 4 chip slots");
         h.assertTrue(!ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.SENSOR), "Helmet chip must be rejected on chestplate");
         h.assertTrue(!ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.FLIGHT), "T2 chip must be rejected on NANO (T1)");
         h.assertTrue(ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.REGENERATION), "T1 chestplate chip install failed");
         h.assertTrue(!ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.REGENERATION), "Duplicate chip must be rejected");
         h.assertTrue(ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.CRYO_LOOP), "2nd T1 chip failed");
         h.assertTrue(ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.POWER), "3rd T1 chip failed");
-        h.assertTrue(!ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.DEFENSE), "4th chip must be rejected on NANO (cap 3)");
+        h.assertTrue(ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.DEFENSE), "4th T1 chip failed");
+        h.assertTrue(ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.CRYO_TANK), "5th T1 chip failed");
 
         // 3. Chestplate Energy Core (Micro-Reactor): starts even at 0 EU with He + D2!
         ItemEnergyArmorSC qChestItem = SCContent7.armor(ArmorSuit.QUANTUM, ArmorItem.Type.CHESTPLATE).get();
@@ -392,7 +414,7 @@ public final class Phase7GameTestsSC {
         h.assertTrue(st.getGasAmount("deuterium") == d2InSuit,
                 "Ejecting Energy Core must return leftover Deuterium into station buffer: expected " + d2InSuit + ", got " + st.getGasAmount("deuterium"));
 
-        // 5. Singular Station: 14 schemes + T4 chips + L5 12-slot chestplate cap
+        // 5. Singular Station: 14 schemes + T4 chips + L5 14-slot chestplate cap + dedicated tool/blade slots (6..8)
         BlockPos singPos = new BlockPos(4, 1, 2);
         h.setBlock(singPos, SCContent7.SINGULAR_STATION.get());
         SingularStationBlockEntity singSt = (SingularStationBlockEntity) level.getBlockEntity(h.absolutePos(singPos));
@@ -400,11 +422,30 @@ public final class Phase7GameTestsSC {
         ItemEnergyArmorSC sChestItem = SCContent7.armor(ArmorSuit.SINGULAR, ArmorItem.Type.CHESTPLATE).get();
         ItemStack sChest = new ItemStack(sChestItem);
         sChestItem.setSingularLevel(sChest, 5);
-        h.assertTrue(ItemEnergyArmorSC.getMaxChipSlots(sChest) == 12, "Singular L5 chestplate must have 12 chip slots");
+        h.assertTrue(ItemEnergyArmorSC.getMaxChipSlots(sChest) == 14, "Singular L5 chestplate must have 14 chip slots");
+
+        // Test dedicated station equipment slots (SLOT_DRILL=7, SLOT_COMBAT=6) + chip install/eject!
+        ItemStack qDrill = new ItemStack(SCContent7.drill(DrillType.QUANTUM).get());
+        st.getItemInventory().setStackInSlot(ArmorStationsAndBlocksSC.SLOT_DRILL, qDrill);
+        st.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.toolChip(ToolChipKind.DRILL_3X3).get()));
+        h.assertTrue(st.installModuleIntoSlot(ArmorStationsAndBlocksSC.SLOT_DRILL), "Station DRILL_3X3 install in SLOT_DRILL failed");
+        h.assertTrue(ToolModulesSC.hasChip(st.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_DRILL), ToolChipKind.DRILL_3X3),
+                "DRILL_3X3 missing after station install");
+        h.assertTrue(st.ejectToolChipFromSlot(ArmorStationsAndBlocksSC.SLOT_DRILL, ToolChipKind.DRILL_3X3, player),
+                "Station DRILL_3X3 eject failed");
+        h.assertTrue(!ToolModulesSC.hasChip(st.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_DRILL), ToolChipKind.DRILL_3X3),
+                "DRILL_3X3 still present after eject");
+
+        // Test FULL_ENERGY_SHIELD + BOOSTER + GRAV_FLIGHT install on Singular chestplate
         singSt.getItemInventory().setStackInSlot(1, sChest);
         h.assertTrue(singSt.applyScheme(SingularScheme.G, 1), "Singular scheme apply failed");
         h.assertTrue(ItemEnergyArmorSC.getScheme(singSt.getItemInventory().getStackInSlot(1)) == SingularScheme.G,
                 "Singular scheme G not persisted");
+
+        singSt.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.chip(ArmorChipKind.FULL_ENERGY_SHIELD).get()));
+        h.assertTrue(singSt.installModuleIntoSlot(1), "FULL_ENERGY_SHIELD install failed");
+        singSt.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.chip(ArmorChipKind.BOOSTER).get()));
+        h.assertTrue(singSt.installModuleIntoSlot(1), "BOOSTER install failed");
 
         singSt.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.chip(ArmorChipKind.ANTIMAGIC_HORIZON).get()));
         h.assertTrue(singSt.installModuleIntoSlot(1), "T4 ANTIMAGIC_HORIZON install failed on Singular Station");

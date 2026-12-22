@@ -68,6 +68,9 @@ public final class ArmorLogicHandlerSC {
     private static final Map<UUID, Float> FALL_TRACK = new ConcurrentHashMap<>();
     private static final Map<UUID, Boolean> WAS_FLYING = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> SOFT_DESCENT_UNTIL = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> TIME_SLOW_UNTIL = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> GRAV_DOME_UNTIL = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> ACTIVE_SKILL_CD = new ConcurrentHashMap<>();
 
     private static boolean radiationInstalled;
 
@@ -161,10 +164,18 @@ public final class ArmorLogicHandlerSC {
         LAST_DASH_TICK.put(player.getUUID(), now);
 
         Vec3 look = player.getLookAngle().normalize();
+        ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+        boolean boosted = chest.getItem() instanceof ItemEnergyArmorSC ca
+                && ca.canUseChip(chest, ArmorChipKind.BOOSTER)
+                && ca.getGasMb(chest, "hydrogen") >= 2;
+        if (boosted) {
+            drainGasWithCryo(chest, (ItemEnergyArmorSC) chest.getItem(), "hydrogen", 2, now);
+        }
         if (a.getSuit() == ArmorSuit.SINGULAR && a.getSingularLevel(legs) >= 2) {
-            // Phase Dash: safe teleport up to 12 blocks along look vector
+            // Phase Dash: safe teleport up to 12 blocks (16 with Booster) along look vector
+            double dist = boosted ? 16.0 : 12.0;
             Vec3 eye = player.getEyePosition();
-            Vec3 target = eye.add(look.scale(12.0));
+            Vec3 target = eye.add(look.scale(dist));
             HitResult hit = player.level().clip(new ClipContext(
                     eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
             Vec3 dest = hit.getType() == HitResult.Type.MISS
@@ -173,13 +184,118 @@ public final class ArmorLogicHandlerSC {
             player.teleportTo(dest.x, Math.max(player.level().getMinBuildHeight() + 2, dest.y), dest.z);
             player.fallDistance = 0F;
         } else {
-            // Kinetic Dash impulse
-            Vec3 boost = new Vec3(look.x * 1.9, Math.max(0.25, look.y * 0.9 + 0.15), look.z * 1.9);
+            // Kinetic Dash impulse (+40% with Booster)
+            double k = boosted ? 2.65 : 1.9;
+            Vec3 boost = new Vec3(look.x * k, Math.max(0.28, look.y * 1.1 + 0.15), look.z * k);
             player.setDeltaMovement(boost);
             player.hurtMarked = true;
         }
         player.level().playSound(null, player.blockPosition(), SoundEvents.ENDERMAN_TELEPORT,
                 SoundSource.PLAYERS, 0.7F, 1.35F);
+        return true;
+    }
+
+    /** Active chestplate skill: Annihilation Pulse (1.7.10 canonical). */
+    public static boolean triggerAnnihilation(ServerPlayer player) {
+        if (player == null || player.isSpectator()) return false;
+        ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+        if (!(chest.getItem() instanceof ItemEnergyArmorSC ca)
+                || !ca.canUseChip(chest, ArmorChipKind.ANNIHILATION)) return false;
+        // Requires full set with >= 95% charge on each worn piece
+        for (EquipmentSlot eq : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            ItemStack piece = player.getItemBySlot(eq);
+            if (!(piece.getItem() instanceof ItemEnergyArmorSC pa) || !pa.canOperate(piece)) return false;
+            if (pa.getEnergy(piece) * 100L < pa.getMaxEnergy(piece) * 95L) {
+                player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                        "Аннигиляция требует 95% заряда на всех 4 элементах брони!")
+                        .withStyle(net.minecraft.ChatFormatting.RED), true);
+                return false;
+            }
+        }
+        long now = player.level().getGameTime();
+        for (EquipmentSlot eq : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            ItemStack piece = player.getItemBySlot(eq);
+            ItemEnergyArmorSC pa = (ItemEnergyArmorSC) piece.getItem();
+            long drain = pa.getEnergy(piece) * 95L / 100L;
+            pa.discharge(piece, drain, pa.getSuit().chargeTier(), false);
+            drainHelium(piece, pa, 10, now);
+        }
+        ca.addHeat(chest, 40);
+        ServerLevel sl = player.serverLevel();
+        for (LivingEntity mob : sl.getEntitiesOfClass(LivingEntity.class,
+                player.getBoundingBox().inflate(7.0), e -> e != player && e instanceof Enemy && e.isAlive())) {
+            boolean boss = mob.getMaxHealth() >= 150.0F;
+            mob.hurt(sl.damageSources().playerAttack(player), boss ? 100.0F : mob.getMaxHealth() * 10.0F);
+        }
+        sl.playSound(null, player.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 1.0F, 0.7F);
+        return true;
+    }
+
+    /** Active chestplate skill: Time Slow (6s in 16-block radius, SM). */
+    public static boolean triggerTimeSlow(ServerPlayer player) {
+        if (player == null || player.isSpectator()) return false;
+        ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+        if (!(chest.getItem() instanceof ItemEnergyArmorSC ca) || !ca.canUseChip(chest, ArmorChipKind.TIME_SLOW)) return false;
+        long now = player.level().getGameTime();
+        if (now < ACTIVE_SKILL_CD.getOrDefault(player.getUUID(), 0L)) return false;
+        long cost = ArmorChipKind.TIME_SLOW.euCost();
+        if (ca.getEnergy(chest) < cost || ca.getGasMb(chest, "singular_matter") < 5) return false;
+        ca.discharge(chest, cost, ca.getSuit().chargeTier(), false);
+        drainGasWithCryo(chest, ca, "singular_matter", 5, now);
+        drainHelium(chest, ca, 4, now);
+        ca.addHeat(chest, 12);
+        TIME_SLOW_UNTIL.put(player.getUUID(), now + 120L);
+        ACTIVE_SKILL_CD.put(player.getUUID(), now + 200L);
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal("Замедление времени (6 с)")
+                .withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE), true);
+        return true;
+    }
+
+    /** Active chestplate skill: Gravitational Dome (8s 5-block dome pushing enemies & projectiles, He). */
+    public static boolean triggerGravDome(ServerPlayer player) {
+        if (player == null || player.isSpectator()) return false;
+        ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+        if (!(chest.getItem() instanceof ItemEnergyArmorSC ca) || !ca.canUseChip(chest, ArmorChipKind.GRAV_DOME)) return false;
+        long now = player.level().getGameTime();
+        if (now < ACTIVE_SKILL_CD.getOrDefault(player.getUUID(), 0L)) return false;
+        long cost = ArmorChipKind.GRAV_DOME.euCost();
+        if (ca.getEnergy(chest) < cost || ca.getGasMb(chest, "liquid_helium") < 10) return false;
+        ca.discharge(chest, cost, ca.getSuit().chargeTier(), false);
+        drainHelium(chest, ca, 10, now);
+        ca.addHeat(chest, 8);
+        GRAV_DOME_UNTIL.put(player.getUUID(), now + 160L);
+        ACTIVE_SKILL_CD.put(player.getUUID(), now + 240L);
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal("Гравитационный купол (8 с)")
+                .withStyle(net.minecraft.ChatFormatting.AQUA), true);
+        return true;
+    }
+
+    /** Active chestplate skill: Gravity Well / Mini Black Hole (pulls enemies to look point + crush damage, SM). */
+    public static boolean triggerGravWell(ServerPlayer player) {
+        if (player == null || player.isSpectator()) return false;
+        ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+        if (!(chest.getItem() instanceof ItemEnergyArmorSC ca) || !ca.canUseChip(chest, ArmorChipKind.GRAV_WELL)) return false;
+        long now = player.level().getGameTime();
+        if (now < ACTIVE_SKILL_CD.getOrDefault(player.getUUID(), 0L)) return false;
+        long cost = ArmorChipKind.GRAV_WELL.euCost();
+        if (ca.getEnergy(chest) < cost || ca.getGasMb(chest, "singular_matter") < 10) return false;
+        ca.discharge(chest, cost, ca.getSuit().chargeTier(), false);
+        drainGasWithCryo(chest, ca, "singular_matter", 10, now);
+        drainHelium(chest, ca, 5, now);
+        ca.addHeat(chest, 15);
+        ACTIVE_SKILL_CD.put(player.getUUID(), now + 200L);
+        Vec3 center = player.getEyePosition().add(player.getLookAngle().normalize().scale(7.0));
+        ServerLevel sl = player.serverLevel();
+        for (LivingEntity mob : sl.getEntitiesOfClass(LivingEntity.class,
+                new AABB(center, center).inflate(8.0), e -> e != player && e instanceof Enemy && e.isAlive())) {
+            Vec3 pull = center.subtract(mob.position()).scale(0.6);
+            mob.setDeltaMovement(pull.x, Math.max(0.15, pull.y), pull.z);
+            mob.hurtMarked = true;
+            mob.hurt(sl.damageSources().playerAttack(player), 18.0F);
+        }
+        sl.playSound(null, BlockPos.containing(center), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.9F, 0.5F);
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal("Грави-сингулярность!")
+                .withStyle(net.minecraft.ChatFormatting.DARK_PURPLE), true);
         return true;
     }
 
@@ -296,6 +412,35 @@ public final class ArmorLogicHandlerSC {
                 }
                 event.setCanceled(true);
                 return;
+            }
+        }
+
+        // 6b. Full Energy Shield (Chestplate T3+ + Full Exo/Singular Set): absorbs 100% of ANY non-void damage for 1000 EU/HP!
+        if (chestItem != null && chestItem.getSuit().isExoClass()
+                && chestItem.canUseChip(chest, ArmorChipKind.FULL_ENERGY_SHIELD)) {
+            boolean fullExoPlus = true;
+            for (ItemStack piece : entity.getArmorSlots()) {
+                if (!(piece.getItem() instanceof ItemEnergyArmorSC pa) || !pa.getSuit().isExoClass() || !pa.canOperate(piece)) {
+                    fullExoPlus = false;
+                    break;
+                }
+            }
+            if (fullExoPlus) {
+                int pMode = ItemEnergyArmorSC.getPowerMode(chest);
+                double mul = pMode == EnergyArmorAndPasteSC.POWER_COMBAT ? 1.5
+                        : pMode == EnergyArmorAndPasteSC.POWER_ECO ? 0.75 : 1.0;
+                if (ItemEnergyArmorSC.hasChip(chest, ArmorChipKind.DEFENSE)) mul *= 0.75;
+                long cost = Math.max(100L, (long) Math.ceil(damage * ArmorChipKind.FULL_ENERGY_SHIELD.euCost() * mul));
+                if (chestItem.getEnergy(chest) >= cost) {
+                    long paid = chestItem.discharge(chest, cost, chestItem.getSuit().chargeTier(), false);
+                    if (paid >= cost) {
+                        refundRecuperator(chest, chestItem, paid);
+                        drainHelium(chest, chestItem, Math.max(1, (int) Math.ceil(damage * 0.5)), gameTick);
+                        chestItem.addHeat(chest, Math.max(2, (int) Math.ceil(damage * 0.4)));
+                        event.setCanceled(true);
+                        return;
+                    }
+                }
             }
         }
 
@@ -580,12 +725,31 @@ public final class ArmorLogicHandlerSC {
             }
 
             boolean justOverheated = a.addHeat(s, gain - cool);
-            if (justOverheated && p instanceof ServerPlayer sp) {
-                sp.displayClientMessage(
-                        net.minecraft.network.chat.Component.literal("ПЕРЕГРЕВ БРОНИ! Системы отключены до 60% охлаждения")
-                                .withStyle(net.minecraft.ChatFormatting.RED), true);
-                sp.level().playSound(null, sp.blockPosition(), SoundEvents.FIRE_EXTINGUISH,
-                        SoundSource.PLAYERS, 0.8F, 1.1F);
+            if (justOverheated) {
+                // HEAT_VENT chip (Singular Chestplate): emergency vent pushes mobs and drops 50% heat immediately!
+                if (a.getSlotType() == ArmorItem.Type.CHESTPLATE
+                        && ItemEnergyArmorSC.hasChip(s, ArmorChipKind.HEAT_VENT)
+                        && !ItemEnergyArmorSC.isChipDisabled(s, ArmorChipKind.HEAT_VENT)
+                        && a.getEnergy(s) >= ArmorChipKind.HEAT_VENT.euCost()) {
+                    a.discharge(s, ArmorChipKind.HEAT_VENT.euCost(), a.getSuit().chargeTier(), false);
+                    a.setHeat(s, a.getMaxHeat(s) * 45 / 100);
+                    for (LivingEntity mob : p.level().getEntitiesOfClass(LivingEntity.class,
+                            p.getBoundingBox().inflate(5.0), e -> e != p && e instanceof Enemy && e.isAlive())) {
+                        Vec3 push = mob.position().subtract(p.position()).normalize().scale(1.2);
+                        mob.push(push.x, 0.4, push.z);
+                    }
+                    if (p instanceof ServerPlayer sp) {
+                        sp.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                                "Аварийный сброс тепла: нагрев снижен до 45%")
+                                .withStyle(net.minecraft.ChatFormatting.AQUA), true);
+                    }
+                } else if (p instanceof ServerPlayer sp) {
+                    sp.displayClientMessage(
+                            net.minecraft.network.chat.Component.literal("ПЕРЕГРЕВ БРОНИ! Системы отключены до 60% охлаждения")
+                                    .withStyle(net.minecraft.ChatFormatting.RED), true);
+                    sp.level().playSound(null, sp.blockPosition(), SoundEvents.FIRE_EXTINGUISH,
+                            SoundSource.PLAYERS, 0.8F, 1.1F);
+                }
             }
         }
     }
@@ -654,6 +818,18 @@ public final class ArmorLogicHandlerSC {
                 drainGasWithCryo(head, a, "krypton", 1, tick);
             }
         }
+        // Thermal Vision (Krypton — glows ALL living entities through walls within 32 blocks)
+        if (everySec && tick % 40L == 0L && a.canUseChip(head, ArmorChipKind.THERMAL_VISION)) {
+            List<LivingEntity> living = p.level().getEntitiesOfClass(LivingEntity.class,
+                    p.getBoundingBox().inflate(32.0), e -> e != p && e.isAlive());
+            if (!living.isEmpty()) {
+                for (LivingEntity e : living) {
+                    e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 55, 0, true, false, false));
+                }
+                a.discharge(head, ArmorChipKind.THERMAL_VISION.euCost(), a.getSuit().chargeTier(), false);
+                drainGasWithCryo(head, a, "krypton", 1, tick);
+            }
+        }
         // Solar Charge (open sky charges whole suit)
         if (everySec && a.canUseChip(head, ArmorChipKind.SOLAR) && p.level().canSeeSky(p.blockPosition().above())) {
             long gain = p.level().isDay() ? 2560L : 1280L;
@@ -669,6 +845,7 @@ public final class ArmorLogicHandlerSC {
     private static boolean tickChestplate(Player p, ItemStack chest, ItemEnergyArmorSC a, long tick, boolean everySec) {
         boolean allowFlight = false;
         // Grav Flight (Singular, He) takes priority over standard Flight (H2)
+        boolean hasBooster = a.canUseChip(chest, ArmorChipKind.BOOSTER) && a.getGasMb(chest, "hydrogen") > 0;
         if (a.canUseChip(chest, ArmorChipKind.GRAV_FLIGHT)) {
             allowFlight = true;
             if (p.getAbilities().flying) {
@@ -682,6 +859,56 @@ public final class ArmorLogicHandlerSC {
                 if (everySec) {
                     drainGasWithCryo(chest, a, "hydrogen", 1, tick);
                     drainHelium(chest, a, 1, tick);
+                }
+            }
+        }
+        // Engine Booster (H2): doubles flight speed while flying + consumes extra H2 & EU
+        // Grav Flight (Singular, He): x3 vanilla speed (0.15F), crisp hover
+        if (p instanceof ServerPlayer sp && sp.getAbilities().flying && allowFlight) {
+            float baseFly = a.canUseChip(chest, ArmorChipKind.GRAV_FLIGHT) ? 0.15F
+                    : a.getSuit().isExoClass() ? 0.08F : 0.055F;
+            float targetFly = hasBooster ? Math.min(0.24F, baseFly * 1.6F) : baseFly;
+            if (Math.abs(sp.getAbilities().getFlyingSpeed() - targetFly) > 0.002F) {
+                sp.getAbilities().setFlyingSpeed(targetFly);
+                sp.onUpdateAbilities();
+            }
+            if (hasBooster && everySec) {
+                a.discharge(chest, ArmorChipKind.BOOSTER.euCost(), a.getSuit().chargeTier(), false);
+                drainGasWithCryo(chest, a, "hydrogen", 2, tick);
+            }
+        } else if (p instanceof ServerPlayer sp && !sp.getAbilities().instabuild
+                && Math.abs(sp.getAbilities().getFlyingSpeed() - 0.05F) > 0.002F) {
+            sp.getAbilities().setFlyingSpeed(0.05F);
+            sp.onUpdateAbilities();
+        }
+        // Active Time Slow field (6s)
+        if (tick < TIME_SLOW_UNTIL.getOrDefault(p.getUUID(), 0L)) {
+            if (tick % 4L == 0L) {
+                for (LivingEntity mob : p.level().getEntitiesOfClass(LivingEntity.class,
+                        p.getBoundingBox().inflate(16.0), e -> e != p && e instanceof Enemy && e.isAlive())) {
+                    mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 4, true, false, false));
+                }
+                for (Projectile proj : p.level().getEntitiesOfClass(Projectile.class, p.getBoundingBox().inflate(16.0))) {
+                    proj.setDeltaMovement(proj.getDeltaMovement().scale(0.35));
+                    proj.hurtMarked = true;
+                }
+            }
+        }
+        // Active Gravitational Dome (8s)
+        if (tick < GRAV_DOME_UNTIL.getOrDefault(p.getUUID(), 0L)) {
+            if (tick % 2L == 0L) {
+                for (LivingEntity mob : p.level().getEntitiesOfClass(LivingEntity.class,
+                        p.getBoundingBox().inflate(5.0), e -> e != p && e instanceof Enemy && e.isAlive())) {
+                    Vec3 out = mob.position().subtract(p.position()).normalize().scale(0.75);
+                    mob.setDeltaMovement(out.x, Math.max(0.2, out.y), out.z);
+                    mob.hurtMarked = true;
+                }
+                for (Projectile proj : p.level().getEntitiesOfClass(Projectile.class, p.getBoundingBox().inflate(5.0))) {
+                    if (proj.getOwner() != p) {
+                        Vec3 out = proj.position().subtract(p.position()).normalize().scale(1.1);
+                        proj.setDeltaMovement(out);
+                        proj.hurtMarked = true;
+                    }
                 }
             }
         }

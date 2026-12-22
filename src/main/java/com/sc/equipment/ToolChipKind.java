@@ -1,0 +1,231 @@
+package com.sc.equipment;
+
+import java.util.Locale;
+
+/**
+ * Modular upgrade and function chips installable into Silicon Age powered tools, blades,
+ * energy weapons, and EMP suppressors inside the Service Stations (MV / SV).
+ */
+public enum ToolChipKind {
+    // --- Universal (all 5 equipment categories) ---
+    CAPACITOR(Category.ANY, 1, false, false, false, 0,
+            "Энергоконденсатор", "Energy Capacitor Chip",
+            "Удваивает максимальный запас EU инструмента или оружия"),
+    CRYO_COOLER(Category.ANY, 1, false, false, false, 0,
+            "Крио-охладитель", "Cryo Cooler Chip",
+            "Снижает нагрев на 40% и ускоряет остывание в 2 раза"),
+
+    // --- Shared Mining (Drills + Saws) ---
+    MAGNET(Category.MINING, 1, true, true, false, 10,
+            "Магнит добычи", "Drop Magnet Chip",
+            "Телепортирует добытые блоки и лут сразу в инвентарь"),
+    ECO(Category.MINING, 1, true, false, false, 0,
+            "Эко-режим", "Eco Mode Chip",
+            "Расход EU вдвое ниже, скорость копания и рубки x0.5"),
+    FORTUNE(Category.MINING, 2, true, true, false, 40,
+            "Удача", "Fortune Chip",
+            "Увеличивает добычу руд и саженцев (Удача III, на Экзо/Синг. - V)"),
+    AUTOSMELT(Category.MINING, 3, true, false, false, 60,
+            "Автоплавка / Уголь", "Auto-Smelt & Charcoal Chip",
+            "Переплавляет руды буром и превращает брёвна пилы в древесный уголь"),
+
+    // --- Drill-specific ---
+    DRILL_TORCH(Category.DRILL, 1, true, true, false, 20,
+            "Установка факелов", "Torch Placer Chip",
+            "ПКМ по блоку ставит факел из инвентаря без смены инструмента"),
+    DRILL_3X3(Category.DRILL, 2, true, true, false, 0,
+            "Область 3x3", "Area 3x3 Chip",
+            "Бурит квадратную грань 3x3 блока за один проход"),
+    DRILL_SILK(Category.DRILL, 2, true, false, false, 40,
+            "Шёлковое касание", "Silk Touch Chip",
+            "Добывает блоки целиком (руды, стекло, дёрн); имеет приоритет над Удачей"),
+    DRILL_VEIN(Category.DRILL, 2, true, false, false, 50,
+            "Жильный бур", "Vein Miner Chip",
+            "Одним сломом добывает всю рудную жилу до 32 блоков"),
+    DRILL_5X5(Category.DRILL, 3, true, false, false, 0,
+            "Область 5x5 и Туннель", "Area 5x5 & Tunnel Chip",
+            "Бурение 5x5 (перекрывает 3x3) и проходка туннеля вглубь"),
+    DRILL_LASER(Category.DRILL, 3, true, true, true, 1200,
+            "Буровой лазер", "Mining Laser Chip",
+            "Активный луч пробивает до 8 блоков вперёд по бинду или Shift+ПКМ"),
+    DRILL_FUNNEL(Category.DRILL, 4, true, false, false, 100,
+            "Грав-воронка и Осушение", "Grav Funnel & Drain Chip",
+            "Мега-зона 7x7 и автоматическое осушение воды и лавы вокруг"),
+
+    // --- Saw-specific ---
+    SAW_SAPLING(Category.SAW, 1, true, true, false, 20,
+            "Посадка саженца", "Sapling Planter Chip",
+            "ПКМ сажает саженец из инвентаря прямо на почву"),
+    SAW_FELL(Category.SAW, 2, true, true, false, 0,
+            "Валка дерева", "Tree Feller Chip",
+            "Срубает всё натуральное дерево и листву (игнорирует брёвна игрока)"),
+    SAW_SHEARS(Category.SAW, 2, true, false, false, 20,
+            "Ножницы", "Shears Mode Chip",
+            "Добывает листву, паутину, лозу и шерсть целиком"),
+    SAW_GROVE(Category.SAW, 3, true, false, false, 40,
+            "Роща и Косьба 5x5", "Grove & Mow 5x5 Chip",
+            "Валит соседние деревья в радиусе 5 блоков и косит листву/траву 5x5"),
+    SAW_LASER(Category.SAW, 3, true, true, true, 1000,
+            "Лесной лазер и Тушение", "Forest Laser & Extinguish Chip",
+            "Луч срезает древесину на 8 блоков вперёд и тушит огонь вокруг"),
+
+    // --- Blade / Saber-specific ---
+    BLADE_EDGE(Category.BLADE, 1, true, true, false, 50,
+            "Режущая кромка", "Cutting Edge Chip",
+            "+4 к урону активного клинка и мгновенный срез паутины/листвы/шерсти"),
+    BLADE_BLOCK(Category.BLADE, 1, true, true, false, 100,
+            "Энергоблок", "Energy Block Chip",
+            "Блокирует снаряды и снижает входящий урон в ближнем бою за EU"),
+    BLADE_LOOTING(Category.BLADE, 1, true, true, false, 150,
+            "Добыча (Looting)", "Looting Chip",
+            "Дополнительный лут с убитых мобов (аналог Добычи III-V по тиру)"),
+    BLADE_BEHEADING(Category.BLADE, 1, true, false, false, 1500,
+            "Обезглавливание", "Beheading Chip",
+            "Шанс выпадения голов мобов (Нано 15%, Квант 30%, Экзо 65%, Синг. 85%)"),
+    BLADE_PIERCE(Category.BLADE, 2, true, true, false, 120,
+            "Бронебойность", "Armor Pierce Chip",
+            "Наносит +4 чистого дополнительного урона бронированным целям"),
+    BLADE_DEFLECT(Category.BLADE, 2, true, true, false, 100,
+            "Отражение снарядов", "Projectile Deflect Chip",
+            "Разворачивает враждебные стрелы и фаерболы обратно в стрелка"),
+    BLADE_SWEEP(Category.BLADE, 2, true, true, true, 1500,
+            "Размах (Sweep)", "Sweep Attack Chip",
+            "Активный круговой удар по всем врагам в радиусе 3.5 блоков"),
+    BLADE_EXECUTE(Category.BLADE, 3, true, true, false, 300,
+            "Казнь (Execute)", "Execute Chip",
+            "Умножает урон на x1.5 по целям ниже 30% здоровья"),
+    BLADE_WAVE(Category.BLADE, 3, true, true, true, 3000,
+            "Энерговолна (Wave)", "Energy Wave Chip",
+            "Активный режущий луч на 12 блоков сквозь всех врагов"),
+    BLADE_LUNGE(Category.BLADE, 3, true, true, true, 2000,
+            "Выпад (Lunge)", "Lunge Strike Chip",
+            "Активный рывок вперёд с уроном всем врагам на пути"),
+    BLADE_SINGULAR(Category.BLADE, 4, true, true, true, 4000,
+            "Сингулярные формы и Разлом", "Singular Forms & Rift Chip",
+            "Открывает 6 форм Сингулярного клинка, Грав-притяжение и Шаг разлома"),
+
+    // --- Ranged Energy Weapons ---
+    WEAPON_OVERCHARGE(Category.WEAPON, 1, true, false, false, 0,
+            "Перегрузка луча", "Beam Overcharge Chip",
+            "+40% урона выстрела ценой +50% расхода EU и нагрева"),
+    WEAPON_IGNITE(Category.WEAPON, 1, true, true, false, 40,
+            "Плазменный поджог", "Plasma Ignite Chip",
+            "Поджигает поражённую цель на 5 секунд"),
+    WEAPON_PIERCE(Category.WEAPON, 2, true, true, false, 80,
+            "Пробитие насквозь", "Beam Piercing Chip",
+            "Луч пробивает до 3 целей по линии огня"),
+
+    // --- EMP Suppressor (mode unlock chips; complement existing 5 EmpModuleKind) ---
+    EMP_PULSE(Category.EMP, 2, true, true, false, 0,
+            "Режим ЭМИ: Импульс", "EMP Pulse Mode Chip",
+            "Открывает режим PULSE (отключение машин и джам брони 8 с)"),
+    EMP_SIPHON(Category.EMP, 2, true, true, false, 0,
+            "Режим ЭМИ: Сифон", "EMP Siphon Mode Chip",
+            "Открывает режим SIPHON (выкачка EU из цели или машины себе)");
+
+    public enum Category {
+        ANY("Любой инструмент / оружие"),
+        MINING("Бур / Пила"),
+        DRILL("Бур"),
+        SAW("Пила"),
+        BLADE("Клинок / Сабля"),
+        WEAPON("Энергооружие"),
+        EMP("Подавитель ПЭ-1");
+
+        private final String ruLabel;
+
+        Category(String ruLabel) {
+            this.ruLabel = ruLabel;
+        }
+
+        public String ruLabel() {
+            return ruLabel;
+        }
+    }
+
+    private static final ToolChipKind[] VALUES = values();
+
+    private final Category category;
+    private final int tier;
+    private final boolean toggleable;
+    private final boolean onByDefault;
+    private final boolean action;
+    private final int euCost;
+    private final String ruName;
+    private final String enName;
+    private final String ruSummary;
+
+    ToolChipKind(Category category, int tier, boolean toggleable, boolean onByDefault,
+                 boolean action, int euCost, String ruName, String enName, String ruSummary) {
+        this.category = category;
+        this.tier = tier;
+        this.toggleable = toggleable;
+        this.onByDefault = onByDefault;
+        this.action = action;
+        this.euCost = euCost;
+        this.ruName = ruName;
+        this.enName = enName;
+        this.ruSummary = ruSummary;
+    }
+
+    public String slug() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+
+    public String id() {
+        return "tool_chip_" + slug();
+    }
+
+    public String textureName() {
+        return "tool_chip_" + slug();
+    }
+
+    public Category category() {
+        return category;
+    }
+
+    public int tier() {
+        return tier;
+    }
+
+    public boolean toggleable() {
+        return toggleable;
+    }
+
+    public boolean onByDefault() {
+        return onByDefault;
+    }
+
+    public boolean isAction() {
+        return action;
+    }
+
+    public int euCost() {
+        return euCost;
+    }
+
+    public String ruName() {
+        return ruName;
+    }
+
+    public String enName() {
+        return enName;
+    }
+
+    public String ruSummary() {
+        return ruSummary;
+    }
+
+    public static ToolChipKind bySlug(String slug) {
+        if (slug == null || slug.isEmpty()) return null;
+        String lower = slug.toLowerCase(Locale.ROOT);
+        for (ToolChipKind k : VALUES) {
+            if (k.slug().equals(lower) || k.id().equals(lower)) return k;
+        }
+        return null;
+    }
+
+    public static ToolChipKind byOrdinal(int ordinal) {
+        return VALUES[Math.clamp(ordinal, 0, VALUES.length - 1)];
+    }
+}
