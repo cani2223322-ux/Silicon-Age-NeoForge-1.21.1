@@ -59,6 +59,7 @@ public final class Phase7MenusSC {
         private int machineSlots;
         private long[] state = new long[0];
         private List<SimpleFluidContent> fluids = List.of();
+        private List<String> extraStrings = List.of();
 
         protected Base(MenuType<?> type, int id, Inventory inv, T be) {
             super(type, id);
@@ -91,6 +92,20 @@ public final class Phase7MenusSC {
         protected final void addCustomSlot(Slot slot) {
             addSlot(slot);
         }
+
+        protected final Player owner() {
+            return owner;
+        }
+
+        protected List<String> extraStrings() {
+            return List.of();
+        }
+
+        public final List<String> syncedExtraStrings() {
+            return extraStrings;
+        }
+
+        protected void onExtraAction(ServerPlayer sp, int action, int slot, String text) {}
 
         protected abstract long[] snapshot();
         protected abstract List<SimpleFluidContent> tanks();
@@ -148,6 +163,25 @@ public final class Phase7MenusSC {
                 fluids = List.copyOf(contents);
                 SCNetwork.sendMenuState(sp, containerId, state, fluids);
             }
+            List<String> nextExtras = extraStrings();
+            if (!extraStrings.equals(nextExtras)) {
+                extraStrings = List.copyOf(nextExtras);
+                SCNetwork.sendMenuExtras(sp, containerId, extraStrings, List.of());
+            }
+        }
+
+        @Override public final void applySyncedExtras(List<String> strings, List<ItemStack> ghostItems) {
+            if (!owner.level().isClientSide) return;
+            extraStrings = List.copyOf(strings);
+        }
+
+        @Override public final void handleExtraAction(ServerPlayer sp, BlockPos target, int action, int slot,
+                                                      String text, ItemStack sample) {
+            if (!pos.equals(target) || sp.containerMenu != this || !sp.mayBuild()
+                    || sp.isSpectator() || !stillValid(sp)) return;
+            onExtraAction(sp, action, slot, text);
+            be.setChanged();
+            broadcastChanges();
         }
 
         @Override public final void applySyncedState(long[] values,

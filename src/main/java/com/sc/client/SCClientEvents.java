@@ -19,6 +19,7 @@ import com.sc.client.render.QuarryRendererSC;
 import com.sc.client.render.TankRendererSC;
 import com.sc.client.render.BridgeCtmModelSC;
 import com.sc.client.render.BridgeRendererSC;
+import com.sc.client.render.BridgeVortexRendererSC;
 import com.sc.client.render.ClientMultiblockRegistrySC;
 import com.sc.client.render.EnergyBankCtmModelSC;
 import com.sc.client.render.EnergyBankRendererSC;
@@ -181,6 +182,10 @@ public final class SCClientEvents {
         event.registerBlockEntityRenderer(
                 SCContent8.BRIDGE_CONTROLLER_BE.get(),
                 BridgeRendererSC::new
+        );
+        event.registerBlockEntityRenderer(
+                SCContent8.BRIDGE_VORTEX_BE.get(),
+                BridgeVortexRendererSC::new
         );
     }
 

@@ -7,6 +7,7 @@ import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity;
 import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeEnergyPortBlockEntity;
 import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeGasPortBlockEntity;
 import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgePartKind;
+import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeVortexBlockEntity;
 import com.sc.bridge.BridgeItemsAndMenuSC.BridgeControllerMenu;
 import com.sc.bridge.BridgeItemsAndMenuSC.ItemBridgeLinkModuleSC;
 import com.sc.bridge.BridgeItemsAndMenuSC.ItemBridgeRemoteSC;
@@ -147,6 +148,15 @@ public final class SCContent8 {
                     () -> BlockEntityType.Builder.of(
                             BridgeGasPortBlockEntity::new,
                             BRIDGE_GAS_PORT.get()
+                    ).build(null)
+            );
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BridgeVortexBlockEntity>>
+            BRIDGE_VORTEX_BE = SCRegistries.BLOCK_ENTITIES.register(
+                    "bridge_vortex",
+                    () -> BlockEntityType.Builder.of(
+                            BridgeVortexBlockEntity::new,
+                            BRIDGE_VORTEX.get()
                     ).build(null)
             );
 

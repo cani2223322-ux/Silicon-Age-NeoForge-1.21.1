@@ -46,8 +46,16 @@ public final class BridgeItemsAndMenuSC {
     public static final int BTN_CALIBRATE = 10, BTN_OPEN = 11, BTN_CLOSE = 12;
     public static final int BTN_CYCLE_DIM = 13, BTN_TARGET_SELF = 14;
     public static final int BTN_ADJ_X = 15, BTN_ADJ_Y = 16, BTN_ADJ_Z = 17;
-    public static final int BTN_TAB = 18;
+    public static final int BTN_CHECK = 18, BTN_PROBE = 19, BTN_TAKE_NEAR = 20;
+    public static final int BTN_FROM_COORD = 21, BTN_TO_COORD = 22, BTN_ACCESS = 23;
+    public static final int BTN_BM_SELECT = 24, BTN_BM_DELETE = 25;
     public static final int BTN_CLEAR_GAS_BASE = 30; // 30..35
+
+    // Extra string actions (MenuExtraActionPayload)
+    public static final int ACT_SET_TARGET = 1;  // text = "x,y,z,dimIdx" (y="auto" for AUTO_Y)
+    public static final int ACT_BM_ADD = 2;      // text = name
+    public static final int ACT_BM_RENAME = 3;   // slot = idx, text = newName
+    public static final int ACT_RENAME_BRIDGE = 4; // text = newName
 
     public static class ItemCoordinatorSC extends Item {
         public ItemCoordinatorSC(Properties props) { super(props.stacksTo(16)); }
@@ -260,10 +268,6 @@ public final class BridgeItemsAndMenuSC {
     }
 
     public static final class BridgeControllerMenu extends Phase7MenusSC.Base<BridgeControllerBlockEntity> {
-        public static final int SLOT_COORD_X = 213;
-        public static final int SLOT_MOD_X = 237;
-        public static final int SLOT_ROW_Y = 138;
-        private int activeTab = 0;
 
         public BridgeControllerMenu(int id, Inventory inv, FriendlyByteBuf buf) {
             this(id, inv, (BridgeControllerBlockEntity) inv.player.level().getBlockEntity(buf.readBlockPos()));
@@ -271,17 +275,18 @@ public final class BridgeItemsAndMenuSC {
 
         public BridgeControllerMenu(int id, Inventory inv, BridgeControllerBlockEntity be) {
             super(SCContent8.BRIDGE_MENU.get(), id, inv, be);
-            addCustomSlot(new net.neoforged.neoforge.items.SlotItemHandler(be.getItemInventory(), 0, SLOT_COORD_X, SLOT_ROW_Y) {
-                @Override public boolean isActive() { return activeTab == 0; }
-            });
-            addCustomSlot(new net.neoforged.neoforge.items.SlotItemHandler(be.getItemInventory(), 1, SLOT_MOD_X, SLOT_ROW_Y) {
-                @Override public boolean isActive() { return activeTab == 0; }
-            });
-            finishWide(inv, be.getUpgradeInventory());
+            // 1.7.10 canon: spacious 420x300 controller console without player inventory clutter
         }
 
-        public int getActiveTab() { return activeTab; }
-        public void setClientTab(int tab) { activeTab = Math.clamp(tab, 0, 2); }
+        private int countPlayerCoords() {
+            int n = 0;
+            if (be.getItemInventory().getStackInSlot(0).is(SCContent8.COORDINATOR.get())) n++;
+            var inv = owner().getInventory();
+            for (int i = 0; i < inv.getContainerSize(); i++) {
+                if (inv.getItem(i).is(SCContent8.COORDINATOR.get())) n++;
+            }
+            return n;
+        }
 
         @Override protected long[] snapshot() {
             var scan = be.getLastScan();
@@ -307,19 +312,52 @@ public final class BridgeItemsAndMenuSC {
                     | (be.hasShield() ? 8 : 0)
                     | (t != null ? 16 : 0)
                     | ((dimIdx & 7) << 5)
-                    | ((probIdx & 15) << 8);
+                    | ((probIdx & 15) << 8)
+                    | (be.isTargetAutoY() ? (1 << 12) : 0)
+                    | (be.isAccessPublic() ? (1 << 13) : 0)
+                    | (be.getProbeNear() != null ? (1 << 14) : 0);
+            BlockPos eb = be.getEndBPos();
             return new long[]{
-                    be.getEnergyStored(), be.getMaxEnergyStored(),
-                    be.isPowerOn() ? 1 : 0, be.getRedstoneMode(), be.isCalibrated() ? 1 : 0,
-                    be.isVortexOpen() ? 1 : 0, be.getRemainingLifeTicks(), be.getCoolingTicks(),
-                    valid ? 1 : 0, kind,
-                    ringSize, axis, be.getBoundCapacitors(), be.getBoundGasPorts(), be.getSyncedStabilisers(),
-                    flags,
-                    t != null ? t.pos().getX() : 0L,
-                    t != null ? t.pos().getY() : 64L,
-                    t != null ? t.pos().getZ() : 0L,
-                    be.estimateJumpEuCost()
+                    be.getEnergyStored(), be.getMaxEnergyStored(),                           // 0, 1
+                    be.isPowerOn() ? 1 : 0, be.getRedstoneMode(), be.isCalibrated() ? 1 : 0, // 2, 3, 4
+                    be.isVortexOpen() ? 1 : 0, be.getRemainingLifeTicks(), be.getCoolingTicks(), // 5, 6, 7
+                    valid ? 1 : 0, kind,                                                     // 8, 9
+                    ringSize, axis, be.getBoundCapacitors(), be.getBoundGasPorts(),          // 10, 11, 12, 13
+                    be.getSyncedStabilisers(), flags,                                        // 14, 15
+                    t != null ? t.pos().getX() : 0L,                                         // 16
+                    t != null ? (be.isTargetAutoY() ? BridgeControllerBlockEntity.AUTO_Y : t.pos().getY()) : BridgeControllerBlockEntity.AUTO_Y, // 17
+                    t != null ? t.pos().getZ() : 0L,                                         // 18
+                    be.estimateJumpEuCost(),                                                 // 19
+                    be.getBoundEnergyPorts(), be.getHeatPct(), be.getWearPct(),              // 20, 21, 22
+                    be.getStabilityPct(), countPlayerCoords(), be.getMaxBookmarks(),         // 23, 24, 25
+                    eb != null ? eb.getX() : 0L, eb != null ? eb.getY() : 0L, eb != null ? eb.getZ() : 0L // 26, 27, 28
             };
+        }
+
+        @Override protected List<String> extraStrings() {
+            // Packed format:
+            // [0] = bridgeName
+            // [1] = ownerName
+            // [2] = probeInfo
+            // [3] = bookmark count
+            // [4 .. 4+bmCount-1] = "name\tX\tY\tZ\tdimIdx"
+            // [next .. end] = journal entries (oldest -> newest)
+            var list = new ArrayList<String>();
+            list.add(be.getBridgeName());
+            list.add(be.getOwnerName());
+            list.add(be.getProbeInfo());
+            var bms = be.getBookmarks();
+            list.add(Integer.toString(bms.size()));
+            for (var bm : bms) {
+                int di = BridgeControllerBlockEntity.dimIndexOf(bm.dim());
+                list.add(bm.name() + "\t" + bm.x() + "\t" + bm.y() + "\t" + bm.z() + "\t" + di);
+            }
+            var j = be.getJournal();
+            int start = Math.max(0, j.size() - 8);
+            for (int i = start; i < j.size(); i++) {
+                list.add(j.get(i));
+            }
+            return list;
         }
 
         @Override protected List<SimpleFluidContent> tanks() {
@@ -334,6 +372,11 @@ public final class BridgeItemsAndMenuSC {
                 return arg == 0 && be.clearGas(button - BTN_CLEAR_GAS_BASE);
             }
             return switch (button) {
+                case BTN_CHECK -> {
+                    if (arg != 0 || !(be.getLevel() instanceof ServerLevel sl)) yield false;
+                    be.rescan(sl);
+                    yield true;
+                }
                 case BTN_CALIBRATE -> arg == 0 && be.calibrate();
                 case BTN_OPEN -> arg == 0 && be.openBridge();
                 case BTN_CLOSE -> {
@@ -343,12 +386,41 @@ public final class BridgeItemsAndMenuSC {
                 }
                 case BTN_CYCLE_DIM -> arg == 0 && be.cycleTargetDimension();
                 case BTN_TARGET_SELF -> arg == 0 && be.setTargetToSelf();
+                case BTN_PROBE -> arg == 0 && be.probeCurrentTarget();
+                case BTN_TAKE_NEAR -> arg == 0 && (be.takeProbeNear() || be.setTargetToSelf());
+                case BTN_FROM_COORD -> arg == 0 && owner() instanceof ServerPlayer sp && be.loadFromCoordinator(sp);
+                case BTN_TO_COORD -> arg == 0 && owner() instanceof ServerPlayer sp && be.saveToCoordinator(sp);
+                case BTN_ACCESS -> arg == 0 && be.toggleAccess();
+                case BTN_BM_SELECT -> be.selectBookmark(arg);
+                case BTN_BM_DELETE -> be.deleteBookmark(arg);
                 case BTN_ADJ_X -> arg != 0 && be.adjustTargetCoord(0, Math.clamp(arg, -10000, 10000));
                 case BTN_ADJ_Y -> arg != 0 && be.adjustTargetCoord(1, Math.clamp(arg, -512, 512));
                 case BTN_ADJ_Z -> arg != 0 && be.adjustTargetCoord(2, Math.clamp(arg, -10000, 10000));
-                case BTN_TAB -> { activeTab = Math.clamp(arg, 0, 2); yield true; }
                 default -> false;
             };
+        }
+
+        @Override protected void onExtraAction(ServerPlayer sp, int action, int slot, String text) {
+            switch (action) {
+                case ACT_SET_TARGET -> {
+                    String[] parts = text.split(",");
+                    if (parts.length == 4) {
+                        try {
+                            int x = Integer.parseInt(parts[0].trim());
+                            String ys = parts[1].trim();
+                            int y = ys.isEmpty() || ys.equalsIgnoreCase("auto")
+                                    ? BridgeControllerBlockEntity.AUTO_Y : Integer.parseInt(ys);
+                            int z = Integer.parseInt(parts[2].trim());
+                            int dim = Integer.parseInt(parts[3].trim());
+                            be.setExactTarget(x, y, z, dim);
+                        } catch (NumberFormatException ignored) {}
+                    }
+                }
+                case ACT_BM_ADD -> be.addBookmark(text);
+                case ACT_BM_RENAME -> be.renameBookmark(slot, text);
+                case ACT_RENAME_BRIDGE -> be.setBridgeName(text);
+                default -> {}
+            }
         }
     }
 }

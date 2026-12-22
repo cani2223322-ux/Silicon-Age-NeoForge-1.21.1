@@ -304,4 +304,89 @@ public final class Phase8GameTestsSC {
                 "Ring coil must extinguish LIT when vortex closes");
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void bridgeTwoWayEndAToEndBAndReturnWithCleanup(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        clearBox(h, 0, 6, 1, 8, 0, 6);
+
+        BlockPos ctlRel = new BlockPos(3, 1, 3);
+        h.setBlock(ctlRel, SCContent8.BRIDGE_CONTROLLER.get());
+        h.setBlock(new BlockPos(2, 1, 3), SCContent8.BRIDGE_ENERGY_PORT.get());
+        h.setBlock(new BlockPos(4, 1, 3), SCContent8.BRIDGE_GAS_PORT.get());
+        h.setBlock(new BlockPos(1, 1, 3), SCContent8.BRIDGE_MASS_COMPENSATOR.get());
+        for (int x = 1; x <= 5; x++) {
+            for (int y = 2; y <= 6; y++) {
+                if (x == 1 || x == 5 || y == 2 || y == 6) {
+                    h.setBlock(new BlockPos(x, y, 3), SCContent5.GRAVITY_COIL.get());
+                }
+            }
+        }
+
+        BlockPos ctlAbs = h.absolutePos(ctlRel);
+        BridgeControllerBlockEntity ctl = (BridgeControllerBlockEntity) level.getBlockEntity(ctlAbs);
+        h.assertTrue(ctl != null, "Missing BridgeControllerBlockEntity");
+        ctl.rescan(level);
+        ctl.setEnergyStoredDirect(400_000_000L);
+        ctl.fillGas("krypton", 4_000, false);
+        ctl.fillGas("argon", 4_000, false);
+        h.assertTrue(ctl.calibrate(), "Calibration failed");
+
+        // Destination End B: clean air pad 24 blocks above/offset from test plot
+        BlockPos destAbs = ctlAbs.offset(0, 14, 0);
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dy = -1; dy <= 4; dy++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    level.setBlockAndUpdate(destAbs.offset(dx, dy, dz),
+                            dy == -1 ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+                }
+            }
+        }
+
+        // Exact target + probe + bookmarks
+        h.assertTrue(ctl.setExactTarget(destAbs.getX(), destAbs.getY(), destAbs.getZ(), 0), "setExactTarget failed");
+        h.assertTrue(ctl.probeCurrentTarget() && ctl.getProbeInfo().startsWith("OK|"),
+                "probeCurrentTarget should return OK, got: " + ctl.getProbeInfo());
+        h.assertTrue(ctl.addBookmark("База-2") && ctl.getBookmarks().size() == 1, "addBookmark failed");
+        h.assertTrue(ctl.renameBookmark(0, "Аванпост") && "Аванпост".equals(ctl.getBookmarks().get(0).name()),
+                "renameBookmark failed");
+
+        // Open two-way portal -> BOTH End A and End B vortexes MUST spawn!
+        h.assertTrue(ctl.openBridge() && ctl.isVortexOpen(), "openBridge failed");
+        BlockPos endACenter = ctlAbs.above(3);
+        BlockPos endBCenter = destAbs.above(1);
+        h.assertTrue(level.getBlockState(endACenter).is(SCContent8.BRIDGE_VORTEX.get()), "End A vortex missing");
+        h.assertTrue(level.getBlockState(endBCenter).is(SCContent8.BRIDGE_VORTEX.get()), "End B return vortex missing");
+        var vbeB = level.getBlockEntity(endBCenter);
+        h.assertTrue(vbeB instanceof com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeVortexBlockEntity vb
+                && vb.getEnd() == 1 && vb.isMaster() && vb.resolveOwner(level) == ctl,
+                "End B master BridgeVortexBlockEntity invalid");
+
+        // Step 1: Travel End A (end 0) -> End B
+        ArmorStand traveler = new ArmorStand(level, ctlAbs.getX() + 0.5, ctlAbs.getY() + 2.0, ctlAbs.getZ() + 0.5);
+        level.addFreshEntity(traveler);
+        var atB = ctl.onEntityEnterVortex(level, traveler, 0);
+        h.assertTrue(atB != null && atB.blockPosition().distManhattan(destAbs) <= 2,
+                "Traveler did not arrive at End B");
+
+        // Step 2: Clear cooldown & travel BACK End B (end 1) -> End A!
+        atB.getPersistentData().remove("scBridgeCd");
+        var backAtA = ctl.onEntityEnterVortex(level, atB, 1);
+        h.assertTrue(backAtA != null && backAtA.blockPosition().distManhattan(ctlAbs.above(2)) <= 2,
+                "Traveler did not return to End A from End B");
+        backAtA.discard();
+
+        // Step 3: Close bridge -> BOTH End A and End B MUST clear completely to AIR!
+        ctl.closeBridge(false);
+        h.assertTrue(level.getBlockState(endACenter).isAir(), "End A vortex did not clear on close");
+        h.assertTrue(level.getBlockState(endBCenter).isAir(), "End B return vortex did not clear on close");
+
+        // Clean temporary pad & bookmark
+        h.assertTrue(ctl.deleteBookmark(0) && ctl.getBookmarks().isEmpty(), "deleteBookmark failed");
+        for (int dx = -2; dx <= 2; dx++)
+            for (int dy = -1; dy <= 4; dy++)
+                for (int dz = -2; dz <= 2; dz++)
+                    level.setBlockAndUpdate(destAbs.offset(dx, dy, dz), Blocks.AIR.defaultBlockState());
+        h.succeed();
+    }
 }

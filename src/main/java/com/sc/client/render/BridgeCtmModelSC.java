@@ -66,7 +66,9 @@ public final class BridgeCtmModelSC extends BakedModelWrapper<BakedModel> {
             @NotNull ModelData modelData
     ) {
         if (role == Role.VORTEX) {
-            if (ClientMultiblockRegistrySC.isInsideOpenBridgeVortex(pos)) {
+            // Hide tiled 1x1 block quads for both End A (inside ring) and End B (far return portal rendered by BridgeVortexRendererSC)
+            if (ClientMultiblockRegistrySC.isInsideOpenBridgeVortex(pos)
+                    || level.getBlockEntity(pos) instanceof com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeVortexBlockEntity) {
                 return ModelData.builder().with(BRIDGE_INFO, HIDE_VORTEX).build();
             }
             return super.getModelData(level, pos, state, modelData);
