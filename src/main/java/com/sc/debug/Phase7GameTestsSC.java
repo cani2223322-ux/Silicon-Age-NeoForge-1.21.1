@@ -419,6 +419,25 @@ public final class Phase7GameTestsSC {
         ItemEnergyArmorSC.setJamTicks(upgraded, 40);
         h.assertTrue(!sChestItem.canOperate(upgraded), "EMP jam must disable armor operation");
 
+        // 6. Armor Thermal Overheat (100% triggers overheat, 60% hysteresis clears it, He cools faster)
+        ItemEnergyArmorSC.setJamTicks(upgraded, 0);
+        sChestItem.setHeat(upgraded, sChestItem.getMaxHeat(upgraded));
+        h.assertTrue(ItemEnergyArmorSC.isOverheated(upgraded), "100% heat must trigger overheat");
+        h.assertTrue(!sChestItem.canOperate(upgraded), "Overheated armor must disable active systems");
+        sChestItem.setHeat(upgraded, sChestItem.getMaxHeat(upgraded) * 75 / 100);
+        h.assertTrue(ItemEnergyArmorSC.isOverheated(upgraded), "Hysteresis: 75% heat must remain overheated");
+        sChestItem.setHeat(upgraded, sChestItem.getMaxHeat(upgraded) * 55 / 100);
+        h.assertTrue(!ItemEnergyArmorSC.isOverheated(upgraded) && sChestItem.canOperate(upgraded),
+                "Cooling below 60% must clear overheat and restore operation");
+
+        // Active Liquid Helium cryo-cooling reduces heat and consumes He
+        player.setItemSlot(EquipmentSlot.CHEST, upgraded);
+        int heatBefore = sChestItem.getHeat(upgraded);
+        int heBefore = sChestItem.getGasMb(upgraded, "liquid_helium");
+        ArmorLogicHandlerSC.tickArmorThermal(player, false, 20L);
+        h.assertTrue(sChestItem.getHeat(upgraded) < heatBefore, "Armor thermal cooling did not reduce heat");
+        h.assertTrue(sChestItem.getGasMb(upgraded, "liquid_helium") < heBefore, "Liquid Helium cryo-cooling did not consume He");
+
         h.succeed();
     }
 

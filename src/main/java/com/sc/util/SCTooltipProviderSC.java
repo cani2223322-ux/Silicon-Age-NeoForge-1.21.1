@@ -678,6 +678,13 @@ public final class SCTooltipProviderSC {
             int heCap = arm.getGasCapacityMb(stack, "liquid_helium");
             TooltipSC.add(out, (he > 0 ? "\u00a7b" : "\u00a7c") + "Охлаждение He: " + he + " / " + heCap + " mB"
                     + (he <= 0 ? " (модули отключены)" : ""));
+            int heatPct = arm.getHeatPercent(stack);
+            boolean over = EnergyArmorAndPasteSC.ItemEnergyArmorSC.isOverheated(stack);
+            if (over || heatPct > 0) {
+                TooltipSC.add(out, (over || heatPct >= 80 ? "\u00a7c" : heatPct >= 50 ? "\u00a7e" : "\u00a7a")
+                        + (over ? "ПЕРЕГРЕВ! " : "Нагрев: ") + heatPct + "% ("
+                        + arm.getHeat(stack) + " / " + arm.getMaxHeat(stack) + ")");
+            }
             var core = EnergyArmorAndPasteSC.ItemEnergyArmorSC.getCore(stack);
             if (core != null) {
                 TooltipSC.add(out, "\u00a76Ядро: " + core.ruName() + " (+" + core.euPerTick() + " EU/t, "

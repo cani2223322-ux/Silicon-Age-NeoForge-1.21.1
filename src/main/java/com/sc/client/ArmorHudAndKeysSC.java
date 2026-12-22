@@ -148,7 +148,9 @@ public final class ArmorHudAndKeysSC {
         boolean wearingAny = false;
         long euSum = 0, euMax = 0;
         int heSum = 0, heMax = 0;
+        int maxHeatPct = 0;
         boolean anyJam = false;
+        boolean anyOverheat = false;
         List<ArmorChipKind> activeChips = new ArrayList<>();
         Map<String, int[]> extraGases = new LinkedHashMap<>();
 
@@ -163,9 +165,13 @@ public final class ArmorHudAndKeysSC {
                 euMax += em;
                 heSum += he;
                 heMax += hem;
+                int hPct = a.getHeatPercent(s);
+                if (hPct > maxHeatPct) maxHeatPct = hPct;
                 boolean jam = ItemEnergyArmorSC.isJammed(s);
+                boolean over = ItemEnergyArmorSC.isOverheated(s);
                 anyJam |= jam;
-                pieceCol[i] = jam ? 0xFFE84C5E
+                anyOverheat |= over;
+                pieceCol[i] = (jam || over) ? 0xFFE84C5E
                         : (e <= 0 || he <= 0) ? 0xFFE09A38
                         : (e * 100L < em * 15L) ? 0xFFE6C24C : 0xFF48CBE0;
 
@@ -208,20 +214,25 @@ public final class ArmorHudAndKeysSC {
         }
 
         int x = 6, y = 6, w = 152;
-        int curY = core != null ? 54 : 46;
+        int heatRowY = 33;
+        int coreRowY = 47;
+        int curY = core != null ? 64 : 58;
         int extraStartY = curY;
         curY += extraList.size() * 14;
         int chipsY = curY + 1;
         if (!activeChips.isEmpty()) curY += 13;
-        int panelH = Math.max(52, curY + 3);
+        int panelH = Math.max(60, curY + 3);
 
         int euPct = euMax > 0 ? (int) (euSum * 100L / euMax) : 0;
         int hePct = heMax > 0 ? (heSum * 100 / heMax) : 0;
 
-        final boolean jammed = anyJam;
+        final boolean alert = anyJam || anyOverheat;
         final boolean hasCore = core != null;
         final int euFill = Math.round(118 * euPct / 100.0F);
         final int heFill = Math.round(118 * hePct / 100.0F);
+        final int heatFill = Math.round(118 * maxHeatPct / 100.0F);
+        final int heatBarCol = (anyOverheat || maxHeatPct >= 80) ? 0xFFE84C5E
+                : maxHeatPct >= 50 ? 0xFFE6A838 : 0xFF45C47A;
         final int d2Fill = Math.round(118 * d2Pct / 100.0F);
         final int hePctF = hePct;
         final int d2PctF = d2Pct;
@@ -229,7 +240,7 @@ public final class ArmorHudAndKeysSC {
         final int extraYFinal = extraStartY;
 
         g.drawManaged(() -> {
-            g.fill(x, y, x + w, y + hFinal, jammed ? 0xCCDF4656 : 0xCC2C5D73);
+            g.fill(x, y, x + w, y + hFinal, alert ? 0xCCDF4656 : 0xCC2C5D73);
             g.fill(x + 1, y + 1, x + w - 1, y + hFinal - 1, 0xD40A131C);
 
             // Mini armored suit silhouette (head, chest, legs, boots)
@@ -248,10 +259,14 @@ public final class ArmorHudAndKeysSC {
             g.fill(x + 26, y + 28, x + 144, y + 32, 0xFF152A36);
             if (heFill > 0) g.fill(x + 26, y + 28, x + 26 + heFill, y + 32, hePctF > 0 ? 0xFF56CCE0 : 0xFFE84C5E);
 
+            // Thermal Heat Bar (always visible!)
+            g.fill(x + 26, y + heatRowY + 9, x + 144, y + heatRowY + 13, 0xFF1A1E24);
+            if (heatFill > 0) g.fill(x + 26, y + heatRowY + 9, x + 26 + heatFill, y + heatRowY + 13, heatBarCol);
+
             // Deuterium (D2) Core Fuel Bar
             if (hasCore) {
-                g.fill(x + 26, y + 46, x + 144, y + 50, 0xFF281D10);
-                if (d2Fill > 0) g.fill(x + 26, y + 46, x + 26 + d2Fill, y + 50, d2PctF > 0 ? 0xFFE09838 : 0xFFE84C5E);
+                g.fill(x + 26, y + coreRowY + 10, x + 144, y + coreRowY + 14, 0xFF281D10);
+                if (d2Fill > 0) g.fill(x + 26, y + coreRowY + 10, x + 26 + d2Fill, y + coreRowY + 14, d2PctF > 0 ? 0xFFE09838 : 0xFFE84C5E);
             }
 
             // Dynamic Chip Gas Bars (Kr, O2, H2, Ar, D2O, SM)
@@ -267,15 +282,20 @@ public final class ArmorHudAndKeysSC {
         g.drawString(font, "EU: " + euPct + "%", x + 26, y + 5, 0xFFA2E8F5, true);
         g.drawString(font, "Гелий (He): " + hePct + "%", x + 26, y + 19, hePct > 0 ? 0xFFACEAF5 : 0xFFFF7A88, true);
 
+        String heatLabel = anyOverheat ? ("ПЕРЕГРЕВ! " + maxHeatPct + "%") : ("Нагрев: " + maxHeatPct + "%");
+        int heatTxtCol = (anyOverheat || maxHeatPct >= 80) ? 0xFFFF7A88
+                : maxHeatPct >= 50 ? 0xFFFFCF7A : 0xFF8EE8B0;
+        g.drawString(font, heatLabel, x + 26, y + heatRowY, heatTxtCol, true);
+
         if (anyJam) {
-            g.drawString(font, "ЭМИ! Броня заглушена", x + 26, y + 36, 0xFFFF7A88, true);
+            g.drawString(font, "ЭМИ! Броня заглушена", x + 26, y + coreRowY, 0xFFFF7A88, true);
         } else if (core != null) {
             String coreLine = "D2: " + d2Pct + "% | "
                     + ItemEnergyArmorSC.coreModeName(ItemEnergyArmorSC.getCoreMode(chest))
                     + " +" + core.euPerTick();
-            g.drawString(font, coreLine, x + 26, y + 36, d2Pct > 0 ? 0xFFFFCF7A : 0xFFFF7A88, true);
+            g.drawString(font, coreLine, x + 26, y + coreRowY, d2Pct > 0 ? 0xFFFFCF7A : 0xFFFF7A88, true);
         } else {
-            g.drawString(font, "Чипов: " + activeChips.size() + " | Меню [K]", x + 26, y + 36, 0xFFA5BDC9, true);
+            g.drawString(font, "Чипов: " + activeChips.size() + " | Меню [K]", x + 26, y + coreRowY, 0xFFA5BDC9, true);
         }
 
         // Dynamic Chip Gas Labels

@@ -135,10 +135,12 @@ public final class ArmorControlScreenSC extends Screen {
     }
 
     private void renderTelemetryHeader(GuiGraphics g, Player p, int x, int y, double mx, double my) {
-        g.drawString(font, "Консоль брони [K]", x + 10, y + 9, 0xFFEAF8FF, false);
+        g.drawString(font, "Броня [K]", x + 10, y + 9, 0xFFEAF8FF, false);
 
         long totalEu = 0, maxEu = 0;
         int totalHe = 0, maxHe = 0;
+        int maxHeatPct = 0;
+        boolean overheated = false;
         for (EquipmentSlot eq : EQS) {
             ItemStack s = p.getItemBySlot(eq);
             if (s.getItem() instanceof ItemEnergyArmorSC a) {
@@ -146,19 +148,26 @@ public final class ArmorControlScreenSC extends Screen {
                 maxEu += a.getMaxEnergy(s);
                 totalHe += a.getGasMb(s, "liquid_helium");
                 maxHe += a.getGasCapacityMb(s, "liquid_helium");
+                maxHeatPct = Math.max(maxHeatPct, a.getHeatPercent(s));
+                overheated |= ItemEnergyArmorSC.isOverheated(s);
             }
         }
         int euPct = maxEu > 0 ? (int) (totalEu * 100L / maxEu) : 0;
         int hePct = maxHe > 0 ? (totalHe * 100 / maxHe) : 0;
 
-        drawPill(g, x + 114, y + 6, 70, 14, "EU: " + euPct + "%", CYAN, 0xFF0B2230);
-        drawPill(g, x + 188, y + 6, 68, 14, "He: " + hePct + "%", hePct > 0 ? 0xFF68E8FF : RED, 0xFF0B2230);
+        drawPill(g, x + 70, y + 6, 56, 14, "EU:" + euPct + "%", CYAN, 0xFF0B2230);
+        drawPill(g, x + 130, y + 6, 54, 14, "He:" + hePct + "%", hePct > 0 ? 0xFF68E8FF : RED, 0xFF0B2230);
+
+        int heatCol = (overheated || maxHeatPct >= 80) ? RED : maxHeatPct >= 50 ? AMBER : GREEN;
+        drawPill(g, x + 188, y + 6, 68, 14,
+                overheated ? "ПЕРЕГРЕВ" : ("Нагр:" + maxHeatPct + "%"),
+                heatCol, overheated ? 0xFF3A121A : 0xFF111C24);
 
         ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
         ArmorCoreKind core = ItemEnergyArmorSC.getCore(chest);
         String coreTxt = core != null
-                ? "Ядро: " + ItemEnergyArmorSC.coreModeName(ItemEnergyArmorSC.getCoreMode(chest))
-                : "Ядро: нет";
+                ? "Ядро:" + ItemEnergyArmorSC.coreModeName(ItemEnergyArmorSC.getCoreMode(chest))
+                : "Ядро:нет";
         drawPill(g, x + 260, y + 6, 76, 14, coreTxt,
                 core != null ? AMBER : DIM,
                 GuiBigSC.isOver(260, 6, 76, 14, mx, my) ? 0xFF332610 : 0xFF1C170D);
@@ -287,14 +296,17 @@ public final class ArmorControlScreenSC extends Screen {
         // Bottom Status Footer
         boolean heOk = a.getGasMb(piece, "liquid_helium") > 0;
         boolean jam = ItemEnergyArmorSC.isJammed(piece);
+        boolean over = ItemEnergyArmorSC.isOverheated(piece);
         String foot = listeningBindId != null
                 ? "Нажмите клавишу (+Ctrl/Shift/Alt) или кнопку мыши | Esc/Backspace - сброс"
                 : jam
                 ? "ЭМИ-ПОДАВЛЕНИЕ ПЭ-1! Системы временно отключены"
+                : over
+                ? "ПЕРЕГРЕВ БРОНИ (" + a.getHeatPercent(piece) + "%)! Остывание до 60%..."
                 : heOk
-                ? "ЛКМ - ВКЛ/ВЫКЛ | Кнопка [Кл:] - бинд (ПКМ - сброс)"
+                ? "ЛКМ - ВКЛ/ВЫКЛ | Кнопка [Кл:] - бинд (ПКМ - сброс) | Нагрев: " + a.getHeatPercent(piece) + "%"
                 : "НЕТ ЖИДКОГО ГЕЛИЯ (He)! Работает только физическая оболочка";
-        TextFitSC.draw(g, font, foot, x + 136, y + 234, 272, listeningBindId != null ? AMBER : (jam || !heOk ? RED : GREEN));
+        TextFitSC.draw(g, font, foot, x + 136, y + 234, 272, listeningBindId != null ? AMBER : (jam || over || !heOk ? RED : GREEN));
     }
 
     private static String gasRuName(String gas) {

@@ -68,6 +68,8 @@ public final class EnergyArmorAndPasteSC {
     private static final String KEY_SING_LVL = "scSingLvl";
     private static final String KEY_EMP_JAM = "scEmpJam";
     private static final String KEY_GASES = "scGases";
+    private static final String KEY_HEAT = "scHeat";
+    private static final String KEY_OVERHEAT = "scOverheat";
 
     private EnergyArmorAndPasteSC() {}
 
@@ -203,6 +205,44 @@ public final class EnergyArmorAndPasteSC {
 
         public static boolean isJammed(ItemStack s) {
             return getJamTicks(s) > 0;
+        }
+
+        // ---- Thermal Heat & Overheat (100% triggers overheat; cools below 60% to resume) ----
+
+        public int getMaxHeat(ItemStack s) {
+            return Math.max(50, suit.heatCapacity() * scale(s) / 100);
+        }
+
+        public int getHeat(ItemStack s) {
+            return Math.clamp(data(s).getInt(KEY_HEAT), 0, getMaxHeat(s));
+        }
+
+        public int getHeatPercent(ItemStack s) {
+            return getHeat(s) * 100 / Math.max(1, getMaxHeat(s));
+        }
+
+        public static boolean isOverheated(ItemStack s) {
+            return data(s).getBoolean(KEY_OVERHEAT);
+        }
+
+        public void setHeat(ItemStack s, int heat) {
+            int max = getMaxHeat(s);
+            int clamped = Math.clamp(heat, 0, max);
+            boolean wasOver = isOverheated(s);
+            boolean nextOver = wasOver ? (clamped > max * 60 / 100) : (clamped >= max);
+            CustomData.update(DataComponents.CUSTOM_DATA, s, t -> {
+                t.putInt(KEY_HEAT, clamped);
+                if (nextOver) t.putBoolean(KEY_OVERHEAT, true);
+                else t.remove(KEY_OVERHEAT);
+            });
+        }
+
+        /** Adds (or subtracts) heat and returns true if piece just transitioned into overheat. */
+        public boolean addHeat(ItemStack s, int delta) {
+            if (delta == 0) return false;
+            boolean before = isOverheated(s);
+            setHeat(s, getHeat(s) + delta);
+            return !before && isOverheated(s);
         }
 
         // ---- Power mode ----
@@ -426,7 +466,7 @@ public final class EnergyArmorAndPasteSC {
          * not EMP-jammed, has EU > 0, AND has mandatory liquid_helium > 0.
          */
         public boolean canOperate(ItemStack s) {
-            return !isJammed(s) && getEnergy(s) > 0L && getGasMb(s, "liquid_helium") > 0;
+            return !isJammed(s) && !isOverheated(s) && getEnergy(s) > 0L && getGasMb(s, "liquid_helium") > 0;
         }
 
         /**
@@ -436,6 +476,7 @@ public final class EnergyArmorAndPasteSC {
         public boolean canCoreOperate(ItemStack s) {
             return slot == Type.CHESTPLATE
                     && !isJammed(s)
+                    && !isOverheated(s)
                     && getCore(s) != null
                     && getCoreMode(s) != CORE_OFF
                     && getGasMb(s, "liquid_helium") > 0

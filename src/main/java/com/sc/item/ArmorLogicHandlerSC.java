@@ -66,6 +66,8 @@ public final class ArmorLogicHandlerSC {
     private static final Map<UUID, Long> LAST_DASH_TICK = new ConcurrentHashMap<>();
     private static final Map<UUID, Vec3> LAST_SAFE_POS = new ConcurrentHashMap<>();
     private static final Map<UUID, Float> FALL_TRACK = new ConcurrentHashMap<>();
+    private static final Map<UUID, Boolean> WAS_FLYING = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> SOFT_DESCENT_UNTIL = new ConcurrentHashMap<>();
 
     private static boolean radiationInstalled;
 
@@ -155,6 +157,7 @@ public final class ArmorLogicHandlerSC {
         if (paid < cost) return false;
         refundRecuperator(legs, a, paid);
         drainHelium(legs, a, 2, now);
+        a.addHeat(legs, 8);
         LAST_DASH_TICK.put(player.getUUID(), now);
 
         Vec3 look = player.getLookAngle().normalize();
@@ -318,6 +321,7 @@ public final class ArmorLogicHandlerSC {
                 refundRecuperator(s, a, paid);
                 if (blocked >= 0.5F) {
                     drainHelium(s, a, 1, gameTick);
+                    a.addHeat(s, Math.min(12, Math.max(1, Math.round(blocked * 1.2F))));
                 }
             }
         }
@@ -375,8 +379,9 @@ public final class ArmorLogicHandlerSC {
         ItemEnergyArmorSC feetItem = feet.getItem() instanceof ItemEnergyArmorSC a ? a : null;
 
         // 2. Chestplate Energy Core (Deuterium Micro-Reactor) — can start at 0 EU!
+        boolean coreGenerated = false;
         if (chestItem != null && chestItem.canCoreOperate(chest)) {
-            tickChestplateCore(p, chest, chestItem, tick);
+            coreGenerated = tickChestplateCore(p, chest, chestItem, tick);
         }
 
         // 3. Chestplate internal power distribution to held/hotbar energy tools
@@ -406,7 +411,28 @@ public final class ArmorLogicHandlerSC {
         if (chestItem != null) {
             allowFlight = tickChestplate(p, chest, chestItem, tick, everySec);
         }
+        boolean wasFly = Boolean.TRUE.equals(WAS_FLYING.get(p.getUUID()));
+        if (wasFly && !allowFlight && !p.onGround()) {
+            // 1.7.10 safety: 5 seconds of soft descent if flight cut out mid-air (overheat/He/EU/EMP)
+            SOFT_DESCENT_UNTIL.put(p.getUUID(), tick + 100L);
+        }
+        WAS_FLYING.put(p.getUUID(), allowFlight && p.getAbilities().flying);
         syncAttribute(p, NeoForgeMod.CREATIVE_FLIGHT, MOD_FLIGHT, allowFlight, 1.0, AttributeModifier.Operation.ADD_VALUE);
+
+        Long softUntil = SOFT_DESCENT_UNTIL.get(p.getUUID());
+        if (softUntil != null) {
+            if (p.onGround() || tick > softUntil || allowFlight) {
+                SOFT_DESCENT_UNTIL.remove(p.getUUID());
+            } else if (p.getDeltaMovement().y < -0.22) {
+                p.setDeltaMovement(p.getDeltaMovement().x, -0.22, p.getDeltaMovement().z);
+                p.fallDistance = 0F;
+            }
+        }
+
+        // 5b. Per-second Thermal Simulation (Heat Generation + Liquid Helium / Water / Air Cooling)
+        if (everySec) {
+            tickArmorThermal(p, coreGenerated, tick);
+        }
 
         // 6. LEGGINGS chips (Mobility speed + step, Stabilizer)
         boolean allowSpeed = false;
@@ -445,9 +471,9 @@ public final class ArmorLogicHandlerSC {
         }
     }
 
-    private static void tickChestplateCore(Player p, ItemStack chest, ItemEnergyArmorSC chestItem, long tick) {
+    private static boolean tickChestplateCore(Player p, ItemStack chest, ItemEnergyArmorSC chestItem, long tick) {
         ArmorCoreKind core = ItemEnergyArmorSC.getCore(chest);
-        if (core == null) return;
+        if (core == null) return false;
         int mode = ItemEnergyArmorSC.getCoreMode(chest);
 
         // Check if AUTO mode actually needs energy (< 95% on any armor piece or held energy item)
@@ -465,12 +491,12 @@ public final class ArmorLogicHandlerSC {
                     needCharge = true;
                 }
             }
-            if (!needCharge) return;
+            if (!needCharge) return false;
         }
 
         // Consume Deuterium + cooling He periodically
         if (tick % core.deuteriumIntervalTicks() == 0L) {
-            if (chestItem.drainGas(chest, "deuterium", 1, false) <= 0) return;
+            if (chestItem.drainGas(chest, "deuterium", 1, false) <= 0) return false;
             drainHelium(chest, chestItem, 1, tick);
         }
 
@@ -500,6 +526,66 @@ public final class ArmorLogicHandlerSC {
             ItemStack main = p.getMainHandItem();
             if (main.getItem() instanceof IEnergyItemSC tool) {
                 tool.charge(main, remaining, chestItem.getSuit().chargeTier(), false);
+            }
+        }
+        return true;
+    }
+
+    /** Public helper for per-second armor heat generation & Liquid Helium / air / water cooling. */
+    public static void tickArmorThermal(Player p, boolean coreGenerated, long tick) {
+        int powerMode = ItemEnergyArmorSC.getPowerMode(p.getItemBySlot(EquipmentSlot.CHEST));
+        float modeHeatMul = powerMode == EnergyArmorAndPasteSC.POWER_COMBAT ? 1.35F
+                : powerMode == EnergyArmorAndPasteSC.POWER_ECO ? 0.75F : 1.0F;
+        boolean inNether = p.level().dimension() == net.minecraft.world.level.Level.NETHER;
+        boolean wet = p.isInWaterRainOrBubble();
+
+        for (ItemStack s : p.getArmorSlots()) {
+            if (!(s.getItem() instanceof ItemEnergyArmorSC a)) continue;
+            int gain = 0;
+
+            // Active chips heat
+            if (a.canOperate(s)) {
+                for (ArmorChipKind c : ItemEnergyArmorSC.getInstalledChips(s)) {
+                    if (c.heat() <= 0 || !a.canUseChip(s, c)) continue;
+                    // Only count flight heat while actually flying; mobility heat while sprinting
+                    if ((c == ArmorChipKind.FLIGHT || c == ArmorChipKind.GRAV_FLIGHT) && !p.getAbilities().flying) continue;
+                    if (c == ArmorChipKind.MOBILITY && !p.isSprinting()) continue;
+                    gain += Math.max(1, Math.round(c.heat() * modeHeatMul));
+                }
+            }
+
+            // Active chestplate Deuterium micro-reactor heat
+            if (a.getSlotType() == ArmorItem.Type.CHESTPLATE && coreGenerated) {
+                ArmorCoreKind core = ItemEnergyArmorSC.getCore(s);
+                if (core != null) gain += 3 + core.tier();
+            }
+
+            // Ambient heat: Nether or on fire
+            if (inNether && a.canOperate(s)) gain += 2;
+            if (p.isOnFire() && !a.canUseChip(s, ArmorChipKind.FIRE_BARRIER)) gain += 3;
+
+            // Cooling: passive air dissipation + water/rain bonus + active Liquid Helium cryo-loop
+            int cool = a.getSuit().heatDissipation() * 2 + (wet ? 6 : 0);
+            int curHeat = a.getHeat(s);
+            if ((curHeat > 0 || gain > 0) && a.getGasMb(s, "liquid_helium") > 0) {
+                int heCool = a.getSuit().heatDissipation() * 4;
+                if (ItemEnergyArmorSC.hasChip(s, ArmorChipKind.CRYO_LOOP)) {
+                    heCool = heCool * 3 / 2;
+                }
+                cool += heCool;
+                if (curHeat + gain > 0) {
+                    int heDrain = curHeat > a.getMaxHeat(s) / 2 ? 2 : 1;
+                    drainHelium(s, a, heDrain, tick);
+                }
+            }
+
+            boolean justOverheated = a.addHeat(s, gain - cool);
+            if (justOverheated && p instanceof ServerPlayer sp) {
+                sp.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal("ПЕРЕГРЕВ БРОНИ! Системы отключены до 60% охлаждения")
+                                .withStyle(net.minecraft.ChatFormatting.RED), true);
+                sp.level().playSound(null, sp.blockPosition(), SoundEvents.FIRE_EXTINGUISH,
+                        SoundSource.PLAYERS, 0.8F, 1.1F);
             }
         }
     }
