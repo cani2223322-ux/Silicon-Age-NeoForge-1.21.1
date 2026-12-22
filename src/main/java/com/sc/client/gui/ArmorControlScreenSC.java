@@ -68,6 +68,16 @@ public final class ArmorControlScreenSC extends Screen {
     private boolean fieldTrustPopupOpen = false;
     private String fieldTrustInput = "";
 
+    // Direct interactive HUD drag & resize right inside the [K] armor menu
+    private ArmorHudAndKeysSC.HudLayout liveHud = null;
+    private boolean hudDragging = false;
+    private boolean hudResizing = false;
+    private double hudDragOffX = 0.0;
+    private double hudDragOffY = 0.0;
+    private double hudResizeStartX = 0.0;
+    private double hudResizeStartY = 0.0;
+    private float hudResizeStartScale = 1.0F;
+
     public ArmorControlScreenSC() {
         super(Component.literal("Консоль управления бронёй и снаряжением"));
     }
@@ -210,8 +220,79 @@ public final class ArmorControlScreenSC extends Screen {
 
         g.pose().popPose();
 
+        // Render live interactive Armor HUD right inside the [K] menu so player can drag & resize it with mouse!
+        if (ArmorHudConfigSC.isVisible()) {
+            liveHud = ArmorHudAndKeysSC.renderArmorHud(g, p, width, height, true);
+            if (liveHud != null) {
+                renderInteractiveHudOverlay(g, liveHud, mouseX, mouseY);
+            }
+        } else {
+            liveHud = null;
+            hudDragging = false;
+            hudResizing = false;
+        }
+
         // Floating rich hover tooltips over every armor & tool chip card (screen coords)
-        renderHoverTooltips(g, p, mouseX, mouseY, mx, my);
+        if (!hudDragging && !hudResizing) {
+            renderHoverTooltips(g, p, mouseX, mouseY, mx, my);
+        }
+    }
+
+    private boolean isOverHudBody(double mouseX, double mouseY) {
+        if (liveHud == null) return false;
+        return mouseX >= liveHud.drawX() - 2 && mouseX <= liveHud.drawX() + liveHud.scaledW() + 2
+                && mouseY >= liveHud.drawY() - 2 && mouseY <= liveHud.drawY() + liveHud.scaledH() + 2;
+    }
+
+    private boolean isOverHudResizeHandle(double mouseX, double mouseY) {
+        if (liveHud == null) return false;
+        int hx = liveHud.drawX() + liveHud.scaledW() - 7;
+        int hy = liveHud.drawY() + liveHud.scaledH() - 7;
+        return mouseX >= hx && mouseX <= hx + 11 && mouseY >= hy && mouseY <= hy + 11;
+    }
+
+    private void renderInteractiveHudOverlay(GuiGraphics g, ArmorHudAndKeysSC.HudLayout hl, int mouseX, int mouseY) {
+        int lx = hl.drawX() - 1;
+        int ly = hl.drawY() - 1;
+        int lw = hl.scaledW() + 2;
+        int lh = hl.scaledH() + 2;
+        boolean overHandle = hudResizing || isOverHudResizeHandle(mouseX, mouseY);
+        boolean overBody = hudDragging || overHandle || isOverHudBody(mouseX, mouseY);
+
+        int borderCol = (hudDragging || hudResizing) ? AMBER : overBody ? CYAN : 0x665CEBFF;
+        g.fill(lx, ly, lx + lw, ly + 1, borderCol);
+        g.fill(lx, ly + lh - 1, lx + lw, ly + lh, borderCol);
+        g.fill(lx, ly, lx + 1, ly + lh, borderCol);
+        g.fill(lx + lw - 1, ly, lx + lw, ly + lh, borderCol);
+
+        // Bottom-right resize handle (drag with LMB to scale HUD, RMB to reset to Auto)
+        int rx = lx + lw - 7;
+        int ry = ly + lh - 7;
+        int hCol = overHandle ? AMBER : overBody ? CYAN : 0xAA5CEBFF;
+        g.fill(rx, ry, rx + 8, ry + 8, hCol);
+        g.fill(rx + 1, ry + 1, rx + 7, ry + 7, 0xFF0A141E);
+        g.fill(rx + 2, ry + 5, rx + 6, ry + 6, hCol);
+        g.fill(rx + 5, ry + 2, rx + 6, ry + 6, hCol);
+
+        if (overBody) {
+            int pct = Math.round(hl.scale() * 100.0F);
+            String tag;
+            if (hudResizing) {
+                tag = "Масштаб HUD: " + pct + "%";
+            } else if (hudDragging) {
+                tag = "X:" + Math.round(ArmorHudConfigSC.getPosX() * 100.0F)
+                        + "% Y:" + Math.round(ArmorHudConfigSC.getPosY() * 100.0F) + "%";
+            } else if (overHandle) {
+                tag = "Тяни угол: масштаб (" + pct + "%) | ПКМ: Авто";
+            } else {
+                tag = "Тяни: позиция | Угол/Колесо: масштаб (" + pct + "%)";
+            }
+            int tw = font.width(tag) + 6;
+            int tx = Math.clamp(lx, 4, Math.max(4, width - tw - 4));
+            int ty = (ly + lh + 13 <= height - 4) ? (ly + lh + 2) : Math.max(4, ly - 12);
+            g.fill(tx, ty, tx + tw, ty + 11, 0xDD0A141E);
+            g.drawString(font, tag, tx + 3, ty + 2, (hudDragging || hudResizing || overHandle) ? AMBER : CYAN, false);
+        }
     }
 
     private void renderTelemetryHeader(GuiGraphics g, Player p, int x, int y, double mx, double my) {
@@ -981,6 +1062,12 @@ public final class ArmorControlScreenSC extends Screen {
             return true;
         }
 
+        // Right-click on HUD resize corner resets scale to Auto
+        if (button == 1 && isOverHudResizeHandle(mouseX, mouseY)) {
+            ArmorHudConfigSC.setAutoScale(true);
+            return true;
+        }
+
         // Right-click clears bind directly (or switches HUD style on HUD header pill)
         if (button == 1) {
             if (GuiBigSC.isOver(349, 6, 48, 14, mx, my)) {
@@ -1022,20 +1109,39 @@ public final class ArmorControlScreenSC extends Screen {
 
         if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
 
-        if (GuiBigSC.isOver(211, 6, 68, 14, mx, my)) {
-            SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_CORE_MODE, 1, -1);
-            return true;
-        }
-        if (GuiBigSC.isOver(282, 6, 64, 14, mx, my)) {
-            SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_POWER_MODE, 1, -1);
-            return true;
-        }
+        // Header buttons stay clickable even if HUD was dragged over the top header
         if (GuiBigSC.isOver(349, 6, 48, 14, mx, my)) {
             ArmorHudConfigSC.toggleVisible();
             return true;
         }
         if (GuiBigSC.isOver(400, 6, 26, 14, mx, my)) {
             Minecraft.getInstance().setScreen(new HudPositionScreenSC(this));
+            return true;
+        }
+
+        // Direct mouse resize or drag of the live Armor HUD right inside [K]
+        if (liveHud != null) {
+            if (isOverHudResizeHandle(mouseX, mouseY)) {
+                hudResizing = true;
+                hudResizeStartX = mouseX;
+                hudResizeStartY = mouseY;
+                hudResizeStartScale = liveHud.scale();
+                return true;
+            }
+            if (isOverHudBody(mouseX, mouseY)) {
+                hudDragging = true;
+                hudDragOffX = mouseX - liveHud.drawX();
+                hudDragOffY = mouseY - liveHud.drawY();
+                return true;
+            }
+        }
+
+        if (GuiBigSC.isOver(211, 6, 68, 14, mx, my)) {
+            SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_CORE_MODE, 1, -1);
+            return true;
+        }
+        if (GuiBigSC.isOver(282, 6, 64, 14, mx, my)) {
+            SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_POWER_MODE, 1, -1);
             return true;
         }
 
@@ -1214,5 +1320,49 @@ public final class ArmorControlScreenSC extends Screen {
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (button == 0 && liveHud != null) {
+            if (hudResizing) {
+                float dx = (float) (mouseX - hudResizeStartX) / Math.max(1, liveHud.logicalW());
+                float dy = (float) (mouseY - hudResizeStartY) / Math.max(1, liveHud.logicalH());
+                float delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+                ArmorHudConfigSC.setManualScale(hudResizeStartScale + delta);
+                return true;
+            }
+            if (hudDragging) {
+                int margin = 4;
+                int minX = margin;
+                int maxX = Math.max(minX, width - liveHud.scaledW() - margin);
+                int minY = margin;
+                int maxY = Math.max(minY, height - liveHud.scaledH() - margin);
+                float nx = maxX > minX ? (float) ((mouseX - hudDragOffX - minX) / (maxX - minX)) : 0.0F;
+                float ny = maxY > minY ? (float) ((mouseY - hudDragOffY - minY) / (maxY - minY)) : 0.0F;
+                ArmorHudConfigSC.setPosition(nx, ny);
+                return true;
+            }
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && (hudDragging || hudResizing)) {
+            hudDragging = false;
+            hudResizing = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (scrollY != 0.0 && liveHud != null && (isOverHudBody(mouseX, mouseY) || isOverHudResizeHandle(mouseX, mouseY))) {
+            ArmorHudConfigSC.adjustScale(scrollY > 0 ? 0.05F : -0.05F, liveHud.scale());
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 }

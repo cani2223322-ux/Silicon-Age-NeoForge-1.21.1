@@ -134,7 +134,7 @@ public final class ArmorHudConfigSC {
 
     public static void setManualScale(float scale) {
         ensureLoaded();
-        float clamped = Math.clamp(Math.round(scale * 20.0F) / 20.0F, 0.45F, 1.30F);
+        float clamped = Math.clamp(Math.round(scale * 100.0F) / 100.0F, 0.45F, 1.30F);
         data.autoScale = false;
         data.manualScale = clamped;
         save();

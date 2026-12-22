@@ -169,8 +169,8 @@ public final class ArmorHudAndKeysSC {
         Minecraft mc = Minecraft.getInstance();
         Player p = mc.player;
         if (p == null || p.isSpectator() || mc.options.hideGui) return;
-        // Avoid double-drawing when the interactive HUD position editor is open
-        if (mc.screen instanceof com.sc.client.gui.HudPositionScreenSC) return;
+        // ArmorControlScreenSC & HudPositionScreenSC render the live interactive HUD themselves above the dim/blur
+        if (mc.screen instanceof ArmorControlScreenSC || mc.screen instanceof com.sc.client.gui.HudPositionScreenSC) return;
         if (!ArmorHudConfigSC.isVisible()) return;
         renderArmorHud(g, p, g.guiWidth(), g.guiHeight(), false);
     }
@@ -353,9 +353,10 @@ public final class ArmorHudAndKeysSC {
         if (!ArmorHudConfigSC.isAutoScale()) {
             return Math.clamp(Math.min(ArmorHudConfigSC.getManualScale(), maxFit), 0.40F, 1.30F);
         }
-        float maxWFrac = compact ? 0.36F : 0.30F;
+        // Keep full 100% standard size on normal windows; shrink smoothly only when window is too small
+        float maxWFrac = compact ? 0.40F : 0.36F;
         float availH = Math.max(48.0F, screenH - 52.0F);
-        float auto = Math.min((screenW * maxWFrac) / logicalW, (availH * 0.62F) / logicalH);
+        float auto = Math.min((screenW * maxWFrac) / logicalW, (availH * 0.86F) / logicalH);
         return Math.clamp(Math.min(auto, maxFit), 0.45F, 1.0F);
     }
 
