@@ -10,7 +10,27 @@
     "grass_color": 3371622,
     "foliage_color": 3371622
   },
-  "spawners": {},
+  "spawners": {
+    "creature": [
+      { "type": "siliconage:wafer_crab", "weight": 14, "minCount": 1, "maxCount": 3 }
+    ],
+    "monster": [
+      { "type": "siliconage:lineman", "weight": 24, "minCount": 1, "maxCount": 3 },
+      { "type": "siliconage:nanite", "weight": 18, "minCount": 2, "maxCount": 4 },
+      { "type": "siliconage:scrapper", "weight": 16, "minCount": 1, "maxCount": 2 },
+      { "type": "siliconage:repair_drone", "weight": 14, "minCount": 1, "maxCount": 2 },
+      { "type": "siliconage:hollow_shell", "weight": 14, "minCount": 1, "maxCount": 2 },
+      { "type": "siliconage:phantom", "weight": 12, "minCount": 1, "maxCount": 2 },
+      { "type": "siliconage:leech", "weight": 12, "minCount": 1, "maxCount": 3 },
+      { "type": "siliconage:strider", "weight": 10, "minCount": 1, "maxCount": 2 },
+      { "type": "siliconage:sentry_drone", "weight": 10, "minCount": 1, "maxCount": 2 },
+      { "type": "siliconage:marauder", "weight": 12, "minCount": 1, "maxCount": 2 },
+      { "type": "siliconage:trooper", "weight": 8, "minCount": 1, "maxCount": 2 },
+      { "type": "siliconage:jammer", "weight": 6, "minCount": 1, "maxCount": 1 },
+      { "type": "siliconage:overheated", "weight": 5, "minCount": 1, "maxCount": 1 },
+      { "type": "siliconage:executioner", "weight": 3, "minCount": 1, "maxCount": 1 }
+    ]
+  },
   "spawn_costs": {},
   "carvers": {},
   "features": []

@@ -149,8 +149,11 @@ public final class Phase2GameTestsSC {
                 .setValue(BlockEnergyStorageSC.FACING, Direction.EAST));
 
         var source = entity(helper, sourcePos, BlockEntityEnergyStorageSC.class);
+        var trBe = entity(helper, transformerPos, com.sc.blockentity.BlockEntityTransformerSC.class);
         var target = entity(helper, targetPos, BlockEntityEnergyStorageSC.class);
+        helper.assertTrue(!trBe.isPowerOn(), "Transformer must be OFF by default when placed");
         source.setPowerOn(true);
+        trBe.setPowerOn(true);
         target.setPowerOn(true);
         source.setEnergyStoredDirect(10_000L);
 

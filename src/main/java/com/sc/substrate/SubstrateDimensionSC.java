@@ -4,16 +4,25 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.sc.SiliconAgeMod;
 import com.sc.init.SCContent9;
+import com.sc.init.SCContent10;
 import com.sc.substrate.SubstrateEnumsSC.*;
+import com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind;
+import com.sc.substrate.SubstrateMobEnumsSC.SubstrateMobKind;
 import com.sc.worldgen.OreEntry;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.biome.*;
@@ -28,6 +37,7 @@ import net.minecraft.world.level.levelgen.*;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 @EventBusSubscriber(modid = SiliconAgeMod.MODID)
@@ -93,9 +103,29 @@ public final class SubstrateDimensionSC {
     }
 
     @SubscribeEvent
+    public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer sp)) return;
+        if (!SUBSTRATE_LEVEL.equals(event.getTo())) return;
+        // Arrival "Буфер прокола": Resistance II for 10 seconds + safe portal cooldown
+        sp.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 200, 1, false, true));
+        sp.setPortalCooldown(200);
+        if (!sp.getPersistentData().getBoolean("scSi14Seen")) {
+            sp.getPersistentData().putBoolean("scSi14Seen", true);
+            sp.sendSystemMessage(Component.literal(
+                    "[Подложка Si-14] Буфер прокола активен (10 с). Используйте Капсулу возврата или Звёздный мост для выхода."
+            ).withStyle(ChatFormatting.AQUA));
+        }
+    }
+
+    @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         var player = event.getEntity();
-        if (!(player.level() instanceof ServerLevel sl) || sl.getGameTime() % 40L != 0
+        if (!(player.level() instanceof ServerLevel sl) || !isSubstrate(sl)) return;
+        // Prevent escaping the Substrate via vanilla Nether portals
+        if (sl.getGameTime() % 20L == 0 && !player.isCreative()) {
+            player.setPortalCooldown(Math.max(player.getPortalCooldown(), 40));
+        }
+        if (sl.getGameTime() % 40L != 0
                 || !isEmpStormActive(sl) || !sl.canSeeSky(player.blockPosition().above())
                 || SubstrateBlocksAndItemsSC.RelayBlockEntity.hasActiveRelayNear(
                         sl, player.blockPosition(), 32)) return;
@@ -253,6 +283,7 @@ public final class SubstrateDimensionSC {
                     b.put(0, 0, 3, SCContent9.DOCK_PLATE.get());
                     b.put(1, 1, 3, SCContent9.DOCK_BEACON.get());
                     b.put(0, 1, 0, SCContent9.SETTLEMENT_CORE.get());
+                    spawnSettlementCrew(level, site.center());
                 }
                 case RUIN -> {
                     for (int i = -4; i <= 4; i++)
@@ -280,6 +311,7 @@ public final class SubstrateDimensionSC {
                     b.camp(2, 0, 2, CampBlockKind.STOLEN_PAD);
                     b.camp(0, 1, 3, CampBlockKind.STOLEN_FIELD);
                     b.camp(0, 1, -2, CampBlockKind.CAMP_SAFE);
+                    spawnCampGarrison(level, site.center());
                 }
                 case ARENA -> {
                     for (int x : new int[]{-6, 5}) for (int z : new int[]{-6, 5}) {
@@ -289,6 +321,66 @@ public final class SubstrateDimensionSC {
                     b.arena(-3, 1, 0, ArenaBlockKind.COIL_PEDESTAL);
                     b.arena(3, 1, 0, ArenaBlockKind.COIL_PEDESTAL);
                     b.arena(0, 1, 0, ArenaBlockKind.BREAKDOWN_CONSOLE);
+                }
+            }
+        }
+
+        public static void spawnSettlementCrew(WorldGenLevel level, BlockPos center) {
+            ServerLevel sl = level.getLevel();
+            NpcProfessionKind[] profs = {
+                    NpcProfessionKind.ELDER,
+                    NpcProfessionKind.TECHNOLOGIST,
+                    NpcProfessionKind.METALLURGIST,
+                    NpcProfessionKind.GAS_TECH,
+                    NpcProfessionKind.CARTOGRAPHER,
+                    NpcProfessionKind.POWER_ENGINEER,
+                    NpcProfessionKind.ARMOURER,
+                    NpcProfessionKind.SALVAGER
+            };
+            int[][] offsets = {
+                    {-2, -2}, {2, -2}, {-3, 0}, {3, 0},
+                    {-2, 2}, {2, 2}, {0, -3}, {-3, 3}
+            };
+            for (int i = 0; i < profs.length; i++) {
+                Mob m = SCContent10.entityType(SubstrateMobKind.TUNER).create(sl);
+                if (m instanceof SubstrateEntitiesSC.SettlementTunerEntitySC tuner) {
+                    tuner.setProfession(profs[i]);
+                    tuner.setPersistenceRequired();
+                    tuner.moveTo(center.getX() + offsets[i][0] + 0.5, center.getY() + 1.0,
+                            center.getZ() + offsets[i][1] + 0.5, 0.0F, 0.0F);
+                    level.addFreshEntity(tuner);
+                }
+            }
+            NpcProfessionKind[] ranks = {NpcProfessionKind.SENTRY, NpcProfessionKind.SENIOR_WARDEN};
+            int[][] gOff = {{-4, 3}, {4, 3}};
+            for (int i = 0; i < ranks.length; i++) {
+                Mob m = SCContent10.entityType(SubstrateMobKind.WARDEN).create(sl);
+                if (m instanceof SubstrateEntitiesSC.SettlementWardenEntitySC warden) {
+                    warden.setRank(ranks[i]);
+                    warden.setPersistenceRequired();
+                    warden.moveTo(center.getX() + gOff[i][0] + 0.5, center.getY() + 1.0,
+                            center.getZ() + gOff[i][1] + 0.5, 0.0F, 0.0F);
+                    level.addFreshEntity(warden);
+                }
+            }
+        }
+
+        public static void spawnCampGarrison(WorldGenLevel level, BlockPos center) {
+            ServerLevel sl = level.getLevel();
+            SubstrateMobKind[] kinds = {
+                    SubstrateMobKind.MARAUDER,
+                    SubstrateMobKind.TROOPER,
+                    SubstrateMobKind.JAMMER,
+                    SubstrateMobKind.SENTRY_DRONE
+            };
+            int[][] offsets = {{-2, 0}, {2, 0}, {0, 1}, {2, -2}};
+            for (int i = 0; i < kinds.length; i++) {
+                Mob m = SCContent10.entityType(kinds[i]).create(sl);
+                if (m != null) {
+                    m.setPersistenceRequired();
+                    m.moveTo(center.getX() + offsets[i][0] + 0.5, center.getY() + 1.0,
+                            center.getZ() + offsets[i][1] + 0.5, 0.0F, 0.0F);
+                    level.addFreshEntity(m);
                 }
             }
         }

@@ -190,6 +190,94 @@ public final class Phase9GameTestsSC {
         }
         h.assertTrue(foundRunway && foundRing,
                 "Embassy build missing runway (" + foundRunway + ") or EmbassyRingBlockEntity (" + foundRing + ")");
+        // Clean up embassy NPCs spawned around buildCenter
+        level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+                new net.minecraft.world.phys.AABB(buildCenter).inflate(26.0))
+                .forEach(net.minecraft.world.entity.Entity::discard);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void substrateBiomeSpawnersSettlementCrewAndCampGarrison(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        var biomes = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME);
+        var waferBiome = biomes.get(SubstrateDimensionSC.SUBSTRATE_BIOME);
+        h.assertTrue(waferBiome != null, "Missing siliconage:substrate_wafer biome");
+
+        // 1. Verify Substrate biome actually has live creature + monster spawners (not empty!)
+        var mobSettings = waferBiome.getMobSettings();
+        var creatures = mobSettings.getMobs(net.minecraft.world.entity.MobCategory.CREATURE).unwrap();
+        var monsters = mobSettings.getMobs(net.minecraft.world.entity.MobCategory.MONSTER).unwrap();
+        h.assertTrue(!creatures.isEmpty(), "Substrate biome missing creature spawners (wafer_crab)");
+        h.assertTrue(monsters.size() >= 10, "Substrate biome expected >= 10 hostile spawners, got " + monsters.size());
+
+        // 2. Verify live Settlement crew spawn (8 professions + 2 wardens) and AI goals
+        BlockPos settleCenter = h.absolutePos(new BlockPos(6, 2, 6));
+        SubstrateChunkGenerator.spawnSettlementCrew(level, settleCenter);
+        var settleBox = new net.minecraft.world.phys.AABB(settleCenter).inflate(10.0);
+        var tuners = level.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.SettlementTunerEntitySC.class, settleBox);
+        var wardens = level.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.SettlementWardenEntitySC.class, settleBox);
+        h.assertTrue(tuners.size() == 8, "Expected 8 Settlement Tuners, got " + tuners.size());
+        h.assertTrue(wardens.size() == 2, "Expected 2 Settlement Wardens, got " + wardens.size());
+        h.assertTrue(!tuners.getFirst().goalSelector.getAvailableGoals().isEmpty(),
+                "SettlementTunerEntitySC must have active AI goals");
+
+        // 3. Verify Renegade Camp garrison spawn (4 hostile defenders)
+        BlockPos campCenter = h.absolutePos(new BlockPos(2, 10, 2));
+        SubstrateChunkGenerator.spawnCampGarrison(level, campCenter);
+        var campMobs = level.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.SubstrateHostileMobSC.class,
+                new net.minecraft.world.phys.AABB(campCenter).inflate(6.0));
+        h.assertTrue(campMobs.size() == 4, "Expected 4 Renegade Camp defenders, got " + campMobs.size());
+
+        // Clean up entities
+        tuners.forEach(net.minecraft.world.entity.Entity::discard);
+        wardens.forEach(net.minecraft.world.entity.Entity::discard);
+        campMobs.forEach(net.minecraft.world.entity.Entity::discard);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void embassyFoundationSkyClearanceForeignBlockSafetyAndIdempotentCrew(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos buildCenter = h.absolutePos(new BlockPos(3, 24, 3));
+
+        // Place a foreign BlockEntity (Chest) inside the runway zone + stone pillar above runway
+        BlockPos chestPos = buildCenter.offset(2, 0, 0);
+        BlockPos overheadObstacle = buildCenter.offset(0, 6, 0);
+        level.setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        level.setBlockAndUpdate(overheadObstacle, Blocks.STONE.defaultBlockState());
+
+        // Build with foundation enabled
+        EmbassyWorldGenSC.buildEmbassyAndAirfield(level, buildCenter, Direction.Axis.X, 16, true);
+
+        // 1. Foreign BlockEntity (mod chests/waystones/machines) MUST NOT be overwritten
+        h.assertTrue(level.getBlockState(chestPos).is(Blocks.CHEST),
+                "Embassy worldgen must never overwrite foreign BlockEntities!");
+        // 2. Sky clearance up to y+8 cleared overhead obstacle at y+6
+        h.assertTrue(level.getBlockState(overheadObstacle).isAir(),
+                "Embassy worldgen must clear sky corridor up to y+8 above runway");
+        // 3. Sub-deck foundation placed below pavement at y-2
+        h.assertTrue(level.getBlockState(buildCenter.below(2)).is(Blocks.STONE_BRICKS),
+                "Embassy foundation sub-deck missing at y-2");
+
+        // 4. Embassy crew spawned idempotently (3 Tuners + 2 Wardens, calling again spawns 0 duplicates)
+        BlockPos ringPos = buildCenter.offset(0, 0, 14);
+        var crewBox = new net.minecraft.world.phys.AABB(ringPos).inflate(14.0);
+        var tuners = level.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.SettlementTunerEntitySC.class, crewBox);
+        var wardens = level.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.SettlementWardenEntitySC.class, crewBox);
+        h.assertTrue(tuners.size() == 3, "Expected 3 Embassy Tuners (QM/Disp/Ambassador), got " + tuners.size());
+        h.assertTrue(wardens.size() == 2, "Expected 2 Embassy Wardens, got " + wardens.size());
+        int dupes = EmbassyWorldGenSC.spawnEmbassyCrewIfAbsent(level, ringPos);
+        h.assertTrue(dupes == 0, "Embassy crew spawn must be idempotent, spawned dupes=" + dupes);
+
+        // Clean up entities
+        tuners.forEach(net.minecraft.world.entity.Entity::discard);
+        wardens.forEach(net.minecraft.world.entity.Entity::discard);
         h.succeed();
     }
 }

@@ -219,4 +219,70 @@ public final class Phase10GameTestsSC {
         helper.assertTrue(data.getTrust(p2.getUUID()) == 15, "Squad mate p2 should receive +15 contract trust");
         helper.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void tradeTableAllProfessionsTagsAntiArbitrageAndScrollMenu(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        var chipItem = SCContent9.CREDIT_CHIP.get();
+
+        // 1. Every non-guard trading profession must have >= 2 valid offers
+        java.util.Set<net.minecraft.world.item.Item> boughtForChips = new java.util.HashSet<>();
+        java.util.Set<net.minecraft.world.item.Item> soldForChips = new java.util.HashSet<>();
+
+        for (NpcProfessionKind prof : NpcProfessionKind.values()) {
+            if (prof.isGuard()) continue;
+            var list = SettlementEconomyAndSquadsSC.offersFor(prof);
+            helper.assertTrue(list.size() >= 2, "Profession " + prof + " has too few offers: " + list.size());
+            for (var offer : list) {
+                ItemStack costA = offer.displayCostA();
+                ItemStack out = offer.result().get();
+                helper.assertTrue(!costA.isEmpty() && !out.isEmpty(),
+                        "Offer " + offer.id() + " has empty costA or result");
+                if (out.is(chipItem) && !costA.is(chipItem)) {
+                    boughtForChips.add(costA.getItem());
+                } else if (costA.is(chipItem) && !out.is(chipItem)) {
+                    soldForChips.add(out.getItem());
+                }
+            }
+        }
+
+        // 2. Anti-arbitrage (Rule PO-7): no non-chip item may be both bought for chips and sold for chips!
+        for (var item : boughtForChips) {
+            helper.assertFalse(soldForChips.contains(item),
+                    "Arbitrage violation (PO-7): item is both bought and sold for chips: " + item);
+        }
+
+        // 3. Quartermaster must have > 10 active offers (scrollable) and accept Common Tags (#minecraft:logs, #c:ingots/iron)
+        var qmOffers = SettlementEconomyAndSquadsSC.offersFor(NpcProfessionKind.QUARTERMASTER);
+        helper.assertTrue(qmOffers.size() >= 15,
+                "Expected >= 15 Quartermaster offers (vanilla + tags), got " + qmOffers.size());
+
+        ServerPlayer trader = new ServerPlayer(level.getServer(), level,
+                new GameProfile(UUID.randomUUID(), "TagTrader"), ClientInformation.createDefault());
+
+        // Test #minecraft:logs tag with Birch Logs (proving any wood type / modded log works!)
+        trader.getInventory().add(new ItemStack(net.minecraft.world.item.Items.BIRCH_LOG, 32));
+        var logsOffer = qmOffers.stream().filter(o -> o.id().equals("qmLogs")).findFirst().orElse(null);
+        helper.assertTrue(logsOffer != null, "Missing qmLogs tag offer");
+        helper.assertTrue(SettlementEconomyAndSquadsSC.executeOffer(trader, logsOffer),
+                "Quartermaster failed to accept 32 Birch Logs via #minecraft:logs tag");
+
+        // Test clicking high-index offer (> 6) via TunerTradeMenu to verify unlimited scroll indices!
+        int copperIdx = -1;
+        for (int i = 0; i < qmOffers.size(); i++) {
+            if (qmOffers.get(i).id().equals("qmIngotCopper")) {
+                copperIdx = i;
+                break;
+            }
+        }
+        helper.assertTrue(copperIdx >= 6, "Expected qmIngotCopper index >= 6, got " + copperIdx);
+        trader.getInventory().add(new ItemStack(net.minecraft.world.item.Items.COPPER_INGOT, 16));
+        var menu = new SettlementEconomyAndSquadsSC.TunerTradeMenu(
+                1, trader.getInventory(), NpcProfessionKind.QUARTERMASTER, -1
+        );
+        helper.assertTrue(menu.clickMenuButton(trader, copperIdx),
+                "TunerTradeMenu failed to execute offer at scrolled index " + copperIdx);
+
+        helper.succeed();
+    }
 }

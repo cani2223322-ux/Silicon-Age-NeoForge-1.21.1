@@ -37,13 +37,18 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
@@ -261,10 +266,12 @@ public final class SettlementEconomyAndSquadsSC {
     }
 
     private static ItemStack chips(int n) { return new ItemStack(SCContent9.CREDIT_CHIP.get(), n); }
-    private static ItemStack controller(int n) { return new ItemStack(SCContent1.siliconItem(SiliconMaterial.CONTROLLER).get(), n); }
+    private static ItemStack silicon(SiliconMaterial m, int n) { return new ItemStack(SCContent1.siliconItem(m).get(), n); }
+    private static ItemStack controller(int n) { return silicon(SiliconMaterial.CONTROLLER, n); }
     private static ItemStack component(SimpleComponentId id, int n) { return new ItemStack(SCContent1.component(id).get(), n); }
     private static ItemStack ingot(Material m, int n) { return new ItemStack(SCContent1.materialItem(m, MaterialItemKind.INGOT).get(), n); }
     private static ItemStack combatLoot(CombatLootKind k, int n) { return new ItemStack(SCContent10.combatLoot(k).get(), n); }
+    private static TagKey<Item> cTag(String path) { return TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", path)); }
 
     public static List<ItemStack> requiredPartsForStation(TrophyKind kind) {
         if (kind.isSingularOnly()) return List.of(new ItemStack(SCContent10.SINGULAR_CLOT.get()));
@@ -282,8 +289,24 @@ public final class SettlementEconomyAndSquadsSC {
     }
 
     private static boolean pay(Player p, List<ItemStack> costs) {
+        return payWithTag(p, null, 0, costs);
+    }
+
+    private static boolean payWithTag(Player p, @org.jetbrains.annotations.Nullable TagKey<Item> tagA,
+                                      int tagACount, List<ItemStack> costs) {
         var inv = p.getInventory();
         int[] used = new int[inv.getContainerSize()];
+        if (tagA != null && tagACount > 0) {
+            int left = tagACount;
+            for (int i = 0; i < used.length && left > 0; i++) {
+                ItemStack s = inv.getItem(i);
+                if (s.isEmpty() || !s.is(tagA)) continue;
+                int n = Math.min(left, s.getCount() - used[i]);
+                used[i] += n;
+                left -= n;
+            }
+            if (left > 0) return false;
+        }
         for (ItemStack cost : costs) {
             if (cost.isEmpty()) continue;
             int left = cost.getCount();
@@ -301,6 +324,40 @@ public final class SettlementEconomyAndSquadsSC {
         }
         inv.setChanged();
         return true;
+    }
+
+    public static boolean canAfford(Player p, TradeOffer offer) {
+        if (offer == null) return false;
+        var inv = p.getInventory();
+        int[] used = new int[inv.getContainerSize()];
+        if (offer.costATag() != null && offer.costACount() > 0) {
+            int left = offer.costACount();
+            for (int i = 0; i < used.length && left > 0; i++) {
+                ItemStack s = inv.getItem(i);
+                if (s.isEmpty() || !s.is(offer.costATag())) continue;
+                int n = Math.min(left, s.getCount() - used[i]);
+                used[i] += n;
+                left -= n;
+            }
+            if (left > 0) return false;
+        } else {
+            ItemStack a = offer.costA().get();
+            if (!a.isEmpty() && !consumeDry(inv, used, a)) return false;
+        }
+        ItemStack b = offer.costB().get();
+        return b.isEmpty() || consumeDry(inv, used, b);
+    }
+
+    private static boolean consumeDry(Inventory inv, int[] used, ItemStack cost) {
+        int left = cost.getCount();
+        for (int i = 0; i < used.length && left > 0; i++) {
+            ItemStack s = inv.getItem(i);
+            if (!ItemStack.isSameItemSameComponents(s, cost)) continue;
+            int n = Math.min(left, s.getCount() - used[i]);
+            used[i] += n;
+            left -= n;
+        }
+        return left == 0;
     }
 
     public static boolean restoreTrophyAtStation(ServerLevel level, BlockPos pos, Player player, InteractionHand hand) {
@@ -342,49 +399,176 @@ public final class SettlementEconomyAndSquadsSC {
         }
     }
 
-    public record TradeOffer(String id, NpcProfessionKind profession, int minTrust, Supplier<ItemStack> costA,
-                             Supplier<ItemStack> costB, Supplier<ItemStack> result, int trustGain) {}
+    public record TradeOffer(
+            String id,
+            NpcProfessionKind profession,
+            int minTrust,
+            Supplier<ItemStack> costA,
+            Supplier<ItemStack> costB,
+            Supplier<ItemStack> result,
+            int trustGain,
+            @org.jetbrains.annotations.Nullable TagKey<Item> costATag,
+            int costACount
+    ) {
+        public TradeOffer(String id, NpcProfessionKind profession, int minTrust,
+                          Supplier<ItemStack> costA, Supplier<ItemStack> costB,
+                          Supplier<ItemStack> result, int trustGain) {
+            this(id, profession, minTrust, costA, costB, result, trustGain, null, 0);
+        }
+
+        public boolean isAvailableInPack() {
+            if (costATag == null) {
+                return !costA.get().isEmpty() && !result.get().isEmpty();
+            }
+            return !resolveTagSample(costATag, costACount).isEmpty() && !result.get().isEmpty();
+        }
+
+        public ItemStack displayCostA() {
+            if (costATag != null) {
+                ItemStack sample = resolveTagSample(costATag, costACount);
+                if (!sample.isEmpty()) return sample;
+            }
+            return costA.get();
+        }
+    }
+
+    public static ItemStack resolveTagSample(TagKey<Item> tag, int count) {
+        var opt = BuiltInRegistries.ITEM.getTag(tag);
+        if (opt.isEmpty()) return ItemStack.EMPTY;
+        var set = opt.get();
+        if (set.size() == 0) return ItemStack.EMPTY;
+        // Prefer vanilla or siliconage item for clean recognizable icon
+        Item first = null;
+        for (var holder : set) {
+            Item item = holder.value();
+            if (first == null) first = item;
+            ResourceLocation key = BuiltInRegistries.ITEM.getKey(item);
+            if ("minecraft".equals(key.getNamespace()) || SiliconAgeMod.MODID.equals(key.getNamespace())) {
+                return new ItemStack(item, Math.max(1, count));
+            }
+        }
+        return first != null ? new ItemStack(first, Math.max(1, count)) : ItemStack.EMPTY;
+    }
+
+    private static TradeOffer tagSale(String id, NpcProfessionKind prof, TagKey<Item> tag, int count, int chipsOut) {
+        return new TradeOffer(id, prof, -200, () -> resolveTagSample(tag, count),
+                () -> ItemStack.EMPTY, () -> chips(chipsOut), 1, tag, count);
+    }
 
     private static final List<TradeOffer> OFFERS = List.of(
+            // --- Technologist ---
+            new TradeOffer("techWafers", TECHNOLOGIST, -200, () -> silicon(SiliconMaterial.SI_WAFER, 16), () -> ItemStack.EMPTY, () -> chips(3), 1),
             new TradeOffer("techNaturalWafer", TECHNOLOGIST, -200, () -> combatLoot(CombatLootKind.NATURAL_WAFER, 4), () -> ItemStack.EMPTY, () -> chips(2), 1),
+            new TradeOffer("techGaAs", TECHNOLOGIST, 10, () -> chips(6), () -> silicon(SiliconMaterial.SI_WAFER, 1), () -> silicon(SiliconMaterial.GAAS_WAFER, 1), 1),
             new TradeOffer("techControllers", TECHNOLOGIST, 0, () -> chips(4), () -> ItemStack.EMPTY, () -> controller(2), 1),
+            // --- Metallurgist ---
+            tagSale("metGermanium", METALLURGIST, cTag("ingots/germanium"), 6, 2),
+            new TradeOffer("metNiobium", METALLURGIST, 0, () -> chips(4), () -> ItemStack.EMPTY, () -> ingot(Material.NIOBIUM, 2), 1),
             new TradeOffer("metTantalum", METALLURGIST, 0, () -> chips(6), () -> ItemStack.EMPTY, () -> ingot(Material.TANTALUM, 2), 1),
             new TradeOffer("metHafnium", METALLURGIST, 25, () -> chips(8), () -> ItemStack.EMPTY, () -> ingot(Material.HAFNIUM, 2), 1),
+            // --- Gas Technician ---
             new TradeOffer("gasBoiledLoop", GAS_TECH, -200, () -> combatLoot(CombatLootKind.BOILED_LOOP, 1), () -> ItemStack.EMPTY, () -> chips(3), 1),
+            new TradeOffer("gasPtfe", GAS_TECH, -200, () -> component(SimpleComponentId.PTFE_SHEET, 6), () -> ItemStack.EMPTY, () -> chips(2), 1),
             new TradeOffer("gasHelium", GAS_TECH, 0, () -> chips(6), () -> ItemStack.EMPTY, () -> component(SimpleComponentId.LIQUID_HE_CELL, 2), 1),
+            new TradeOffer("gasDeuterium", GAS_TECH, 25, () -> chips(12), () -> ItemStack.EMPTY, () -> component(SimpleComponentId.DEUTERIUM_CELL, 1), 1),
+            // --- Rift Cartographer ---
+            new TradeOffer("cartLenses", CARTOGRAPHER, -200, () -> component(SimpleComponentId.LENS, 6), () -> ItemStack.EMPTY, () -> chips(1), 1),
             new TradeOffer("cartCapsule", CARTOGRAPHER, 0, () -> chips(8), () -> ItemStack.EMPTY, () -> new ItemStack(SCContent8.RETURN_CAPSULE.get()), 1),
+            new TradeOffer("cartMap", CARTOGRAPHER, 0, () -> chips(4), () -> ItemStack.EMPTY, () -> new ItemStack(SCContent9.SETTLEMENT_MAP.get()), 1),
             new TradeOffer("cartRuinFinder", CARTOGRAPHER, 25, () -> chips(10), () -> component(SimpleComponentId.FOCUS_LENS, 1), () -> new ItemStack(SCContent9.RUIN_FINDER.get()), 2),
             new TradeOffer("cartArenaCoordinator", CARTOGRAPHER, 100, () -> chips(16), () -> new ItemStack(SCContent10.SINGULAR_CRUMB.get()), () -> new ItemStack(SCContent9.ARENA_COORDINATOR.get()), 3),
+            // --- Elder / Ambassador ---
             new TradeOffer("elderCargo", ELDER, -200, () -> combatLoot(CombatLootKind.STOLEN_CARGO, 1), () -> ItemStack.EMPTY, () -> chips(4), 15),
+            new TradeOffer("elderRelay", ELDER, 50, () -> chips(24), () -> ItemStack.EMPTY, () -> new ItemStack(SCContent9.RELAY.get()), 2),
             new TradeOffer("elderCrumb", ELDER, 100, () -> chips(16), () -> ItemStack.EMPTY, () -> new ItemStack(SCContent10.SINGULAR_CRUMB.get()), 2),
             new TradeOffer("elderLithoModule", ELDER, 250, () -> chips(48), () -> new ItemStack(SCContent9.relic(RelicKind.BREAKDOWN_MATRIX).get()), () -> new ItemStack(SCContent9.LITHO_MODULE.get()), 5),
+            // --- Power Engineer ---
+            new TradeOffer("peParts", POWER_ENGINEER, -200, () -> component(SimpleComponentId.CAPACITOR, 4), () -> component(SimpleComponentId.RESISTOR, 2), () -> chips(1), 1),
             new TradeOffer("peCellHV", POWER_ENGINEER, 0, () -> chips(6), () -> ItemStack.EMPTY, () -> component(SimpleComponentId.ENERGY_CELL_HV, 1), 1),
             new TradeOffer("peHeLoop", POWER_ENGINEER, 25, () -> chips(12), () -> ItemStack.EMPTY, () -> component(SimpleComponentId.HE_LOOP_MODULE, 1), 1),
+            // --- Armourer ---
             new TradeOffer("armDefenseChip", ARMOURER, 25, () -> chips(12), () -> ItemStack.EMPTY, () -> new ItemStack(SCContent7.chip(ArmorChipKind.DEFENSE).get()), 1),
+            new TradeOffer("armModCapacity", ARMOURER, 25, () -> chips(16), () -> component(SimpleComponentId.TANTALUM_CAPACITOR, 4), () -> new ItemStack(SCContent7.EMP_MODULES.get(EmpModuleKind.CAPACITY).get()), 1),
             new TradeOffer("armModCooling", ARMOURER, 25, () -> chips(16), () -> ItemStack.EMPTY, () -> new ItemStack(SCContent7.EMP_MODULES.get(EmpModuleKind.COOLING).get()), 1),
+            new TradeOffer("armModFocus", ARMOURER, 100, () -> chips(24), () -> component(SimpleComponentId.FOCUS_LENS, 2), () -> new ItemStack(SCContent7.EMP_MODULES.get(EmpModuleKind.FOCUS).get()), 2),
+            // --- Salvager ---
             new TradeOffer("salFirmware", SALVAGER, -200, () -> combatLoot(CombatLootKind.SHELL_FIRMWARE, 4), () -> ItemStack.EMPTY, () -> chips(2), 1),
             new TradeOffer("salNanoScrap", SALVAGER, -200, () -> combatLoot(CombatLootKind.NANO_SCRAP, 2), () -> ItemStack.EMPTY, () -> chips(2), 1),
             new TradeOffer("salQuantumScrap", SALVAGER, -200, () -> combatLoot(CombatLootKind.QUANTUM_SCRAP, 2), () -> ItemStack.EMPTY, () -> chips(4), 1),
             new TradeOffer("salExoScrap", SALVAGER, -200, () -> combatLoot(CombatLootKind.EXO_SCRAP, 2), () -> ItemStack.EMPTY, () -> chips(6), 1),
             new TradeOffer("salSingularScrap", SALVAGER, -200, () -> combatLoot(CombatLootKind.SINGULAR_SCRAP, 2), () -> ItemStack.EMPTY, () -> chips(8), 1),
             new TradeOffer("salNaniteDust", SALVAGER, -200, () -> combatLoot(CombatLootKind.NANITE_DUST, 2), () -> ItemStack.EMPTY, () -> chips(3), 1),
+            new TradeOffer("salInductionThread", SALVAGER, -200, () -> combatLoot(CombatLootKind.INDUCTION_THREAD, 4), () -> ItemStack.EMPTY, () -> chips(2), 1),
+            new TradeOffer("salPlasmaCondensate", SALVAGER, -200, () -> combatLoot(CombatLootKind.PLASMA_CONDENSATE, 2), () -> ItemStack.EMPTY, () -> chips(3), 1),
+            // --- Dispatcher (Embassy) ---
             new TradeOffer("dispEmbassyFinder", DISPATCHER, 0, () -> chips(4), () -> ItemStack.EMPTY, () -> new ItemStack(SCContent9.EMBASSY_FINDER.get()), 1),
+            new TradeOffer("dispSettlementMap", DISPATCHER, 0, () -> chips(4), () -> ItemStack.EMPTY, () -> new ItemStack(SCContent9.SETTLEMENT_MAP.get()), 1),
+            // --- Quartermaster (Embassy): sells electronics + buys Overworld & 1.21.1 modpack materials via Common Tags ---
+            new TradeOffer("qmTransistors", QUARTERMASTER, 0, () -> chips(4), () -> ItemStack.EMPTY, () -> silicon(SiliconMaterial.TRANSISTOR, 8), 1),
+            new TradeOffer("qmMemoryChips", QUARTERMASTER, 0, () -> chips(6), () -> ItemStack.EMPTY, () -> silicon(SiliconMaterial.MEMORY_CHIP, 2), 1),
+            new TradeOffer("qmControllers", QUARTERMASTER, 0, () -> chips(8), () -> ItemStack.EMPTY, () -> controller(1), 1),
             new TradeOffer("qmBread", QUARTERMASTER, -200, () -> new ItemStack(Items.BREAD, 16), () -> ItemStack.EMPTY, () -> chips(1), 1),
+            tagSale("qmLogs", QUARTERMASTER, ItemTags.LOGS, 32, 1),
             new TradeOffer("qmCoal", QUARTERMASTER, -200, () -> new ItemStack(Items.COAL, 16), () -> ItemStack.EMPTY, () -> chips(1), 1),
-            new TradeOffer("qmIron", QUARTERMASTER, -200, () -> new ItemStack(Items.IRON_INGOT, 8), () -> ItemStack.EMPTY, () -> chips(2), 1)
+            new TradeOffer("qmBeef", QUARTERMASTER, -200, () -> new ItemStack(Items.COOKED_BEEF, 8), () -> ItemStack.EMPTY, () -> chips(1), 1),
+            new TradeOffer("qmLeather", QUARTERMASTER, -200, () -> new ItemStack(Items.LEATHER, 8), () -> ItemStack.EMPTY, () -> chips(1), 1),
+            tagSale("qmGlass", QUARTERMASTER, cTag("glass_blocks"), 32, 1),
+            tagSale("qmObsidian", QUARTERMASTER, cTag("obsidians"), 8, 1),
+            tagSale("qmRedstone", QUARTERMASTER, cTag("dusts/redstone"), 24, 1),
+            tagSale("qmGlowstone", QUARTERMASTER, cTag("dusts/glowstone"), 16, 1),
+            tagSale("qmLapis", QUARTERMASTER, cTag("gems/lapis"), 16, 1),
+            tagSale("qmQuartz", QUARTERMASTER, cTag("gems/quartz"), 16, 1),
+            tagSale("qmIron", QUARTERMASTER, cTag("ingots/iron"), 8, 2),
+            tagSale("qmGold", QUARTERMASTER, cTag("ingots/gold"), 4, 2),
+            new TradeOffer("qmBlaze", QUARTERMASTER, -200, () -> new ItemStack(Items.BLAZE_ROD, 4), () -> ItemStack.EMPTY, () -> chips(2), 1),
+            new TradeOffer("qmPearl", QUARTERMASTER, -200, () -> new ItemStack(Items.ENDER_PEARL, 4), () -> ItemStack.EMPTY, () -> chips(2), 1),
+            tagSale("qmEmerald", QUARTERMASTER, cTag("gems/emerald"), 2, 3),
+            tagSale("qmDiamond", QUARTERMASTER, cTag("gems/diamond"), 1, 2),
+            // 1.21.1 Tech/Magic Modpack Common Tags (automatically active when corresponding mod is installed!)
+            tagSale("qmIngotCopper", QUARTERMASTER, cTag("ingots/copper"), 16, 1),
+            tagSale("qmIngotTin", QUARTERMASTER, cTag("ingots/tin"), 16, 1),
+            tagSale("qmIngotLead", QUARTERMASTER, cTag("ingots/lead"), 16, 1),
+            tagSale("qmIngotSilver", QUARTERMASTER, cTag("ingots/silver"), 6, 2),
+            tagSale("qmIngotBronze", QUARTERMASTER, cTag("ingots/bronze"), 12, 1),
+            tagSale("qmIngotSteel", QUARTERMASTER, cTag("ingots/steel"), 8, 2),
+            tagSale("qmIngotNickel", QUARTERMASTER, cTag("ingots/nickel"), 8, 2),
+            tagSale("qmIngotZinc", QUARTERMASTER, cTag("ingots/zinc"), 12, 1),
+            tagSale("qmIngotBrass", QUARTERMASTER, cTag("ingots/brass"), 6, 2),
+            tagSale("qmIngotOsmium", QUARTERMASTER, cTag("ingots/osmium"), 8, 2),
+            tagSale("qmIngotUranium", QUARTERMASTER, cTag("ingots/uranium"), 6, 2),
+            tagSale("qmIngotElectrum", QUARTERMASTER, cTag("ingots/electrum"), 4, 2),
+            tagSale("qmIngotInvar", QUARTERMASTER, cTag("ingots/invar"), 6, 2),
+            tagSale("qmIngotAluminum", QUARTERMASTER, cTag("ingots/aluminum"), 12, 1),
+            tagSale("qmIngotDesh", QUARTERMASTER, cTag("ingots/desh"), 2, 2),
+            tagSale("qmIngotOstrum", QUARTERMASTER, cTag("ingots/ostrum"), 2, 3),
+            tagSale("qmGemCertusQuartz", QUARTERMASTER, cTag("gems/certus_quartz"), 8, 1),
+            tagSale("qmGemFluix", QUARTERMASTER, cTag("gems/fluix"), 4, 1),
+            tagSale("qmIngotEnergeticAlloy", QUARTERMASTER, cTag("ingots/energetic_alloy"), 2, 2),
+            tagSale("qmIngotVibrantAlloy", QUARTERMASTER, cTag("ingots/vibrant_alloy"), 1, 2),
+            tagSale("qmIngotDarkSteel", QUARTERMASTER, cTag("ingots/dark_steel"), 4, 2)
     );
 
+    public static List<TradeOffer> allOffers() {
+        return OFFERS;
+    }
+
     public static List<TradeOffer> offersFor(NpcProfessionKind profession) {
-        return OFFERS.stream().filter(o -> o.profession() == profession).toList();
+        return OFFERS.stream()
+                .filter(o -> o.profession() == profession && o.isAvailableInPack())
+                .toList();
     }
 
     public static boolean executeOffer(ServerPlayer player, TradeOffer offer) {
-        if (offer == null || !OFFERS.contains(offer) || player.isSpectator()
+        if (offer == null || !OFFERS.contains(offer) || !offer.isAvailableInPack() || player.isSpectator()
                 || data(player).getTrust(player.getUUID()) < offer.minTrust()) {
             return false;
         }
         ItemStack out = offer.result().get();
-        if (out.isEmpty() || !pay(player, List.of(offer.costA().get(), offer.costB().get()))) return false;
+        if (out.isEmpty()) return false;
+        boolean paid = offer.costATag() != null
+                ? payWithTag(player, offer.costATag(), offer.costACount(), List.of(offer.costB().get()))
+                : pay(player, List.of(offer.costA().get(), offer.costB().get()));
+        if (!paid) return false;
         give(player, out);
         data(player).addTrust(player.getUUID(), offer.trustGain());
         return true;
@@ -400,13 +584,18 @@ public final class SettlementEconomyAndSquadsSC {
             return new TunerTradeMenu(id, inv, NpcProfessionKind.byOrdinal(buf.readVarInt()), buf.readVarInt());
         }
 
+        public static final int BTN_CONTRACT = 1000;
+        public static final int INV_X = 48;
+        public static final int INV_Y = 142;
+        public static final int HOTBAR_Y = 200;
+
         public TunerTradeMenu(int id, Inventory inv, NpcProfessionKind prof, int entityId) {
             super(SCContent10.TUNER_TRADE_MENU.get(), id);
             this.prof = prof;
             this.entityId = entityId;
             this.owner = inv.player;
-            for (int i = 0; i < 27; i++) addSlot(new Slot(inv, i + 9, 8 + i % 9 * 18, 108 + i / 9 * 18));
-            for (int i = 0; i < 9; i++) addSlot(new Slot(inv, i, 8 + i * 18, 166));
+            for (int i = 0; i < 27; i++) addSlot(new Slot(inv, i + 9, INV_X + i % 9 * 18, INV_Y + i / 9 * 18));
+            for (int i = 0; i < 9; i++) addSlot(new Slot(inv, i, INV_X + i * 18, HOTBAR_Y));
             addDataSlot(trust);
             refresh();
         }
@@ -432,7 +621,7 @@ public final class SettlementEconomyAndSquadsSC {
         @Override
         public boolean clickMenuButton(Player player, int buttonId) {
             if (!(player instanceof ServerPlayer p) || !stillValid(p) || p.isSpectator()) return false;
-            if (buttonId == 100) return data(p).takeContract(p.getUUID(), "hunt_renegades");
+            if (buttonId == BTN_CONTRACT || buttonId == 100) return data(p).takeContract(p.getUUID(), "hunt_renegades");
             var list = getOffers();
             return buttonId >= 0 && buttonId < list.size() && executeOffer(p, list.get(buttonId));
         }

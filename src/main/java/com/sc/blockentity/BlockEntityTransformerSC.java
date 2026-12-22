@@ -82,7 +82,7 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
                 0
         );
         this.lowTier = resolveLowTier(state);
-        this.powerOn = true;
+        this.powerOn = false;
         Arrays.fill(sideRoles, ROLE_LOW);
         sideRoles[getFacing().ordinal()] = ROLE_HIGH;
     }
@@ -345,7 +345,7 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
     public void applyPlacedFromItem(ItemStack stack) {
         restoredStepUp = false;
         super.applyPlacedFromItem(stack);
-        this.powerOn = true;
+        this.powerOn = false;
         markDirtyAndSync();
     }
 

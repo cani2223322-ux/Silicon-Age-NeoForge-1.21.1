@@ -2,35 +2,57 @@ package com.sc.substrate;
 
 import com.sc.SiliconAgeMod;
 import com.sc.init.SCContent9;
+import com.sc.init.SCContent10;
 import com.sc.substrate.SubstrateBlocksAndItemsSC.EmbassyRingBlockEntity;
+import com.sc.substrate.SubstrateEntitiesSC.SettlementTunerEntitySC;
+import com.sc.substrate.SubstrateEntitiesSC.SettlementWardenEntitySC;
 import com.sc.substrate.SubstrateEnumsSC.AirfieldBlockKind;
 import com.sc.substrate.SubstrateEnumsSC.SubstrateRockKind;
+import com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind;
+import com.sc.substrate.SubstrateMobEnumsSC.SubstrateMobKind;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
+/**
+ * Overworld Embassy & Airfield worldgen for NeoForge 1.21.1:
+ * - Deterministic grid placement (64x64 chunks per cell) with locator compass & /scembassy.
+ * - Terrain-adaptive floorY (clamped safely above sea level so embassies never sink under oceans
+ *   or bury inside tall mountains), persisted per cell in EmbassyData.
+ * - Full 9-block sky clearance above runway & apron + solid stone-brick sub-deck and pilings down
+ *   to solid ground so runways never float over rivers, valleys, or water.
+ * - Mod-safe placement: never overwrites foreign BlockEntities (chests, machines, waystones, etc.).
+ * - Spawns an idempotent live Embassy crew (Quartermaster, Dispatcher, Ambassador, 2 Wardens).
+ */
 @EventBusSubscriber(modid = SiliconAgeMod.MODID)
 public final class EmbassyWorldGenSC {
     public static final int GRID_CHUNKS = 64;
     public static final int RUNWAY_HALF_LENGTH = 150;
     public static final int RUNWAY_HALF_WIDTH = 5;
+    private static final int SKY_CLEAR_HEIGHT = 9;
+    private static final int MAX_FOUNDATION_DEPTH = 24;
     private static final String DATA_ID = "siliconage_embassies";
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
@@ -55,7 +77,7 @@ public final class EmbassyWorldGenSC {
         int dx = axis == Direction.Axis.X ? RUNWAY_HALF_LENGTH : 20;
         int dz = axis == Direction.Axis.Z ? RUNWAY_HALF_LENGTH : 20;
         BoundingBox box = new BoundingBox(c.getX() - dx, 64, c.getZ() - dz,
-                c.getX() + dx, 92, c.getZ() + dz);
+                c.getX() + dx, 96, c.getZ() + dz);
         return new EmbassySite(c, axis, box, "SI14-EMB-" + Math.abs((int) (hash % 900) + 100));
     }
 
@@ -78,6 +100,37 @@ public final class EmbassyWorldGenSC {
             }
         }
         return best;
+    }
+
+    /**
+     * Resolves a terrain-adapted floor Y for an embassy center, clamped safely above sea level
+     * and persisted in EmbassyData so every chunk slice shares the exact same elevation.
+     */
+    public static int resolveFloorY(ServerLevel level, BlockPos baseCenter) {
+        EmbassyData saved = data(level);
+        long id = cellId(baseCenter);
+        Integer cached = saved.cellY.get(id);
+        if (cached != null) {
+            return cached;
+        }
+        int sea = Math.max(level.getSeaLevel() + 2, 65);
+        int sum = 0;
+        int count = 0;
+        int[][] samples = {{0, 0}, {12, 0}, {-12, 0}, {0, 12}, {0, -12}};
+        for (int[] off : samples) {
+            int sx = baseCenter.getX() + off[0];
+            int sz = baseCenter.getZ() + off[1];
+            level.getChunk(sx >> 4, sz >> 4);
+            int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
+            if (h > level.getMinBuildHeight() + 8) {
+                sum += Math.max(h, sea);
+                count++;
+            }
+        }
+        int y = count > 0 ? Math.clamp(Math.round((float) sum / count), sea, 140) : 72;
+        saved.cellY.put(id, y);
+        saved.setDirty();
+        return y;
     }
 
     private static BlockPos pos(BlockPos c, Direction.Axis axis, int d, int w, int y) {
@@ -106,6 +159,36 @@ public final class EmbassyWorldGenSC {
         return AirfieldBlockKind.RUNWAY;
     }
 
+    private static int buildFoundationColumn(ServerLevel level, BlockPos floorPos, int d, int w) {
+        int n = 0;
+        // Solid sub-deck right underneath pavement
+        BlockPos sub = floorPos.below(2);
+        if (isSoftOrVoid(level, sub)) {
+            n += put(level, sub, Blocks.STONE_BRICKS);
+        }
+        // Structural support pilings every 6 blocks along runway edges and compound corners
+        boolean isPiling = (Math.floorMod(d, 6) == 0 && (Math.abs(w) == RUNWAY_HALF_WIDTH || w == 10 || w == 18))
+                || (Math.abs(d) == 4 && (w == 10 || w == 14 || w == 18));
+        if (!isPiling) {
+            return n;
+        }
+        int minY = Math.max(level.getMinBuildHeight() + 2, floorPos.getY() - MAX_FOUNDATION_DEPTH);
+        for (int y = floorPos.getY() - 3; y >= minY; y--) {
+            BlockPos col = new BlockPos(floorPos.getX(), y, floorPos.getZ());
+            if (!isSoftOrVoid(level, col)) {
+                break;
+            }
+            n += put(level, col, Blocks.STONE_BRICKS);
+        }
+        return n;
+    }
+
+    private static boolean isSoftOrVoid(ServerLevel level, BlockPos p) {
+        var st = level.getBlockState(p);
+        if (st.hasBlockEntity()) return false;
+        return st.isAir() || !st.blocksMotion() || !st.getFluidState().isEmpty();
+    }
+
     private static int compound(ServerLevel level, BlockPos p, int d, int w, String name) {
         int n = 0;
         if (Math.abs(d) <= 4 && w >= 10 && w <= 18) {
@@ -123,6 +206,7 @@ public final class EmbassyWorldGenSC {
                     ring.setEmbassyName(name);
                     ring.setChanged();
                 }
+                spawnEmbassyCrewIfAbsent(level, p);
             }
             if (d == 2 && w == 16) n += put(level, p, SCContent9.SETTLEMENT_CORE.get());
             if (d == -2 && w == 16) {
@@ -136,8 +220,56 @@ public final class EmbassyWorldGenSC {
         return n;
     }
 
+    /**
+     * Spawns the live Embassy crew (Quartermaster, Dispatcher, Ambassador, and 2 Wardens)
+     * idempotently around the Embassy Ring if no Tuners are already stationed there.
+     */
+    public static int spawnEmbassyCrewIfAbsent(ServerLevel level, BlockPos ringPos) {
+        AABB check = new AABB(ringPos).inflate(14.0);
+        if (!level.getEntitiesOfClass(SettlementTunerEntitySC.class, check).isEmpty()) {
+            return 0;
+        }
+        int spawned = 0;
+        NpcProfessionKind[] profs = {
+                NpcProfessionKind.QUARTERMASTER,
+                NpcProfessionKind.DISPATCHER,
+                NpcProfessionKind.ELDER
+        };
+        int[][] offsets = {{-2, -1}, {2, -1}, {0, 2}};
+        for (int i = 0; i < profs.length; i++) {
+            Mob m = SCContent10.entityType(SubstrateMobKind.TUNER).create(level);
+            if (m instanceof SettlementTunerEntitySC tuner) {
+                tuner.setProfession(profs[i]);
+                if (profs[i] == NpcProfessionKind.ELDER) {
+                    tuner.setCustomName(Component.translatable(profs[i].langKey(true)));
+                }
+                tuner.setPersistenceRequired();
+                tuner.moveTo(ringPos.getX() + offsets[i][0] + 0.5, ringPos.getY() + 0.1,
+                        ringPos.getZ() + offsets[i][1] + 0.5, 0.0F, 0.0F);
+                if (level.addFreshEntity(tuner)) {
+                    spawned++;
+                }
+            }
+        }
+        NpcProfessionKind[] ranks = {NpcProfessionKind.SENTRY, NpcProfessionKind.CAPTAIN};
+        int[][] gOff = {{-3, -4}, {3, -4}};
+        for (int i = 0; i < ranks.length; i++) {
+            Mob m = SCContent10.entityType(SubstrateMobKind.WARDEN).create(level);
+            if (m instanceof SettlementWardenEntitySC warden) {
+                warden.setRank(ranks[i]);
+                warden.setPersistenceRequired();
+                warden.moveTo(ringPos.getX() + gOff[i][0] + 0.5, ringPos.getY() + 0.1,
+                        ringPos.getZ() + gOff[i][1] + 0.5, 0.0F, 0.0F);
+                if (level.addFreshEntity(warden)) {
+                    spawned++;
+                }
+            }
+        }
+        return spawned;
+    }
+
     private static int slice(ServerLevel level, BlockPos c, Direction.Axis axis,
-                             int length, String name, ChunkPos chunk) {
+                             int length, String name, ChunkPos chunk, boolean withFoundation) {
         int n = 0;
         boolean x = axis == Direction.Axis.X;
         int d0 = (x ? chunk.getMinBlockX() - c.getX() : chunk.getMinBlockZ() - c.getZ());
@@ -146,8 +278,11 @@ public final class EmbassyWorldGenSC {
             int maxW = Math.abs(d) <= 14 ? RUNWAY_HALF_WIDTH + 14 : RUNWAY_HALF_WIDTH;
             for (int w = Math.max(-RUNWAY_HALF_WIDTH, w0); w <= Math.min(maxW, w0 + 15); w++) {
                 BlockPos p = pos(c, axis, d, w, 0);
-                for (int y = 0; y < 3; y++) put(level, p.above(y), Blocks.AIR);
+                for (int y = 0; y < SKY_CLEAR_HEIGHT; y++) put(level, p.above(y), Blocks.AIR);
                 n += put(level, p.below(), SCContent9.airfield(pavement(d, w, length)).get());
+                if (withFoundation) {
+                    n += buildFoundationColumn(level, p, d, w);
+                }
                 if (w > RUNWAY_HALF_WIDTH) n += compound(level, p, d, w, name);
             }
         }
@@ -167,23 +302,35 @@ public final class EmbassyWorldGenSC {
 
     public static int buildEmbassyAndAirfield(ServerLevel level, BlockPos center,
                                               Direction.Axis axis, int halfLength) {
+        return buildEmbassyAndAirfield(level, center, axis, halfLength, false);
+    }
+
+    public static int buildEmbassyAndAirfield(ServerLevel level, BlockPos center,
+                                              Direction.Axis axis, int halfLength,
+                                              boolean withFoundation) {
         if (axis == Direction.Axis.Y) throw new IllegalArgumentException("Horizontal axis required");
         int length = Math.clamp(halfLength, 16, RUNWAY_HALF_LENGTH);
         String name = siteForCell(level.getSeed(), cell(center.getX()), cell(center.getZ())).codeName();
         int n = 0;
         for (ChunkPos cp : chunks(center, axis, length))
-            n += slice(level, center, axis, length, name, cp);
+            n += slice(level, center, axis, length, name, cp, withFoundation);
         return n;
     }
 
     private static final class EmbassyData extends SavedData {
         final Set<Long> cells = new HashSet<>();
         final Set<Long> slices = new HashSet<>();
+        final Map<Long, Integer> cellY = new HashMap<>();
 
         static EmbassyData load(CompoundTag tag, HolderLookup.Provider provider) {
             EmbassyData data = new EmbassyData();
             for (long id : tag.getLongArray("Cells")) data.cells.add(id);
             for (long id : tag.getLongArray("Slices")) data.slices.add(id);
+            long[] yKeys = tag.getLongArray("CellYKeys");
+            int[] yVals = tag.getIntArray("CellYVals");
+            for (int i = 0; i < Math.min(yKeys.length, yVals.length); i++) {
+                data.cellY.put(yKeys[i], yVals[i]);
+            }
             return data;
         }
 
@@ -191,6 +338,16 @@ public final class EmbassyWorldGenSC {
         public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
             tag.putLongArray("Cells", cells.stream().mapToLong(Long::longValue).toArray());
             tag.putLongArray("Slices", slices.stream().mapToLong(Long::longValue).toArray());
+            long[] yKeys = new long[cellY.size()];
+            int[] yVals = new int[cellY.size()];
+            int idx = 0;
+            for (var e : cellY.entrySet()) {
+                yKeys[idx] = e.getKey();
+                yVals[idx] = e.getValue();
+                idx++;
+            }
+            tag.putLongArray("CellYKeys", yKeys);
+            tag.putIntArray("CellYVals", yVals);
             return tag;
         }
     }
@@ -211,16 +368,18 @@ public final class EmbassyWorldGenSC {
         EmbassyData data = data(level);
         for (ServerPlayer player : level.players()) {
             EmbassySite s = nearestEmbassy(level.getSeed(), player.blockPosition());
-            BlockPos c = s.center();
-            long id = cellId(c);
-            if (data.cells.contains(id) || c.distSqr(player.blockPosition()) > 192.0 * 192.0) continue;
+            BlockPos baseC = s.center();
+            long id = cellId(baseC);
+            if (data.cells.contains(id) || baseC.distSqr(player.blockPosition()) > 192.0 * 192.0) continue;
+            int floorY = resolveFloorY(level, baseC);
+            BlockPos c = new BlockPos(baseC.getX(), floorY, baseC.getZ());
             Set<ChunkPos> parts = chunks(c, s.runwayAxis(), RUNWAY_HALF_LENGTH);
             boolean complete = true;
             for (ChunkPos cp : parts) {
                 if (data.slices.contains(cp.toLong())) continue;
                 complete = false;
                 if (level.getChunkSource().getChunkNow(cp.x, cp.z) == null) continue;
-                slice(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, s.codeName(), cp);
+                slice(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, s.codeName(), cp, true);
                 data.slices.add(cp.toLong());
                 data.setDirty();
                 return;
@@ -244,29 +403,31 @@ public final class EmbassyWorldGenSC {
                         ServerLevel level = src.getServer().overworld();
                         BlockPos from = p.blockPosition();
                         EmbassySite s = nearestEmbassy(level.getSeed(), from);
-                        BlockPos c = s.center();
+                        BlockPos baseC = s.center();
+                        int floorY = resolveFloorY(level, baseC);
+                        BlockPos c = new BlockPos(baseC.getX(), floorY, baseC.getZ());
                         String message;
                         if (action.equals("build")) {
-                            int n = buildEmbassyAndAirfield(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH);
+                            int n = buildEmbassyAndAirfield(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, true);
                             EmbassyData saved = data(level);
                             saved.cells.add(cellId(c));
                             for (ChunkPos cp : chunks(c, s.runwayAxis(), RUNWAY_HALF_LENGTH))
                                 saved.slices.remove(cp.toLong());
                             saved.setDirty();
-                            message = s.codeName() + " построено, блоков: " + n;
+                            message = s.codeName() + " построено (Y=" + floorY + "), блоков: " + n;
                         } else if (action.equals("tp")) {
                             BlockPos dest = pos(c, s.runwayAxis(), -8, 12, 0);
                             ChunkPos cp = new ChunkPos(dest);
                             EmbassyData saved = data(level);
                             if (!saved.cells.contains(cellId(c)) && !saved.slices.contains(cp.toLong())) {
                                 level.getChunk(cp.x, cp.z);
-                                slice(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, s.codeName(), cp);
+                                slice(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, s.codeName(), cp, true);
                                 saved.slices.add(cp.toLong());
                                 saved.setDirty();
                             }
                             p.teleportTo(level, dest.getX() + 0.5, dest.getY(), dest.getZ() + 0.5,
                                     p.getYRot(), p.getXRot());
-                            message = "Телепортация на перрон " + s.codeName();
+                            message = "Телепортация на перрон " + s.codeName() + " (Y=" + floorY + ")";
                         } else {
                             message = s.codeName() + " [" + c.toShortString() + "] ось "
                                     + s.runwayAxis() + ", расстояние " + Math.round(Math.sqrt(c.distSqr(from))) + " м";

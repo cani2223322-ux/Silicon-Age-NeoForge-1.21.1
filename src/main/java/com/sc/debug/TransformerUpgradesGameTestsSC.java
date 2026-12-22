@@ -381,6 +381,11 @@ public final class TransformerUpgradesGameTestsSC {
             h.fail("Transformer BE missing");
             return;
         }
+        if (tr.isPowerOn()) {
+            h.fail("Transformer must start OFF by default per Silicon Age standard");
+            return;
+        }
+        tr.setPowerOn(true);
 
         // Amperage caps in step-down (LV-MV: output LV=32 EU/t)
         tr.setAmpLimit(BlockEntityTransformerSC.AMP_1);
@@ -435,6 +440,7 @@ public final class TransformerUpgradesGameTestsSC {
             h.fail("Transformer BE missing");
             return;
         }
+        tr.setPowerOn(true);
 
         // Default breakerEnabled = true: HV (512 EU) into LV-MV (max MV 128 EU) must trip OFF safely!
         if (!tr.isBreakerEnabled()) {
@@ -542,7 +548,7 @@ public final class TransformerUpgradesGameTestsSC {
                 || menu.getSyncedSideRole(Direction.WEST) != BlockEntityTransformerSC.ROLE_OFF
                 || menu.getSyncedSideRole(Direction.EAST) != BlockEntityTransformerSC.ROLE_LOW
                 || menu.getSyncedAmpLimit() != BlockEntityTransformerSC.AMP_2
-                || !menu.isSyncedPowerOn()) {
+                || menu.isSyncedPowerOn()) {
             h.fail("Reopened TransformerMenu did not preserve saved side roles or settings!");
             return;
         }

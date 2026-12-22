@@ -39,7 +39,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.SpawnPlacementTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
@@ -56,10 +58,12 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
 
 @EventBusSubscriber(modid = SiliconAgeMod.MODID)
 public final class SubstrateEntitiesSC {
@@ -134,6 +138,14 @@ public final class SubstrateEntitiesSC {
             super.readAdditionalSaveData(t);
             if (t.contains("scProfession")) setProfession(NpcProfessionKind.byOrdinal(t.getInt("scProfession")));
         }
+        @Override
+        protected void registerGoals() {
+            goalSelector.addGoal(0, new FloatGoal(this));
+            goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0F));
+            goalSelector.addGoal(3, new WaterAvoidingRandomStrollGoal(this, 0.45));
+            goalSelector.addGoal(4, new RandomLookAroundGoal(this));
+        }
+
         @Override public boolean removeWhenFarAway(double d) { return false; }
 
         @Override
@@ -151,7 +163,7 @@ public final class SubstrateEntitiesSC {
                 if (player.isShiftKeyDown()) {
                     int trust = SettlementEconomySavedData.get(sp.serverLevel()).getTrust(sp.getUUID());
                     sp.displayClientMessage(Component.translatable(getProfession().langKey())
-                            .append(" | Trust: " + trust), true);
+                            .append(" | Доверие: " + trust), true);
                 } else {
                     SettlementEconomyAndSquadsSC.openTunerTrade(sp, this, getProfession());
                 }
@@ -490,5 +502,28 @@ public final class SubstrateEntitiesSC {
                 .add(Attributes.FOLLOW_RANGE, 32.0)
                 .build()));
         installHooks();
+    }
+
+    @SubscribeEvent
+    public static void registerSpawnPlacements(RegisterSpawnPlacementsEvent event) {
+        SCContent10.ENTITIES.forEach((kind, holder) -> {
+            if (kind.category() == MobCategory.CREATURE || kind.category() == MobCategory.MONSTER) {
+                event.register(
+                        holder.get(),
+                        SpawnPlacementTypes.ON_GROUND,
+                        Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                        (type, level, spawnType, pos, rand) -> {
+                            if (level instanceof ServerLevel sl) {
+                                if (kind.category() == MobCategory.MONSTER
+                                        && SubstrateBlocksAndItemsSC.isProtected(sl, pos)) {
+                                    return false;
+                                }
+                            }
+                            return level.getBlockState(pos.below()).blocksMotion();
+                        },
+                        RegisterSpawnPlacementsEvent.Operation.REPLACE
+                );
+            }
+        });
     }
 }
