@@ -105,8 +105,11 @@ public final class EmbassyWorldGenSC {
     }
 
     /**
-     * Resolves a terrain-adapted floor Y for an embassy center, clamped safely above sea level
-     * and persisted in EmbassyData so every chunk slice shares the exact same elevation.
+     * Resolves a terrain-adapted floor Y for an embassy center:
+     * - On dry land (including flat/desert/plains worlds): seats cleanly on actual terrain surface
+     *   without floating on tall stilts in the sky!
+     * - Over oceans/rivers/water: elevates safely above sea level.
+     * Persisted per cell in EmbassyData so every chunk slice shares the exact same elevation.
      */
     public static int resolveFloorY(ServerLevel level, BlockPos baseCenter) {
         EmbassyData saved = data(level);
@@ -116,20 +119,30 @@ public final class EmbassyWorldGenSC {
             return cached;
         }
         int sea = Math.max(level.getSeaLevel() + 2, 65);
-        int sum = 0;
-        int count = 0;
-        int[][] samples = {{0, 0}, {12, 0}, {-12, 0}, {0, 12}, {0, -12}};
+        int drySum = 0, dryCount = 0;
+        int wetCount = 0;
+        int[][] samples = {{0, 0}, {16, 0}, {-16, 0}, {0, 16}, {0, 32}};
         for (int[] off : samples) {
             int sx = baseCenter.getX() + off[0];
             int sz = baseCenter.getZ() + off[1];
             level.getChunk(sx >> 4, sz >> 4);
             int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
-            if (h > level.getMinBuildHeight() + 8) {
-                sum += Math.max(h, sea);
-                count++;
+            if (h <= level.getMinBuildHeight() + 4) continue;
+            var below = level.getBlockState(new BlockPos(sx, h - 1, sz));
+            if (!below.getFluidState().isEmpty()) {
+                wetCount++;
+            } else {
+                drySum += h;
+                dryCount++;
             }
         }
-        int y = count > 0 ? Math.clamp(Math.round((float) sum / count), sea, 140) : 72;
+        int minSafe = level.getMinBuildHeight() + 6;
+        int y;
+        if (dryCount >= wetCount && dryCount > 0) {
+            y = Math.clamp(Math.round((float) drySum / dryCount), minSafe, 160);
+        } else {
+            y = Math.clamp(sea, minSafe, 160);
+        }
         saved.cellY.put(id, y);
         saved.setDirty();
         return y;
@@ -375,6 +388,7 @@ public final class EmbassyWorldGenSC {
         int n = 0;
         for (ChunkPos cp : chunks(center, axis, length, true))
             n += slice(level, center, axis, length, name, cp, withFoundation, true);
+        n += EmbassyCampusBuilderSC.finalizeCampusPowerAndCables(level, center, axis);
         return n;
     }
 
@@ -465,6 +479,7 @@ public final class EmbassyWorldGenSC {
                 return;
             }
             if (complete) {
+                EmbassyCampusBuilderSC.finalizeCampusPowerAndCables(level, c, s.runwayAxis());
                 data.cells.add(id);
                 for (ChunkPos cp : parts) data.slices.remove(cp.toLong());
                 data.setDirty();
@@ -475,13 +490,29 @@ public final class EmbassyWorldGenSC {
     @SubscribeEvent
     public static void registerCommands(RegisterCommandsEvent event) {
         var root = Commands.literal("scembassy");
-        for (String action : new String[]{"locate", "build", "tp"}) {
+        for (String action : new String[]{"locate", "build", "tp", "here"}) {
             root.then(Commands.literal(action).requires(src -> src.hasPermission(action.equals("locate") ? 0 : 2))
                     .executes(ctx -> {
                         var src = ctx.getSource();
                         ServerPlayer p = src.getPlayerOrException();
                         ServerLevel level = src.getServer().overworld();
                         BlockPos from = p.blockPosition();
+                        if (action.equals("here")) {
+                            if (p.serverLevel() != level) {
+                                level = p.serverLevel();
+                            }
+                            Direction.Axis ax = p.getDirection().getAxis() == Direction.Axis.Z
+                                    ? Direction.Axis.X : Direction.Axis.Z;
+                            // Offset so player stands right on Central Plaza in front of the Space Bridge & Dome!
+                            BlockPos hereCenter = ax == Direction.Axis.X
+                                    ? from.offset(0, 0, -24)
+                                    : from.offset(-24, 0, 0);
+                            int n = buildEmbassyCampus(level, hereCenter, ax, 64, true);
+                            String msg = "Посольство-городок построено прямо здесь [" + hereCenter.toShortString()
+                                    + "], ось " + ax + ", блоков: " + n;
+                            src.sendSuccess(() -> Component.literal(msg), false);
+                            return 1;
+                        }
                         EmbassySite s = nearestEmbassy(level.getSeed(), from);
                         BlockPos baseC = s.center();
                         int floorY = resolveFloorY(level, baseC);
@@ -496,7 +527,7 @@ public final class EmbassyWorldGenSC {
                             saved.setDirty();
                             message = s.codeName() + " кампус построен (Y=" + floorY + "), блоков: " + n;
                         } else if (action.equals("tp")) {
-                            BlockPos dest = pos(c, s.runwayAxis(), 0, 22, 0);
+                            BlockPos dest = pos(c, s.runwayAxis(), 0, 26, 0);
                             ChunkPos cp = new ChunkPos(dest);
                             EmbassyData saved = data(level);
                             registerEmbassyCampusBox(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH);

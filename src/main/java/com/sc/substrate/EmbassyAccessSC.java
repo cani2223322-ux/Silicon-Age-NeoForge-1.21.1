@@ -9,6 +9,7 @@ import com.sc.block.BlockEnergyBankControllerSC;
 import com.sc.block.BlockEnergyBankPortSC;
 import com.sc.block.BlockEnergyStorageSC;
 import com.sc.block.BlockFactoryPartSC;
+import com.sc.block.BlockFieldGeneratorSC;
 import com.sc.block.BlockGeneratorSC;
 import com.sc.block.BlockMachineSC;
 import com.sc.block.BlockReactorPartSC;
@@ -73,6 +74,7 @@ public final class EmbassyAccessSC {
                 || block instanceof BlockSolidFuelGeneratorSC
                 || block instanceof BlockReactorPartSC
                 || block instanceof BlockTankSC
+                || block instanceof BlockFieldGeneratorSC
                 || block instanceof BlockEnergyBankControllerSC
                 || block instanceof BlockEnergyBankPortSC
                 || block instanceof BlockTransformerSC

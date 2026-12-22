@@ -286,14 +286,32 @@ public final class Phase9GameTestsSC {
         ServerLevel level = h.getLevel();
         BlockPos center = h.absolutePos(new BlockPos(3, 48, 3));
         int placed = EmbassyWorldGenSC.buildEmbassyCampus(level, center, Direction.Axis.X, 16, false);
-        h.assertTrue(placed > 400, "Full Embassy campus placed too few blocks: " + placed);
+        h.assertTrue(placed > 1000, "Full fortified Embassy campus placed too few blocks: " + placed);
 
-        // 1. Campus protection bounds registered
-        BlockPos bridgePos = center.offset(0, 0, 33);
+        // 1. Campus protection bounds + perimeter fence/wall & watch towers built
+        BlockPos bridgePos = center.offset(0, 0, 53);
+        BlockPos fieldPos = center.offset(0, 0, 34);
         h.assertTrue(EmbassyWorldGenSC.isInsideEmbassyCampus(level, bridgePos),
                 "Embassy campus bounds not registered around Space Bridge Terminal");
+        h.assertTrue(!level.getBlockState(center.offset(-44, 1, 20)).isAir()
+                        && !level.getBlockState(center.offset(44, 1, 20)).isAir()
+                        && !level.getBlockState(center.offset(10, 1, 8)).isAir()
+                        && !level.getBlockState(center.offset(10, 1, 66)).isAir(),
+                "Fortified Embassy perimeter wall/fence missing");
 
-        // 2. Real formed 7x7 Space Bridge inside Terminal + Shuttle launch works!
+        // 2. Real active 3D Force Field Dome in Central Plaza (visible outside + Anti-Magic STRANGERS)
+        var fieldBe = level.getBlockEntity(fieldPos);
+        h.assertTrue(fieldBe instanceof com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity,
+                "Missing Force Field Generator in Central Plaza");
+        var fg = (com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity) fieldBe;
+        h.assertTrue(fg.isFieldActive()
+                        && fg.getFieldMode() == com.sc.energy.FieldMode.DOME
+                        && fg.isShowShell()
+                        && fg.getRange() >= 50
+                        && fg.getMagicShieldMode() == com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity.MAGIC_STRANGERS,
+                "Embassy Force Field Dome must be active, visible, R>=50, with Anti-Magic enabled");
+
+        // 3. Real formed 7x7 Space Bridge inside Terminal + Shuttle launch works!
         var bridgeBe = level.getBlockEntity(bridgePos);
         h.assertTrue(bridgeBe instanceof com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity,
                 "Missing Space Bridge Controller at Terminal");
@@ -309,8 +327,8 @@ public final class Phase9GameTestsSC {
         h.assertTrue(bridge.openEmbassyShuttleTo(level, subTarget) && bridge.isVortexOpen(),
                 "Embassy Space Bridge shuttle failed to open green vortex");
 
-        // 3. Full-modification Singular Reactor SV (7x5x7) formed, ignited & permanently sustained!
-        BlockPos singPos = center.offset(16, 2, 15);
+        // 4. Full-modification Singular Reactor SV (7x5x7) formed, ignited & permanently sustained!
+        BlockPos singPos = center.offset(16, 2, 17);
         var singBe = level.getBlockEntity(singPos);
         h.assertTrue(singBe instanceof com.sc.blockentity.BlockEntityGeneratorSC,
                 "Missing Singular Reactor SV at Power Center");
@@ -320,8 +338,8 @@ public final class Phase9GameTestsSC {
                         && sing.getSingularState().hasHole(),
                 "Embassy Singular Reactor must be ignited with sustained black hole");
 
-        // 4. Energy Bank 3x3x3 formed & charged ~75%
-        BlockPos bankCtrl = center.offset(24, 1, 12);
+        // 5. Energy Bank 3x3x3 formed + Cables visually connected (no floating cubes!) + live power flow into Bank & all 7 Transformers!
+        BlockPos bankCtrl = center.offset(24, 1, 16);
         var bankBe = level.getBlockEntity(bankCtrl);
         h.assertTrue(bankBe instanceof com.sc.blockentity.BlockEntityEnergyBankControllerSC,
                 "Missing Energy Bank Controller in Power Center");
@@ -329,75 +347,123 @@ public final class Phase9GameTestsSC {
         h.assertTrue(bank.isFormed() && bank.getEnergy() >= bank.getCapacity() / 2,
                 "Embassy Energy Bank must be formed and >= 50% charged");
 
-        // 5. All 3 CTM Factories formed (Ore MV, Chemistry HV, Electronics HV)
-        BlockPos[] facCtrls = {
-                center.offset(-20, 1, 31),
-                center.offset(19, 1, 31),
-                center.offset(0, 1, 47)
-        };
-        for (BlockPos fp : facCtrls) {
-            var fbe = level.getBlockEntity(fp);
-            h.assertTrue(fbe instanceof com.sc.blockentity.BlockEntityFactoryControllerSC ctl && ctl.isFormed(),
-                    "Embassy factory not formed at " + fp);
-        }
+        // Verify cable between Reactor and Energy Bank is visually connected EAST & WEST (not isolated cube!)
+        BlockPos linkCablePos = center.offset(21, 1, 17);
+        var linkState = level.getBlockState(linkCablePos);
+        h.assertTrue(linkState.getBlock() instanceof com.sc.block.BlockCableSC
+                        && linkState.getValue(com.sc.block.BlockCableSC.EAST)
+                        && linkState.getValue(com.sc.block.BlockCableSC.WEST),
+                "Reactor-to-Bank cable must be visually connected EAST+WEST, got " + linkState);
 
-        // 6. Live Embassy Crew (8 Tuners + 3 Wardens) & Dispatcher Return Capsule offer at Trust 10+
-        var campusBox = net.minecraft.world.phys.AABB.encapsulatingFullBlocks(
-                center.offset(-35, -2, 0), center.offset(35, 16, 60));
-        var tuners = level.getEntitiesOfClass(
-                com.sc.substrate.SubstrateEntitiesSC.SettlementTunerEntitySC.class, campusBox);
-        var wardens = level.getEntitiesOfClass(
-                com.sc.substrate.SubstrateEntitiesSC.SettlementWardenEntitySC.class, campusBox);
-        h.assertTrue(tuners.size() >= 8, "Expected >= 8 Embassy Tuners, got " + tuners.size());
-        h.assertTrue(wardens.size() >= 3, "Expected >= 3 Embassy Wardens, got " + wardens.size());
-        var dispOffers = com.sc.substrate.SettlementEconomyAndSquadsSC.offersFor(
-                com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind.DISPATCHER);
-        boolean hasReturnCap = dispOffers.stream().anyMatch(o -> o.id().equals("dispReturnCapsule") && o.minTrust() == 10);
-        h.assertTrue(hasReturnCap, "Dispatcher must offer Return Capsule at Trust 10+");
+        // Verify overhead SV gantry cable is connected EAST+WEST (not isolated cubes!)
+        BlockPos gantryCablePos = center.offset(0, 6, 26);
+        var gantryState = level.getBlockState(gantryCablePos);
+        h.assertTrue(gantryState.getBlock() instanceof com.sc.block.BlockCableSC
+                        && gantryState.getValue(com.sc.block.BlockCableSC.EAST)
+                        && gantryState.getValue(com.sc.block.BlockCableSC.WEST),
+                "Overhead SV gantry cable must be visually connected EAST+WEST, got " + gantryState);
 
-        // 7. Trust ladder & total Embassy protection (block break + explosion + magic damage + harmful potion)
-        h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
-                com.sc.init.SCContent4.generatorBlock(com.sc.energy.GeneratorType.SINGULAR_REACTOR).get()) == -1,
-                "Singular Reactor must be engineer-only (-1)");
-        h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
-                com.sc.init.SCContent2.CHARGE_PADS.get(com.sc.energy.Tier.HV).get())
-                        == com.sc.substrate.EmbassyAccessSC.TRUST_WORKSHOP,
-                "Charge Pad must require Trust 10");
-        h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
-                com.sc.init.SCContent6.plantBlock(com.sc.machine.PlantKind.ORES, com.sc.machine.PlantPartKind.CONTROLLER).get())
-                        == com.sc.substrate.EmbassyAccessSC.TRUST_FACTORIES,
-                "Ore Plant must require Trust 25");
-        h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
-                com.sc.init.SCContent6.plantBlock(com.sc.machine.PlantKind.ELECTRONICS, com.sc.machine.PlantPartKind.CONTROLLER).get())
-                        == com.sc.substrate.EmbassyAccessSC.TRUST_HIGH_TECH,
-                "Electronics Plant must require Trust 50");
+        // Verify LIVE power flow over 25 real server ticks (EnergyNetSC.onLevelTick + all BE tickers!):
+        BlockPos inPortPos = center.offset(23, 1, 17);
+        BlockPos outPortPos = center.offset(24, 1, 18);
+        BlockPos svStorePos = center.offset(19, 1, 17);
+        long bankEnergyBefore = bank.getEnergy();
+        h.runAfterDelay(25, () -> {
+            // Tick bank & reactor once in case GameTestServer does not block-tick chunks far outside plot origin
+            com.sc.blockentity.MultiblockReactorsSC.tickSingular(level, sing);
+            com.sc.blockentity.BlockEntityEnergyBankControllerSC.serverTick(level, bankCtrl, bank.getBlockState(), bank);
+            long inE = level.getBlockEntity(inPortPos) instanceof com.sc.blockentity.BlockEntityEnergyBase ib ? ib.getEnergyStored() : -1L;
+            long outE = level.getBlockEntity(outPortPos) instanceof com.sc.blockentity.BlockEntityEnergyBase ob ? ob.getEnergyStored() : -1L;
+            long stE = level.getBlockEntity(svStorePos) instanceof com.sc.blockentity.BlockEntityEnergyBase sb ? sb.getEnergyStored() : -1L;
+            h.assertTrue(bank.getEnergy() != bankEnergyBefore || inE > 0L,
+                    "Energy Bank must actively exchange live EU with Singular Reactor & Substation (before="
+                            + bankEnergyBefore + ", after=" + bank.getEnergy()
+                            + ", svStore=" + stE + ", inPort=" + inE + ", outPort=" + outE + ")");
+            for (int d : new int[]{28, 26, 24, 22, 20, 18, 16}) {
+                BlockPos tp = center.offset(d, 0, 22);
+                var tbe = level.getBlockEntity(tp);
+                h.assertTrue(tbe instanceof com.sc.blockentity.BlockEntityTransformerSC tr
+                                && tr.isPowerOn() && tr.getEnergyStored() > 0L,
+                        "Substation transformer at d=" + d + " must be ON and energized (E="
+                                + (tbe instanceof com.sc.blockentity.BlockEntityTransformerSC t ? t.getEnergyStored() : -1L)
+                                + ", outPort=" + outE + ")");
+            }
+            h.assertTrue(fg.isFieldActive() && fg.getEnergyStored() > 0L,
+                    "Embassy Force Field Dome must stay powered & active after 25 live ticks");
 
-        Player surv = h.makeMockPlayer(GameType.SURVIVAL);
-        var breakEv = new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(
-                level, bridgePos, level.getBlockState(bridgePos), surv);
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(breakEv);
-        h.assertTrue(breakEv.isCanceled(), "Survival player must not break blocks inside Embassy");
+            // 6. All 3 CTM Factories formed (Ore MV, Chemistry HV, Electronics HV)
+            BlockPos[] facCtrls = {
+                    center.offset(-22, 1, 32),
+                    center.offset(22, 1, 32),
+                    center.offset(22, 1, 50)
+            };
+            for (BlockPos fp : facCtrls) {
+                var fbe = level.getBlockEntity(fp);
+                h.assertTrue(fbe instanceof com.sc.blockentity.BlockEntityFactoryControllerSC ctl && ctl.isFormed(),
+                        "Embassy factory not formed at " + fp);
+            }
 
-        var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
-        h.assertTrue(zombie != null, "Failed to create test entity");
-        zombie.setPos(bridgePos.getX() + 0.5, bridgePos.getY() + 1.0, bridgePos.getZ() + 0.5);
-        var dmgEv = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
-                zombie, new net.neoforged.neoforge.common.damagesource.DamageContainer(
-                        level.damageSources().magic(), 8.0F));
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(dmgEv);
-        h.assertTrue(dmgEv.isCanceled(), "Embassy campus must block incoming magic damage");
+            // 7. Live Embassy Crew (8+ Tuners + 6 Wardens) & Dispatcher Return Capsule offer at Trust 10+
+            var campusBox = net.minecraft.world.phys.AABB.encapsulatingFullBlocks(
+                    center.offset(-46, -2, 0), center.offset(46, 18, 68));
+            var tuners = level.getEntitiesOfClass(
+                    com.sc.substrate.SubstrateEntitiesSC.SettlementTunerEntitySC.class, campusBox);
+            var wardens = level.getEntitiesOfClass(
+                    com.sc.substrate.SubstrateEntitiesSC.SettlementWardenEntitySC.class, campusBox);
+            h.assertTrue(tuners.size() >= 8, "Expected >= 8 Embassy Tuners, got " + tuners.size());
+            h.assertTrue(wardens.size() >= 6, "Expected >= 6 Embassy Wardens, got " + wardens.size());
+            var dispOffers = com.sc.substrate.SettlementEconomyAndSquadsSC.offersFor(
+                    com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind.DISPATCHER);
+            boolean hasReturnCap = dispOffers.stream().anyMatch(o -> o.id().equals("dispReturnCapsule") && o.minTrust() == 10);
+            h.assertTrue(hasReturnCap, "Dispatcher must offer Return Capsule at Trust 10+");
 
-        var potEv = new net.neoforged.neoforge.event.entity.living.MobEffectEvent.Applicable(
-                zombie, new net.minecraft.world.effect.MobEffectInstance(
-                        net.minecraft.world.effect.MobEffects.POISON, 100), null);
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(potEv);
-        h.assertTrue(potEv.getResult()
-                == net.neoforged.neoforge.event.entity.living.MobEffectEvent.Applicable.Result.DO_NOT_APPLY,
-                "Embassy campus must block harmful magic effects");
+            // 8. Trust ladder & total Embassy protection (block break + explosion + magic damage + harmful potion)
+            h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                    com.sc.init.SCContent4.generatorBlock(com.sc.energy.GeneratorType.SINGULAR_REACTOR).get()) == -1,
+                    "Singular Reactor must be engineer-only (-1)");
+            h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                    com.sc.init.SCContent5.FIELD_GENERATOR.get()) == -1,
+                    "Embassy Force Field Generator must be engineer-only (-1)");
+            h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                    com.sc.init.SCContent2.CHARGE_PADS.get(com.sc.energy.Tier.HV).get())
+                            == com.sc.substrate.EmbassyAccessSC.TRUST_WORKSHOP,
+                    "Charge Pad must require Trust 10");
+            h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                    com.sc.init.SCContent6.plantBlock(com.sc.machine.PlantKind.ORES, com.sc.machine.PlantPartKind.CONTROLLER).get())
+                            == com.sc.substrate.EmbassyAccessSC.TRUST_FACTORIES,
+                    "Ore Plant must require Trust 25");
+            h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                    com.sc.init.SCContent6.plantBlock(com.sc.machine.PlantKind.ELECTRONICS, com.sc.machine.PlantPartKind.CONTROLLER).get())
+                            == com.sc.substrate.EmbassyAccessSC.TRUST_HIGH_TECH,
+                    "Electronics Plant must require Trust 50");
 
-        // Clean up entities
-        tuners.forEach(net.minecraft.world.entity.Entity::discard);
-        wardens.forEach(net.minecraft.world.entity.Entity::discard);
-        h.succeed();
+            Player surv = h.makeMockPlayer(GameType.SURVIVAL);
+            var breakEv = new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(
+                    level, bridgePos, level.getBlockState(bridgePos), surv);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(breakEv);
+            h.assertTrue(breakEv.isCanceled(), "Survival player must not break blocks inside Embassy");
+
+            var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
+            h.assertTrue(zombie != null, "Failed to create test entity");
+            zombie.setPos(bridgePos.getX() + 0.5, bridgePos.getY() + 1.0, bridgePos.getZ() + 0.5);
+            var dmgEv = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                    zombie, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                            level.damageSources().magic(), 8.0F));
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(dmgEv);
+            h.assertTrue(dmgEv.isCanceled(), "Embassy campus must block incoming magic damage");
+
+            var potEv = new net.neoforged.neoforge.event.entity.living.MobEffectEvent.Applicable(
+                    zombie, new net.minecraft.world.effect.MobEffectInstance(
+                            net.minecraft.world.effect.MobEffects.POISON, 100), null);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(potEv);
+            h.assertTrue(potEv.getResult()
+                    == net.neoforged.neoforge.event.entity.living.MobEffectEvent.Applicable.Result.DO_NOT_APPLY,
+                    "Embassy campus must block harmful magic effects");
+
+            // Clean up entities
+            tuners.forEach(net.minecraft.world.entity.Entity::discard);
+            wardens.forEach(net.minecraft.world.entity.Entity::discard);
+            h.succeed();
+        });
     }
 }

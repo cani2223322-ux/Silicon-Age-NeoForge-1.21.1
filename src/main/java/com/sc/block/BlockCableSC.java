@@ -256,7 +256,7 @@ public class BlockCableSC extends Block implements EntityBlock, SimpleWaterlogge
         return state;
     }
 
-    private void refreshConnections(Level level, BlockPos pos) {
+    public void refreshConnections(Level level, BlockPos pos) {
         if (!level.hasChunkAt(pos)) {
             return;
         }
@@ -271,6 +271,23 @@ public class BlockCableSC extends Block implements EntityBlock, SimpleWaterlogge
 
         if (updated != current) {
             level.setBlock(pos, updated, Block.UPDATE_ALL);
+        }
+    }
+
+    /** Refreshes visual connections of a cable block and its 6 cable neighbors (for worldgen/builders). */
+    public static void refreshAt(Level level, BlockPos pos) {
+        if (!level.hasChunkAt(pos)) return;
+        BlockState st = level.getBlockState(pos);
+        if (st.getBlock() instanceof BlockCableSC c) {
+            c.refreshConnections(level, pos);
+        }
+        for (Direction d : DIRECTIONS) {
+            BlockPos nb = pos.relative(d);
+            if (!level.hasChunkAt(nb)) continue;
+            BlockState nst = level.getBlockState(nb);
+            if (nst.getBlock() instanceof BlockCableSC nc) {
+                nc.refreshConnections(level, nb);
+            }
         }
     }
 
