@@ -489,7 +489,6 @@ public class SingularStationViewSC extends AbstractContainerScreen<Phase7MenusSC
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g, mouseX, mouseY, partialTick);
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
         renderExtraTooltips(g, mouseX, mouseY);

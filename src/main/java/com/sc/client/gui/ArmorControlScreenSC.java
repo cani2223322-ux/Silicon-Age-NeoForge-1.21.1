@@ -79,7 +79,9 @@ public final class ArmorControlScreenSC extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g, mouseX, mouseY, partialTick);
+        // In MC 1.21.1, super.render() calls renderBackground() (menu blur + dim) FIRST —
+        // call super.render BEFORE drawing our console so the console is crisp and unblurred on top!
+        super.render(g, mouseX, mouseY, partialTick);
         Player p = player();
         if (p == null) return;
 
@@ -128,8 +130,6 @@ public final class ArmorControlScreenSC extends Screen {
         } else {
             renderSingularTab(g, p, x, y);
         }
-
-        super.render(g, mouseX, mouseY, partialTick);
     }
 
     private void renderTelemetryHeader(GuiGraphics g, Player p, int x, int y, double mx, double my) {
@@ -180,7 +180,7 @@ public final class ArmorControlScreenSC extends Screen {
         try {
             g.flush();
             InventoryScreen.renderEntityInInventory(
-                    g, px + pw * 0.5F, py + ph * 0.88F, 34.0F,
+                    g, px + pw * 0.5F, py + ph * 0.92F, 28.0F,
                     new Vector3f(0.0F, 0.0F, 0.0F), rot, null, p);
             g.flush();
         } finally {
