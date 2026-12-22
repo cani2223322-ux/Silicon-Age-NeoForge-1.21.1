@@ -987,10 +987,19 @@ public final class ArmorLogicHandlerSC {
                     a.discharge(chest, ArmorChipKind.UTILITY.euCost(), a.getSuit().chargeTier(), false);
                 }
             }
-            if (everySec && p.getFoodData().getFoodLevel() < 18 && a.getEnergy(chest) >= 1500L) {
-                a.discharge(chest, 1500L, a.getSuit().chargeTier(), false);
-                p.getFoodData().eat(2, 0.6F);
-                drainHelium(chest, a, 1, tick);
+            var food = p.getFoodData();
+            int missingFood = 20 - food.getFoodLevel();
+            if (everySec && (missingFood > 0 || food.getSaturationLevel() < 5.0F)) {
+                int restore = missingFood > 0 ? Math.min(4, missingFood) : 0;
+                long feedCost = missingFood > 0 ? 750L * restore : 500L;
+                if (a.getEnergy(chest) >= feedCost) {
+                    a.discharge(chest, feedCost, a.getSuit().chargeTier(), false);
+                    if (restore > 0) {
+                        food.setFoodLevel(Math.min(20, food.getFoodLevel() + restore));
+                    }
+                    food.setSaturation(Math.max(food.getSaturationLevel(), Math.min(food.getFoodLevel(), 10.0F)));
+                    drainHelium(chest, a, 1, tick);
+                }
             }
         }
 
