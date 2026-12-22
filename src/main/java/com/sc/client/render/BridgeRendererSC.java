@@ -197,35 +197,23 @@ public final class BridgeRendererSC implements BlockEntityRenderer<BridgeControl
             }
         }
 
-        // 4. Classic 1.7.10 Swirling Emerald-Green & Dark-Green Portal Vortex (zero tile seams!)
+        // 4. High-Detail Circular 1.7.10 Multi-Layer Emerald Portal Vortex (pure circle, zero square corners!)
         if (open) {
-            float half = (n - 2) * 0.5F; // 1.5F (3x3) or 2.5F (5x5)
-            ResourceLocation vortexTex = space ? TEX_VORTEX_SPACE : TEX_VORTEX_GROUND;
-            VertexConsumer vortexVc = buffers.getBuffer(RenderType.entityTranslucent(vortexTex));
-            VertexConsumer rimVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_BEAM));
-
+            BlockPos bp = be.getBlockPos();
+            net.minecraft.world.phys.Vec3 worldCenter = new net.minecraft.world.phys.Vec3(
+                    bp.getX() + 0.5D, bp.getY() + cyCenter, bp.getZ() + 0.5D
+            );
             pose.pushPose();
             pose.translate(0.0D, cyCenter, 0.0D);
-
-            // Inner dark-green deep backing sheet (slow clockwise swirl)
-            float angSlow = (time * 0.022F) % ((float) Math.PI * 2.0F);
-            drawRotatingUvDoubleQuad(pose, vortexVc, half, 0.015F, angSlow, 0.68F,
-                    16, 118, 62, 210);
-
-            // Outer bright emerald-green plasma swirl (faster counter-clockwise swirl)
-            float angFast = -(time * (space ? 0.055F : 0.042F)) % ((float) Math.PI * 2.0F);
-            float scalePulse = 0.64F + 0.04F * (float) Math.sin(time * 0.15F);
-            drawRotatingUvDoubleQuad(pose, vortexVc, half, 0.055F, angFast, scalePulse,
-                    82, 255, 152, 218);
-
-            // Soft glowing emerald inner perimeter aura hugging the ring opening
-            float rimT = 0.14F + 0.03F * (float) Math.sin(time * 0.22F);
-            int rimAlpha = Math.round(135 + 45 * pulse);
-            drawBox(pose, rimVc, -half, -half, -0.09F, half, -half + rimT, 0.09F, 72, 255, 148, rimAlpha, LightTexture.FULL_BRIGHT);
-            drawBox(pose, rimVc, -half, half - rimT, -0.09F, half, half, 0.09F, 72, 255, 148, rimAlpha, LightTexture.FULL_BRIGHT);
-            drawBox(pose, rimVc, -half, -half + rimT, -0.09F, -half + rimT, half - rimT, 0.09F, 72, 255, 148, rimAlpha, LightTexture.FULL_BRIGHT);
-            drawBox(pose, rimVc, half - rimT, -half + rimT, -0.09F, half, half - rimT, 0.09F, 72, 255, 148, rimAlpha, LightTexture.FULL_BRIGHT);
-
+            BridgeVortexDrawSC.draw(
+                    pose, buffers,
+                    worldCenter,
+                    axis,
+                    n - 2,
+                    space,
+                    false,
+                    BridgeVortexDrawSC.seedOf(bp.getX(), bp.getY(), bp.getZ())
+            );
             pose.popPose();
         }
 
