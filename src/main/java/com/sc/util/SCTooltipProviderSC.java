@@ -666,29 +666,44 @@ public final class SCTooltipProviderSC {
             ArmorSuit suit = arm.getSuit();
             TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.charge",
                     arm.getEnergy(stack), arm.getMaxEnergy(stack)));
+            int he = arm.getGasMb(stack, "liquid_helium");
+            int heCap = arm.getGasCapacityMb(stack, "liquid_helium");
+            TooltipSC.add(out, (he > 0 ? "\u00a7b" : "\u00a7c") + "Охлаждение He: " + he + " / " + heCap + " mB"
+                    + (he <= 0 ? " (модули отключены)" : ""));
+            var core = EnergyArmorAndPasteSC.ItemEnergyArmorSC.getCore(stack);
+            if (core != null) {
+                TooltipSC.add(out, "\u00a76Ядро: " + core.ruName() + " (+" + core.euPerTick() + " EU/t, "
+                        + EnergyArmorAndPasteSC.ItemEnergyArmorSC.coreModeName(
+                                EnergyArmorAndPasteSC.ItemEnergyArmorSC.getCoreMode(stack)) + ")");
+            }
+            var chips = EnergyArmorAndPasteSC.ItemEnergyArmorSC.getInstalledChips(stack);
+            TooltipSC.add(out, "\u00a77Чипы: " + chips.size() + " / "
+                    + EnergyArmorAndPasteSC.ItemEnergyArmorSC.getMaxChipSlots(stack));
             if (suit == ArmorSuit.SINGULAR) {
-                TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.singular.level", arm.getSingularLevel(stack), 5));
+                TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.singular.level", arm.getSingularLevel(stack), 5)
+                        + " | Схема: " + EnergyArmorAndPasteSC.ItemEnergyArmorSC.getScheme(stack).ruName());
             }
             if (arm.getEnergy(stack) <= 0L) {
-                TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.empty"));
+                TooltipSC.add(out, "\u00a7eБез EU работает только физическая оболочка брони.");
             }
             StringBuilder details = new StringBuilder();
-            details.append("Костюм уровня ").append(suit.chargeTier().name())
+            details.append("Костюм тира ").append(suit.chargeTier().name())
                     .append(": буфер ").append(TooltipSC.fmt(suit.maxCharge())).append(" EU, расход ")
-                    .append(suit.euPerDamage()).append(" EU за удар.");
-            if (suit == ArmorSuit.SINGULAR) {
-                details.append("\n").append(TooltipSC.tr("sc.tooltip.armor.singular.legacy", 50));
-            }
-            if (suit.isExoClass()) {
-                details.append("\n").append(TooltipSC.tr("sc.tooltip.armor.strict"));
+                    .append(suit.euPerDamage()).append(" EU за удар. Обязательно охлаждение жидким гелием (He).");
+            if (!chips.isEmpty()) {
+                details.append("\nУстановлено: ");
+                for (int i = 0; i < chips.size(); i++) {
+                    if (i > 0) details.append(", ");
+                    details.append(chips.get(i).ruName());
+                }
             }
             StringBuilder howto = new StringBuilder();
-            howto.append(TooltipSC.tr("sc.tooltip.armor.howto", suit.chargeTier().name()))
-                    .append(" ").append(TooltipSC.tr("sc.tooltip.armor.keys"));
+            howto.append(suit.requiresSingularStation()
+                    ? "Обслуживание, заправка, ядра и чипы - на Сингулярной станции (SV)."
+                    : "Обслуживание, заправка, ядра и чипы - на Станции обслуживания брони (MV).");
+            howto.append(" Консоль брони: [K], Рывок: [R], Быстр. НВ/HUD: [V].");
             if (suit == ArmorSuit.EXO) {
-                howto.append("\n").append(TooltipSC.tr("sc.tooltip.armor.exo.convert"));
-            } else if (suit == ArmorSuit.SINGULAR) {
-                howto.append("\n").append(TooltipSC.tr("sc.tooltip.armor.singular.more"));
+                howto.append("\nКонверсия Экзо -> Сингулярная доступна на Сингулярной станции.");
             }
             TooltipSC.moreCtrl(out, shift, ctrl, details.toString(), howto.toString());
             return;
@@ -696,12 +711,29 @@ public final class SCTooltipProviderSC {
 
         // 5. Armor Chips
         if (item instanceof EnergyArmorAndPasteSC.ItemArmorChipSC chip) {
-            String key = chip.getKind().name().toLowerCase(Locale.ROOT);
-            String desc = TooltipSC.trOr("sc.tooltip.chip." + key, "Чип усиления энергетической брони.", 25);
-            TooltipSC.wrap(out, desc, "\u00a77");
-            String details = TooltipSC.trOr("sc.tooltip.chip.suits.all",
-                    "Устанавливается в броню через Станцию обслуживания брони.");
-            TooltipSC.more(out, shift, ctrl, details, TooltipSC.tr("sc.tooltip.chip.howto"));
+            var kind = chip.getKind();
+            TooltipSC.wrap(out, kind.ruSummary(), "\u00a77");
+            String details = "Назначение: " + kind.slotBind().ruLabel()
+                    + " | Тир чипа: T" + kind.tier()
+                    + (kind.requiredGas() != null ? (" | Открывает бак: " + kind.gasShortBadge()) : " | Без газа")
+                    + (kind.euCost() > 0 ? (" | Расход: " + kind.euCost() + " EU") : " | Пассивный модуль");
+            String howto = kind.tier() >= 3
+                    ? "Устанавливается в Экзо и Сингулярную броню на Сингулярной станции обслуживания (SV). Переключение в консоли [K]."
+                    : "Устанавливается в Станции обслуживания брони (MV) или Сингулярной станции (SV). Переключение в консоли [K].";
+            TooltipSC.more(out, shift, ctrl, details, howto);
+            return;
+        }
+
+        // 5b. Armor Energy Cores (Micro-Reactors)
+        if (item instanceof EnergyArmorAndPasteSC.ItemArmorCoreSC coreItem) {
+            var kind = coreItem.getKind();
+            TooltipSC.wrap(out, "Микротермоядерный реактор нагрудника: +" + kind.euPerTick() + " EU/t на дейтерии (D2).", "\u00a76");
+            String details = "Только для нагрудника (" + kind.minSuit().ruName() + "+). Заряжает все 4 элемента брони и инструмент в руке. "
+                    + "Режимы: АВТО (<95%), ВКЛ, ВЫКЛ. Запускается даже с 0 EU при наличии He и D2.";
+            String howto = kind.tier() >= 3
+                    ? "Устанавливается на вкладке Сборка Сингулярной станции (SV). Заправляется дейтерием на вкладке Баки."
+                    : "Устанавливается на вкладке Сборка Станции обслуживания брони (MV). Заправляется дейтерием на вкладке Баки.";
+            TooltipSC.more(out, shift, ctrl, details, howto);
             return;
         }
 

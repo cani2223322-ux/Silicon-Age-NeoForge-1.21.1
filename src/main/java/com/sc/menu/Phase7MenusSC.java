@@ -1,10 +1,12 @@
 package com.sc.menu;
 
-import com.sc.SiliconAgeMod;
 import com.sc.block.ArmorStationsAndBlocksSC.ArmorStationBlockEntity;
 import com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity;
+import com.sc.block.ArmorStationsAndBlocksSC.StationBE;
 import com.sc.blockentity.BlockEntityEnergyBase;
 import com.sc.energy.Tier;
+import com.sc.equipment.ArmorChipKind;
+import com.sc.equipment.SingularScheme;
 import com.sc.init.SCContent7;
 import com.sc.network.ISyncedMenuSC;
 import com.sc.network.SCNetwork;
@@ -12,43 +14,79 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.*;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.fluids.SimpleFluidContent;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
-import static com.sc.block.ArmorStationsAndBlocksSC.SUIT_GASES;
-import static com.sc.block.ArmorStationsAndBlocksSC.SINGULAR_GASES;
-import static com.sc.menu.SCMenuLayout.*;
 
 public final class Phase7MenusSC {
     private Phase7MenusSC() {}
 
-    public static final int BTN_INSTALL_CHIP = 10, BTN_CONVERT = 20,
-            BTN_MODERNISE = 21, BTN_CANCEL = 22;
+    // Wide 1.7.10-scale GUI dimensions (fits even on 1920x1080 GUI Scale 4 = 480x270!)
+    public static final int WIDE_W = 412;
+    public static final int WIDE_H = 258;
+    public static final int WIDE_INV_X = 124;
+    public static final int WIDE_INV_Y = 175;
+    public static final int WIDE_HOTBAR_Y = 233;
+    public static final int WIDE_UPG_X = 16;
+    public static final int WIDE_UPG_Y = 202;
+
+    // Shared Station Menu button IDs
+    public static final int BTN_INSTALL_CHIP = 10;      // arg = selected armor slot 0..3 (or -1)
+    public static final int BTN_EJECT_CHIP = 11;        // arg = (armorSlot << 8) | chipOrdinal
+    public static final int BTN_REMOVE_ALL_CHIPS = 12;  // arg = armorSlot 0..3
+    public static final int BTN_EJECT_CORE = 13;        // arg = armorSlot 0..3
+    public static final int BTN_CORE_MODE = 14;         // arg = (armorSlot << 4) | mode(0..2)
+    public static final int BTN_TOGGLE_AUTOFILL = 15;   // arg = 0
+    public static final int BTN_CHARGE_ALL = 16;        // arg = 0
+    public static final int BTN_SELECT_TAB = 17;        // arg = tab index (keeps server/client Slot#isActive in sync!)
+    public static final int BTN_SET_SCHEME = 18;        // arg = (armorSlot << 8) | schemeOrdinal
+
+    public static final int BTN_CONVERT = 20;
+    public static final int BTN_MODERNISE = 21;
+    public static final int BTN_CANCEL = 22;
 
     private static <T extends BlockEntity> T readBE(
             Inventory inv, FriendlyByteBuf buf, Class<T> type) {
         BlockPos pos = buf.readBlockPos();
         BlockEntity be = inv.player.level().getBlockEntity(pos);
-        if (!type.isInstance(be))
+        if (!type.isInstance(be)) {
             throw new IllegalStateException("Invalid menu block entity at " + pos);
+        }
         return type.cast(be);
     }
 
     private static List<SimpleFluidContent> readTanks(IFluidHandler handler, int count) {
         List<SimpleFluidContent> result = new ArrayList<>(count);
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < count; i++) {
             result.add(SimpleFluidContent.copyOf(handler.getFluidInTank(i)));
+        }
         return result;
+    }
+
+    private static final class TabbedSlot extends SlotItemHandler {
+        private final BooleanSupplier activeCond;
+
+        TabbedSlot(IItemHandler handler, int index, int x, int y, BooleanSupplier activeCond) {
+            super(handler, index, x, y);
+            this.activeCond = activeCond;
+        }
+
+        @Override
+        public boolean isActive() {
+            return activeCond.getAsBoolean();
+        }
     }
 
     public abstract static class Base<T extends BlockEntityEnergyBase>
@@ -60,6 +98,7 @@ public final class Phase7MenusSC {
         private long[] state = new long[0];
         private List<SimpleFluidContent> fluids = List.of();
         private List<String> extraStrings = List.of();
+        protected int activeTab = 0;
 
         protected Base(MenuType<?> type, int id, Inventory inv, T be) {
             super(type, id);
@@ -68,29 +107,24 @@ public final class Phase7MenusSC {
             pos = be.getBlockPos().immutable();
         }
 
-        protected final void grid(IItemHandler items, int first, int count,
-                                  int columns, int x, int y) {
-            for (int i = 0; i < count; i++)
-                addSlot(new SlotItemHandler(items, first + i,
-                        x + i % columns * 18, y + i / columns * 18));
+        public int getActiveTab() {
+            return activeTab;
         }
 
-        protected final void finish(Inventory inv, IItemHandler upgrades) {
-            grid(upgrades, 0, 4, 4, UPG_X, UPG_Y);
-            machineSlots = slots.size();
-            SCMenuLayout.addPlayerInventory(inv, INV_X, INV_Y, HOTBAR_Y, this::addSlot);
+        public void setClientTab(int tab) {
+            this.activeTab = Math.max(0, tab);
         }
 
-        protected final void finishWide(Inventory inv, IItemHandler upgrades) {
+        protected final void addTabbedSlot(IItemHandler items, int index, int x, int y, BooleanSupplier cond) {
+            addSlot(new TabbedSlot(items, index, x, y, cond));
+        }
+
+        protected final void finishStationWide(Inventory inv, IItemHandler upgrades) {
             for (int i = 0; i < 4; i++) {
-                addSlot(new SlotItemHandler(upgrades, i, 187 + (i % 2) * 20, 196 + (i / 2) * 20));
+                addSlot(new SlotItemHandler(upgrades, i, WIDE_UPG_X + i * 20, WIDE_UPG_Y));
             }
             machineSlots = slots.size();
-            SCMenuLayout.addPlayerInventory(inv, 9, 182, 240, this::addSlot);
-        }
-
-        protected final void addCustomSlot(Slot slot) {
-            addSlot(slot);
+            SCMenuLayout.addPlayerInventory(inv, WIDE_INV_X, WIDE_INV_Y, WIDE_HOTBAR_Y, this::addSlot);
         }
 
         protected final Player owner() {
@@ -109,7 +143,8 @@ public final class Phase7MenusSC {
 
         protected abstract long[] snapshot();
         protected abstract List<SimpleFluidContent> tanks();
-        protected abstract boolean click(int button, int arg);
+        protected boolean click(int button, int arg) { return false; }
+        protected boolean click(ServerPlayer sp, int button, int arg) { return click(button, arg); }
 
         public final long value(int index) {
             return index >= 0 && index < state.length ? state[index] : 0L;
@@ -145,7 +180,7 @@ public final class Phase7MenusSC {
                     && player.level().isLoaded(pos)
                     && player.level().getBlockEntity(pos) == be
                     && player.distanceToSqr(pos.getX() + .5, pos.getY() + .5,
-                                           pos.getZ() + .5) <= 64.0;
+                    pos.getZ() + .5) <= 64.0;
         }
 
         @Override public final void broadcastChanges() {
@@ -192,7 +227,7 @@ public final class Phase7MenusSC {
         }
 
         @Override public final void handleClientButton(ServerPlayer sp, BlockPos target,
-                                                        int button, int arg) {
+                                                       int button, int arg) {
             if (pos.equals(target)) handleMenuButton(sp, button, arg);
         }
 
@@ -209,26 +244,73 @@ public final class Phase7MenusSC {
                     be.setRedstoneMode((be.getRedstoneMode() + 1) % 3);
                 }
                 default -> {
-                    if (!click(button, arg)) return;
+                    if (!click(sp, button, arg)) return;
                 }
             }
             be.setChanged();
             broadcastChanges();
         }
 
+        protected boolean handleSharedStationClick(StationBE station, ServerPlayer sp, int button, int arg, int maxTab) {
+            switch (button) {
+                case BTN_SELECT_TAB -> {
+                    activeTab = Math.clamp(arg, 0, maxTab);
+                    return true;
+                }
+                case BTN_INSTALL_CHIP -> {
+                    int slotIdx = arg >= 0 && arg < 4 ? arg : -1;
+                    return station.installModuleIntoSlot(slotIdx);
+                }
+                case BTN_EJECT_CHIP -> {
+                    int armorSlot = (arg >> 8) & 0xF;
+                    int chipOrd = arg & 0xFF;
+                    if (chipOrd >= ArmorChipKind.values().length) return false;
+                    return station.ejectChipFromSlot(armorSlot, ArmorChipKind.byOrdinal(chipOrd), sp);
+                }
+                case BTN_REMOVE_ALL_CHIPS -> {
+                    return station.removeAllChipsFromSlot(arg, sp);
+                }
+                case BTN_EJECT_CORE -> {
+                    return station.ejectCoreFromSlot(arg, sp);
+                }
+                case BTN_CORE_MODE -> {
+                    int armorSlot = (arg >> 4) & 0xF;
+                    int mode = arg & 0xF;
+                    return station.setCoreModeForSlot(armorSlot, mode);
+                }
+                case BTN_TOGGLE_AUTOFILL -> {
+                    station.setAutoFillGases(!station.isAutoFillGases());
+                    return true;
+                }
+                case BTN_CHARGE_ALL -> {
+                    return station.chargeAllNow();
+                }
+                default -> {
+                    return false;
+                }
+            }
+        }
+
         @Override public final ItemStack quickMoveStack(Player player, int index) {
-            if (index < 0 || index >= slots.size() || !stillValid(player))
+            if (index < 0 || index >= slots.size() || !stillValid(player)) {
                 return ItemStack.EMPTY;
+            }
             Slot slot = slots.get(index);
             if (!slot.hasItem() || !slot.mayPickup(player)) return ItemStack.EMPTY;
             ItemStack stack = slot.getItem(), original = stack.copy();
             int end = slots.size(), hotbar = machineSlots + 27;
-            boolean moved = index < machineSlots
-                    ? moveItemStackTo(stack, machineSlots, end, true)
-                    : moveItemStackTo(stack, 0, machineSlots, false);
-            if (!moved && index >= machineSlots)
-                moved = index < hotbar ? moveItemStackTo(stack, hotbar, end, false)
+            boolean moved;
+            if (index < machineSlots) {
+                moved = moveItemStackTo(stack, machineSlots, end, true);
+            } else {
+                // Route intelligently into armor (0..3), module (4), capsule (5), or upgrades (6..9)
+                moved = moveItemStackTo(stack, 0, machineSlots, false);
+            }
+            if (!moved && index >= machineSlots) {
+                moved = index < hotbar
+                        ? moveItemStackTo(stack, hotbar, end, false)
                         : moveItemStackTo(stack, machineSlots, hotbar, false);
+            }
             if (!moved || stack.getCount() == original.getCount()) return ItemStack.EMPTY;
             if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
             else slot.setChanged();
@@ -237,6 +319,10 @@ public final class Phase7MenusSC {
         }
     }
 
+    /**
+     * Wide 412x258 Armor Service Station Menu (Variant A2-v2: [Сборка] [Чипы] [Баки]).
+     * Fixed slots: 0..3 armor pieces, 4 chip/core input (active on Tab 0 & 1), 5 fluid capsule (active on Tab 2), 6..9 upgrades.
+     */
     public static final class ArmorStationMenu extends Base<ArmorStationBlockEntity> {
         public ArmorStationMenu(int id, Inventory inv, FriendlyByteBuf buf) {
             this(id, inv, readBE(inv, buf, ArmorStationBlockEntity.class));
@@ -245,27 +331,39 @@ public final class Phase7MenusSC {
         public ArmorStationMenu(int id, Inventory inv, ArmorStationBlockEntity be) {
             super(SCContent7.ARMOR_STATION_MENU.get(), id, inv, be);
             IItemHandler items = be.getItemInventory();
-            grid(items, 0, 4, 2, 13, 30);
-            grid(items, 4, 2, 2, 13, 74);
-            finish(inv, be.getUpgradeInventory());
+            // 0..3: Horizontal piece slots underneath the 3D mannequin
+            for (int i = 0; i < 4; i++) {
+                addSlot(new SlotItemHandler(items, i, 24 + i * 24, 131));
+            }
+            // 4: Module (Chip / Core) insertion slot — visible on [Сборка] (0) & [Чипы] (1)
+            addTabbedSlot(items, 4, 146, 128, () -> activeTab == 0 || activeTab == 1);
+            // 5: Fluid capsule/bucket slot — visible on [Баки] (2)
+            addTabbedSlot(items, 5, 346, 56, () -> activeTab == 2);
+            finishStationWide(inv, be.getUpgradeInventory());
         }
 
         @Override protected long[] snapshot() {
-            return new long[]{be.getEnergyStored(), be.getMaxEnergyStored(),
-                    be.isPowerOn() ? 1 : 0, be.getRedstoneMode()};
+            return new long[]{
+                    be.getEnergyStored(), be.getMaxEnergyStored(),
+                    be.isPowerOn() ? 1 : 0, be.getRedstoneMode(),
+                    be.isAutoFillGases() ? 1 : 0,
+                    be.getTankCapacity(0)
+            };
         }
 
         @Override protected List<SimpleFluidContent> tanks() {
-            return readTanks(be.getFluidHandler(), 8);
+            return readTanks(be.getFluidHandler(), 7);
         }
 
-        @Override protected boolean click(int button, int arg) {
-            if (button != BTN_INSTALL_CHIP || arg != 0) return false;
-            be.installChipIntoSlots();
-            return true;
+        @Override protected boolean click(ServerPlayer sp, int button, int arg) {
+            return handleSharedStationClick(be, sp, button, arg, 2);
         }
     }
 
+    /**
+     * Wide 412x258 Singular Service Station Menu (Variant S1-v2: [Сборка] [Чипы] [Баки] [Модернизация]).
+     * Fixed slots: 0..3 armor/exo-tool pieces, 4 chip/core input (Tab 0 & 1), 5 fluid capsule (Tab 2), 6..9 upgrades.
+     */
     public static final class SingularStationMenu extends Base<SingularStationBlockEntity> {
         public SingularStationMenu(int id, Inventory inv, FriendlyByteBuf buf) {
             this(id, inv, readBE(inv, buf, SingularStationBlockEntity.class));
@@ -274,31 +372,56 @@ public final class Phase7MenusSC {
         public SingularStationMenu(int id, Inventory inv, SingularStationBlockEntity be) {
             super(SCContent7.SINGULAR_STATION_MENU.get(), id, inv, be);
             IItemHandler items = be.getItemInventory();
-            grid(items, 0, 4, 2, 13, 30);
-            grid(items, 4, 4, 2, 13, 74);
-            finish(inv, be.getUpgradeInventory());
+            // 0..3: Vertical armor slots flanking left of the 3D Singular plasma cylinder
+            for (int i = 0; i < 4; i++) {
+                addSlot(new SlotItemHandler(items, i, 12, 28 + i * 22));
+            }
+            // 4: Module (Chip / Core) insertion slot — visible on [Сборка] (0) & [Чипы] (1)
+            addTabbedSlot(items, 4, 146, 128, () -> activeTab == 0 || activeTab == 1);
+            // 5: Fluid capsule/bucket slot — visible on [Баки] (2)
+            addTabbedSlot(items, 5, 346, 114, () -> activeTab == 2);
+            finishStationWide(inv, be.getUpgradeInventory());
         }
 
         @Override protected long[] snapshot() {
-            return new long[]{be.getEnergyStored(), be.getMaxEnergyStored(),
+            return new long[]{
+                    be.getEnergyStored(), be.getMaxEnergyStored(),
                     be.isPowerOn() ? 1 : 0, be.getRedstoneMode(),
                     be.getProgressTicks(), be.getTotalTicks(), be.getProcessMode(),
-                    be.countNearbyStabilisers(), be.hasReactorResonance() ? 1 : 0};
+                    be.countNearbyStabilisers(), be.hasReactorResonance() ? 1 : 0,
+                    be.isAutoFillGases() ? 1 : 0,
+                    be.getTankCapacity(0)
+            };
         }
 
         @Override protected List<SimpleFluidContent> tanks() {
-            return readTanks(be.getFluidHandler(), 4);
+            return readTanks(be.getFluidHandler(), 8);
         }
 
-        @Override protected boolean click(int button, int arg) {
-            if (arg != 0) return false;
+        @Override protected boolean click(ServerPlayer sp, int button, int arg) {
+            if (handleSharedStationClick(be, sp, button, arg, 3)) return true;
             switch (button) {
-                case BTN_CONVERT -> be.startConversion();
-                case BTN_MODERNISE -> be.startModernisation();
-                case BTN_CANCEL -> be.cancelProcess();
-                default -> { return false; }
+                case BTN_SET_SCHEME -> {
+                    int armorSlot = (arg >> 8) & 0xF;
+                    int schemeOrd = arg & 0xFF;
+                    return be.applyScheme(SingularScheme.byOrdinal(schemeOrd), armorSlot);
+                }
+                case BTN_CONVERT -> {
+                    if (arg != 0) return false;
+                    return be.startConversion();
+                }
+                case BTN_MODERNISE -> {
+                    if (arg != 0) return false;
+                    return be.startModernisation();
+                }
+                case BTN_CANCEL -> {
+                    if (arg != 0) return false;
+                    return be.cancelProcess();
+                }
+                default -> {
+                    return false;
+                }
             }
-            return true;
         }
     }
 }

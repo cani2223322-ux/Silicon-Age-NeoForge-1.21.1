@@ -7,13 +7,17 @@ import com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity;
 import com.sc.capability.SCCapabilities;
 import com.sc.energy.Tier;
 import com.sc.equipment.ArmorChipKind;
+import com.sc.equipment.ArmorCoreKind;
 import com.sc.equipment.ArmorSuit;
 import com.sc.equipment.BladeFeature;
 import com.sc.equipment.BladeType;
 import com.sc.equipment.DrillType;
 import com.sc.equipment.EmpModuleKind;
 import com.sc.equipment.SawType;
+import com.sc.equipment.SingularScheme;
 import com.sc.equipment.WeaponType;
+import com.sc.item.ArmorLogicHandlerSC;
+import com.sc.item.EnergyArmorAndPasteSC;
 import com.sc.init.SCContent0;
 import com.sc.init.SCContent4;
 import com.sc.init.SCContent7;
@@ -69,7 +73,8 @@ public final class Phase7GameTestsSC {
             }
         }
         h.assertTrue(armors == 16, "Expected 16 energy armor pieces");
-        h.assertTrue(ArmorChipKind.values().length == 9, "Expected 9 armor chips");
+        h.assertTrue(ArmorChipKind.values().length == 30, "Expected 30 armor chips, got " + ArmorChipKind.values().length);
+        h.assertTrue(ArmorCoreKind.values().length == 4, "Expected 4 armor cores");
         for (DrillType d : DrillType.values())
             h.assertTrue(new ItemStack(SCContent7.drill(d).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Drill EU_ITEM");
         for (SawType sw : SawType.values())
@@ -204,45 +209,57 @@ public final class Phase7GameTestsSC {
         st.fillGas("oxygen", 8_000, false);
         st.fillGas("liquid_helium", 8_000, false);
 
-        ItemEnergyArmorSC helmItem = SCContent7.armor(ArmorSuit.EXO, ArmorItem.Type.HELMET).get();
+        ItemEnergyArmorSC helmItem = SCContent7.armor(ArmorSuit.QUANTUM, ArmorItem.Type.HELMET).get();
         ItemStack helm = new ItemStack(helmItem);
+        // Armor Station MV MUST reject EXO/SINGULAR armor (those require Singular Station SV)
+        ItemStack exoReject = new ItemStack(SCContent7.armor(ArmorSuit.EXO, ArmorItem.Type.HELMET).get());
+        h.assertTrue(!st.getItemInventory().insertItem(0, exoReject, false).isEmpty(),
+                "Armor Station MV must reject EXO armor");
+
         st.getItemInventory().insertItem(0, helm, false);
+        st.getItemInventory().insertItem(4, new ItemStack(SCContent7.chip(ArmorChipKind.OXYGEN_REGEN).get()), false);
+        h.assertTrue(st.installChipIntoSlots(), "OXYGEN_REGEN chip installation failed");
         st.getItemInventory().insertItem(4, new ItemStack(SCContent7.chip(ArmorChipKind.POWER).get()), false);
-        h.assertTrue(st.installChipIntoSlots(), "Chip installation failed");
+        h.assertTrue(st.installChipIntoSlots(), "POWER chip installation failed");
 
         for (int i = 0; i < 40; i++)
             ArmorStationBlockEntity.serverTick(level, h.absolutePos(stPos), st.getBlockState(), st);
 
         ItemStack serviced = st.getItemInventory().getStackInSlot(0);
         h.assertTrue(ItemEnergyArmorSC.hasChip(serviced, ArmorChipKind.POWER), "POWER chip missing on helmet");
+        h.assertTrue(ItemEnergyArmorSC.hasChip(serviced, ArmorChipKind.OXYGEN_REGEN), "OXYGEN_REGEN chip missing on helmet");
         h.assertTrue(helmItem.getEnergy(serviced) > 0L, "Helmet was not charged in Armor Station");
-        h.assertTrue(helmItem.getGasMb(serviced, "oxygen") > 0, "Helmet oxygen tank was not filled");
+        h.assertTrue(helmItem.getGasMb(serviced, "liquid_helium") > 0, "Mandatory liquid_helium was not filled");
+        h.assertTrue(helmItem.getGasMb(serviced, "oxygen") > 0, "Dynamic oxygen tank was not filled after OXYGEN_REGEN chip");
 
         // Searchlight self-cleanup block test
         BlockPos lightPos = h.absolutePos(new BlockPos(2, 3, 2));
         BlockLightSC.placeSearchlight(level, lightPos);
         h.assertTrue(level.getBlockState(lightPos).is(SCContent7.LIGHT_SC.get()), "Searchlight block not placed");
 
-        // Radiation shield hook verification with full charged EXO suit
+        // Radiation shield hook: requires RAD_SHIELD chip on leggings + EU + mandatory He + D2O!
         Player p = h.makeMockPlayer(GameType.SURVIVAL);
         p.setPos(h.absolutePos(new BlockPos(3, 2, 3)).getCenter());
         RadiationSC.clearAllForTest();
         RadiationSC.report(level, h.absolutePos(new BlockPos(3, 2, 1)), 10.0F, 12);
         float unshielded = RadiationSC.computeEffectiveLevel(p);
-        for (var e : List.of(
-                MapEntry.of(EquipmentSlot.HEAD, ArmorItem.Type.HELMET),
-                MapEntry.of(EquipmentSlot.CHEST, ArmorItem.Type.CHESTPLATE),
-                MapEntry.of(EquipmentSlot.LEGS, ArmorItem.Type.LEGGINGS),
-                MapEntry.of(EquipmentSlot.FEET, ArmorItem.Type.BOOTS))) {
-            var a = SCContent7.armor(ArmorSuit.SINGULAR, e.slot).get();
-            ItemStack piece = new ItemStack(a);
-            a.charge(piece, 1_000_000L, Tier.SV, false);
-            p.setItemSlot(e.eq, piece);
-        }
+
+        var legsItem = SCContent7.armor(ArmorSuit.SINGULAR, ArmorItem.Type.LEGGINGS).get();
+        ItemStack legs = new ItemStack(legsItem);
+        legsItem.charge(legs, 1_000_000L, Tier.SV, false);
+        // Without RAD_SHIELD & He -> zero radiation protection
+        p.setItemSlot(EquipmentSlot.LEGS, legs);
+        float bareSuitRad = RadiationSC.computeEffectiveLevel(p);
+        h.assertTrue(bareSuitRad > unshielded * 0.9F, "Bare armor without He/RAD_SHIELD should not block radiation");
+
+        // Install RAD_SHIELD + fill mandatory He + dynamic heavy_water -> full protection!
+        h.assertTrue(ItemEnergyArmorSC.installChip(legs, ArmorChipKind.RAD_SHIELD), "RAD_SHIELD install failed");
+        legsItem.fillGas(legs, "liquid_helium", 2000, false);
+        legsItem.fillGas(legs, "heavy_water", 2000, false);
         float shielded = RadiationSC.computeEffectiveLevel(p);
         RadiationSC.clearAllForTest();
         h.assertTrue(unshielded > 1.0F && shielded < unshielded * 0.1F,
-                "Singular suit did not shield radiation: " + unshielded + " -> " + shielded);
+                "Singular leggings with RAD_SHIELD+He+D2O did not shield radiation: " + unshielded + " -> " + shielded);
         h.succeed();
     }
 
@@ -313,6 +330,95 @@ public final class Phase7GameTestsSC {
         gunItem.setMode(gun, EmpMode.PULSE);
         h.assertTrue(gunItem.fireAtBlock(level, null, gun, h.absolutePos(crusherPos)), "EMP PULSE at machine failed");
         h.assertTrue(!crusher.isPowerOn() && crusher.getEnergyStored() == 0L, "EMP PULSE did not disable/drain machine");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void modularArmorHeliumCoreChipsSchemesAndStations(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+
+        // 1. Mandatory Liquid Helium gate on NANO chestplate (and Nano now has real He tank!)
+        ItemEnergyArmorSC nanoChestItem = SCContent7.armor(ArmorSuit.NANO, ArmorItem.Type.CHESTPLATE).get();
+        ItemStack nanoChest = new ItemStack(nanoChestItem);
+        nanoChestItem.charge(nanoChest, 50_000L, Tier.MV, false);
+        h.assertTrue(nanoChestItem.getGasCapacityMb(nanoChest, "liquid_helium") >= 2000, "Nano chestplate missing mandatory He tank");
+        h.assertTrue(!nanoChestItem.canOperate(nanoChest), "Charged armor with 0 He must NOT operate active systems");
+        h.assertTrue(nanoChestItem.getGasCapacityMb(nanoChest, "deuterium") == 0, "Deuterium tank must stay locked before Energy Core installed");
+
+        // Fill He -> operates!
+        nanoChestItem.fillGas(nanoChest, "liquid_helium", 1000, false);
+        h.assertTrue(nanoChestItem.canOperate(nanoChest), "Charged armor with He > 0 must operate");
+
+        // 2. Hybrid slot cap (NANO=3, T1 only), piece binding, no duplicates
+        h.assertTrue(!ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.SENSOR), "Helmet chip must be rejected on chestplate");
+        h.assertTrue(!ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.FLIGHT), "T2 chip must be rejected on NANO (T1)");
+        h.assertTrue(ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.REGENERATION), "T1 chestplate chip install failed");
+        h.assertTrue(!ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.REGENERATION), "Duplicate chip must be rejected");
+        h.assertTrue(ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.CRYO_LOOP), "2nd T1 chip failed");
+        h.assertTrue(ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.POWER), "3rd T1 chip failed");
+        h.assertTrue(!ItemEnergyArmorSC.installChip(nanoChest, ArmorChipKind.DEFENSE), "4th chip must be rejected on NANO (cap 3)");
+
+        // 3. Chestplate Energy Core (Micro-Reactor): starts even at 0 EU with He + D2!
+        ItemEnergyArmorSC qChestItem = SCContent7.armor(ArmorSuit.QUANTUM, ArmorItem.Type.CHESTPLATE).get();
+        ItemStack qChest = new ItemStack(qChestItem);
+        ItemEnergyArmorSC qHelmItem = SCContent7.armor(ArmorSuit.QUANTUM, ArmorItem.Type.HELMET).get();
+        ItemStack qHelm = new ItemStack(qHelmItem);
+        h.assertTrue(ItemEnergyArmorSC.installCore(qChest, ArmorCoreKind.QUANTUM), "Quantum core install failed");
+        h.assertTrue(!ItemEnergyArmorSC.installCore(qHelm, ArmorCoreKind.QUANTUM), "Core must be chestplate-only");
+        h.assertTrue(qChestItem.getGasCapacityMb(qChest, "deuterium") > 0, "Core must dynamically unlock deuterium tank");
+
+        qChestItem.fillGas(qChest, "liquid_helium", 1000, false);
+        qChestItem.fillGas(qChest, "deuterium", 500, false);
+        h.assertTrue(qChestItem.getEnergy(qChest) == 0L && qChestItem.canCoreOperate(qChest),
+                "Energy Core must be able to start from 0 EU when He > 0 and D2 > 0");
+
+        player.setItemSlot(EquipmentSlot.CHEST, qChest);
+        player.setItemSlot(EquipmentSlot.HEAD, qHelm);
+        for (int t = 0; t < 20; t++) {
+            ArmorLogicHandlerSC.onPlayerTick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+        }
+        h.assertTrue(qChestItem.getEnergy(qChest) > 0L, "Chestplate micro-reactor did not generate EU from 0 EU");
+        h.assertTrue(qHelmItem.getEnergy(qHelm) > 0L, "Chestplate micro-reactor did not charge helmet");
+
+        // 4. Station eject returns leftover Deuterium / chip gas back into station buffer (zero resource loss!)
+        BlockPos stPos = new BlockPos(2, 1, 2);
+        h.setBlock(stPos, SCContent7.ARMOR_STATION.get());
+        ArmorStationBlockEntity st = (ArmorStationBlockEntity) level.getBlockEntity(h.absolutePos(stPos));
+        h.assertTrue(st != null && !st.isPowerOn(), "Armor Station must start OFF on placement");
+        st.getItemInventory().setStackInSlot(1, qChest.copy());
+        int d2InSuit = qChestItem.getGasMb(st.getItemInventory().getStackInSlot(1), "deuterium");
+        h.assertTrue(d2InSuit > 0 && st.ejectCoreFromSlot(1, player), "Core eject failed");
+        h.assertTrue(st.getGasAmount("deuterium") == d2InSuit,
+                "Ejecting Energy Core must return leftover Deuterium into station buffer: expected " + d2InSuit + ", got " + st.getGasAmount("deuterium"));
+
+        // 5. Singular Station: 14 schemes + T4 chips + L5 12-slot chestplate cap
+        BlockPos singPos = new BlockPos(4, 1, 2);
+        h.setBlock(singPos, SCContent7.SINGULAR_STATION.get());
+        SingularStationBlockEntity singSt = (SingularStationBlockEntity) level.getBlockEntity(h.absolutePos(singPos));
+        h.assertTrue(singSt != null && !singSt.isPowerOn(), "Singular Station must start OFF on placement");
+        ItemEnergyArmorSC sChestItem = SCContent7.armor(ArmorSuit.SINGULAR, ArmorItem.Type.CHESTPLATE).get();
+        ItemStack sChest = new ItemStack(sChestItem);
+        sChestItem.setSingularLevel(sChest, 5);
+        h.assertTrue(ItemEnergyArmorSC.getMaxChipSlots(sChest) == 12, "Singular L5 chestplate must have 12 chip slots");
+        singSt.getItemInventory().setStackInSlot(1, sChest);
+        h.assertTrue(singSt.applyScheme(SingularScheme.G, 1), "Singular scheme apply failed");
+        h.assertTrue(ItemEnergyArmorSC.getScheme(singSt.getItemInventory().getStackInSlot(1)) == SingularScheme.G,
+                "Singular scheme G not persisted");
+
+        singSt.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.chip(ArmorChipKind.ANTIMAGIC_HORIZON).get()));
+        h.assertTrue(singSt.installModuleIntoSlot(1), "T4 ANTIMAGIC_HORIZON install failed on Singular Station");
+        ItemStack upgraded = singSt.getItemInventory().getStackInSlot(1);
+        h.assertTrue(ItemEnergyArmorSC.hasChip(upgraded, ArmorChipKind.ANTIMAGIC_HORIZON), "T4 chip missing");
+        h.assertTrue(sChestItem.getGasCapacityMb(upgraded, "singular_matter") > 0, "ANTIMAGIC_HORIZON must unlock singular_matter tank");
+
+        // EMP jam shuts down canOperate immediately
+        sChestItem.charge(upgraded, 100_000L, Tier.SV, false);
+        sChestItem.fillGas(upgraded, "liquid_helium", 1000, false);
+        h.assertTrue(sChestItem.canOperate(upgraded), "Singular chest should operate before EMP");
+        ItemEnergyArmorSC.setJamTicks(upgraded, 40);
+        h.assertTrue(!sChestItem.canOperate(upgraded), "EMP jam must disable armor operation");
+
         h.succeed();
     }
 

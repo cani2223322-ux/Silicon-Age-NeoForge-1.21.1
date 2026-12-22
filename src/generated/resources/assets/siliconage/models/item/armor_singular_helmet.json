@@ -2,5 +2,85 @@
   "parent": "minecraft:item/generated",
   "textures": {
     "layer0": "siliconage:item/armor_singular_helmet_a"
-  }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 1.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_b"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 2.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_c"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 3.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_d"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 4.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_e"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 5.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_f"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 6.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_g"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 7.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_h"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 8.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_i"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 9.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_j"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 10.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_k"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 11.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_l"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 12.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_m"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 13.0
+      },
+      "model": "siliconage:item/armor_singular_helmet_n"
+    }
+  ]
 }

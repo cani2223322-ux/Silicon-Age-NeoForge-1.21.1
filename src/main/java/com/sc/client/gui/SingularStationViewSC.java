@@ -1,6 +1,12 @@
 package com.sc.client.gui;
 
 import com.sc.energy.Tier;
+import com.sc.equipment.ArmorChipKind;
+import com.sc.equipment.ArmorCoreKind;
+import com.sc.equipment.ArmorSuit;
+import com.sc.equipment.SingularScheme;
+import com.sc.init.SCContent7;
+import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
 import com.sc.menu.Phase7MenusSC;
 import com.sc.menu.SCMenuLayout;
 import com.sc.network.SCNetwork;
@@ -14,88 +20,104 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
 
 /**
- * № 94. Сингулярная станция обслуживания.
- * Вариант 5. Компактный арсенал SV.
- * Подготовлено по предоставленным исходникам без запуска компиляции.
+ * Wide 412x258 Singular Service Station GUI (Variant S1-v2: SV | Экзо / Сингуляр).
+ * Pinned left 4 vertical armor slots + rotatable 3D Singular Mannequin + 14 color swatches;
+ * right 4-tab obsidian-violet console: [Сборка] [Чипы] [Баки] [Модернизация].
  */
-public class SingularStationViewSC
-        extends AbstractContainerScreen<Phase7MenusSC.SingularStationMenu> {
+public class SingularStationViewSC extends AbstractContainerScreen<Phase7MenusSC.SingularStationMenu> {
 
-    private static final int CYAN = 0xFF78EAFF;
-    private static final int VIOLET = 0xFFC5A1FF;
-    private static final int WHITE = 0xFFF1EDFF;
-    private static final int GREEN = 0xFF83FFAF;
-    private static final int GOLD = 0xFFFFCF72;
-    private static final int RED = 0xFFFF8199;
-    private static final int DIM = 0xFF62798B;
-    private static final int FRAME = 0xFF425278;
-    private static final int DARK = 0xFF090F20;
+    private static final int W = Phase7MenusSC.WIDE_W;
+    private static final int H = Phase7MenusSC.WIDE_H;
+    private static final int POWER_SHIFT = W - SCMenuLayout.W;
 
-    private static final int CARD_X = 54, CARD_W = 80;
-    private static final int BAR_Y = 59, BAR_H = 13;
-    private static final int BUTTON_H = 12;
-    private static final int TANK_Y = 26, TANK_W = 16, TANK_H = 70;
-    private static final int TANK_CAPACITY = 32_000;
-    private static final int VIEW_X = 55, VIEW_Y = 25, VIEW_W = 34, VIEW_H = 32;
+    private static final String[] TABS = {"Сборка", "Чипы", "Баки", "Модерниз."};
+    private static final int[] TAB_W = {54, 50, 50, 70};
 
-    private static final int[] TANK_X = {138, 155, 172, 189};
-    private static final String[] GAS_LABELS = {"СМ", "He", "D2", "Kr"};
-    private static final String[] GAS_NAMES = {
-            "Сингулярная материя", "Гелий", "Дейтерий", "Криптон"
+    private static final String[] GAS_IDS = {
+            "singular_matter", "liquid_helium", "deuterium", "oxygen",
+            "hydrogen", "argon", "krypton", "heavy_water"
     };
-
-    private record Action(int y, int id, String label, String tip, int color, boolean busy) {
-        boolean hit(double mx, double my) {
-            return GuiBigSC.isOver(CARD_X, y, CARD_W, BUTTON_H, mx, my);
-        }
-    }
-
-    private static final Action[] ACTIONS = {
-            new Action(74, Phase7MenusSC.BTN_CONVERT, "[Экзо -> Синг.]",
-                    "Преобразовать экзоброню в сингулярную броню", CYAN, false),
-            new Action(87, Phase7MenusSC.BTN_MODERNISE, "[Модернизация]",
-                    "Модернизировать снаряжение", VIOLET, false),
-            new Action(100, Phase7MenusSC.BTN_CANCEL, "[Отмена 50%]",
-                    "Отменить процесс с возвратом 50% ресурсов", RED, true)
+    private static final String[] GAS_SHORT = {"СМ", "He", "D2", "O2", "H2", "Ar", "Kr", "D2O"};
+    private static final String[] GAS_RU = {
+            "Сингулярная материя (СМ)", "Жидкий гелий (He)", "Дейтерий (D2)", "Кислород (O2)",
+            "Водород (H2)", "Аргон (Ar)", "Криптон (Kr)", "Тяжёлая вода (D2O)"
     };
+    private static final int[] GAS_COLORS = {
+            0xFFD45EFF, 0xFF56E4FF, 0xFFFFA838, 0xFF7EC8FF,
+            0xFF42A8FF, 0xFF8B7CFF, 0xFF60E89A, 0xFF4CD4C8
+    };
+    private static final String[] SLOT_NAMES = {"Шлем", "Нагрудник", "Поножи", "Ботинки"};
+
+    private static final int VIOLET = 0xFFB870FF;
+    private static final int MAGENTA = 0xFFE866FF;
+    private static final int CYAN = 0xFF6CEEFF;
+    private static final int GREEN = 0xFF68FFAE;
+    private static final int AMBER = 0xFFFFC852;
+    private static final int RED = 0xFFFF6E84;
+    private static final int DIM = 0xFF8B7DA8;
+    private static final int FRAME = 0xFF443166;
+    private static final int CARD_BG = 0xFF0E0918;
+
+    private static final int HOLO_X = 34, HOLO_Y = 24, HOLO_W = 100, HOLO_H = 92;
+    private static final int TAB_X = 140, TAB_Y = 22, TAB_H = 14;
 
     private final GuiPowerSC powerWidget;
-    private final Gui3DShowcaseSC.Rotation arsenal3D =
-            new Gui3DShowcaseSC.Rotation(30F, 12F, 1.05F, -32F, 32F);
+    private int selectedSlot = 1;
+    private float yaw3D = -20.0F;
+    private float pitch3D = 6.0F;
+    private boolean drag3D = false;
+    private boolean userRotated3D = false;
 
-    private boolean overArsenal(double mx, double my) {
-        return GuiBigSC.isOver(VIEW_X, VIEW_Y, VIEW_W, VIEW_H, mx, my);
-    }
-
-    public SingularStationViewSC(Phase7MenusSC.SingularStationMenu menu,
-                                 Inventory inv, Component title) {
+    public SingularStationViewSC(Phase7MenusSC.SingularStationMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
-        imageWidth = SCMenuLayout.W;
-        imageHeight = SCMenuLayout.H;
+        imageWidth = W;
+        imageHeight = H;
         powerWidget = new GuiPowerSC(new GuiPowerSC.PowerView() {
             @Override public boolean isPowerOn() { return menu.value(2) != 0L; }
-            @Override public int getRedstoneMode() {
-                return (int) Math.clamp(menu.value(3), 0L, 2L);
-            }
+            @Override public int getRedstoneMode() { return (int) Math.clamp(menu.value(3), 0L, 2L); }
             @Override public Tier inputTier() { return menu.getSyncedInputTier(); }
             @Override public Tier lineTier() { return menu.getSyncedLineTier(); }
             @Override public boolean acceptsAnyVoltage() { return menu.isSyncedAcceptsAnyVoltage(); }
         });
     }
 
+    private boolean powerOn() { return menu.value(2) != 0L; }
     private boolean busy() { return menu.value(6) > 0L; }
-    private boolean resonance() { return menu.value(8) != 0L; }
     private int stabilisers() { return (int) Math.clamp(menu.value(7), 0L, 4L); }
+    private boolean resonance() { return menu.value(8) != 0L; }
+    private boolean autoFill() { return menu.value(9) != 0L; }
+    private int tankCap() { return (int) Math.max(32_000L, menu.value(10)); }
+    private int tab() { return menu.getActiveTab(); }
 
-    private float progress() {
-        return LVMachineViewHelperSC.fraction(menu.value(4), menu.value(5));
+    private void sendBtn(int id, int arg) {
+        SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), id, arg);
     }
 
-    private static String number(long value) {
-        return String.format(Locale.ROOT, "%,d", value).replace(',', ' ');
+    private void switchTab(int next) {
+        menu.setClientTab(next);
+        sendBtn(Phase7MenusSC.BTN_SELECT_TAB, next);
+    }
+
+    private ItemStack selectedStack() {
+        return menu.getSlot(Math.clamp(selectedSlot, 0, 3)).getItem();
+    }
+
+    private static String fmt(long v) {
+        return String.format(Locale.ROOT, "%,d", v).replace(',', ' ');
+    }
+
+    private static String gasName(String id) {
+        for (int i = 0; i < GAS_IDS.length; i++) if (GAS_IDS[i].equals(id)) return GAS_RU[i];
+        return id;
+    }
+
+    private static int gasColor(String id) {
+        for (int i = 0; i < GAS_IDS.length; i++) if (GAS_IDS[i].equals(id)) return GAS_COLORS[i];
+        return VIOLET;
     }
 
     @Override
@@ -104,231 +126,562 @@ public class SingularStationViewSC
         double mx = mouseX - x, my = mouseY - y;
         float anim = (Util.getMillis() % 1_000_000L) / 50.0F;
 
-        GuiBigSC.window(g, x, y, true, 4);
-        GuiBigSC.titleBar(g, font, x, y, title, Tier.SV);
-        GuiHoloSC.screen(g, x + SCMenuLayout.SCREEN_X, y + SCMenuLayout.SCREEN_Y,
-                SCMenuLayout.SCREEN_W, SCMenuLayout.SCREEN_H);
-        GuiHoloSC.glint(g, x + SCMenuLayout.SCREEN_X + 2, y + SCMenuLayout.SCREEN_Y + 2,
-                SCMenuLayout.SCREEN_W - 4, SCMenuLayout.SCREEN_H - 4);
+        drawSingularWindow(g, x, y);
 
-        GuiEnergyGaugeSC.draw(g, x + SCMenuLayout.GAUGE_X,
-                y + SCMenuLayout.POWER_GAUGE_Y, SCMenuLayout.GAUGE_W,
-                SCMenuLayout.POWER_GAUGE_H,
+        // Title bar
+        g.drawString(font, "Сингулярная станция обслуживания", x + 10, y + 7, 0xFFF3EBFF, false);
+        drawBadge(g, x + 286, y + 5, 118, 12, "SV | Экзо / Сингуляр", 0xFF2B1842, MAGENTA);
+
+        // Standard right EU column + GuiPowerSC
+        int gx = x + SCMenuLayout.GAUGE_X + POWER_SHIFT;
+        GuiEnergyGaugeSC.draw(g, gx, y + SCMenuLayout.POWER_GAUGE_Y,
+                SCMenuLayout.GAUGE_W, 130,
                 LVMachineViewHelperSC.fraction(menu.value(0), menu.value(1)));
-        powerWidget.drawButtons(g, x, y, mouseX, mouseY);
-        powerWidget.drawGaugeOffOverlay(g, font, x, y);
+        powerWidget.drawButtons(g, x + POWER_SHIFT, y, mouseX, mouseY);
+        powerWidget.drawGaugeOffOverlay(g, font, x + POWER_SHIFT, y);
 
-        g.pose().pushPose();
-        try {
-            g.pose().translate(x, y, 0);
-            drawEquipment(g);
-            drawArsenal(g, anim);
-            drawProgress(g, anim);
-            drawTanks(g);
-            for (Action action : ACTIONS) {
-                drawAction(g, action, mx, my);
+        // Pinned Left Panel: 4 vertical armor slots + 3D Singular Mannequin + 14 color swatches
+        for (int i = 0; i < 4; i++) {
+            Slot s = menu.getSlot(i);
+            int sx = x + s.x, sy = y + s.y;
+            if (i == selectedSlot) {
+                g.fill(sx - 2, sy - 2, sx + 18, sy + 18, MAGENTA);
             }
-        } finally {
-            g.pose().popPose();
+            GuiHoloSC.slot(g, sx, sy, s.hasItem());
+        }
+
+        // 3D Holo Cylinder Frame
+        g.fill(x + HOLO_X, y + HOLO_Y, x + HOLO_X + HOLO_W, y + HOLO_Y + HOLO_H, FRAME);
+        g.fill(x + HOLO_X + 1, y + HOLO_Y + 1, x + HOLO_X + HOLO_W - 1, y + HOLO_Y + HOLO_H - 1, 0xFF0A0614);
+        float effYaw = userRotated3D ? yaw3D : (yaw3D + anim * 0.9F) % 360.0F;
+        Gui3DShowcaseSC.renderArmorMannequin3D(
+                g, x + HOLO_X, y + HOLO_Y, HOLO_W, HOLO_H,
+                effYaw, pitch3D, anim, powerOn(),
+                menu.getSlot(0).getItem(),
+                menu.getSlot(1).getItem(),
+                menu.getSlot(2).getItem(),
+                menu.getSlot(3).getItem()
+        );
+
+        // 14 Color Scheme Swatches (2 rows x 7 cols)
+        ItemStack sel = selectedStack();
+        SingularScheme curScheme = sel.getItem() instanceof ItemEnergyArmorSC ? ItemEnergyArmorSC.getScheme(sel) : SingularScheme.A;
+        SingularScheme[] schemes = SingularScheme.values();
+        for (int i = 0; i < schemes.length; i++) {
+            int col = i % 7, row = i / 7;
+            int sx = 12 + col * 17;
+            int sy = 122 + row * 12;
+            boolean active = schemes[i] == curScheme;
+            g.fill(x + sx, y + sy, x + sx + 15, y + sy + 10, active ? 0xFFFFFFFF : 0xFF34244C);
+            g.fill(x + sx + 1, y + sy + 1, x + sx + 14, y + sy + 9, schemes[i].swatchArgb());
+        }
+        TextFitSC.drawCentered(g, font,
+                "Окраска: " + curScheme.key().toUpperCase(Locale.ROOT) + " (" + curScheme.ruName() + ")",
+                x + 72, y + 149, 124, VIOLET);
+
+        // Top 4-Tab Strip
+        int txCursor = TAB_X;
+        for (int t = 0; t < TABS.length; t++) {
+            int tw = TAB_W[t];
+            boolean active = t == tab();
+            boolean hot = GuiBigSC.isOver(txCursor, TAB_Y, tw, TAB_H, mx, my);
+            int border = active ? MAGENTA : hot ? VIOLET : FRAME;
+            int bg = active ? 0xFF281642 : hot ? 0xFF1C1030 : 0xFF120B20;
+            g.fill(x + txCursor, y + TAB_Y, x + txCursor + tw, y + TAB_Y + TAB_H, border);
+            g.fill(x + txCursor + 1, y + TAB_Y + 1, x + txCursor + tw - 1, y + TAB_Y + TAB_H - (active ? 0 : 1), bg);
+            TextFitSC.drawCentered(g, font, TABS[t], x + txCursor + tw / 2, y + TAB_Y + 3, tw - 4,
+                    active ? 0xFFFFFFFF : hot ? MAGENTA : DIM);
+            txCursor += tw + 2;
+        }
+
+        // Right Tab Body Container
+        g.fill(x + 140, y + 36, x + 370, y + 162, FRAME);
+        g.fill(x + 141, y + 37, x + 369, y + 161, CARD_BG);
+
+        switch (tab()) {
+            case 0 -> renderAssemblyTab(g, x, y, mx, my);
+            case 1 -> renderChipsTab(g, x, y, mx, my);
+            case 2 -> renderTanksTab(g, x, y, mx, my, anim);
+            default -> renderModernisationTab(g, x, y, mx, my);
+        }
+
+        // Bottom-left Upgrades & Bottom-right Telemetry
+        TextFitSC.drawCentered(g, font, "Улучшения (4)", x + 56, y + 188, 96, 0xFFD2C4EB);
+        renderBottomRightSummary(g, x, y);
+    }
+
+    private void renderAssemblyTab(GuiGraphics g, int x, int y, double mx, double my) {
+        ItemStack sel = selectedStack();
+        ItemEnergyArmorSC armor = sel.getItem() instanceof ItemEnergyArmorSC a ? a : null;
+        boolean isChest = armor != null && armor.getSlotType() == net.minecraft.world.item.ArmorItem.Type.CHESTPLATE;
+        ArmorCoreKind core = armor != null ? ItemEnergyArmorSC.getCore(sel) : null;
+
+        // Top Card: Exo/Singular Energy Core
+        g.fill(x + 145, y + 40, x + 365, y + 90, FRAME);
+        g.fill(x + 146, y + 41, x + 364, y + 89, 0xFF0A0614);
+        g.drawString(font, "Сингулярное / Экзо энергоядро", x + 150, y + 44, MAGENTA, false);
+
+        if (isChest && core != null) {
+            g.renderItem(new ItemStack(SCContent7.core(core).get()), x + 150, y + 58);
+            g.drawString(font, core.ruName() + " (+" + core.euPerTick() + " EU/t)", x + 172, y + 57, AMBER, false);
+            int d2 = armor.getGasMb(sel, "deuterium");
+            int d2Cap = Math.max(1, armor.getGasCapacityMb(sel, "deuterium"));
+            drawMiniBar(g, x + 172, y + 68, 118, 6, (float) d2 / d2Cap, 0xFFFFA838);
+            g.drawString(font, "D2 " + (d2 * 100 / d2Cap) + "%", x + 294, y + 67, 0xFFFFD080, false);
+
+            int mode = ItemEnergyArmorSC.getCoreMode(sel);
+            String[] mNames = {"АВТО", "ВКЛ", "ВЫКЛ"};
+            for (int m = 0; m < 3; m++) {
+                int bx = 172 + m * 36;
+                boolean act = mode == m;
+                drawBtn(g, x + bx, y + 76, 34, 11, mNames[m],
+                        act ? MAGENTA : FRAME, act ? 0xFF331852 : 0xFF150E24, act ? 0xFFFFFFFF : DIM,
+                        GuiBigSC.isOver(bx, 76, 34, 11, mx, my));
+            }
+            drawBtn(g, x + 286, y + 76, 74, 11, "Извлечь ядро",
+                    0xFF6B3A42, 0xFF28141A, RED, GuiBigSC.isOver(286, 76, 74, 11, mx, my));
+        } else {
+            String msg = !isChest
+                    ? "Выберите нагрудник слева для установки ядра"
+                    : "Ядро не установлено (положите ядро в слот ниже)";
+            TextFitSC.draw(g, font, msg, x + 150, y + 60, 210, DIM);
+        }
+
+        // Middle Card: Suit Level + Resonance + He Coolant
+        g.fill(x + 145, y + 94, x + 365, y + 123, FRAME);
+        g.fill(x + 146, y + 95, x + 364, y + 122, 0xFF0A0614);
+        if (armor != null) {
+            String lvlStr = armor.getSuit() == ArmorSuit.SINGULAR
+                    ? "Ур. L" + armor.getSingularLevel(sel) + "/5"
+                    : "Экзо";
+            int he = armor.getGasMb(sel, "liquid_helium");
+            int heCap = Math.max(1, armor.getGasCapacityMb(sel, "liquid_helium"));
+            g.drawString(font, lvlStr + " | Стаб.: " + stabilisers() + "/4 | Резонанс: "
+                    + (resonance() ? "ДА" : "нет"), x + 150, y + 98, VIOLET, false);
+            g.drawString(font, "Жидкий гелий (He): " + he + " / " + heCap + " mB",
+                    x + 150, y + 109, he > 0 ? CYAN : RED, false);
+            drawMiniBar(g, x + 150, y + 118, 210, 3, (float) he / heCap, he > 0 ? CYAN : RED);
+        } else {
+            g.drawString(font, "Положите Экзо или Сингулярную броню в слоты слева", x + 150, y + 104, DIM, false);
+        }
+
+        // Bottom strip with slot 4
+        Slot modSlot = menu.getSlot(4);
+        GuiHoloSC.slot(g, x + modSlot.x, y + modSlot.y, modSlot.hasItem());
+        drawBtn(g, x + 168, y + 129, 84, 14, "Установить",
+                modSlot.hasItem() ? GREEN : FRAME, 0xFF152B26, modSlot.hasItem() ? GREEN : DIM,
+                GuiBigSC.isOver(168, 129, 84, 14, mx, my));
+        drawBtn(g, x + 258, y + 129, 106, 14, "Зарядить / Заправить",
+                powerOn() ? MAGENTA : FRAME, 0xFF281642, powerOn() ? MAGENTA : DIM,
+                GuiBigSC.isOver(258, 129, 106, 14, mx, my));
+        TextFitSC.draw(g, font, "Станция SV: Экзо / Сингуляр, все чипы T1-T4", x + 146, y + 149, 220, DIM);
+    }
+
+    private void renderChipsTab(GuiGraphics g, int x, int y, double mx, double my) {
+        ItemStack sel = selectedStack();
+        ItemEnergyArmorSC armor = sel.getItem() instanceof ItemEnergyArmorSC a ? a : null;
+        List<ArmorChipKind> installed = armor != null ? ItemEnergyArmorSC.getInstalledChips(sel) : List.of();
+        int maxSlots = armor != null ? ItemEnergyArmorSC.getMaxChipSlots(sel) : 0;
+        int totalDisplay = armor != null && armor.getSlotType() == net.minecraft.world.item.ArmorItem.Type.CHESTPLATE ? 12 : 10;
+
+        String hdr = armor != null
+                ? "Матрица: " + SLOT_NAMES[selectedSlot] + " (" + installed.size() + "/" + maxSlots + " сл.)"
+                : "Выберите деталь брони слева";
+        g.drawString(font, hdr, x + 146, y + 40, MAGENTA, false);
+
+        // 3x4 Singular Chip Matrix (up to 12 cells!)
+        for (int idx = 0; idx < 12; idx++) {
+            int col = idx % 4, row = idx / 4;
+            int cx = 145 + col * 56;
+            int cy = 51 + row * 25;
+            int cw = 53, ch = 23;
+            boolean hot = GuiBigSC.isOver(cx, cy, cw, ch, mx, my);
+
+            if (armor != null && idx < installed.size()) {
+                ArmorChipKind chip = installed.get(idx);
+                g.fill(x + cx, y + cy, x + cx + cw, y + cy + ch, hot ? AMBER : VIOLET);
+                g.fill(x + cx + 1, y + cy + 1, x + cx + cw - 1, y + cy + ch - 1, hot ? 0xFF2E1A4C : 0xFF1A1030);
+                g.renderItem(new ItemStack(SCContent7.chip(chip).get()), x + cx + 2, y + cy + 3);
+                g.drawString(font, "x", x + cx + cw - 8, y + cy + 2, hot ? RED : DIM, false);
+                String badge = chip.gasShortBadge();
+                if (!badge.isEmpty()) {
+                    g.drawString(font, badge, x + cx + 20, y + cy + 12, gasColor(chip.requiredGas()), false);
+                } else {
+                    g.drawString(font, "T" + chip.tier(), x + cx + 20, y + cy + 12, CYAN, false);
+                }
+            } else if (armor != null && idx < maxSlots) {
+                g.fill(x + cx, y + cy, x + cx + cw, y + cy + ch, FRAME);
+                g.fill(x + cx + 1, y + cy + 1, x + cx + cw - 1, y + cy + ch - 1, 0xFF0D0818);
+                TextFitSC.drawCentered(g, font, "Свободно", x + cx + cw / 2, y + cy + 8, cw - 4, DIM);
+            } else if (idx < totalDisplay) {
+                g.fill(x + cx, y + cy, x + cx + cw, y + cy + ch, 0xFF281D38);
+                g.fill(x + cx + 1, y + cy + 1, x + cx + cw - 1, y + cy + ch - 1, 0xFF090610);
+                String lock = armor == null ? "---"
+                        : (totalDisplay == 12 ? ("Откр. L" + Math.min(5, idx - 6)) : (idx == 8 ? "Откр. L3" : "Откр. L5"));
+                TextFitSC.drawCentered(g, font, lock, x + cx + cw / 2, y + cy + 8, cw - 4, 0xFF5D4C78);
+            }
+        }
+
+        // Bottom strip: slot 4 + [Установить] + [Снять все] + He status
+        Slot modSlot = menu.getSlot(4);
+        GuiHoloSC.slot(g, x + modSlot.x, y + modSlot.y, modSlot.hasItem());
+        drawBtn(g, x + 168, y + 129, 76, 14, "Установить",
+                modSlot.hasItem() ? GREEN : FRAME, 0xFF152B26, modSlot.hasItem() ? GREEN : DIM,
+                GuiBigSC.isOver(168, 129, 76, 14, mx, my));
+        drawBtn(g, x + 248, y + 129, 68, 14, "Снять все",
+                !installed.isEmpty() ? RED : FRAME, 0xFF2A131C, !installed.isEmpty() ? RED : DIM,
+                GuiBigSC.isOver(248, 129, 68, 14, mx, my));
+
+        if (armor != null) {
+            int he = armor.getGasMb(sel, "liquid_helium");
+            int heCap = Math.max(1, armor.getGasCapacityMb(sel, "liquid_helium"));
+            drawMiniBar(g, x + 145, y + 149, 220, 9, (float) he / heCap, he > 0 ? CYAN : RED);
+            TextFitSC.drawCentered(g, font, "Охлаждение He: " + (he * 100 / heCap) + "%", x + 255, y + 150, 210, 0xFFFFFFFF);
         }
     }
 
-    private void drawEquipment(GuiGraphics g) {
-        TextFitSC.drawCentered(g, font, "Броня", 30, 21, 38, CYAN);
-        TextFitSC.drawCentered(g, font, "Компон.", 30, 65, 38, VIOLET);
+    private void renderTanksTab(GuiGraphics g, int x, int y, double mx, double my, float anim) {
+        g.drawString(font, "Буфер станции (8 плазменных магистралей)", x + 146, y + 40, MAGENTA, false);
+
+        // 8 Vertical Buffer Tubes (СМ, He, D2, O2, H2, Ar, Kr, D2O)
+        int cap = tankCap();
         for (int i = 0; i < 8; i++) {
-            Slot slot = menu.getSlot(i);
-            GuiHoloSC.slot(g, slot.x, slot.y, slot.hasItem());
-        }
-        g.fill(51, 25, 52, 110, 0xFF243E55);
-        g.fill(136, 25, 137, 110, 0xFF243E55);
-    }
-
-    private void drawArsenal(GuiGraphics g, float anim) {
-        g.fill(CARD_X, 24, CARD_X + CARD_W, 58, FRAME);
-        g.fillGradient(55, 25, 133, 57, 0xFF1E1838, DARK);
-
-        var stack = menu.getSlot(0).getItem();
-        g.pose().pushPose();
-        try {
-            g.pose().translate(-leftPos, -topPos, 0);
-            int vx = leftPos + VIEW_X, vy = topPos + VIEW_Y;
-            Gui3DShowcaseSC.renderSingularShowcase3D(
-                    g, vx, vy, VIEW_W, VIEW_H,
-                    arsenal3D.yaw(), arsenal3D.pitch(), anim,
-                    busy() || resonance(), stack
-            );
-        } finally {
-            g.pose().popPose();
-        }
-
-        TextFitSC.drawCentered(g, font, "Арсенал SV", 111, 27, 41, WHITE);
-        int n = stabilisers();
-        drawPill(g, 37, "Стаб " + n + "/4", n >= 4 ? GREEN : GOLD,
-                n >= 4 ? 0xFF10372E : 0xFF382D1C);
-        drawPill(g, 47, resonance() ? "Рез. ВКЛ" : "Рез. НЕТ",
-                resonance() ? GREEN : RED, resonance() ? 0xFF10372E : 0xFF391C30);
-    }
-
-    private void drawPill(GuiGraphics g, int y, String label, int color, int bg) {
-        g.fill(90, y, 132, y + 9, bg);
-        g.fill(90, y + 1, 92, y + 8, color);
-        TextFitSC.drawCentered(g, font, label, 112, y + 1, 38, color);
-    }
-
-    private static void drawSingularity(GuiGraphics g, int cx, int cy,
-                                        float anim, boolean active) {
-        float phase = anim * (active ? 0.18F : 0.055F);
-        int glow = active ? 0x558E50FF : 0x334F397C;
-        int rim = active ? 0xFFC5A0FF : 0xFF8271A9;
-
-        g.fill(cx - 4, cy - 3, cx + 5, cy + 4, glow);
-        g.fill(cx - 3, cy - 4, cx + 4, cy + 5, glow);
-        for (int i = 0; i < 20; i++) {
-            double a = i * Math.PI / 10.0 + phase;
-            int dx = (int) Math.round(Math.cos(a) * 5.0);
-            int dy = (int) Math.round(Math.sin(a) * 2.4 - dx * 0.32);
-            int color = i % 10 == 0 ? WHITE : rim;
-            g.fill(cx + dx, cy + dy, cx + dx + 1, cy + dy + 1, color);
-        }
-        g.fill(cx - 2, cy - 2, cx + 3, cy + 3, 0xFF6D3AB5);
-        g.fill(cx - 1, cy - 1, cx + 2, cy + 2, 0xFF110A25);
-        g.fill(cx - 1, cy - 2, cx + 2, cy - 1, active ? WHITE : VIOLET);
-        g.fill(cx - 2, cy - 1, cx - 1, cy + 1, VIOLET);
-    }
-
-    private void drawProgress(GuiGraphics g, float anim) {
-        float f = progress();
-        int width = Math.round((CARD_W - 2) * f);
-        g.fill(CARD_X, BAR_Y, CARD_X + CARD_W, BAR_Y + BAR_H, busy() ? VIOLET : FRAME);
-        g.fill(55, 60, 133, 71, DARK);
-        if (busy() && width > 0) {
-            g.fillGradient(55, 60, 55 + width, 71, 0xFF6939AB, 0xFF166B88);
-            g.fill(55, 60, 55 + width, 61, VIOLET);
-            g.fill(55, 70, 55 + width, 71, CYAN);
-            int shine = (int) (anim * 1.4F) % (width + 4);
-            if (shine < width) {
-                g.fill(55 + shine, 61, 55 + Math.min(width, shine + 2), 70, 0x33FFFFFF);
+            int tx = x + 145 + i * 28;
+            int ty = y + 51;
+            FluidStack fluid = menu.fluidAt(i).copy();
+            GuiTankGaugeSC.drawCompact(g, tx, ty, 19, 38, fluid, cap, false);
+            TextFitSC.drawCentered(g, font, GAS_SHORT[i], tx + 9, ty + 39, 26,
+                    fluid.isEmpty() ? DIM : GAS_COLORS[i]);
+            // Animated plasma manifold pipe under filled tubes toward mannequin
+            if (powerOn() && !fluid.isEmpty()) {
+                int py = y + 99;
+                g.fill(x + 135, py, tx + 9, py + 1, (GAS_COLORS[i] & 0x00FFFFFF) | 0x66000000);
+                int span = Math.max(6, (tx + 9) - (x + 135));
+                int pulse = (int) (anim * 2.0F + i * 9) % span;
+                g.fill(tx + 9 - pulse - 2, py, tx + 9 - pulse + 1, py + 1, GAS_COLORS[i]);
             }
         }
-        TextFitSC.drawCentered(g, font, "Прогресс " + (int) (f * 100) + "%",
-                94, 62, 76, busy() ? WHITE : GuiHoloSC.LABEL);
-    }
 
-    private void drawAction(GuiGraphics g, Action a, double mx, double my) {
-        boolean enabled = busy() == a.busy();
-        boolean hot = enabled && a.hit(mx, my);
-        int border = !enabled ? 0xFF29394B : hot ? WHITE : a.color();
-        int bg = !enabled ? 0xFF0D1721 : hot ? 0xFF303055 : 0xFF121D32;
-        g.fill(CARD_X, a.y(), CARD_X + CARD_W, a.y() + BUTTON_H, border);
-        g.fill(CARD_X + 1, a.y() + 1, CARD_X + CARD_W - 1, a.y() + BUTTON_H - 1, bg);
-        TextFitSC.drawCentered(g, font, a.label(), 94, a.y() + 2, CARD_W - 4,
-                !enabled ? DIM : hot ? WHITE : a.color());
-    }
+        // Bottom: Dynamic Piece Tanks + Capsule Slot (slot 5) + Autofill
+        g.fill(x + 145, y + 102, x + 365, y + 103, FRAME);
+        g.drawString(font, "Баки детали (динамические):", x + 146, y + 105, CYAN, false);
 
-    private void drawTanks(GuiGraphics g) {
-        for (int i = 0; i < TANK_X.length; i++) {
-            int x = TANK_X[i];
-            FluidStack fluid = menu.fluidAt(i).copy();
-            GuiTankGaugeSC.drawCompact(g, x, TANK_Y, TANK_W, TANK_H,
-                    fluid, TANK_CAPACITY, false);
-            TextFitSC.drawCentered(g, font, GAS_LABELS[i], x + TANK_W / 2, 100, TANK_W,
-                    i == 0 ? VIOLET : CYAN);
+        Slot capSlot = menu.getSlot(5);
+        GuiHoloSC.slot(g, x + capSlot.x, y + capSlot.y, capSlot.hasItem());
+        drawBtn(g, x + 318, y + 138, 48, 18,
+                autoFill() ? "Авто:ВКЛ" : "Авто:ВЫК",
+                autoFill() ? GREEN : FRAME, autoFill() ? 0xFF122C24 : 0xFF1F162A,
+                autoFill() ? GREEN : DIM,
+                GuiBigSC.isOver(318, 138, 48, 18, mx, my));
+
+        ItemStack sel = selectedStack();
+        if (sel.getItem() instanceof ItemEnergyArmorSC armor) {
+            List<String> unlocked = armor.getUnlockedGases(sel);
+            for (int i = 0; i < Math.min(4, unlocked.size()); i++) {
+                String gas = unlocked.get(i);
+                int amt = armor.getGasMb(sel, gas);
+                int max = Math.max(1, armor.getGasCapacityMb(sel, gas));
+                int gy = y + 117 + i * 10;
+                drawMiniBar(g, x + 146, gy, 166, 8, (float) amt / max, gasColor(gas));
+                TextFitSC.draw(g, font, gasName(gas) + ": " + (amt * 100 / max) + "%", x + 149, gy, 160, 0xFFFFFFFF);
+            }
+        } else {
+            g.drawString(font, "Выберите деталь слева", x + 146, y + 124, DIM, false);
         }
+    }
+
+    private void renderModernisationTab(GuiGraphics g, int x, int y, double mx, double my) {
+        g.drawString(font, "Конверсия Экзо -> Сингуляр и Уровни L1-L5", x + 146, y + 41, MAGENTA, false);
+
+        g.fill(x + 145, y + 53, x + 365, y + 106, FRAME);
+        g.fill(x + 146, y + 54, x + 364, y + 105, 0xFF0A0614);
+
+        String stateTxt = switch ((int) menu.value(6)) {
+            case 1 -> "Идёт конверсия Экзо -> Сингулярная...";
+            case 2 -> "Идёт модернизация уровня L+1...";
+            default -> "Готова к процессу (нужны EU + СМ + He)";
+        };
+        g.drawString(font, stateTxt, x + 151, y + 59, busy() ? GREEN : VIOLET, false);
+        g.drawString(font, "Гравистабилизаторы: " + stabilisers() + " / 4 (+" + (stabilisers() * 25) + "% скор.)",
+                x + 151, y + 72, CYAN, false);
+        g.drawString(font, "Резонанс Синг. реактора: " + (resonance() ? "АКТИВЕН (-10% EU, +30%)" : "нет"),
+                x + 151, y + 83, resonance() ? GREEN : DIM, false);
+
+        float frac = LVMachineViewHelperSC.fraction(menu.value(4), menu.value(5));
+        drawMiniBar(g, x + 151, y + 95, 208, 7, frac, MAGENTA);
+
+        // Action buttons
+        drawBtn(g, x + 146, y + 112, 106, 18, "Экзо -> Сингуляр",
+                !busy() ? CYAN : FRAME, 0xFF14283D, !busy() ? CYAN : DIM,
+                GuiBigSC.isOver(146, 112, 106, 18, mx, my));
+        drawBtn(g, x + 258, y + 112, 106, 18, "Модернизация L+1",
+                !busy() ? MAGENTA : FRAME, 0xFF2E1648, !busy() ? MAGENTA : DIM,
+                GuiBigSC.isOver(258, 112, 106, 18, mx, my));
+        drawBtn(g, x + 146, y + 135, 218, 16, "Отменить процесс (возврат 50% ресурсов)",
+                busy() ? RED : FRAME, busy() ? 0xFF33141E : 0xFF14101C, busy() ? RED : DIM,
+                GuiBigSC.isOver(146, 135, 218, 16, mx, my));
+    }
+
+    private void renderBottomRightSummary(GuiGraphics g, int x, int y) {
+        g.fill(x + 294, y + 175, x + 404, y + 250, FRAME);
+        g.fill(x + 295, y + 176, x + 403, y + 249, 0xFF0E0918);
+        g.drawString(font, "Сводка SV", x + 300, y + 180, MAGENTA, false);
+        g.drawString(font, "Питание: " + (powerOn() ? "ВКЛ" : "ВЫКЛ"), x + 300, y + 193, powerOn() ? GREEN : RED, false);
+        g.drawString(font, "EU: " + fmt(menu.value(0)), x + 300, y + 205, 0xFFF2E8FF, false);
+        g.drawString(font, "Стаб.: " + stabilisers() + "/4", x + 300, y + 217, CYAN, false);
+        g.drawString(font, "Автозапр: " + (autoFill() ? "ДА" : "НЕТ"), x + 300, y + 229, autoFill() ? GREEN : DIM, false);
+    }
+
+    private void drawSingularWindow(GuiGraphics g, int x, int y) {
+        g.drawManaged(() -> {
+            g.fill(x, y, x + W, y + H, 0xFF151020);
+            g.fillGradient(x + 1, y + 1, x + W - 1, y + H - 1, 0xFF322845, 0xFF1F182E);
+            g.fill(x + 1, y + 1, x + W - 1, y + 3, 0xFF6B4E96);
+            g.fill(x + 1, y + 3, x + 3, y + H - 3, 0xFF533D75);
+            g.fill(x + W - 3, y + 3, x + W - 1, y + H - 1, 0xFF171122);
+            g.fill(x + 3, y + H - 3, x + W - 3, y + H - 1, 0xFF171122);
+            // Title bar
+            g.fill(x + 4, y + 4, x + W - 4, y + 18, 0xFF1A1228);
+            // Main holo screen
+            g.fill(x + 6, y + 20, x + 373, y + 165, FRAME);
+            g.fill(x + 7, y + 21, x + 372, y + 164, 0xFF0A0614);
+            // Divider
+            g.fill(x + 7, y + 168, x + W - 7, y + 169, 0xFF150F20);
+            g.fill(x + 7, y + 169, x + W - 7, y + 170, 0xFF4F3B70);
+            // 4 upgrade pockets
+            for (int i = 0; i < 4; i++) {
+                GuiBigSC.pocket(g, x + Phase7MenusSC.WIDE_UPG_X + i * 20, y + Phase7MenusSC.WIDE_UPG_Y);
+            }
+            // Player inventory 9x3 + hotbar
+            for (int r = 0; r < 3; r++) {
+                for (int c = 0; c < 9; c++) {
+                    GuiBigSC.pocket(g, x + Phase7MenusSC.WIDE_INV_X + c * 18, y + Phase7MenusSC.WIDE_INV_Y + r * 18);
+                }
+            }
+            for (int c = 0; c < 9; c++) {
+                GuiBigSC.pocket(g, x + Phase7MenusSC.WIDE_INV_X + c * 18, y + Phase7MenusSC.WIDE_HOTBAR_Y);
+            }
+        });
+    }
+
+    private void drawBadge(GuiGraphics g, int x, int y, int w, int h, String txt, int bg, int fg) {
+        g.fill(x, y, x + w, y + h, fg);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
+        TextFitSC.drawCentered(g, font, txt, x + w / 2, y + 2, w - 4, fg);
+    }
+
+    private void drawBtn(GuiGraphics g, int x, int y, int w, int h, String label,
+                         int border, int bg, int fg, boolean hot) {
+        g.fill(x, y, x + w, y + h, hot ? 0xFFFFFFFF : border);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, hot ? 0xFF3A1E5C : bg);
+        TextFitSC.drawCentered(g, font, label, x + w / 2, y + (h - 8) / 2, w - 4, hot ? 0xFFFFFFFF : fg);
+    }
+
+    private void drawMiniBar(GuiGraphics g, int x, int y, int w, int h, float frac, int color) {
+        g.fill(x, y, x + w, y + h, FRAME);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF080410);
+        int fill = Math.round((w - 2) * Math.clamp(frac, 0.0F, 1.0F));
+        if (fill > 0) g.fill(x + 1, y + 1, x + 1 + fill, y + h - 1, color);
     }
 
     @Override
-    protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
-        GuiBigSC.labels(g, font, Component.translatableWithFallback(
-                "sc.gui.upgrades", "Улучшения"), playerInventoryTitle);
-        String[] lines = MachineSceneRendererSC.upgradeSummaryLines(menu, 8, 4);
-        if (!lines[0].isEmpty()) {
-            GuiBigSC.drawUpgradeSummary(g, font, lines[0], lines[1]);
-        }
-    }
+    protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {}
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        renderBackground(g, mouseX, mouseY, partialTick);
         super.render(g, mouseX, mouseY, partialTick);
-        if (hoveredSlot != null) {
-            renderTooltip(g, mouseX, mouseY);
-            return;
-        }
-        double mx = mouseX - leftPos, my = mouseY - topPos;
-        if (!arsenal3D.dragging() && overArsenal(mx, my)) {
-            var stack = menu.getSlot(0).getItem();
-            Gui3DShowcaseSC.tooltip3D(g, font, mouseX, mouseY,
-                    stack.isEmpty() ? "3D — Арсенал SV" : "3D — " + stack.getHoverName().getString());
-            return;
-        }
-        List<Component> lines = new ArrayList<>(powerWidget.tooltip(mx, my));
-        if (lines.isEmpty() && GuiBigSC.isOver(SCMenuLayout.GAUGE_X,
-                SCMenuLayout.POWER_GAUGE_Y, SCMenuLayout.GAUGE_W,
-                SCMenuLayout.POWER_GAUGE_H, mx, my)) {
-            lines.add(Component.literal("Энергия").withStyle(ChatFormatting.AQUA));
-            lines.add(Component.literal(number(menu.value(0)) + " / " + number(menu.value(1)) + " EU"));
-            lines.add(Component.literal("Вход: SV").withStyle(ChatFormatting.GRAY));
-        }
-        for (int i = 0; i < TANK_X.length && lines.isEmpty(); i++) {
-            if (!GuiBigSC.isOver(TANK_X[i], TANK_Y, TANK_W, 84, mx, my)) continue;
-            FluidStack fluid = menu.fluidAt(i).copy();
-            lines.add(Component.literal(GAS_NAMES[i]).withStyle(ChatFormatting.AQUA));
-            lines.add(fluid.isEmpty() ? Component.literal("Пусто").withStyle(ChatFormatting.GRAY)
-                    : fluid.getHoverName());
-            lines.add(Component.literal(number(fluid.getAmount()) + " mB / 32 000 mB"));
-        }
-        if (lines.isEmpty() && GuiBigSC.isOver(90, 37, 42, 9, mx, my)) {
-            lines.add(Component.literal("Стабилизаторы рядом: " + stabilisers() + " из 4"));
-        } else if (lines.isEmpty() && GuiBigSC.isOver(90, 47, 42, 9, mx, my)) {
-            lines.add(Component.literal(resonance() ? "Резонанс реактора активен" : "Нет резонанса реактора"));
-        } else if (lines.isEmpty() && GuiBigSC.isOver(CARD_X, BAR_Y, CARD_W, BAR_H, mx, my)) {
-            lines.add(Component.literal("Прогресс: " + number(menu.value(4)) + " / "
-                    + number(menu.value(5)) + " тактов"));
-        }
-        for (Action a : ACTIONS) {
-            if (!lines.isEmpty() || !a.hit(mx, my)) continue;
-            lines.add(Component.literal(a.tip()));
-            if (busy() != a.busy()) {
-                lines.add(Component.literal(busy() ? "Дождитесь завершения процесса"
-                        : "Нет активного процесса").withStyle(ChatFormatting.GRAY));
-            }
-        }
-        if (!lines.isEmpty()) g.renderComponentTooltip(font, lines, mouseX, mouseY);
+        renderTooltip(g, mouseX, mouseY);
+        renderExtraTooltips(g, mouseX, mouseY);
     }
 
-    private void send(int id) {
-        SCNetwork.sendButtonClick(menu.containerId, menu.getMenuBlockPos(), id, 0);
+    private void renderExtraTooltips(GuiGraphics g, int mouseX, int mouseY) {
+        if (hoveredSlot != null && hoveredSlot.hasItem()) return;
+        int x = leftPos, y = topPos;
+        double mx = mouseX - x, my = mouseY - y;
+
+        List<Component> pTip = powerWidget.tooltip(mx - POWER_SHIFT, my);
+        if (!pTip.isEmpty()) {
+            g.renderComponentTooltip(font, pTip, mouseX, mouseY);
+            return;
+        }
+        int gx = SCMenuLayout.GAUGE_X + POWER_SHIFT;
+        if (GuiBigSC.isOver(gx, SCMenuLayout.POWER_GAUGE_Y, SCMenuLayout.GAUGE_W, 130, mx, my)) {
+            g.renderComponentTooltip(font, List.of(
+                    Component.literal("Энергия Сингулярной станции").withStyle(ChatFormatting.LIGHT_PURPLE),
+                    Component.literal(fmt(menu.value(0)) + " / " + fmt(menu.value(1)) + " EU").withStyle(ChatFormatting.WHITE)
+            ), mouseX, mouseY);
+            return;
+        }
+        // Color swatches tooltip
+        SingularScheme[] schemes = SingularScheme.values();
+        for (int i = 0; i < schemes.length; i++) {
+            int sx = 12 + (i % 7) * 17, sy = 122 + (i / 7) * 12;
+            if (GuiBigSC.isOver(sx, sy, 15, 10, mx, my)) {
+                g.renderComponentTooltip(font, List.of(
+                        Component.literal("Схема " + schemes[i].key().toUpperCase(Locale.ROOT) + " - " + schemes[i].ruName())
+                                .withStyle(ChatFormatting.LIGHT_PURPLE),
+                        Component.literal("ЛКМ - применить к Сингулярной броне").withStyle(ChatFormatting.GRAY)
+                ), mouseX, mouseY);
+                return;
+            }
+        }
+        if (tab() == 1) {
+            ItemStack sel = selectedStack();
+            if (sel.getItem() instanceof ItemEnergyArmorSC) {
+                List<ArmorChipKind> installed = ItemEnergyArmorSC.getInstalledChips(sel);
+                for (int idx = 0; idx < installed.size() && idx < 12; idx++) {
+                    int cx = 145 + (idx % 4) * 56, cy = 51 + (idx / 4) * 25;
+                    if (GuiBigSC.isOver(cx, cy, 53, 23, mx, my)) {
+                        ArmorChipKind c = installed.get(idx);
+                        List<Component> lines = new ArrayList<>();
+                        lines.add(Component.literal(c.ruName() + " [T" + c.tier() + "]").withStyle(ChatFormatting.LIGHT_PURPLE));
+                        lines.add(Component.literal(c.ruSummary()).withStyle(ChatFormatting.GRAY));
+                        if (c.requiredGas() != null) {
+                            lines.add(Component.literal("Газ: " + gasName(c.requiredGas())).withStyle(ChatFormatting.GOLD));
+                        }
+                        lines.add(Component.literal("ЛКМ - извлечь чип (избыток газа вернётся в буфер)").withStyle(ChatFormatting.YELLOW));
+                        g.renderComponentTooltip(font, lines, mouseX, mouseY);
+                        return;
+                    }
+                }
+            }
+        }
+        if (tab() == 2) {
+            int cap = tankCap();
+            for (int i = 0; i < 8; i++) {
+                if (GuiBigSC.isOver(145 + i * 28, 51, 19, 46, mx, my)) {
+                    FluidStack f = menu.fluidAt(i).copy();
+                    g.renderComponentTooltip(font, List.of(
+                            Component.literal(GAS_RU[i]).withStyle(ChatFormatting.LIGHT_PURPLE),
+                            Component.literal(fmt(f.getAmount()) + " / " + fmt(cap) + " mB").withStyle(ChatFormatting.WHITE)
+                    ), mouseX, mouseY);
+                    return;
+                }
+            }
+        }
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (overArsenal(mouseX - leftPos, mouseY - topPos) && arsenal3D.click(button)) {
+        int x = leftPos, y = topPos;
+        double mx = mouseX - x, my = mouseY - y;
+
+        if (GuiBigSC.isOver(HOLO_X, HOLO_Y, HOLO_W, HOLO_H, mx, my)) {
+            if (button == 0) { drag3D = true; userRotated3D = true; return true; }
+            if (button == 1) { yaw3D = -20F; pitch3D = 6F; userRotated3D = false; return true; }
+        }
+        if (button == 0 && powerWidget.mouseClicked(mouseX, mouseY, button,
+                x + POWER_SHIFT, y, menu.containerId, menu.getMenuBlockPos())) {
             return true;
         }
         if (button == 0) {
-            double mx = mouseX - leftPos, my = mouseY - topPos;
-            if (powerWidget.mouseClicked(mouseX, mouseY, button, leftPos, topPos,
-                    menu.containerId, menu.getMenuBlockPos())) {
-                return true;
+            for (int i = 0; i < 4; i++) {
+                Slot s = menu.getSlot(i);
+                if (GuiBigSC.isOver(s.x - 2, s.y - 2, 20, 20, mx, my)) {
+                    selectedSlot = i;
+                    break;
+                }
             }
-            for (Action a : ACTIONS) {
-                if (!a.hit(mx, my)) continue;
-                if (busy() == a.busy()) send(a.id());
-                return true;
+            // 14 Color scheme swatches
+            SingularScheme[] schemes = SingularScheme.values();
+            for (int i = 0; i < schemes.length; i++) {
+                int sx = 12 + (i % 7) * 17, sy = 122 + (i / 7) * 12;
+                if (GuiBigSC.isOver(sx, sy, 15, 10, mx, my)) {
+                    sendBtn(Phase7MenusSC.BTN_SET_SCHEME, (selectedSlot << 8) | i);
+                    return true;
+                }
+            }
+            // Tabs
+            int txCursor = TAB_X;
+            for (int t = 0; t < TABS.length; t++) {
+                if (GuiBigSC.isOver(txCursor, TAB_Y, TAB_W[t], TAB_H, mx, my)) {
+                    switchTab(t);
+                    return true;
+                }
+                txCursor += TAB_W[t] + 2;
+            }
+            if (tab() == 0) {
+                ItemStack sel = selectedStack();
+                if (ItemEnergyArmorSC.getCore(sel) != null) {
+                    for (int m = 0; m < 3; m++) {
+                        if (GuiBigSC.isOver(172 + m * 36, 76, 34, 11, mx, my)) {
+                            sendBtn(Phase7MenusSC.BTN_CORE_MODE, (selectedSlot << 4) | m);
+                            return true;
+                        }
+                    }
+                    if (GuiBigSC.isOver(286, 76, 74, 11, mx, my)) {
+                        sendBtn(Phase7MenusSC.BTN_EJECT_CORE, selectedSlot);
+                        return true;
+                    }
+                }
+                if (GuiBigSC.isOver(168, 129, 84, 14, mx, my)) {
+                    sendBtn(Phase7MenusSC.BTN_INSTALL_CHIP, selectedSlot);
+                    return true;
+                }
+                if (GuiBigSC.isOver(258, 129, 106, 14, mx, my)) {
+                    sendBtn(Phase7MenusSC.BTN_CHARGE_ALL, 0);
+                    return true;
+                }
+            }
+            if (tab() == 1) {
+                ItemStack sel = selectedStack();
+                if (sel.getItem() instanceof ItemEnergyArmorSC) {
+                    List<ArmorChipKind> installed = ItemEnergyArmorSC.getInstalledChips(sel);
+                    for (int idx = 0; idx < installed.size() && idx < 12; idx++) {
+                        int cx = 145 + (idx % 4) * 56, cy = 51 + (idx / 4) * 25;
+                        if (GuiBigSC.isOver(cx, cy, 53, 23, mx, my)) {
+                            sendBtn(Phase7MenusSC.BTN_EJECT_CHIP, (selectedSlot << 8) | installed.get(idx).ordinal());
+                            return true;
+                        }
+                    }
+                }
+                if (GuiBigSC.isOver(168, 129, 76, 14, mx, my)) {
+                    sendBtn(Phase7MenusSC.BTN_INSTALL_CHIP, selectedSlot);
+                    return true;
+                }
+                if (GuiBigSC.isOver(248, 129, 68, 14, mx, my)) {
+                    sendBtn(Phase7MenusSC.BTN_REMOVE_ALL_CHIPS, selectedSlot);
+                    return true;
+                }
+            }
+            if (tab() == 2) {
+                if (GuiBigSC.isOver(318, 138, 48, 18, mx, my)) {
+                    sendBtn(Phase7MenusSC.BTN_TOGGLE_AUTOFILL, 0);
+                    return true;
+                }
+            }
+            if (tab() == 3) {
+                if (!busy() && GuiBigSC.isOver(146, 112, 106, 18, mx, my)) {
+                    sendBtn(Phase7MenusSC.BTN_CONVERT, 0);
+                    return true;
+                }
+                if (!busy() && GuiBigSC.isOver(258, 112, 106, 18, mx, my)) {
+                    sendBtn(Phase7MenusSC.BTN_MODERNISE, 0);
+                    return true;
+                }
+                if (busy() && GuiBigSC.isOver(146, 135, 218, 16, mx, my)) {
+                    sendBtn(Phase7MenusSC.BTN_CANCEL, 0);
+                    return true;
+                }
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        return arsenal3D.drag(button, dx, dy)
-                || super.mouseDragged(mx, my, button, dx, dy);
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (drag3D && button == 0) {
+            yaw3D = (yaw3D + (float) dragX * 2.0F) % 360.0F;
+            pitch3D = Math.clamp(pitch3D - (float) dragY * 1.1F, -28.0F, 28.0F);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mx, double my, int button) {
-        return arsenal3D.release(button)
-                || super.mouseReleased(mx, my, button);
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0) drag3D = false;
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 }

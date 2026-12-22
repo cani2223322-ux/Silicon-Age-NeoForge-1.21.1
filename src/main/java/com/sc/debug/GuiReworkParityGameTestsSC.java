@@ -291,12 +291,28 @@ public final class GuiReworkParityGameTestsSC {
             check(h, !replicator.getSlot(i).mayPlace(new ItemStack(Items.DIAMOND)),
                     "Replicator writable output " + i);
 
-        layout(h, armor, 6, "Armor station");
-        layout(h, singular, 8, "Singular station");
-        for (int i = 0; i < 6; i++)
+        // Wide 412x258 A2-v2 / S1-v2 stations: 6 working + 4 wide upgrades + 36 player inventory = 46 slots
+        check(h, armor.slots.size() == 46, "Armor station unexpected slot count " + armor.slots.size());
+        check(h, singular.slots.size() == 46, "Singular station unexpected slot count " + singular.slots.size());
+        for (int i = 0; i < 4; i++) {
+            var aUpg = armor.getSlot(6 + i);
+            var sUpg = singular.getSlot(6 + i);
+            check(h, aUpg.x == com.sc.menu.Phase7MenusSC.WIDE_UPG_X + i * 20
+                    && aUpg.y == com.sc.menu.Phase7MenusSC.WIDE_UPG_Y, "Armor station upgrade slot " + i);
+            check(h, sUpg.x == com.sc.menu.Phase7MenusSC.WIDE_UPG_X + i * 20
+                    && sUpg.y == com.sc.menu.Phase7MenusSC.WIDE_UPG_Y, "Singular station upgrade slot " + i);
+        }
+        for (int i = 0; i < 6; i++) {
             visible(h, armor, i, true, "Armor station");
-        for (int i = 0; i < 8; i++)
             visible(h, singular, i, true, "Singular station");
+        }
+        // Tab-driven slot activation: slot 4 active on tabs 0/1, slot 5 active on tab 2
+        check(h, armor.getSlot(4).isActive() && !armor.getSlot(5).isActive(), "Armor station tab 0 slot activation");
+        armor.setClientTab(2);
+        check(h, !armor.getSlot(4).isActive() && armor.getSlot(5).isActive(), "Armor station tab 2 slot activation");
+        check(h, singular.getSlot(4).isActive() && !singular.getSlot(5).isActive(), "Singular station tab 0 slot activation");
+        singular.setClientTab(2);
+        check(h, !singular.getSlot(4).isActive() && singular.getSlot(5).isActive(), "Singular station tab 2 slot activation");
 
         h.succeed();
     }

@@ -2,5 +2,85 @@
   "parent": "minecraft:item/generated",
   "textures": {
     "layer0": "siliconage:item/armor_singular_leggings_a"
-  }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 1.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_b"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 2.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_c"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 3.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_d"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 4.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_e"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 5.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_f"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 6.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_g"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 7.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_h"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 8.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_i"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 9.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_j"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 10.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_k"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 11.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_l"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 12.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_m"
+    },
+    {
+      "predicate": {
+        "siliconage:singular_scheme": 13.0
+      },
+      "model": "siliconage:item/armor_singular_leggings_n"
+    }
+  ]
 }

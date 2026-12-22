@@ -135,6 +135,7 @@ public final class SCPhase7DataGen {
             }
         }
         SCContent7.ARMOR_CHIPS.keySet().forEach(c -> generated(p, c.id(), c.textureName()));
+        SCContent7.ARMOR_CORES.keySet().forEach(c -> generated(p, c.id(), c.textureName()));
         SCContent7.DRILLS.keySet().forEach(d -> handheld(p, d.id(), d.textureName()));
         SCContent7.SAWS.keySet().forEach(s -> handheld(p, s.id(), s.textureName()));
         for (BladeType blade : BladeType.values()) {

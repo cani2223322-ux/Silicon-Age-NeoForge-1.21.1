@@ -8,6 +8,7 @@ import com.sc.block.ArmorStationsAndBlocksSC.BlockLightSC;
 import com.sc.block.ArmorStationsAndBlocksSC.BlockSingularStationSC;
 import com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity;
 import com.sc.equipment.ArmorChipKind;
+import com.sc.equipment.ArmorCoreKind;
 import com.sc.equipment.ArmorSuit;
 import com.sc.equipment.BladeType;
 import com.sc.equipment.DrillType;
@@ -18,6 +19,7 @@ import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
 import com.sc.item.EmpEquipmentSC.ItemEmpModuleSC;
 import com.sc.item.EnergyArmorAndPasteSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemArmorChipSC;
+import com.sc.item.EnergyArmorAndPasteSC.ItemArmorCoreSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemNanitePasteSC;
 import com.sc.item.EnergyArmorAndPasteSC.PasteRepairRecipe;
@@ -76,6 +78,9 @@ public final class SCContent7 {
 
     public static final Map<ArmorChipKind, DeferredItem<ItemArmorChipSC>>
             ARMOR_CHIPS = new EnumMap<>(ArmorChipKind.class);
+
+    public static final Map<ArmorCoreKind, DeferredItem<ItemArmorCoreSC>>
+            ARMOR_CORES = new EnumMap<>(ArmorCoreKind.class);
 
     public static final Map<DrillType, DeferredItem<ItemDrillSC>>
             DRILLS = new EnumMap<>(DrillType.class);
@@ -143,6 +148,14 @@ public final class SCContent7 {
             ARMOR_CHIPS.put(chip, registerItem(
                     chip.id(),
                     () -> new ItemArmorChipSC(chip, new Item.Properties()),
+                    "equipment.armor_chips"
+            ));
+        }
+
+        for (ArmorCoreKind core : ArmorCoreKind.values()) {
+            ARMOR_CORES.put(core, registerItem(
+                    core.id(),
+                    () -> new ItemArmorCoreSC(core, new Item.Properties()),
                     "equipment.armor_chips"
             ));
         }
@@ -298,6 +311,10 @@ public final class SCContent7 {
 
     public static DeferredItem<ItemArmorChipSC> chip(ArmorChipKind kind) {
         return ARMOR_CHIPS.get(kind);
+    }
+
+    public static DeferredItem<ItemArmorCoreSC> core(ArmorCoreKind kind) {
+        return ARMOR_CORES.get(kind);
     }
 
     public static DeferredItem<ItemDrillSC> drill(DrillType type) {

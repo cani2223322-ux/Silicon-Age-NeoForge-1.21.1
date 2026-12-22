@@ -67,6 +67,12 @@ public final class SCNetwork {
                 MenuExtraActionPayload.STREAM_CODEC,
                 SCNetwork::handleMenuExtraAction
         );
+
+        registrar.playToServer(
+                ArmorActionPayload.TYPE,
+                ArmorActionPayload.STREAM_CODEC,
+                SCNetwork::handleArmorAction
+        );
     }
 
     public record MenuStateSyncPayload(
@@ -540,5 +546,102 @@ public final class SCNetwork {
         PacketDistributor.sendToServer(
                 new MenuExtraActionPayload(containerId, pos, action, slot, text, sample)
         );
+    }
+
+    // ---- Armor Console [K] & Hotkey C2S Payload ----
+
+    public static final int ARMOR_ACT_TOGGLE_CHIP = 1;
+    public static final int ARMOR_ACT_CORE_MODE = 2;
+    public static final int ARMOR_ACT_POWER_MODE = 3;
+    public static final int ARMOR_ACT_GLOW_COLOR = 4;
+    public static final int ARMOR_ACT_DASH = 5;
+    public static final int ARMOR_ACT_QUICK_NV = 6;
+
+    public record ArmorActionPayload(int action, int slotIdx, int arg) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<ArmorActionPayload> TYPE =
+                new CustomPacketPayload.Type<>(SiliconAgeMod.id("armor_action"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, ArmorActionPayload> STREAM_CODEC =
+                StreamCodec.composite(
+                        ByteBufCodecs.VAR_INT, ArmorActionPayload::action,
+                        ByteBufCodecs.VAR_INT, ArmorActionPayload::slotIdx,
+                        ByteBufCodecs.VAR_INT, ArmorActionPayload::arg,
+                        ArmorActionPayload::new
+                );
+
+        @Override
+        public CustomPacketPayload.Type<ArmorActionPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public static void sendArmorAction(int action, int slotIdx, int arg) {
+        PacketDistributor.sendToServer(new ArmorActionPayload(action, slotIdx, arg));
+    }
+
+    private static void handleArmorAction(ArmorActionPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer sp) || sp.isSpectator()) return;
+            net.minecraft.world.entity.EquipmentSlot[] eqs = {
+                    net.minecraft.world.entity.EquipmentSlot.HEAD,
+                    net.minecraft.world.entity.EquipmentSlot.CHEST,
+                    net.minecraft.world.entity.EquipmentSlot.LEGS,
+                    net.minecraft.world.entity.EquipmentSlot.FEET
+            };
+            switch (payload.action()) {
+                case ARMOR_ACT_TOGGLE_CHIP -> {
+                    int idx = payload.slotIdx();
+                    int ord = payload.arg();
+                    if (idx < 0 || idx >= 4 || ord < 0 || ord >= com.sc.equipment.ArmorChipKind.values().length) return;
+                    ItemStack piece = sp.getItemBySlot(eqs[idx]);
+                    var chip = com.sc.equipment.ArmorChipKind.byOrdinal(ord);
+                    if (piece.getItem() instanceof com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC
+                            && com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.hasChip(piece, chip)) {
+                        boolean curOff = com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.isChipDisabled(piece, chip);
+                        com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.setChipDisabled(piece, chip, !curOff);
+                    }
+                }
+                case ARMOR_ACT_CORE_MODE -> {
+                    ItemStack chest = sp.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
+                    if (com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.getCore(chest) != null) {
+                        int next = payload.arg() >= 0 && payload.arg() <= 2
+                                ? payload.arg()
+                                : (com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.getCoreMode(chest) + 1) % 3;
+                        com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.setCoreMode(chest, next);
+                    }
+                }
+                case ARMOR_ACT_POWER_MODE -> {
+                    int next = payload.arg() >= 0 && payload.arg() <= 2
+                            ? payload.arg()
+                            : (com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.getPowerMode(
+                                    sp.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST)) + 1) % 3;
+                    for (var eq : eqs) {
+                        ItemStack piece = sp.getItemBySlot(eq);
+                        if (piece.getItem() instanceof com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC) {
+                            com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.setPowerMode(piece, next);
+                        }
+                    }
+                }
+                case ARMOR_ACT_GLOW_COLOR -> {
+                    int colorIdx = Math.clamp(payload.arg(), 0, com.sc.item.EnergyArmorAndPasteSC.GLOW_COLORS.length - 1);
+                    for (var eq : eqs) {
+                        ItemStack piece = sp.getItemBySlot(eq);
+                        if (piece.getItem() instanceof com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC) {
+                            com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.setGlowColorIndex(piece, colorIdx);
+                        }
+                    }
+                }
+                case ARMOR_ACT_DASH -> com.sc.item.ArmorLogicHandlerSC.triggerDash(sp);
+                case ARMOR_ACT_QUICK_NV -> {
+                    ItemStack head = sp.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD);
+                    if (head.getItem() instanceof com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC
+                            && com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.hasChip(head, com.sc.equipment.ArmorChipKind.SENSOR)) {
+                        boolean off = com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.isChipDisabled(head, com.sc.equipment.ArmorChipKind.SENSOR);
+                        com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.setChipDisabled(head, com.sc.equipment.ArmorChipKind.SENSOR, !off);
+                    }
+                }
+                default -> {}
+            }
+        });
     }
 }

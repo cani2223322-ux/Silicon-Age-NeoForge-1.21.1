@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "PBP",
+    "CFC",
+    "PBP"
+  ],
+  "key": {
+    "P": {
+      "item": "siliconage:silicon_material_exo_processor"
+    },
+    "B": {
+      "item": "siliconage:battery_ev"
+    },
+    "C": {
+      "item": "siliconage:tantalum_capacitor"
+    },
+    "F": {
+      "item": "siliconage:fusion_core"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:armor_core_exo"
+  }
+}

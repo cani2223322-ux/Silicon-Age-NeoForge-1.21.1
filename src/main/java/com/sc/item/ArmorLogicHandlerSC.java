@@ -1,0 +1,715 @@
+package com.sc.item;
+
+import com.sc.SiliconAgeMod;
+import com.sc.block.ArmorStationsAndBlocksSC.BlockLightSC;
+import com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity;
+import com.sc.energy.IEnergyItemSC;
+import com.sc.equipment.ArmorChipKind;
+import com.sc.equipment.ArmorCoreKind;
+import com.sc.equipment.ArmorSuit;
+import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.radiation.RadiationSC;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.NeoForgeMod;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+
+/**
+ * Full server-side runtime engine for Silicon Age modular armor:
+ * - Mandatory liquid_helium cooling gate for active barrier & all chips
+ * - Chestplate Deuterium micro-reactor (Energy Core) charging all 4 armor pieces + held tools
+ * - All 30 modular chips (Helmet, Chestplate, Leggings, Boots, Universal)
+ * - Radiation shield hook, Anti-Magic Horizon, EMP suppression, Dash, Void Rescue
+ */
+@EventBusSubscriber(modid = SiliconAgeMod.MODID)
+public final class ArmorLogicHandlerSC {
+
+    private static final ResourceLocation MOD_FLIGHT = SiliconAgeMod.id("energy_armor_flight");
+    private static final ResourceLocation MOD_SPEED = SiliconAgeMod.id("energy_armor_speed");
+    private static final ResourceLocation MOD_STEP = SiliconAgeMod.id("energy_armor_step");
+
+    private static final Map<UUID, Long> LAST_DASH_TICK = new ConcurrentHashMap<>();
+    private static final Map<UUID, Vec3> LAST_SAFE_POS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Float> FALL_TRACK = new ConcurrentHashMap<>();
+
+    private static boolean radiationInstalled;
+
+    private ArmorLogicHandlerSC() {}
+
+    // ---- Radiation shield hook (requires RAD_SHIELD chip + EU + mandatory He + D2O) ----
+
+    public static synchronized void installRadiationHook() {
+        if (radiationInstalled) return;
+        var previous = RadiationSC.fieldShield;
+        RadiationSC.fieldShield = (p, incoming) -> {
+            float absorbed = previous.shield(p, incoming);
+            if (!(incoming > 0F) || p.level().isClientSide) return absorbed;
+            absorbed = Float.isFinite(absorbed) ? Math.clamp(absorbed, 0F, incoming) : 0F;
+            float remaining = incoming - absorbed;
+            if (remaining <= 0F) return absorbed;
+
+            ItemStack legs = p.getItemBySlot(EquipmentSlot.LEGS);
+            if (!(legs.getItem() instanceof ItemEnergyArmorSC a)) return absorbed;
+            if (!a.canUseChip(legs, ArmorChipKind.RAD_SHIELD)) return absorbed;
+
+            int powerMode = ItemEnergyArmorSC.getPowerMode(p.getItemBySlot(EquipmentSlot.CHEST));
+            float pct = switch (a.getSuit()) {
+                case NANO -> 0.50F;
+                case QUANTUM -> 0.75F;
+                case EXO, SINGULAR -> 1.00F;
+            };
+            if (powerMode == EnergyArmorAndPasteSC.POWER_ECO) pct = Math.max(0.25F, pct - 0.25F);
+
+            long euNeed = (long) Math.ceil(remaining * 25.0);
+            long paid = a.discharge(legs, euNeed, a.getSuit().chargeTier(), false);
+            if (paid <= 0L) return absorbed;
+            float paidRatio = Math.min(1.0F, (float) paid / Math.max(1L, euNeed));
+
+            if (p.tickCount % 20 == 0) {
+                drainGasWithCryo(legs, a, "heavy_water", 1, p.tickCount);
+                drainHelium(legs, a, 1, p.tickCount);
+            }
+            return absorbed + remaining * pct * paidRatio;
+        };
+        radiationInstalled = true;
+    }
+
+    // ---- Cryo-adjusted gas & mandatory helium helpers ----
+
+    private static final java.util.concurrent.atomic.AtomicInteger CRYO_STEP =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    private static boolean cryoShouldSkip(ItemStack s, long tick) {
+        if (!ItemEnergyArmorSC.hasChip(s, ArmorChipKind.CRYO_LOOP)) return false;
+        // -35% consumption -> skip exactly 7 out of every 20 drain calls (independent of tick % 20!)
+        return Math.floorMod(CRYO_STEP.incrementAndGet(), 20) < 7;
+    }
+
+    public static void drainGasWithCryo(ItemStack s, ItemEnergyArmorSC a, String gas, int mb, long tick) {
+        if (mb <= 0 || cryoShouldSkip(s, tick)) return;
+        a.drainGas(s, gas, mb, false);
+    }
+
+    public static void drainHelium(ItemStack s, ItemEnergyArmorSC a, int mb, long tick) {
+        if (mb <= 0 || cryoShouldSkip(s, tick)) return;
+        a.drainGas(s, "liquid_helium", mb, false);
+    }
+
+    private static void refundRecuperator(ItemStack s, ItemEnergyArmorSC a, long spentCombatEu) {
+        if (spentCombatEu <= 0L || !ItemEnergyArmorSC.hasChip(s, ArmorChipKind.RECUPERATOR)) return;
+        long refund = spentCombatEu / 5L; // 20% refund only on external combat damage / active skills
+        if (refund > 0L) a.chargeInternal(s, refund);
+    }
+
+    // ---- Active skill: Dash / Phase Dash (invoked via ArmorActionPayload on [R]) ----
+
+    public static boolean triggerDash(ServerPlayer player) {
+        if (player == null || player.isSpectator()) return false;
+        ItemStack legs = player.getItemBySlot(EquipmentSlot.LEGS);
+        if (!(legs.getItem() instanceof ItemEnergyArmorSC a)) return false;
+        if (!a.canUseChip(legs, ArmorChipKind.DASH)) return false;
+
+        long now = player.level().getGameTime();
+        long last = LAST_DASH_TICK.getOrDefault(player.getUUID(), -100L);
+        int cd = a.getSuit() == ArmorSuit.SINGULAR ? 16 : 24;
+        if (now - last < cd) return false;
+
+        long cost = ArmorChipKind.DASH.euCost();
+        if (a.getEnergy(legs) < cost) return false;
+        long paid = a.discharge(legs, cost, a.getSuit().chargeTier(), false);
+        if (paid < cost) return false;
+        refundRecuperator(legs, a, paid);
+        drainHelium(legs, a, 2, now);
+        LAST_DASH_TICK.put(player.getUUID(), now);
+
+        Vec3 look = player.getLookAngle().normalize();
+        if (a.getSuit() == ArmorSuit.SINGULAR && a.getSingularLevel(legs) >= 2) {
+            // Phase Dash: safe teleport up to 12 blocks along look vector
+            Vec3 eye = player.getEyePosition();
+            Vec3 target = eye.add(look.scale(12.0));
+            HitResult hit = player.level().clip(new ClipContext(
+                    eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            Vec3 dest = hit.getType() == HitResult.Type.MISS
+                    ? target
+                    : hit.getLocation().subtract(look.scale(0.8));
+            player.teleportTo(dest.x, Math.max(player.level().getMinBuildHeight() + 2, dest.y), dest.z);
+            player.fallDistance = 0F;
+        } else {
+            // Kinetic Dash impulse
+            Vec3 boost = new Vec3(look.x * 1.9, Math.max(0.25, look.y * 0.9 + 0.15), look.z * 1.9);
+            player.setDeltaMovement(boost);
+            player.hurtMarked = true;
+        }
+        player.level().playSound(null, player.blockPosition(), SoundEvents.ENDERMAN_TELEPORT,
+                SoundSource.PLAYERS, 0.7F, 1.35F);
+        return true;
+    }
+
+    // ---- Incoming Damage: Physical shell always stays; EU barrier + protective chips require EU + He ----
+
+    @SubscribeEvent
+    public static void onDamage(LivingIncomingDamageEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (entity.level().isClientSide) return;
+        float damage = event.getAmount();
+        if (!(damage > 0F) || !Float.isFinite(damage)) return;
+
+        var src = event.getSource();
+        long gameTick = entity.level().getGameTime();
+
+        // 1. Void Rescue (Boots chip) — intercepts fellOutOfWorld before bypassesInvulnerability return!
+        if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            if (entity instanceof ServerPlayer sp && sp.getY() < sp.level().getMinBuildHeight() - 8) {
+                ItemStack boots = sp.getItemBySlot(EquipmentSlot.FEET);
+                if (boots.getItem() instanceof ItemEnergyArmorSC ba && ba.canUseChip(boots, ArmorChipKind.VOID_RESCUE)) {
+                    long cost = ArmorChipKind.VOID_RESCUE.euCost();
+                    if (ba.getEnergy(boots) >= cost && ba.drainGas(boots, "singular_matter", 10, false) > 0) {
+                        ba.discharge(boots, cost, ba.getSuit().chargeTier(), false);
+                        drainHelium(boots, ba, 5, gameTick);
+                        Vec3 safe = LAST_SAFE_POS.get(sp.getUUID());
+                        if (safe == null) {
+                            BlockPos spawn = sp.serverLevel().getSharedSpawnPos();
+                            safe = Vec3.atBottomCenterOf(spawn.above());
+                        }
+                        sp.teleportTo(safe.x, safe.y + 1.0, safe.z);
+                        sp.setDeltaMovement(Vec3.ZERO);
+                        sp.fallDistance = 0F;
+                        event.setCanceled(true);
+                        sp.level().playSound(null, sp.blockPosition(), SoundEvents.CHORUS_FRUIT_TELEPORT,
+                                SoundSource.PLAYERS, 1.0F, 1.2F);
+                    }
+                }
+            }
+            return;
+        }
+
+        ItemStack chest = entity.getItemBySlot(EquipmentSlot.CHEST);
+        ItemEnergyArmorSC chestItem = chest.getItem() instanceof ItemEnergyArmorSC c ? c : null;
+
+        // 2. Fall Damping (Boots)
+        if (src.is(DamageTypeTags.IS_FALL)) {
+            ItemStack boots = entity.getItemBySlot(EquipmentSlot.FEET);
+            if (boots.getItem() instanceof ItemEnergyArmorSC ba && ba.canUseChip(boots, ArmorChipKind.FALL_DAMPING)) {
+                long cost = (long) Math.ceil(damage * ArmorChipKind.FALL_DAMPING.euCost());
+                long paid = ba.discharge(boots, cost, ba.getSuit().chargeTier(), false);
+                if (paid >= cost) {
+                    refundRecuperator(boots, ba, paid);
+                    drainHelium(boots, ba, 1, gameTick);
+                    event.setCanceled(true);
+                    return;
+                }
+            }
+        }
+
+        // 3. Fire & Lava Barrier (Chestplate + Argon)
+        if (src.is(DamageTypeTags.IS_FIRE) && chestItem != null && chestItem.canUseChip(chest, ArmorChipKind.FIRE_BARRIER)) {
+            long cost = 40L;
+            long paid = chestItem.discharge(chest, cost, chestItem.getSuit().chargeTier(), false);
+            if (paid >= cost) {
+                drainGasWithCryo(chest, chestItem, "argon", 1, gameTick);
+                drainHelium(chest, chestItem, 1, gameTick);
+                entity.clearFire();
+                event.setCanceled(true);
+                return;
+            }
+        }
+
+        // 4. Explosion Shield (Chestplate)
+        if (src.is(DamageTypeTags.IS_EXPLOSION) && chestItem != null && chestItem.canUseChip(chest, ArmorChipKind.EXPLOSION_SHIELD)) {
+            long cost = ArmorChipKind.EXPLOSION_SHIELD.euCost();
+            long paid = chestItem.discharge(chest, cost, chestItem.getSuit().chargeTier(), false);
+            if (paid >= cost) {
+                refundRecuperator(chest, chestItem, paid);
+                drainHelium(chest, chestItem, 2, gameTick);
+                event.setCanceled(true);
+                return;
+            }
+        }
+
+        // 5. Anti-Magic & Event Horizon (Chestplate + Singular Matter)
+        if (chestItem != null && chestItem.canUseChip(chest, ArmorChipKind.ANTIMAGIC_HORIZON)) {
+            if (FieldGeneratorBlockEntity.isMagicDamage(src)) {
+                long cost = (long) Math.ceil(damage * 250.0);
+                if (chestItem.getEnergy(chest) >= cost && chestItem.getGasMb(chest, "singular_matter") >= 2) {
+                    long paid = chestItem.discharge(chest, cost, chestItem.getSuit().chargeTier(), false);
+                    if (paid >= cost) {
+                        drainGasWithCryo(chest, chestItem, "singular_matter", 2, gameTick);
+                        drainHelium(chest, chestItem, 2, gameTick);
+                        // Event Horizon: recover 30% of actually spent EU (never net-positive!)
+                        chestItem.chargeInternal(chest, paid * 30L / 100L);
+                        event.setCanceled(true);
+                        return;
+                    }
+                }
+            }
+        }
+
+        // 6. Projectile Shield (Chestplate — reflects arrows/fireballs)
+        if (src.is(DamageTypeTags.IS_PROJECTILE) && chestItem != null && chestItem.canUseChip(chest, ArmorChipKind.PROJECTILE_SHIELD)) {
+            long cost = ArmorChipKind.PROJECTILE_SHIELD.euCost();
+            long paid = chestItem.discharge(chest, cost, chestItem.getSuit().chargeTier(), false);
+            if (paid >= cost) {
+                refundRecuperator(chest, chestItem, paid);
+                drainHelium(chest, chestItem, 1, gameTick);
+                Entity direct = src.getDirectEntity();
+                if (direct instanceof Projectile proj) {
+                    proj.setDeltaMovement(proj.getDeltaMovement().scale(-1.15));
+                    proj.hurtMarked = true;
+                }
+                event.setCanceled(true);
+                return;
+            }
+        }
+
+        // 7. Standard EU Energy Barrier across all pieces that have BOTH EU > 0 AND Liquid Helium > 0!
+        // Pieces with 0 EU or 0 He still give vanilla ArmorMaterial physical protection automatically.
+        float absorbed = 0F;
+        for (ItemStack s : entity.getArmorSlots()) {
+            if (!(s.getItem() instanceof ItemEnergyArmorSC a)) continue;
+            if (!a.canOperate(s)) continue;
+            float share = damage * 0.25F * switch (a.getSuit()) {
+                case NANO -> 0.85F;
+                case QUANTUM -> 0.95F;
+                case EXO -> 0.99F;
+                case SINGULAR -> 1.00F;
+            };
+            double costPerHp = a.getSuit().euPerDamage()
+                    * (ItemEnergyArmorSC.hasChip(s, ArmorChipKind.DEFENSE) ? 0.75 : 1.0);
+            long want = (long) Math.ceil(share * costPerHp);
+            long paid = a.discharge(s, want, a.getSuit().chargeTier(), false);
+            if (paid > 0L) {
+                float blocked = Math.min(share, (float) (paid / costPerHp));
+                absorbed += blocked;
+                refundRecuperator(s, a, paid);
+                if (blocked >= 0.5F) {
+                    drainHelium(s, a, 1, gameTick);
+                }
+            }
+        }
+        if (absorbed > 0F) {
+            float left = Math.max(0F, damage - absorbed);
+            if (left <= 0.001F) event.setCanceled(true);
+            else event.setAmount(left);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onKnockback(LivingKnockBackEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (entity.level().isClientSide) return;
+        ItemStack legs = entity.getItemBySlot(EquipmentSlot.LEGS);
+        if (legs.getItem() instanceof ItemEnergyArmorSC a && a.canUseChip(legs, ArmorChipKind.GRAV_ANCHOR)) {
+            long paid = a.discharge(legs, ArmorChipKind.GRAV_ANCHOR.euCost(), a.getSuit().chargeTier(), false);
+            if (paid > 0L) {
+                drainGasWithCryo(legs, a, "heavy_water", 1, entity.level().getGameTime());
+                event.setCanceled(true);
+            }
+        }
+    }
+
+    // ---- Main Player Tick ----
+
+    @SubscribeEvent
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        Player p = event.getEntity();
+        if (p.level().isClientSide) return;
+        long tick = p.level().getGameTime();
+        boolean everySec = (tick % 20L) == 0L;
+
+        // 1. Migrate & tick EMP jam counters on all worn armor
+        for (ItemStack s : p.getArmorSlots()) {
+            if (!(s.getItem() instanceof ItemEnergyArmorSC)) continue;
+            ItemEnergyArmorSC.ensureMigrated(s);
+            int jam = ItemEnergyArmorSC.getJamTicks(s);
+            if (jam > 0) ItemEnergyArmorSC.setJamTicks(s, jam - 1);
+        }
+
+        // Track safe ground position for Void Rescue & fall distance for Grav Strike
+        if (p.onGround() && p.getY() > p.level().getMinBuildHeight() + 4) {
+            LAST_SAFE_POS.put(p.getUUID(), p.position());
+        }
+
+        ItemStack head = p.getItemBySlot(EquipmentSlot.HEAD);
+        ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
+        ItemStack legs = p.getItemBySlot(EquipmentSlot.LEGS);
+        ItemStack feet = p.getItemBySlot(EquipmentSlot.FEET);
+
+        ItemEnergyArmorSC headItem = head.getItem() instanceof ItemEnergyArmorSC a ? a : null;
+        ItemEnergyArmorSC chestItem = chest.getItem() instanceof ItemEnergyArmorSC a ? a : null;
+        ItemEnergyArmorSC legsItem = legs.getItem() instanceof ItemEnergyArmorSC a ? a : null;
+        ItemEnergyArmorSC feetItem = feet.getItem() instanceof ItemEnergyArmorSC a ? a : null;
+
+        // 2. Chestplate Energy Core (Deuterium Micro-Reactor) — can start at 0 EU!
+        if (chestItem != null && chestItem.canCoreOperate(chest)) {
+            tickChestplateCore(p, chest, chestItem, tick);
+        }
+
+        // 3. Chestplate internal power distribution to held/hotbar energy tools
+        if (chestItem != null && chestItem.canOperate(chest)) {
+            long budget = chestItem.getSuit().chargeTier().getVoltage()
+                    * (ItemEnergyArmorSC.hasChip(chest, ArmorChipKind.POWER) ? 2L : 1L);
+            for (int i = -2; i < 9 && budget > 0; i++) {
+                if (i == p.getInventory().selected) continue;
+                ItemStack target = i == -2 ? p.getMainHandItem()
+                        : i == -1 ? p.getOffhandItem()
+                        : p.getInventory().getItem(i);
+                if (target == chest || !(target.getItem() instanceof IEnergyItemSC item)) continue;
+                long offered = Math.min(budget, chestItem.getEnergy(chest));
+                if (offered <= 0) break;
+                long accepted = item.charge(target, offered, chestItem.getSuit().chargeTier(), false);
+                budget -= chestItem.discharge(chest, accepted, chestItem.getSuit().chargeTier(), false);
+            }
+        }
+
+        // 4. HELMET chips
+        if (headItem != null) {
+            tickHelmet(p, head, headItem, tick, everySec);
+        }
+
+        // 5. CHESTPLATE chips (Flight, Grav Flight, Utility Magnet/Autofeed, Regeneration, Fire)
+        boolean allowFlight = false;
+        if (chestItem != null) {
+            allowFlight = tickChestplate(p, chest, chestItem, tick, everySec);
+        }
+        syncAttribute(p, NeoForgeMod.CREATIVE_FLIGHT, MOD_FLIGHT, allowFlight, 1.0, AttributeModifier.Operation.ADD_VALUE);
+
+        // 6. LEGGINGS chips (Mobility speed + step, Stabilizer)
+        boolean allowSpeed = false;
+        boolean allowStep = false;
+        if (legsItem != null) {
+            boolean mob = legsItem.canUseChip(legs, ArmorChipKind.MOBILITY);
+            if (mob) {
+                allowSpeed = true;
+                allowStep = true;
+                if (everySec && p.isSprinting()) {
+                    legsItem.discharge(legs, ArmorChipKind.MOBILITY.euCost(), legsItem.getSuit().chargeTier(), false);
+                    drainHelium(legs, legsItem, 1, tick);
+                }
+            }
+            if (legsItem.canUseChip(legs, ArmorChipKind.STABILIZER)) {
+                if (p.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)) {
+                    p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+                    if (everySec) drainGasWithCryo(legs, legsItem, "argon", 1, tick);
+                }
+            }
+        }
+        double speedBonus = legsItem != null ? switch (legsItem.getSuit()) {
+            case NANO -> 0.18;
+            case QUANTUM -> 0.30;
+            case EXO -> 0.42;
+            case SINGULAR -> 0.55;
+        } : 0.0;
+        syncAttribute(p, Attributes.MOVEMENT_SPEED, MOD_SPEED, allowSpeed, speedBonus, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        syncAttribute(p, Attributes.STEP_HEIGHT, MOD_STEP, allowStep, 0.6, AttributeModifier.Operation.ADD_VALUE);
+
+        // 7. BOOTS chips (Fall Damping, Jump Boost, Water Walk, Grav Strike, Void Rescue slow-fall)
+        if (feetItem != null) {
+            tickBoots(p, feet, feetItem, tick, everySec);
+        } else {
+            FALL_TRACK.remove(p.getUUID());
+        }
+    }
+
+    private static void tickChestplateCore(Player p, ItemStack chest, ItemEnergyArmorSC chestItem, long tick) {
+        ArmorCoreKind core = ItemEnergyArmorSC.getCore(chest);
+        if (core == null) return;
+        int mode = ItemEnergyArmorSC.getCoreMode(chest);
+
+        // Check if AUTO mode actually needs energy (< 95% on any armor piece or held energy item)
+        if (mode == EnergyArmorAndPasteSC.CORE_AUTO) {
+            boolean needCharge = false;
+            for (ItemStack s : p.getArmorSlots()) {
+                if (s.getItem() instanceof ItemEnergyArmorSC a && a.getEnergy(s) * 100L < a.getMaxEnergy(s) * 95L) {
+                    needCharge = true;
+                    break;
+                }
+            }
+            if (!needCharge) {
+                ItemStack main = p.getMainHandItem();
+                if (main.getItem() instanceof IEnergyItemSC tool && tool.getEnergy(main) * 100L < tool.getMaxEnergy(main) * 95L) {
+                    needCharge = true;
+                }
+            }
+            if (!needCharge) return;
+        }
+
+        // Consume Deuterium + cooling He periodically
+        if (tick % core.deuteriumIntervalTicks() == 0L) {
+            if (chestItem.drainGas(chest, "deuterium", 1, false) <= 0) return;
+            drainHelium(chest, chestItem, 1, tick);
+        }
+
+        long remaining = core.euPerTick();
+        // Distribute evenly across all worn armor pieces needing charge so all 4 pieces charge in parallel!
+        int needCount = 0;
+        for (ItemStack s : p.getArmorSlots()) {
+            if (s.getItem() instanceof ItemEnergyArmorSC a && a.getEnergy(s) < a.getMaxEnergy(s)) needCount++;
+        }
+        if (needCount > 0) {
+            long share = Math.max(1L, remaining / needCount);
+            for (ItemStack s : p.getArmorSlots()) {
+                if (remaining <= 0L) break;
+                if (s.getItem() instanceof ItemEnergyArmorSC a && a.getEnergy(s) < a.getMaxEnergy(s)) {
+                    remaining -= a.chargeInternal(s, Math.min(share, remaining));
+                }
+            }
+            for (ItemStack s : p.getArmorSlots()) {
+                if (remaining <= 0L) break;
+                if (s.getItem() instanceof ItemEnergyArmorSC a && a.getEnergy(s) < a.getMaxEnergy(s)) {
+                    remaining -= a.chargeInternal(s, remaining);
+                }
+            }
+        }
+        // Remainder charges held tool
+        if (remaining > 0L) {
+            ItemStack main = p.getMainHandItem();
+            if (main.getItem() instanceof IEnergyItemSC tool) {
+                tool.charge(main, remaining, chestItem.getSuit().chargeTier(), false);
+            }
+        }
+    }
+
+    private static void tickHelmet(Player p, ItemStack head, ItemEnergyArmorSC a, long tick, boolean everySec) {
+        // Night Vision (SENSOR + Krypton)
+        if (a.canUseChip(head, ArmorChipKind.SENSOR)) {
+            if (everySec) {
+                p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 240, 0, true, false, false));
+                a.discharge(head, ArmorChipKind.SENSOR.euCost(), a.getSuit().chargeTier(), false);
+                drainGasWithCryo(head, a, "krypton", 1, tick);
+                drainHelium(head, a, 1, tick);
+            }
+        }
+        // Oxygen / Space (OXYGEN_REGEN + Oxygen)
+        if (a.canUseChip(head, ArmorChipKind.OXYGEN_REGEN)) {
+            if (p.isUnderWater() && p.getAirSupply() < p.getMaxAirSupply()) {
+                p.setAirSupply(p.getMaxAirSupply());
+                if (everySec) {
+                    a.discharge(head, ArmorChipKind.OXYGEN_REGEN.euCost(), a.getSuit().chargeTier(), false);
+                    drainGasWithCryo(head, a, "oxygen", 1, tick);
+                    drainHelium(head, a, 1, tick);
+                }
+            }
+        }
+        // Cleanse debuffs
+        if (everySec && a.canUseChip(head, ArmorChipKind.CLEANSE)) {
+            var bad = List.of(MobEffects.POISON, MobEffects.WITHER, MobEffects.HUNGER,
+                    MobEffects.BLINDNESS, MobEffects.CONFUSION);
+            for (var eff : bad) {
+                if (p.hasEffect(eff) && a.getEnergy(head) >= ArmorChipKind.CLEANSE.euCost()) {
+                    a.discharge(head, ArmorChipKind.CLEANSE.euCost(), a.getSuit().chargeTier(), false);
+                    p.removeEffect(eff);
+                    drainHelium(head, a, 1, tick);
+                }
+            }
+        }
+        // Searchlight (Krypton + BlockLightSC)
+        boolean lightOn = a.canUseChip(head, ArmorChipKind.SEARCHLIGHT);
+        if (everySec && p.level() instanceof ServerLevel sl) {
+            CustomData.update(DataComponents.CUSTOM_DATA, head, t -> t.putBoolean("scSearchlight", lightOn));
+            if (lightOn) {
+                Vec3 eye = p.getEyePosition();
+                Vec3 end = eye.add(p.getLookAngle().scale(12.0));
+                HitResult hit = sl.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+                BlockPos target = BlockPos.containing(hit.getLocation().subtract(p.getLookAngle().scale(0.5)));
+                BlockLightSC.placeSearchlight(sl, target);
+                a.discharge(head, ArmorChipKind.SEARCHLIGHT.euCost(), a.getSuit().chargeTier(), false);
+                drainGasWithCryo(head, a, "krypton", 1, tick);
+            }
+        }
+        // Ore/Threat Scanner (Krypton — glows nearby hostiles)
+        if (everySec && tick % 40L == 0L && a.canUseChip(head, ArmorChipKind.ORE_SCANNER)) {
+            List<LivingEntity> threats = p.level().getEntitiesOfClass(LivingEntity.class,
+                    p.getBoundingBox().inflate(24.0), e -> e instanceof Enemy && e.isAlive());
+            if (!threats.isEmpty()) {
+                for (LivingEntity e : threats) {
+                    e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 55, 0, true, false, false));
+                }
+                a.discharge(head, ArmorChipKind.ORE_SCANNER.euCost(), a.getSuit().chargeTier(), false);
+                drainGasWithCryo(head, a, "krypton", 1, tick);
+            }
+        }
+        // Solar Charge (open sky charges whole suit)
+        if (everySec && a.canUseChip(head, ArmorChipKind.SOLAR) && p.level().canSeeSky(p.blockPosition().above())) {
+            long gain = p.level().isDay() ? 2560L : 1280L;
+            for (ItemStack piece : p.getArmorSlots()) {
+                if (gain <= 0L) break;
+                if (piece.getItem() instanceof ItemEnergyArmorSC pa) {
+                    gain -= pa.chargeInternal(piece, gain);
+                }
+            }
+        }
+    }
+
+    private static boolean tickChestplate(Player p, ItemStack chest, ItemEnergyArmorSC a, long tick, boolean everySec) {
+        boolean allowFlight = false;
+        // Grav Flight (Singular, He) takes priority over standard Flight (H2)
+        if (a.canUseChip(chest, ArmorChipKind.GRAV_FLIGHT)) {
+            allowFlight = true;
+            if (p.getAbilities().flying) {
+                a.discharge(chest, 16L, a.getSuit().chargeTier(), false);
+                if (everySec) drainHelium(chest, a, 2, tick);
+            }
+        } else if (a.canUseChip(chest, ArmorChipKind.FLIGHT)) {
+            allowFlight = true;
+            if (p.getAbilities().flying) {
+                a.discharge(chest, 8L, a.getSuit().chargeTier(), false);
+                if (everySec) {
+                    drainGasWithCryo(chest, a, "hydrogen", 1, tick);
+                    drainHelium(chest, a, 1, tick);
+                }
+            }
+        }
+
+        // Utility: Magnet (8 blocks) + Auto-Feed
+        if (a.canUseChip(chest, ArmorChipKind.UTILITY)) {
+            if (tick % 4L == 0L) {
+                AABB box = p.getBoundingBox().inflate(8.0);
+                boolean pulled = false;
+                for (ItemEntity it : p.level().getEntitiesOfClass(ItemEntity.class, box, e -> !e.hasPickUpDelay() && e.isAlive())) {
+                    Vec3 dir = p.position().add(0, 0.7, 0).subtract(it.position());
+                    if (dir.lengthSqr() > 0.25) {
+                        it.setDeltaMovement(dir.normalize().scale(0.45));
+                        pulled = true;
+                    }
+                }
+                for (ExperienceOrb xp : p.level().getEntitiesOfClass(ExperienceOrb.class, box)) {
+                    Vec3 dir = p.position().add(0, 0.7, 0).subtract(xp.position());
+                    if (dir.lengthSqr() > 0.25) {
+                        xp.setDeltaMovement(dir.normalize().scale(0.5));
+                        pulled = true;
+                    }
+                }
+                if (pulled && everySec) {
+                    a.discharge(chest, ArmorChipKind.UTILITY.euCost(), a.getSuit().chargeTier(), false);
+                }
+            }
+            if (everySec && p.getFoodData().getFoodLevel() < 18 && a.getEnergy(chest) >= 1500L) {
+                a.discharge(chest, 1500L, a.getSuit().chargeTier(), false);
+                p.getFoodData().eat(2, 0.6F);
+                drainHelium(chest, a, 1, tick);
+            }
+        }
+
+        // Combat Regeneration
+        if (everySec && a.canUseChip(chest, ArmorChipKind.REGENERATION) && p.getHealth() < p.getMaxHealth()) {
+            long cost = ArmorChipKind.REGENERATION.euCost();
+            if (a.getEnergy(chest) >= cost) {
+                a.discharge(chest, cost, a.getSuit().chargeTier(), false);
+                float heal = switch (a.getSuit()) {
+                    case NANO -> 0.5F;
+                    case QUANTUM -> 1.0F;
+                    case EXO -> 2.0F;
+                    case SINGULAR -> 3.0F;
+                };
+                p.heal(heal);
+                drainHelium(chest, a, 1, tick);
+            }
+        }
+        return allowFlight;
+    }
+
+    private static void tickBoots(Player p, ItemStack feet, ItemEnergyArmorSC a, long tick, boolean everySec) {
+        // Track fall for Grav Strike
+        if (!p.onGround() && p.fallDistance > 3.5F) {
+            FALL_TRACK.put(p.getUUID(), p.fallDistance);
+        } else if (p.onGround()) {
+            Float peakFall = FALL_TRACK.remove(p.getUUID());
+            if (peakFall != null && peakFall > 4.0F && a.canUseChip(feet, ArmorChipKind.GRAV_STRIKE)) {
+                long cost = ArmorChipKind.GRAV_STRIKE.euCost();
+                if (a.discharge(feet, cost, a.getSuit().chargeTier(), false) >= cost) {
+                    float aoeDmg = Math.min(24.0F, peakFall * 1.5F);
+                    for (LivingEntity mob : p.level().getEntitiesOfClass(LivingEntity.class,
+                            p.getBoundingBox().inflate(5.0), e -> e != p && e instanceof Enemy && e.isAlive())) {
+                        mob.hurt(p.damageSources().playerAttack(p), aoeDmg);
+                        Vec3 push = mob.position().subtract(p.position()).normalize().scale(0.9);
+                        mob.push(push.x, 0.35, push.z);
+                    }
+                    p.level().playSound(null, p.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
+                            SoundSource.PLAYERS, 0.5F, 1.4F);
+                    drainHelium(feet, a, 2, tick);
+                }
+            }
+        }
+
+        // Jump Boost
+        if (everySec && a.canUseChip(feet, ArmorChipKind.JUMP_BOOST)) {
+            int amp = a.getSuit().isExoClass() ? 2 : 1;
+            p.addEffect(new MobEffectInstance(MobEffects.JUMP, 35, amp, true, false, false));
+            a.discharge(feet, ArmorChipKind.JUMP_BOOST.euCost(), a.getSuit().chargeTier(), false);
+            drainHelium(feet, a, 1, tick);
+        }
+
+        // Water & Lava Walk
+        if (a.canUseChip(feet, ArmorChipKind.WATER_WALK) && !p.isShiftKeyDown()) {
+            BlockPos below = BlockPos.containing(p.getX(), p.getY() - 0.15, p.getZ());
+            FluidState fs = p.level().getFluidState(below);
+            if ((fs.is(FluidTags.WATER) || fs.is(FluidTags.LAVA)) && p.getDeltaMovement().y < 0.0) {
+                p.setDeltaMovement(p.getDeltaMovement().x, 0.02, p.getDeltaMovement().z);
+                p.setOnGround(true);
+                p.fallDistance = 0F;
+                if (everySec) {
+                    a.discharge(feet, ArmorChipKind.WATER_WALK.euCost(), a.getSuit().chargeTier(), false);
+                    drainHelium(feet, a, 1, tick);
+                }
+            }
+        }
+
+        // Void Rescue passive antigrav slow fall (when not sneaking)
+        if (a.canUseChip(feet, ArmorChipKind.VOID_RESCUE) && !p.onGround() && !p.isShiftKeyDown()
+                && !p.getAbilities().flying && p.getDeltaMovement().y < -0.25) {
+            p.setDeltaMovement(p.getDeltaMovement().x, -0.22, p.getDeltaMovement().z);
+            p.fallDistance = 0F;
+        }
+    }
+
+    private static void syncAttribute(Player p, net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attr,
+                                      ResourceLocation id, boolean active, double amount,
+                                      AttributeModifier.Operation op) {
+        var inst = p.getAttribute(attr);
+        if (inst == null) return;
+        var existing = inst.getModifier(id);
+        if (active) {
+            if (existing == null || Math.abs(existing.amount() - amount) > 1e-4) {
+                if (existing != null) inst.removeModifier(id);
+                inst.addTransientModifier(new AttributeModifier(id, amount, op));
+            }
+        } else if (existing != null) {
+            inst.removeModifier(id);
+        }
+    }
+}

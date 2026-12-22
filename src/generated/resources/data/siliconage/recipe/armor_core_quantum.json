@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "PBP",
+    "CFC",
+    "PBP"
+  ],
+  "key": {
+    "P": {
+      "item": "siliconage:silicon_material_processor"
+    },
+    "B": {
+      "item": "siliconage:battery_hv"
+    },
+    "C": {
+      "item": "siliconage:tantalum_capacitor"
+    },
+    "F": {
+      "item": "siliconage:power_core_frame"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:armor_core_quantum"
+  }
+}

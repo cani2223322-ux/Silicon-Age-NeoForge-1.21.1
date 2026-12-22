@@ -12,6 +12,7 @@ import com.sc.client.gui.MachineScreen;
 import com.sc.client.gui.SolidFuelGeneratorScreen;
 import com.sc.client.gui.TransformerScreen;
 import com.sc.client.gui.WirelessScreen;
+import com.sc.client.render.ArmorModelAndRendererSC;
 import com.sc.client.render.ConduitBundleRendererSC;
 import com.sc.client.render.FactoryCtmModelSC;
 import com.sc.client.render.FactoryStructureRendererSC;
@@ -50,6 +51,7 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 
 @EventBusSubscriber(modid = SiliconAgeMod.MODID, value = Dist.CLIENT)
 public final class SCClientEvents {
@@ -197,6 +199,21 @@ public final class SCClientEvents {
     }
 
     @SubscribeEvent
+    public static void registerLayerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
+        ArmorModelAndRendererSC.onRegisterLayerDefinitions(event);
+    }
+
+    @SubscribeEvent
+    public static void registerClientExtensions(RegisterClientExtensionsEvent event) {
+        ArmorModelAndRendererSC.onRegisterClientExtensions(event);
+    }
+
+    @SubscribeEvent
+    public static void addEntityLayers(EntityRenderersEvent.AddLayers event) {
+        ArmorModelAndRendererSC.onAddLayers(event);
+    }
+
+    @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         ClientMultiblockRegistrySC.installHooks();
         event.enqueueWork(() -> {
@@ -233,6 +250,19 @@ public final class SCClientEvents {
                         (stack, level, entity, seed) ->
                                 com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isActive(stack) ? 1.0F : 0.0F
                 );
+            }
+
+            ResourceLocation singularSchemeProp = SiliconAgeMod.id("singular_scheme");
+            var singMap = com.sc.init.SCContent7.ARMOR_PIECES.get(com.sc.equipment.ArmorSuit.SINGULAR);
+            if (singMap != null) {
+                for (var holder : singMap.values()) {
+                    ItemProperties.register(
+                            holder.get(),
+                            singularSchemeProp,
+                            (stack, level, entity, seed) ->
+                                    com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.getScheme(stack).ordinal()
+                    );
+                }
             }
 
             ItemProperties.register(
