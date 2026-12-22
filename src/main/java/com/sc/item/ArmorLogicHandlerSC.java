@@ -505,13 +505,18 @@ public final class ArmorLogicHandlerSC {
     }
 
     private static void tickHelmet(Player p, ItemStack head, ItemEnergyArmorSC a, long tick, boolean everySec) {
-        // Night Vision (SENSOR + Krypton)
+        // Night Vision (SENSOR + Krypton) — instant off when disabled or out of Kr/He/EU!
         if (a.canUseChip(head, ArmorChipKind.SENSOR)) {
             if (everySec) {
                 p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 240, 0, true, false, false));
                 a.discharge(head, ArmorChipKind.SENSOR.euCost(), a.getSuit().chargeTier(), false);
                 drainGasWithCryo(head, a, "krypton", 1, tick);
                 drainHelium(head, a, 1, tick);
+            }
+        } else if (ItemEnergyArmorSC.hasChip(head, ArmorChipKind.SENSOR)) {
+            MobEffectInstance nv = p.getEffect(MobEffects.NIGHT_VISION);
+            if (nv != null && nv.getDuration() <= 260 && nv.isAmbient()) {
+                p.removeEffect(MobEffects.NIGHT_VISION);
             }
         }
         // Oxygen / Space (OXYGEN_REGEN + Oxygen)

@@ -1,5 +1,6 @@
 package com.sc.client.gui;
 
+import com.sc.client.ArmorKeyBindsSC;
 import com.sc.equipment.ArmorChipKind;
 import com.sc.equipment.ArmorCoreKind;
 import com.sc.equipment.ArmorSuit;
@@ -48,6 +49,7 @@ public final class ArmorControlScreenSC extends Screen {
 
     private int activeTab = 1; // Chestplate by default
     private int leftPos, topPos;
+    private String listeningBindId = null;
 
     public ArmorControlScreenSC() {
         super(Component.literal("Консоль управления броней"));
@@ -261,37 +263,106 @@ public final class ArmorControlScreenSC extends Screen {
                 String sub = c.requiredGas() != null
                         ? (c.gasShortBadge() + ": " + a.getGasMb(piece, c.requiredGas()) + " mB")
                         : (c.euCost() > 0 ? (c.euCost() + " EU") : "Пассивный");
-                TextFitSC.draw(g, font, sub, x + cx + 22, y + cy + 17, 108, DIM);
+                TextFitSC.draw(g, font, sub, x + cx + 22, y + cy + 17, 62, DIM);
+
+                // Per-function keybind button on bottom-right of every toggleable chip card (1.7.10 canon!)
+                if (c.toggleable()) {
+                    String bindId = ArmorKeyBindsSC.keyForChip(c);
+                    boolean listening = bindId.equals(listeningBindId);
+                    int bx = cx + cw - 48, by = cy + 16, bw = 45, bh = 11;
+                    boolean bHot = GuiBigSC.isOver(bx, by, bw, bh, mx, my);
+                    int[] curBind = ArmorKeyBindsSC.get(bindId);
+                    boolean conflict = !listening && curBind != null && !ArmorKeyBindsSC.conflicts(bindId).isEmpty();
+                    String bTxt = listening ? "..." : ("Кл:" + ArmorKeyBindsSC.describe(curBind));
+                    int bBorder = listening ? AMBER : conflict ? RED : bHot ? CYAN : 0xFF355C70;
+                    int bBg = listening ? 0xFF3D2A0C : bHot ? 0xFF173D50 : 0xFF0A1822;
+                    int bFg = listening ? AMBER : conflict ? RED : curBind != null ? CYAN : DIM;
+                    g.fill(x + bx, y + by, x + bx + bw, y + by + bh, bBorder);
+                    g.fill(x + bx + 1, y + by + 1, x + bx + bw - 1, y + by + bh - 1, bBg);
+                    TextFitSC.drawCentered(g, font, bTxt, x + bx + bw / 2, y + by + 2, bw - 2, bFg);
+                }
             }
         }
 
         // Bottom Status Footer
         boolean heOk = a.getGasMb(piece, "liquid_helium") > 0;
         boolean jam = ItemEnergyArmorSC.isJammed(piece);
-        String foot = jam
+        String foot = listeningBindId != null
+                ? "Нажмите клавишу (+Ctrl/Shift/Alt) или кнопку мыши | Esc/Backspace - сброс"
+                : jam
                 ? "ЭМИ-ПОДАВЛЕНИЕ ПЭ-1! Системы временно отключены"
                 : heOk
-                ? "Охлаждение He: норма | Клик по карточке переключает чип | [R] Рывок"
+                ? "ЛКМ - ВКЛ/ВЫКЛ | Кнопка [Кл:] - бинд (ПКМ - сброс)"
                 : "НЕТ ЖИДКОГО ГЕЛИЯ (He)! Работает только физическая оболочка";
-        TextFitSC.draw(g, font, foot, x + 136, y + 234, 272, jam || !heOk ? RED : GREEN);
+        TextFitSC.draw(g, font, foot, x + 136, y + 234, 272, listeningBindId != null ? AMBER : (jam || !heOk ? RED : GREEN));
+    }
+
+    private static String gasRuName(String gas) {
+        return switch (gas) {
+            case "liquid_helium" -> "Жидкий гелий (He)";
+            case "deuterium" -> "Дейтерий (D2)";
+            case "oxygen" -> "Кислород (O2)";
+            case "hydrogen" -> "Водород (H2)";
+            case "argon" -> "Аргон (Ar)";
+            case "krypton" -> "Криптон (Kr)";
+            case "heavy_water" -> "Тяжёлая вода (D2O)";
+            case "singular_matter" -> "Синг. материя (СМ)";
+            default -> gas;
+        };
+    }
+
+    private static int gasMutedBarColor(String gas) {
+        return switch (gas) {
+            case "liquid_helium" -> 0xFF287C94;
+            case "deuterium" -> 0xFF9C6622;
+            case "oxygen" -> 0xFF2F6996;
+            case "hydrogen" -> 0xFF2B5B99;
+            case "argon" -> 0xFF4F4296;
+            case "krypton" -> 0xFF287A54;
+            case "heavy_water" -> 0xFF267370;
+            case "singular_matter" -> 0xFF7A3594;
+            default -> 0xFF2A6C82;
+        };
+    }
+
+    private static int gasAccentColor(String gas) {
+        return switch (gas) {
+            case "liquid_helium" -> 0xFF66D6EB;
+            case "deuterium" -> 0xFFF2AF52;
+            case "oxygen" -> 0xFF7AC2F5;
+            case "hydrogen" -> 0xFF6BAEEB;
+            case "argon" -> 0xFF9E92F0;
+            case "krypton" -> 0xFF66DB9E;
+            case "heavy_water" -> 0xFF62CCC6;
+            case "singular_matter" -> 0xFFD47BF0;
+            default -> 0xFF66D6EB;
+        };
     }
 
     private void renderGasesTab(GuiGraphics g, Player p, int x, int y) {
-        g.drawString(font, "Газы и охлаждение по всему костюму", x + 136, y + 50, CYAN, false);
-        int rowY = 66;
+        g.drawString(font, "Газы и охлаждение по всему костюму", x + 136, y + 50, 0xFF9CE4F5, false);
+        int rowY = 64;
         for (int i = 0; i < 4; i++) {
             ItemStack s = p.getItemBySlot(EQS[i]);
             if (!(s.getItem() instanceof ItemEnergyArmorSC a)) continue;
-            g.drawString(font, PIECE_NAMES[i] + " (" + a.getSuit().ruName() + ")", x + 136, y + rowY, AMBER, false);
+            if (rowY > 224) break;
+            g.drawString(font, PIECE_NAMES[i] + " (" + a.getSuit().ruName() + ")", x + 136, y + rowY, 0xFFE8C272, false);
             rowY += 11;
             for (String gas : a.getUnlockedGases(s)) {
                 if (rowY > 232) break;
                 int amt = a.getGasMb(s, gas);
                 int max = Math.max(1, a.getGasCapacityMb(s, gas));
                 int pct = amt * 100 / max;
-                drawBar(g, x + 136, y + rowY, 270, 9, (float) amt / max, "liquid_helium".equals(gas) ? CYAN : VIOLET);
-                g.drawString(font, gas + ": " + amt + " / " + max + " mB (" + pct + "%)", x + 140, y + rowY + 1, 0xFFFFFFFF, false);
-                rowY += 11;
+                int barCol = amt > 0 ? gasMutedBarColor(gas) : 0xFF6E242E;
+                int accCol = amt > 0 ? gasAccentColor(gas) : RED;
+                // Calm deep bar fill + thin accent bottom edge + dark shadowed light text (zero glare!)
+                drawBar(g, x + 136, y + rowY, 270, 11, (float) amt / max, barCol);
+                int fillW = Math.round(268 * Math.clamp((float) amt / max, 0.0F, 1.0F));
+                if (fillW > 0) g.fill(x + 137, y + rowY + 9, x + 137 + fillW, y + rowY + 10, accCol);
+                g.drawString(font, gasRuName(gas), x + 141, y + rowY + 1, 0xFFEAF6FA, true);
+                String valStr = amt + " / " + max + " mB (" + pct + "%)";
+                g.drawString(font, valStr, x + 402 - font.width(valStr), y + rowY + 1, 0xFFDCEEF5, true);
+                rowY += 13;
             }
             rowY += 3;
         }
@@ -326,8 +397,25 @@ public final class ArmorControlScreenSC extends Screen {
             g.drawString(font, "Энергоядро не установлено в нагрудник", x + 136, y + 126, DIM, false);
         }
 
-        g.drawString(font, "Горячие клавиши (Управление Minecraft):", x + 136, y + 174, CYAN, false);
-        g.drawString(font, "[K] - Консоль брони  |  [R] - Рывок  |  [V] - Быстр. НВ / HUD", x + 136, y + 188, 0xFFEAF8FF, false);
+        g.drawString(font, "Персональные бинды режимов (ПКМ - сброс):", x + 136, y + 168, CYAN, false);
+        drawBindRow(g, x, y, 136, 181, 132, "Цикл мощности:", ArmorKeyBindsSC.BIND_POWER_CYCLE, mx, my);
+        drawBindRow(g, x, y, 274, 181, 132, "Цикл ядра:", ArmorKeyBindsSC.BIND_CORE_CYCLE, mx, my);
+
+        g.drawString(font, "Общие клавиши: [K] Консоль | [R] Рывок | [V] НВ (Shift+V HUD)", x + 136, y + 210, DIM, false);
+        if (listeningBindId != null) {
+            g.drawString(font, "Нажмите клавишу (+Ctrl/Shift/Alt) или M3-M5 | Esc - сброс", x + 136, y + 226, AMBER, false);
+        }
+    }
+
+    private void drawBindRow(GuiGraphics g, int x, int y, int rx, int ry, int rw,
+                             String label, String bindId, double mx, double my) {
+        boolean listening = bindId.equals(listeningBindId);
+        int[] cur = ArmorKeyBindsSC.get(bindId);
+        boolean hot = GuiBigSC.isOver(rx, ry, rw, 16, mx, my);
+        g.fill(x + rx, y + ry, x + rx + rw, y + ry + 16, listening ? AMBER : hot ? CYAN : FRAME);
+        g.fill(x + rx + 1, y + ry + 1, x + rx + rw - 1, y + ry + 15, listening ? 0xFF3A280C : 0xFF0C1822);
+        String txt = listening ? "Нажмите клавишу..." : (label + " " + ArmorKeyBindsSC.describe(cur));
+        TextFitSC.drawCentered(g, font, txt, x + rx + rw / 2, y + ry + 4, rw - 6, listening ? AMBER : cur != null ? CYAN : DIM);
     }
 
     private void renderSingularTab(GuiGraphics g, Player p, int x, int y) {
@@ -367,11 +455,75 @@ public final class ArmorControlScreenSC extends Screen {
     }
 
     @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (listeningBindId != null) {
+            if (ArmorKeyBindsSC.isModifierKey(keyCode)) {
+                return true; // wait for actual non-modifier key (e.g. Ctrl+N)
+            }
+            if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE
+                    || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE
+                    || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_DELETE) {
+                ArmorKeyBindsSC.clear(listeningBindId);
+            } else {
+                ArmorKeyBindsSC.set(listeningBindId, keyCode, ArmorKeyBindsSC.modifiersDown());
+            }
+            listeningBindId = null;
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
         Player p = player();
         if (p == null) return false;
         double mx = mouseX - leftPos, my = mouseY - topPos;
+
+        // Capture middle/side mouse buttons (button >= 2) while listening for a keybind!
+        if (listeningBindId != null) {
+            if (button >= 2 && button <= 7) {
+                ArmorKeyBindsSC.set(listeningBindId, ArmorKeyBindsSC.MOUSE_BASE + button, ArmorKeyBindsSC.modifiersDown());
+                listeningBindId = null;
+                return true;
+            }
+            if (button == 1) {
+                ArmorKeyBindsSC.clear(listeningBindId);
+                listeningBindId = null;
+                return true;
+            }
+            listeningBindId = null;
+            return true;
+        }
+
+        // Right-click on any keybind button clears its bind directly
+        if (button == 1) {
+            if (activeTab < 4) {
+                ItemStack piece = p.getItemBySlot(EQS[activeTab]);
+                if (piece.getItem() instanceof ItemEnergyArmorSC) {
+                    List<ArmorChipKind> chips = ItemEnergyArmorSC.getInstalledChips(piece);
+                    for (int i = 0; i < Math.min(10, chips.size()); i++) {
+                        int cx = 135 + (i % 2) * 138, cy = 63 + (i / 2) * 33;
+                        if (chips.get(i).toggleable() && GuiBigSC.isOver(cx + 134 - 48, cy + 16, 45, 11, mx, my)) {
+                            ArmorKeyBindsSC.clear(ArmorKeyBindsSC.keyForChip(chips.get(i)));
+                            return true;
+                        }
+                    }
+                }
+            }
+            if (activeTab == 5) {
+                if (GuiBigSC.isOver(136, 181, 132, 16, mx, my)) {
+                    ArmorKeyBindsSC.clear(ArmorKeyBindsSC.BIND_POWER_CYCLE);
+                    return true;
+                }
+                if (GuiBigSC.isOver(274, 181, 132, 16, mx, my)) {
+                    ArmorKeyBindsSC.clear(ArmorKeyBindsSC.BIND_CORE_CYCLE);
+                    return true;
+                }
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
+
+        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
 
         // Top header pills: Core cycle & Power mode cycle
         if (GuiBigSC.isOver(260, 6, 76, 14, mx, my)) {
@@ -408,22 +560,29 @@ public final class ArmorControlScreenSC extends Screen {
             }
         }
 
-        // Piece tab chip toggles
+        // Piece tab chip toggles & per-chip keybind buttons
         if (activeTab < 4) {
             ItemStack piece = p.getItemBySlot(EQS[activeTab]);
             if (piece.getItem() instanceof ItemEnergyArmorSC) {
                 List<ArmorChipKind> chips = ItemEnergyArmorSC.getInstalledChips(piece);
                 for (int i = 0; i < Math.min(10, chips.size()); i++) {
                     int cx = 135 + (i % 2) * 138, cy = 63 + (i / 2) * 33;
-                    if (chips.get(i).toggleable() && GuiBigSC.isOver(cx, cy, 134, 30, mx, my)) {
-                        SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_TOGGLE_CHIP, activeTab, chips.get(i).ordinal());
+                    ArmorChipKind c = chips.get(i);
+                    if (!c.toggleable()) continue;
+                    // Click on [Кл:...] button starts keybind listening!
+                    if (GuiBigSC.isOver(cx + 134 - 48, cy + 16, 45, 11, mx, my)) {
+                        listeningBindId = ArmorKeyBindsSC.keyForChip(c);
+                        return true;
+                    }
+                    if (GuiBigSC.isOver(cx, cy, 134, 30, mx, my)) {
+                        SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_TOGGLE_CHIP, activeTab, c.ordinal());
                         return true;
                     }
                 }
             }
         }
 
-        // Modes tab buttons
+        // Modes tab buttons & mode keybind rows
         if (activeTab == 5) {
             for (int m = 0; m < 3; m++) {
                 if (GuiBigSC.isOver(136 + m * 91, 81, 88, 18, mx, my)) {
@@ -434,6 +593,14 @@ public final class ArmorControlScreenSC extends Screen {
                     SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_CORE_MODE, 1, m);
                     return true;
                 }
+            }
+            if (GuiBigSC.isOver(136, 181, 132, 16, mx, my)) {
+                listeningBindId = ArmorKeyBindsSC.BIND_POWER_CYCLE;
+                return true;
+            }
+            if (GuiBigSC.isOver(274, 181, 132, 16, mx, my)) {
+                listeningBindId = ArmorKeyBindsSC.BIND_CORE_CYCLE;
+                return true;
             }
         }
 

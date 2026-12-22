@@ -481,7 +481,14 @@ public class SingularStationViewSC extends AbstractContainerScreen<Phase7MenusSC
         g.fill(x, y, x + w, y + h, FRAME);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF080410);
         int fill = Math.round((w - 2) * Math.clamp(frac, 0.0F, 1.0F));
-        if (fill > 0) g.fill(x + 1, y + 1, x + 1 + fill, y + h - 1, color);
+        if (fill > 0) {
+            int r = (((color >> 16) & 0xFF) * 55) / 100;
+            int gr = (((color >> 8) & 0xFF) * 55) / 100;
+            int b = ((color & 0xFF) * 55) / 100;
+            int body = 0xFF000000 | (r << 16) | (gr << 8) | b;
+            g.fill(x + 1, y + 1, x + 1 + fill, y + h - 1, body);
+            g.fill(x + 1, y + h - 2, x + 1 + fill, y + h - 1, color);
+        }
     }
 
     @Override

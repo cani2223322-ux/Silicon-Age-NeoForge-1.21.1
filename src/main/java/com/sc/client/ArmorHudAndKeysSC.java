@@ -9,7 +9,9 @@ import com.sc.init.SCContent7;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
 import com.sc.network.SCNetwork;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -32,6 +34,8 @@ import org.lwjgl.glfw.GLFW;
  * - [K]: Open Armor Control Console (ArmorControlScreenSC)
  * - [R]: Trigger Kinetic / Phase Dash
  * - [V]: Quick-toggle Night Vision (Shift+V toggles HUD visibility)
+ * Dynamically displays EU, mandatory Liquid Helium (He), Core Deuterium (D2),
+ * and every extra gas unlocked by installed chips (Kr, O2, H2, Ar, D2O, SM).
  */
 public final class ArmorHudAndKeysSC {
 
@@ -87,7 +91,52 @@ public final class ArmorHudAndKeysSC {
                     SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_QUICK_NV, 0, 0);
                 }
             }
+            ArmorKeyBindsSC.tick(mc);
         }
+    }
+
+    private record GasStat(String id, String label, int amt, int max, int barColor, int textColor) {
+        int pct() { return max > 0 ? amt * 100 / max : 0; }
+    }
+
+    private static String shortGasRu(String gas) {
+        return switch (gas) {
+            case "krypton" -> "Криптон (Kr)";
+            case "oxygen" -> "Кислород (O2)";
+            case "hydrogen" -> "Водород (H2)";
+            case "argon" -> "Аргон (Ar)";
+            case "heavy_water" -> "Тяж. вода (D2O)";
+            case "singular_matter" -> "Синг. мат. (СМ)";
+            case "deuterium" -> "Дейтерий (D2)";
+            case "liquid_helium" -> "Гелий (He)";
+            default -> gas;
+        };
+    }
+
+    private static int gasBarColor(String gas) {
+        return switch (gas) {
+            case "krypton" -> 0xFF47C784;
+            case "oxygen" -> 0xFF5FAEF0;
+            case "hydrogen" -> 0xFF4594E8;
+            case "argon" -> 0xFF7B6CE0;
+            case "heavy_water" -> 0xFF3FB8B0;
+            case "singular_matter" -> 0xFFB854DE;
+            case "deuterium" -> 0xFFE09838;
+            default -> 0xFF4CCCE0;
+        };
+    }
+
+    private static int gasTextColor(String gas) {
+        return switch (gas) {
+            case "krypton" -> 0xFF8EE8B8;
+            case "oxygen" -> 0xFF9ED4FF;
+            case "hydrogen" -> 0xFF8EC2FF;
+            case "argon" -> 0xFFB8AEFF;
+            case "heavy_water" -> 0xFF8AE2DC;
+            case "singular_matter" -> 0xFFE0A2F5;
+            case "deuterium" -> 0xFFFFCA78;
+            default -> 0xFF9AE8F5;
+        };
     }
 
     private static void renderHud(GuiGraphics g, DeltaTracker delta) {
@@ -101,6 +150,7 @@ public final class ArmorHudAndKeysSC {
         int heSum = 0, heMax = 0;
         boolean anyJam = false;
         List<ArmorChipKind> activeChips = new ArrayList<>();
+        Map<String, int[]> extraGases = new LinkedHashMap<>();
 
         int[] pieceCol = new int[4];
         for (int i = 0; i < 4; i++) {
@@ -115,9 +165,20 @@ public final class ArmorHudAndKeysSC {
                 heMax += hem;
                 boolean jam = ItemEnergyArmorSC.isJammed(s);
                 anyJam |= jam;
-                pieceCol[i] = jam ? 0xFFFF4A5E
-                        : (e <= 0 || he <= 0) ? 0xFFFFAA30
-                        : (e * 100L < em * 15L) ? 0xFFFFD84D : 0xFF4CE8FF;
+                pieceCol[i] = jam ? 0xFFE84C5E
+                        : (e <= 0 || he <= 0) ? 0xFFE09A38
+                        : (e * 100L < em * 15L) ? 0xFFE6C24C : 0xFF48CBE0;
+
+                // Collect every extra dynamic gas unlocked on worn armor (krypton, oxygen, hydrogen, argon, heavy_water, singular_matter)
+                for (String gas : a.getUnlockedGases(s)) {
+                    if ("liquid_helium".equals(gas) || "deuterium".equals(gas)) continue;
+                    int cap = a.getGasCapacityMb(s, gas);
+                    if (cap <= 0) continue;
+                    int[] pair = extraGases.computeIfAbsent(gas, k -> new int[2]);
+                    pair[0] += a.getGasMb(s, gas);
+                    pair[1] += cap;
+                }
+
                 for (ArmorChipKind c : ItemEnergyArmorSC.getInstalledChips(s)) {
                     if (a.canUseChip(s, c) && activeChips.size() < 8) {
                         activeChips.add(c);
@@ -129,6 +190,13 @@ public final class ArmorHudAndKeysSC {
         }
         if (!wearingAny) return;
 
+        List<GasStat> extraList = new ArrayList<>();
+        for (var entry : extraGases.entrySet()) {
+            String id = entry.getKey();
+            int[] v = entry.getValue();
+            extraList.add(new GasStat(id, shortGasRu(id), v[0], v[1], gasBarColor(id), gasTextColor(id)));
+        }
+
         Font font = mc.font;
         ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
         ArmorCoreKind core = ItemEnergyArmorSC.getCore(chest);
@@ -139,23 +207,30 @@ public final class ArmorHudAndKeysSC {
             d2Pct = d2 * 100 / d2Max;
         }
 
-        int x = 6, y = 6, w = 148;
-        int h = (core != null ? 58 : 48) + (activeChips.isEmpty() ? 0 : 12);
+        int x = 6, y = 6, w = 152;
+        int curY = core != null ? 54 : 46;
+        int extraStartY = curY;
+        curY += extraList.size() * 14;
+        int chipsY = curY + 1;
+        if (!activeChips.isEmpty()) curY += 13;
+        int panelH = Math.max(52, curY + 3);
+
         int euPct = euMax > 0 ? (int) (euSum * 100L / euMax) : 0;
         int hePct = heMax > 0 ? (heSum * 100 / heMax) : 0;
 
         final boolean jammed = anyJam;
         final boolean hasCore = core != null;
-        final int euFill = Math.round(114 * euPct / 100.0F);
-        final int heFill = Math.round(114 * hePct / 100.0F);
-        final int d2Fill = Math.round(114 * d2Pct / 100.0F);
+        final int euFill = Math.round(118 * euPct / 100.0F);
+        final int heFill = Math.round(118 * hePct / 100.0F);
+        final int d2Fill = Math.round(118 * d2Pct / 100.0F);
         final int hePctF = hePct;
         final int d2PctF = d2Pct;
-        final int panelH = h;
+        final int hFinal = panelH;
+        final int extraYFinal = extraStartY;
 
         g.drawManaged(() -> {
-            g.fill(x, y, x + w, y + panelH, jammed ? 0xCCFF4050 : 0xCC2C6882);
-            g.fill(x + 1, y + 1, x + w - 1, y + panelH - 1, 0xCC09131C);
+            g.fill(x, y, x + w, y + hFinal, jammed ? 0xCCDF4656 : 0xCC2C5D73);
+            g.fill(x + 1, y + 1, x + w - 1, y + hFinal - 1, 0xD40A131C);
 
             // Mini armored suit silhouette (head, chest, legs, boots)
             g.fill(x + 9, y + 7, x + 17, y + 14, pieceCol[0]);
@@ -166,40 +241,56 @@ public final class ArmorHudAndKeysSC {
             g.fill(x + 14, y + 43, x + 19, y + 47, pieceCol[3]);
 
             // EU Bar
-            g.fill(x + 26, y + 14, x + 140, y + 18, 0xFF152A36);
-            if (euFill > 0) g.fill(x + 26, y + 14, x + 26 + euFill, y + 18, 0xFF42E2FF);
+            g.fill(x + 26, y + 14, x + 144, y + 18, 0xFF152A36);
+            if (euFill > 0) g.fill(x + 26, y + 14, x + 26 + euFill, y + 18, 0xFF3CC2DC);
 
             // He Cooling Bar
-            g.fill(x + 26, y + 28, x + 140, y + 32, 0xFF152A36);
-            if (heFill > 0) g.fill(x + 26, y + 28, x + 26 + heFill, y + 32, hePctF > 0 ? 0xFF74F2FF : 0xFFFF5060);
+            g.fill(x + 26, y + 28, x + 144, y + 32, 0xFF152A36);
+            if (heFill > 0) g.fill(x + 26, y + 28, x + 26 + heFill, y + 32, hePctF > 0 ? 0xFF56CCE0 : 0xFFE84C5E);
 
             // Deuterium (D2) Core Fuel Bar
             if (hasCore) {
-                g.fill(x + 26, y + 46, x + 140, y + 50, 0xFF281D10);
-                if (d2Fill > 0) g.fill(x + 26, y + 46, x + 26 + d2Fill, y + 50, d2PctF > 0 ? 0xFFFFA838 : 0xFFFF5060);
+                g.fill(x + 26, y + 46, x + 144, y + 50, 0xFF281D10);
+                if (d2Fill > 0) g.fill(x + 26, y + 46, x + 26 + d2Fill, y + 50, d2PctF > 0 ? 0xFFE09838 : 0xFFE84C5E);
+            }
+
+            // Dynamic Chip Gas Bars (Kr, O2, H2, Ar, D2O, SM)
+            for (int i = 0; i < extraList.size(); i++) {
+                GasStat gs = extraList.get(i);
+                int by = y + extraYFinal + i * 14 + 9;
+                int fill = Math.round(118 * gs.pct() / 100.0F);
+                g.fill(x + 26, by, x + 144, by + 3, 0xFF152430);
+                if (fill > 0) g.fill(x + 26, by, x + 26 + fill, by + 3, gs.amt() > 0 ? gs.barColor() : 0xFFE84C5E);
             }
         });
 
-        g.drawString(font, "EU: " + euPct + "%", x + 26, y + 5, 0xFF72EEFF, false);
-        g.drawString(font, "He (Охл.): " + hePct + "%", x + 26, y + 19, hePct > 0 ? 0xFF9AF5FF : 0xFFFF6878, false);
+        g.drawString(font, "EU: " + euPct + "%", x + 26, y + 5, 0xFFA2E8F5, true);
+        g.drawString(font, "Гелий (He): " + hePct + "%", x + 26, y + 19, hePct > 0 ? 0xFFACEAF5 : 0xFFFF7A88, true);
 
         if (anyJam) {
-            g.drawString(font, "ЭМИ! Броня заглушена", x + 26, y + 36, 0xFFFF6878, false);
+            g.drawString(font, "ЭМИ! Броня заглушена", x + 26, y + 36, 0xFFFF7A88, true);
         } else if (core != null) {
             String coreLine = "D2: " + d2Pct + "% | "
                     + ItemEnergyArmorSC.coreModeName(ItemEnergyArmorSC.getCoreMode(chest))
                     + " +" + core.euPerTick();
-            g.drawString(font, coreLine, x + 26, y + 36, d2Pct > 0 ? 0xFFFFC54D : 0xFFFF6878, false);
+            g.drawString(font, coreLine, x + 26, y + 36, d2Pct > 0 ? 0xFFFFCF7A : 0xFFFF7A88, true);
         } else {
-            g.drawString(font, "Чипов: " + activeChips.size() + " | Меню [K]", x + 26, y + 36, 0xFF9AB4C2, false);
+            g.drawString(font, "Чипов: " + activeChips.size() + " | Меню [K]", x + 26, y + 36, 0xFFA5BDC9, true);
+        }
+
+        // Dynamic Chip Gas Labels
+        for (int i = 0; i < extraList.size(); i++) {
+            GasStat gs = extraList.get(i);
+            int ty = y + extraStartY + i * 14;
+            int col = gs.amt() > 0 ? gs.textColor() : 0xFFFF7A88;
+            g.drawString(font, gs.label() + ": " + gs.pct() + "%", x + 26, ty, col, true);
         }
 
         // Compact row of active chip icons at bottom of HUD
         if (!activeChips.isEmpty()) {
-            int iconY = y + (core != null ? 53 : 45);
             for (int i = 0; i < activeChips.size(); i++) {
                 g.pose().pushPose();
-                g.pose().translate(x + 26 + i * 13, iconY, 0);
+                g.pose().translate(x + 26 + i * 13, y + chipsY, 0);
                 g.pose().scale(0.625F, 0.625F, 1.0F);
                 g.renderItem(new ItemStack(SCContent7.chip(activeChips.get(i)).get()), 0, 0);
                 g.pose().popPose();
