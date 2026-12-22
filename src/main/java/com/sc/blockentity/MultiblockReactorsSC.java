@@ -1062,6 +1062,34 @@ public final class MultiblockReactorsSC {
         int prevPhase = st.phase;
         long outEu = 0L;
 
+        // Embassy showcase Singular Reactor: permanently stabilized at optimal 55% black-hole mass
+        // with full Dyson rings + containment shield, zero radiation hazard, and steady SV output.
+        if (st.embassySustained && ready) {
+            st.phase = SingularReactorStateSC.PHASE_RUN;
+            st.mass = SingularReactorStateSC.AUTO_TARGET;
+            st.containment = 100.0F;
+            st.event = SingularReactorStateSC.EVENT_NONE;
+            st.heShort = false;
+            st.dShort = false;
+            st.noCapsule = false;
+            if (!gen.isIgnited()) {
+                gen.setIgnitedDirectFromHook(true);
+            }
+            if (powerOn) {
+                outEu = pushEnergyToPorts(gen, walls, SingularReactorStateSC.RATED);
+            }
+            if (st.phase != prevPhase || time % 20L == 0L) {
+                for (var gp : walls.gravityCoils) {
+                    BlockState gs = level.getBlockState(gp);
+                    if (gs.hasProperty(BlockReactorPartSC.LIT) && !gs.getValue(BlockReactorPartSC.LIT)) {
+                        level.setBlock(gp, gs.setValue(BlockReactorPartSC.LIT, true), 3);
+                    }
+                }
+                gen.markDirtyAndSync();
+            }
+            return outEu;
+        }
+
         switch (st.phase) {
             case SingularReactorStateSC.PHASE_CHARGE -> {
                 if (ready && powerOn) {

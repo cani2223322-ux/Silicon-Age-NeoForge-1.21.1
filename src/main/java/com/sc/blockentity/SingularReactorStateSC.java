@@ -143,6 +143,7 @@ public final class SingularReactorStateSC {
     public float burstLevel;
     public double heDebt, dDebt;
     public boolean heShort, dShort, noCapsule, permitted = true;
+    public boolean embassySustained;
 
     // 60-second mass history ring buffer (0..100 %, -1 = no hole)
     private final byte[] massHist = new byte[60];
@@ -209,6 +210,7 @@ public final class SingularReactorStateSC {
         tag.putFloat("SingBurstLvl", burstLevel);
         tag.putDouble("SingHeDebt", heDebt);
         tag.putDouble("SingDDebt", dDebt);
+        if (embassySustained) tag.putBoolean("SingEmbassy", true);
     }
 
     public void load(CompoundTag tag) {
@@ -226,5 +228,6 @@ public final class SingularReactorStateSC {
         burstLevel = Math.max(0.0F, tag.getFloat("SingBurstLvl"));
         heDebt = tag.getDouble("SingHeDebt");
         dDebt = tag.getDouble("SingDDebt");
+        embassySustained = tag.getBoolean("SingEmbassy");
     }
 }

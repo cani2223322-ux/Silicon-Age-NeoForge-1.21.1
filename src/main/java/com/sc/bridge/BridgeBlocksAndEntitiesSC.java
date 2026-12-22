@@ -902,6 +902,49 @@ public final class BridgeBlocksAndEntitiesSC {
             }
         }
 
+        /** Prepares a newly constructed Embassy Space Bridge: calibrated, charged, and fueled. */
+        public boolean prepareEmbassyBridge(ServerLevel sl) {
+            rescan(sl);
+            if (lastScan == null || !lastScan.valid() || lastScan.kind() != BridgeCoreSC.SPACE) {
+                return false;
+            }
+            this.calibratedSig = lastScan.signature();
+            this.energyStored = getMaxEnergyStored();
+            for (int i = 0; i < gases.length; i++) {
+                gases[i] = Math.max(gases[i], 100_000);
+            }
+            var site = com.sc.substrate.SubstrateDimensionSC.siteForCell(sl.getSeed(), 0, 0);
+            this.customTarget = GlobalPos.of(
+                    com.sc.substrate.SubstrateDimensionSC.SUBSTRATE_LEVEL,
+                    site.center().above()
+            );
+            this.targetAutoY = false;
+            this.targetLabel = "Поселение Подложки";
+            markDirtyAndSync();
+            return true;
+        }
+
+        /** Opens a paid Embassy shuttle vortex directly to the target (e.g. Substrate Settlement 0,0). */
+        public boolean openEmbassyShuttleTo(ServerLevel sl, GlobalPos target) {
+            rescan(sl);
+            if (lastScan == null || !lastScan.valid() || lastScan.kind() != BridgeCoreSC.SPACE) {
+                return false;
+            }
+            if (vortexOpen) {
+                return true;
+            }
+            this.coolTicks = 0;
+            this.calibratedSig = lastScan.signature();
+            this.customTarget = target;
+            this.targetAutoY = false;
+            this.targetLabel = "Поселение Подложки";
+            this.energyStored = Math.max(this.energyStored, getMaxEnergyStored());
+            for (int i = 0; i < gases.length; i++) {
+                gases[i] = Math.max(gases[i], 100_000);
+            }
+            return openBridge();
+        }
+
         public boolean openBridge() {
             if (!(level instanceof ServerLevel sl)) return false;
             rescan(sl);

@@ -348,11 +348,19 @@ public class FieldGeneratorViewSC extends AbstractContainerScreen<Phase5MenusSC.
         TextFitSC.draw(g, font, "Быстрое управление защитой:", x + 14, y + 190, 250, TEXT_DIM);
 
         int py = 204;
-        addBtn(14, py, 48, 17, BTN_MOB, 0, "Мобы", "Отталкивание враждебных мобов", on(FG_MOB), true, true);
-        addBtn(65, py, 54, 17, BTN_PROJECTILE, 0, "Снаряды", "Отражение чужих снарядов", on(FG_PROJ), true, true);
-        addBtn(122, py, 50, 17, BTN_EXPLOSION, 0, "Взрывы", "Защита блоков от взрывов", on(FG_EXPLOSION), true, true);
-        addBtn(175, py, 48, 17, BTN_RADIATION, 0, "Радиац.", "Экранирование радиации", on(FG_RAD), true, true);
-        addBtn(226, py, 44, 17, BTN_F_PRIVATE, 0, "Приват", "Приватная зона для доверенных", on(FG_PRIVATE), true, true);
+        int magicMode = (int) Math.clamp(v(FG_MAGIC_MODE), 0, 2);
+        String magicShort = magicMode == 2 ? "Магия:В" : (magicMode == 1 ? "Магия:Ч" : "Магия");
+        String magicTip = switch (magicMode) {
+            case 1 -> "Антимагия (От чужих): отражает чужие заклинания в мага (+96 EU/t)";
+            case 2 -> "Антимагия (Абсолютная): подавляет всю магию в куполе (+224 EU/t)";
+            default -> "Антимагия: ВЫКЛ (клик - включить защиту от магии)";
+        };
+        addBtn(14, py, 39, 17, BTN_MOB, 0, "Мобы", "Отталкивание враждебных мобов", on(FG_MOB), true, true);
+        addBtn(55, py, 44, 17, BTN_PROJECTILE, 0, "Снаряд", "Отражение чужих снарядов", on(FG_PROJ), true, true);
+        addBtn(101, py, 41, 17, BTN_EXPLOSION, 0, "Взрыв", "Защита блоков и сущностей от взрывов", on(FG_EXPLOSION), true, true);
+        addBtn(144, py, 40, 17, BTN_RADIATION, 0, "Рад.", "Экранирование радиации", on(FG_RAD), true, true);
+        addBtn(186, py, 40, 17, BTN_F_PRIVATE, 0, "Прив.", "Приватная зона для доверенных", on(FG_PRIVATE), true, true);
+        addBtn(228, py, 42, 17, BTN_F_MAGIC, 0, magicShort, magicTip, magicMode > 0, true, true);
 
         TextFitSC.draw(g, font, "Смещение центра: (" + v(FG_OFF_X) + ", " + v(FG_OFF_Y) + ", " + v(FG_OFF_Z)
                 + ")   |   Владелец: " + (parseOwner().isEmpty() ? "-" : parseOwner()),
@@ -364,7 +372,7 @@ public class FieldGeneratorViewSC extends AbstractContainerScreen<Phase5MenusSC.
         Object[][] items = {
                 {"Отталкивание мобов", BTN_MOB, FG_MOB, "Отталкивает враждебных мобов от купола"},
                 {"Отражение снарядов", BTN_PROJECTILE, FG_PROJ, "Отражает враждебные снаряды и стрелы"},
-                {"Щит от взрывов", BTN_EXPLOSION, FG_EXPLOSION, "Блокирует разрушение блоков взрывами"},
+                {"Щит от взрывов", BTN_EXPLOSION, FG_EXPLOSION, "Блокирует разрушение блоков и урон от взрывов"},
                 {"Защита от радиации", BTN_RADIATION, FG_RAD, "Экранирует радиацию внутри зоны (300 EU/ур)"},
                 {"Запрет спавна мобов", BTN_F_NO_SPAWN, FG_NO_SPAWN, "Подавляет появление мобов в зоне"},
                 {"Блокировка Эндера", BTN_F_NO_ENDER, FG_NO_ENDER, "Блокирует телепортацию эндерменов"},
@@ -386,6 +394,19 @@ public class FieldGeneratorViewSC extends AbstractContainerScreen<Phase5MenusSC.
             boolean st = on(idx);
             addBtn(bx, by, 126, 20, btnId, 0, label, tip, st, true, false);
         }
+        // Slot 12 (col=1, row=5): 3-state Anti-Magic Shield toggle (OFF / STRANGERS / ALL)
+        int magicMode = (int) Math.clamp(v(FG_MAGIC_MODE), 0, 2);
+        String magicLabel = switch (magicMode) {
+            case 1 -> "Антимагия: ЧУЖИЕ";
+            case 2 -> "Антимагия: ВСЁ";
+            default -> "Антимагия: ВЫКЛ";
+        };
+        String magicTip = switch (magicMode) {
+            case 1 -> "Отражает чужие заклинания обратно в мага, блокирует урон и гриф (+96 EU/t)";
+            case 2 -> "Абсолютная антимагия: подавляет ВСЕ заклинания в куполе (+224 EU/t)";
+            default -> "Включить защиту от магических модов и отражение заклинаний";
+        };
+        addBtn(144, 190, 126, 20, BTN_F_MAGIC, 0, magicLabel, magicTip, magicMode > 0, true, false);
         TextFitSC.draw(g, font, "Зелёный индикатор - функция активна. Расход EU обновляется автоматически.",
                 x + 14, y + 228, 256, TEXT_DIM);
     }
@@ -503,13 +524,15 @@ public class FieldGeneratorViewSC extends AbstractContainerScreen<Phase5MenusSC.
                 menu.isSyncedAcceptsAnyVoltage() ? "Любое напряжение" : menu.getSyncedInputTier().name(), ACCENT);
 
         long total = v(FG_MAINT_EU);
-        long extras = (on(FG_HEAL) ? 12 : 0) + (on(FG_CHARGE) ? 16 : 0) + (on(FG_EMP) ? 10 : 0);
+        int magicMode = (int) Math.clamp(v(FG_MAGIC_MODE), 0, 2);
+        long magicEu = magicMode == 1 ? 96L : (magicMode == 2 ? 224L : 0L);
+        long extras = (on(FG_HEAL) ? 12 : 0) + (on(FG_CHARGE) ? 16 : 0) + (on(FG_EMP) ? 10 : 0) + magicEu;
         long base = Math.max(0, total - extras);
 
         g.fill(x + 14, y + 114, x + 270, y + 162, CARD_BORDER);
         g.fill(x + 15, y + 115, x + 269, y + 161, CARD_BG);
         TextFitSC.draw(g, font, "База геометрии поля: -" + base + " EU/t", x + 22, y + 121, 242, TEXT_MAIN);
-        TextFitSC.draw(g, font, "Активные сервисы (лечение/зарядка/ЭМИ): -" + extras + " EU/t",
+        TextFitSC.draw(g, font, "Сервисы (леч/зар/ЭМИ/антимагия): -" + extras + " EU/t",
                 x + 22, y + 134, 242, extras > 0 ? SOFT_AMBER : TEXT_DIM);
         TextFitSC.draw(g, font, "Итого поддержание: -" + total + " EU/t", x + 22, y + 147, 242,
                 fieldActive() ? SOFT_GREEN : ACCENT);

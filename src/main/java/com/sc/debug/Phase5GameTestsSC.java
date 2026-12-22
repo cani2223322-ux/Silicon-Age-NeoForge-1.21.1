@@ -769,4 +769,109 @@ public final class Phase5GameTestsSC {
             });
         });
     }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void forceFieldExplosionCapAndAntiMagicReflectModes(GameTestHelper h) {
+        var l = h.getLevel();
+        var gen = place(h, new BlockPos(3, 2, 3), SCContent5.FIELD_GENERATOR.get(), FieldGeneratorBlockEntity.class);
+        var owner = h.makeMockPlayer(GameType.SURVIVAL);
+        var gp = gen.getBlockPos();
+
+        // Set owner via NBT/reflection-free placement simulation
+        gen.setPlacedOwnerForTest(owner.getUUID(), owner.getGameProfile().getName());
+        gen.setRange(8);
+        gen.setExplosionShield(true);
+        gen.setPowerOn(true);
+        gen.setEnergyStoredDirect(500_000L);
+        tick(l, gen, 2);
+        check(h, gen.isFieldActive(), "Field generator did not activate");
+
+        // 1. Full explosion protection: Start cancel, Detonate EU cap (<= 2500 EU), Entity damage cancel
+        check(h, FieldGeneratorBlockEntity.cancelExplosionStartIfProtected(
+                l, net.minecraft.world.phys.Vec3.atCenterOf(gp.east(2))),
+                "Explosion start inside shield must be cancelled");
+
+        long beforeCap = gen.getEnergyStored();
+        java.util.Map<BlockPos, Long> spent = new java.util.HashMap<>();
+        int protectedBlocks = 0;
+        for (int i = 0; i < 50; i++) {
+            if (FieldGeneratorBlockEntity.isBlockProtectedFromExplosionCapped(
+                    l, gp.offset(i % 5 - 2, 1, i / 5 - 2), 100L, spent)) {
+                protectedBlocks++;
+            }
+        }
+        long paid = beforeCap - gen.getEnergyStored();
+        check(h, protectedBlocks == 50 && paid <= FieldGeneratorBlockEntity.MAX_EXPLOSION_EU,
+                "Explosion shield cap violated: blocks=" + protectedBlocks + ", paid=" + paid);
+
+        owner.setPos(gp.getX() + 1.5, gp.getY() + 1.0, gp.getZ() + 0.5);
+        var expDmg = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                owner, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        l.damageSources().explosion(null), 15.0F));
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(expDmg);
+        check(h, expDmg.isCanceled(), "Explosion shield must cancel explosion damage to entities inside");
+
+        // 2. Anti-Magic EU upkeep scaling across modes (OFF / STRANGERS +96 / ALL +224)
+        long baseMaint = gen.getMaintenanceEuPerTick();
+        gen.setMagicShieldMode(FieldGeneratorBlockEntity.MAGIC_STRANGERS);
+        long strMaint = gen.getMaintenanceEuPerTick();
+        gen.setMagicShieldMode(FieldGeneratorBlockEntity.MAGIC_ALL);
+        long allMaint = gen.getMaintenanceEuPerTick();
+        check(h, strMaint == baseMaint + FieldGeneratorBlockEntity.MAGIC_UPKEEP_STRANGERS
+                        && allMaint == baseMaint + FieldGeneratorBlockEntity.MAGIC_UPKEEP_ALL,
+                "Anti-magic upkeep mismatch: base=" + baseMaint + " str=" + strMaint + " all=" + allMaint);
+
+        // 3. Mode 1 (MAGIC_STRANGERS): reflect foreign magic projectile DIRECTLY BACK AT CASTER!
+        gen.setMagicShieldMode(FieldGeneratorBlockEntity.MAGIC_STRANGERS);
+        var caster = net.minecraft.world.entity.EntityType.SKELETON.create(l);
+        check(h, caster != null, "Failed to create caster");
+        caster.setPos(gp.getX() + 14.5, gp.getY() + 1.0, gp.getZ() + 0.5);
+        l.addFreshEntity(caster);
+
+        var spell = new net.minecraft.world.entity.projectile.ThrownPotion(l, caster);
+        spell.setPos(gp.getX() + 2.5, gp.getY() + 1.5, gp.getZ() + 0.5);
+        spell.setDeltaMovement(-1.0, 0.0, 0.0);
+        l.addFreshEntity(spell);
+
+        tick(l, gen, 1);
+        var newVel = spell.getDeltaMovement();
+        var toCaster = caster.getEyePosition().subtract(spell.position()).normalize();
+        double align = newVel.normalize().dot(toCaster);
+        check(h, align > 0.90D && spell.getOwner() == null,
+                "Reflected spell must aim back at caster with owner=null (align=" + align + ", owner=" + spell.getOwner() + ")");
+
+        // Foreign magic damage & harmful effects & foreign teleport blocked in MAGIC_STRANGERS; owner magic allowed
+        var foreignMagic = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                owner, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        l.damageSources().indirectMagic(caster, caster), 10.0F));
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(foreignMagic);
+        check(h, foreignMagic.isCanceled(), "MAGIC_STRANGERS must block foreign magic damage");
+
+        check(h, !FieldGeneratorBlockEntity.isMagicDamageBlocked(
+                l, caster, l.damageSources().indirectMagic(owner, owner)),
+                "MAGIC_STRANGERS must allow trusted owner's own magic");
+        check(h, FieldGeneratorBlockEntity.isTeleportBlocked(l, caster, gp.getX() + 1.5, gp.getY() + 1.0, gp.getZ() + 0.5),
+                "MAGIC_STRANGERS must block foreign teleport into dome");
+        check(h, !FieldGeneratorBlockEntity.isTeleportBlocked(l, owner, gp.getX() + 1.5, gp.getY() + 1.0, gp.getZ() + 0.5),
+                "MAGIC_STRANGERS must allow owner teleport");
+
+        // 4. Mode 2 (MAGIC_ALL): absolute anti-magic blocks EVEN owner's magic & teleport!
+        gen.setMagicShieldMode(FieldGeneratorBlockEntity.MAGIC_ALL);
+        check(h, FieldGeneratorBlockEntity.isMagicDamageBlocked(
+                l, owner, l.damageSources().indirectMagic(owner, owner)),
+                "MAGIC_ALL must block even owner magic damage");
+        check(h, FieldGeneratorBlockEntity.isTeleportBlocked(l, owner, gp.getX() + 1.5, gp.getY() + 1.0, gp.getZ() + 0.5),
+                "MAGIC_ALL must block even owner teleport into dome");
+
+        // 5. NBT roundtrip persistence of magicShieldMode
+        var saved = gen.saveWithoutMetadata(l.registryAccess());
+        gen.setMagicShieldMode(FieldGeneratorBlockEntity.MAGIC_OFF);
+        gen.loadWithComponents(saved, l.registryAccess());
+        check(h, gen.getMagicShieldMode() == FieldGeneratorBlockEntity.MAGIC_ALL,
+                "MagicShieldMode did not persist across NBT save/load");
+
+        caster.discard();
+        spell.discard();
+        h.succeed();
+    }
 }

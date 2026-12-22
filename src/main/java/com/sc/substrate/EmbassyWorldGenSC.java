@@ -10,8 +10,10 @@ import com.sc.substrate.SubstrateEnumsSC.AirfieldBlockKind;
 import com.sc.substrate.SubstrateEnumsSC.SubstrateRockKind;
 import com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind;
 import com.sc.substrate.SubstrateMobEnumsSC.SubstrateMobKind;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.commands.Commands;
@@ -269,13 +271,14 @@ public final class EmbassyWorldGenSC {
     }
 
     private static int slice(ServerLevel level, BlockPos c, Direction.Axis axis,
-                             int length, String name, ChunkPos chunk, boolean withFoundation) {
+                             int length, String name, ChunkPos chunk,
+                             boolean withFoundation, boolean withFullCampus) {
         int n = 0;
         boolean x = axis == Direction.Axis.X;
         int d0 = (x ? chunk.getMinBlockX() - c.getX() : chunk.getMinBlockZ() - c.getZ());
         int w0 = (x ? chunk.getMinBlockZ() - c.getZ() : chunk.getMinBlockX() - c.getX());
         for (int d = Math.max(-length, d0); d <= Math.min(length, d0 + 15); d++) {
-            int maxW = Math.abs(d) <= 14 ? RUNWAY_HALF_WIDTH + 14 : RUNWAY_HALF_WIDTH;
+            int maxW = (!withFullCampus && Math.abs(d) <= 14) ? RUNWAY_HALF_WIDTH + 14 : RUNWAY_HALF_WIDTH;
             for (int w = Math.max(-RUNWAY_HALF_WIDTH, w0); w <= Math.min(maxW, w0 + 15); w++) {
                 BlockPos p = pos(c, axis, d, w, 0);
                 for (int y = 0; y < SKY_CLEAR_HEIGHT; y++) put(level, p.above(y), Blocks.AIR);
@@ -283,21 +286,65 @@ public final class EmbassyWorldGenSC {
                 if (withFoundation) {
                     n += buildFoundationColumn(level, p, d, w);
                 }
-                if (w > RUNWAY_HALF_WIDTH) n += compound(level, p, d, w, name);
+                if (!withFullCampus && w > RUNWAY_HALF_WIDTH) n += compound(level, p, d, w, name);
             }
+        }
+        if (withFullCampus) {
+            n += EmbassyCampusBuilderSC.buildCampusSlice(level, c, axis, name, chunk, withFoundation);
         }
         return n;
     }
 
-    private static Set<ChunkPos> chunks(BlockPos c, Direction.Axis axis, int length) {
+    private static Set<ChunkPos> chunks(BlockPos c, Direction.Axis axis, int length, boolean withFullCampus) {
         Set<ChunkPos> result = new java.util.LinkedHashSet<>();
         for (int d = -length; d <= length; d++) {
             result.add(new ChunkPos(pos(c, axis, d, -RUNWAY_HALF_WIDTH, 0)));
             result.add(new ChunkPos(pos(c, axis, d, RUNWAY_HALF_WIDTH, 0)));
-            if (Math.abs(d) <= 14)
+            if (!withFullCampus && Math.abs(d) <= 14)
                 result.add(new ChunkPos(pos(c, axis, d, RUNWAY_HALF_WIDTH + 14, 0)));
         }
+        if (withFullCampus) {
+            for (int d = EmbassyCampusBuilderSC.CAMPUS_MIN_D; d <= EmbassyCampusBuilderSC.CAMPUS_MAX_D; d += 8) {
+                for (int w = EmbassyCampusBuilderSC.CAMPUS_MIN_W; w <= EmbassyCampusBuilderSC.CAMPUS_MAX_W; w += 8) {
+                    result.add(new ChunkPos(pos(c, axis, d, w, 0)));
+                }
+                result.add(new ChunkPos(pos(c, axis, d, EmbassyCampusBuilderSC.CAMPUS_MAX_W, 0)));
+            }
+            for (int w = EmbassyCampusBuilderSC.CAMPUS_MIN_W; w <= EmbassyCampusBuilderSC.CAMPUS_MAX_W; w += 8) {
+                result.add(new ChunkPos(pos(c, axis, EmbassyCampusBuilderSC.CAMPUS_MAX_D, w, 0)));
+            }
+            result.add(new ChunkPos(pos(c, axis, EmbassyCampusBuilderSC.CAMPUS_MAX_D, EmbassyCampusBuilderSC.CAMPUS_MAX_W, 0)));
+        }
         return result;
+    }
+
+    public static BoundingBox computeCampusBounds(BlockPos c, Direction.Axis axis, int halfLength) {
+        int dMin = Math.min(-halfLength, EmbassyCampusBuilderSC.CAMPUS_MIN_D) - 2;
+        int dMax = Math.max(halfLength, EmbassyCampusBuilderSC.CAMPUS_MAX_D) + 2;
+        int wMin = -RUNWAY_HALF_WIDTH - 2;
+        int wMax = EmbassyCampusBuilderSC.CAMPUS_MAX_W + 2;
+        BlockPos p0 = pos(c, axis, dMin, wMin, -6);
+        BlockPos p1 = pos(c, axis, dMax, wMax, 22);
+        return BoundingBox.fromCorners(p0, p1);
+    }
+
+    public static void registerEmbassyCampusBox(ServerLevel level, BlockPos c, Direction.Axis axis, int halfLength) {
+        EmbassyData saved = data(level);
+        BoundingBox box = computeCampusBounds(c, axis, halfLength);
+        for (BoundingBox existing : saved.campusBoxes) {
+            if (existing.equals(box)) return;
+        }
+        saved.campusBoxes.add(box);
+        saved.setDirty();
+    }
+
+    public static boolean isInsideEmbassyCampus(ServerLevel level, BlockPos pos) {
+        if (level == null || pos == null) return false;
+        EmbassyData saved = data(level);
+        for (BoundingBox box : saved.campusBoxes) {
+            if (box.isInside(pos)) return true;
+        }
+        return false;
     }
 
     public static int buildEmbassyAndAirfield(ServerLevel level, BlockPos center,
@@ -312,8 +359,22 @@ public final class EmbassyWorldGenSC {
         int length = Math.clamp(halfLength, 16, RUNWAY_HALF_LENGTH);
         String name = siteForCell(level.getSeed(), cell(center.getX()), cell(center.getZ())).codeName();
         int n = 0;
-        for (ChunkPos cp : chunks(center, axis, length))
-            n += slice(level, center, axis, length, name, cp, withFoundation);
+        for (ChunkPos cp : chunks(center, axis, length, false))
+            n += slice(level, center, axis, length, name, cp, withFoundation, false);
+        return n;
+    }
+
+    /** Builds the full industrial Silicon Age Embassy Tech-Village Campus + Airfield and registers protection bounds. */
+    public static int buildEmbassyCampus(ServerLevel level, BlockPos center,
+                                         Direction.Axis axis, int halfLength,
+                                         boolean withFoundation) {
+        if (axis == Direction.Axis.Y) throw new IllegalArgumentException("Horizontal axis required");
+        int length = Math.clamp(halfLength, 16, RUNWAY_HALF_LENGTH);
+        String name = siteForCell(level.getSeed(), cell(center.getX()), cell(center.getZ())).codeName();
+        registerEmbassyCampusBox(level, center, axis, length);
+        int n = 0;
+        for (ChunkPos cp : chunks(center, axis, length, true))
+            n += slice(level, center, axis, length, name, cp, withFoundation, true);
         return n;
     }
 
@@ -321,6 +382,7 @@ public final class EmbassyWorldGenSC {
         final Set<Long> cells = new HashSet<>();
         final Set<Long> slices = new HashSet<>();
         final Map<Long, Integer> cellY = new HashMap<>();
+        final List<BoundingBox> campusBoxes = new ArrayList<>();
 
         static EmbassyData load(CompoundTag tag, HolderLookup.Provider provider) {
             EmbassyData data = new EmbassyData();
@@ -330,6 +392,12 @@ public final class EmbassyWorldGenSC {
             int[] yVals = tag.getIntArray("CellYVals");
             for (int i = 0; i < Math.min(yKeys.length, yVals.length); i++) {
                 data.cellY.put(yKeys[i], yVals[i]);
+            }
+            int[] boxes = tag.getIntArray("CampusBoxes");
+            for (int i = 0; i + 5 < boxes.length; i += 6) {
+                data.campusBoxes.add(new BoundingBox(
+                        boxes[i], boxes[i + 1], boxes[i + 2],
+                        boxes[i + 3], boxes[i + 4], boxes[i + 5]));
             }
             return data;
         }
@@ -348,6 +416,17 @@ public final class EmbassyWorldGenSC {
             }
             tag.putLongArray("CellYKeys", yKeys);
             tag.putIntArray("CellYVals", yVals);
+            int[] boxes = new int[campusBoxes.size() * 6];
+            for (int i = 0; i < campusBoxes.size(); i++) {
+                BoundingBox b = campusBoxes.get(i);
+                boxes[i * 6] = b.minX();
+                boxes[i * 6 + 1] = b.minY();
+                boxes[i * 6 + 2] = b.minZ();
+                boxes[i * 6 + 3] = b.maxX();
+                boxes[i * 6 + 4] = b.maxY();
+                boxes[i * 6 + 5] = b.maxZ();
+            }
+            tag.putIntArray("CampusBoxes", boxes);
             return tag;
         }
     }
@@ -373,13 +452,14 @@ public final class EmbassyWorldGenSC {
             if (data.cells.contains(id) || baseC.distSqr(player.blockPosition()) > 192.0 * 192.0) continue;
             int floorY = resolveFloorY(level, baseC);
             BlockPos c = new BlockPos(baseC.getX(), floorY, baseC.getZ());
-            Set<ChunkPos> parts = chunks(c, s.runwayAxis(), RUNWAY_HALF_LENGTH);
+            registerEmbassyCampusBox(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH);
+            Set<ChunkPos> parts = chunks(c, s.runwayAxis(), RUNWAY_HALF_LENGTH, true);
             boolean complete = true;
             for (ChunkPos cp : parts) {
                 if (data.slices.contains(cp.toLong())) continue;
                 complete = false;
                 if (level.getChunkSource().getChunkNow(cp.x, cp.z) == null) continue;
-                slice(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, s.codeName(), cp, true);
+                slice(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, s.codeName(), cp, true, true);
                 data.slices.add(cp.toLong());
                 data.setDirty();
                 return;
@@ -408,26 +488,27 @@ public final class EmbassyWorldGenSC {
                         BlockPos c = new BlockPos(baseC.getX(), floorY, baseC.getZ());
                         String message;
                         if (action.equals("build")) {
-                            int n = buildEmbassyAndAirfield(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, true);
+                            int n = buildEmbassyCampus(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, true);
                             EmbassyData saved = data(level);
                             saved.cells.add(cellId(c));
-                            for (ChunkPos cp : chunks(c, s.runwayAxis(), RUNWAY_HALF_LENGTH))
+                            for (ChunkPos cp : chunks(c, s.runwayAxis(), RUNWAY_HALF_LENGTH, true))
                                 saved.slices.remove(cp.toLong());
                             saved.setDirty();
-                            message = s.codeName() + " построено (Y=" + floorY + "), блоков: " + n;
+                            message = s.codeName() + " кампус построен (Y=" + floorY + "), блоков: " + n;
                         } else if (action.equals("tp")) {
-                            BlockPos dest = pos(c, s.runwayAxis(), -8, 12, 0);
+                            BlockPos dest = pos(c, s.runwayAxis(), 0, 22, 0);
                             ChunkPos cp = new ChunkPos(dest);
                             EmbassyData saved = data(level);
+                            registerEmbassyCampusBox(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH);
                             if (!saved.cells.contains(cellId(c)) && !saved.slices.contains(cp.toLong())) {
                                 level.getChunk(cp.x, cp.z);
-                                slice(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, s.codeName(), cp, true);
+                                slice(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, s.codeName(), cp, true, true);
                                 saved.slices.add(cp.toLong());
                                 saved.setDirty();
                             }
                             p.teleportTo(level, dest.getX() + 0.5, dest.getY(), dest.getZ() + 0.5,
                                     p.getYRot(), p.getXRot());
-                            message = "Телепортация на перрон " + s.codeName() + " (Y=" + floorY + ")";
+                            message = "Телепортация в кампус Посольства " + s.codeName() + " (Y=" + floorY + ")";
                         } else {
                             message = s.codeName() + " [" + c.toShortString() + "] ось "
                                     + s.runwayAxis() + ", расстояние " + Math.round(Math.sqrt(c.distSqr(from))) + " м";

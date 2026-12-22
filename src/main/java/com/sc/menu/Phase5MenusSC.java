@@ -83,7 +83,8 @@ public final class Phase5MenusSC {
             BTN_F_BRIGHT = 127,
             BTN_F_BEAMS = 128,
             BTN_F_COLOR_SHELL = 129,
-            BTN_F_COLOR_OUTLINE = 130;
+            BTN_F_COLOR_OUTLINE = 130,
+            BTN_F_MAGIC = 131;
 
     // Extra action IDs (MenuExtraActionPayload)
     public static final int EXTRA_ADD_TRUST = 1,
@@ -352,7 +353,8 @@ public final class Phase5MenusSC {
                 FG_CHARGE = 21, FG_PRIVATE = 22, FG_PUSH = 23, FG_EMP = 24,
                 FG_IS_SLAVE = 25, FG_UPG_ENERGY = 26, FG_UPG_TRANS = 27, FG_UPG_UNIV = 28,
                 FG_OUTLINE_MODE = 29, FG_DASH = 30, FG_ANIM = 31, FG_BRIGHT = 32,
-                FG_BEAMS = 33, FG_COLOR_SHELL = 34, FG_COLOR_OUTLINE = 35;
+                FG_BEAMS = 33, FG_COLOR_SHELL = 34, FG_COLOR_OUTLINE = 35,
+                FG_MAGIC_MODE = 36;
 
         private final List<TabSlot> upgradeSlots = new ArrayList<>(4);
         private final List<PlayerTabSlot> playerSlots = new ArrayList<>(36);
@@ -442,7 +444,8 @@ public final class Phase5MenusSC {
                     be.getBrightness(),
                     flag(be.isShowBeams()),
                     be.getColorShell(),
-                    be.getColorOutline()
+                    be.getColorOutline(),
+                    be.getMagicShieldMode()
             };
         }
 
@@ -502,6 +505,7 @@ public final class Phase5MenusSC {
                 case BTN_F_PRIVATE -> be.setPrivateZone(!be.isPrivateZone());
                 case BTN_F_PUSH -> be.setPushStrangers(!be.isPushStrangers());
                 case BTN_F_EMP -> be.setEmpScreen(!be.isEmpScreen());
+                case BTN_F_MAGIC -> be.cycleMagicShieldMode();
                 default -> { return false; }
             }
             return true;

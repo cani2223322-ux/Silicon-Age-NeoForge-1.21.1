@@ -280,4 +280,124 @@ public final class Phase9GameTestsSC {
         wardens.forEach(net.minecraft.world.entity.Entity::discard);
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void embassyFullIndustrialCampusSingularReactorTrustAndAntiMagic(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos center = h.absolutePos(new BlockPos(3, 48, 3));
+        int placed = EmbassyWorldGenSC.buildEmbassyCampus(level, center, Direction.Axis.X, 16, false);
+        h.assertTrue(placed > 400, "Full Embassy campus placed too few blocks: " + placed);
+
+        // 1. Campus protection bounds registered
+        BlockPos bridgePos = center.offset(0, 0, 33);
+        h.assertTrue(EmbassyWorldGenSC.isInsideEmbassyCampus(level, bridgePos),
+                "Embassy campus bounds not registered around Space Bridge Terminal");
+
+        // 2. Real formed 7x7 Space Bridge inside Terminal + Shuttle launch works!
+        var bridgeBe = level.getBlockEntity(bridgePos);
+        h.assertTrue(bridgeBe instanceof com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity,
+                "Missing Space Bridge Controller at Terminal");
+        var bridge = (com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity) bridgeBe;
+        h.assertTrue(bridge.isClientValid()
+                        && bridge.getSyncedKind() == com.sc.bridge.BridgeCoreSC.SPACE
+                        && bridge.getSyncedRingSize() == 7,
+                "Embassy Space Bridge 7x7 must be formed as SPACE tier");
+        var targetDim = level.getServer().getLevel(SubstrateDimensionSC.SUBSTRATE_LEVEL) != null
+                ? SubstrateDimensionSC.SUBSTRATE_LEVEL
+                : net.minecraft.world.level.Level.NETHER;
+        var subTarget = net.minecraft.core.GlobalPos.of(targetDim, new BlockPos(0, 70, 0));
+        h.assertTrue(bridge.openEmbassyShuttleTo(level, subTarget) && bridge.isVortexOpen(),
+                "Embassy Space Bridge shuttle failed to open green vortex");
+
+        // 3. Full-modification Singular Reactor SV (7x5x7) formed, ignited & permanently sustained!
+        BlockPos singPos = center.offset(16, 2, 15);
+        var singBe = level.getBlockEntity(singPos);
+        h.assertTrue(singBe instanceof com.sc.blockentity.BlockEntityGeneratorSC,
+                "Missing Singular Reactor SV at Power Center");
+        var sing = (com.sc.blockentity.BlockEntityGeneratorSC) singBe;
+        h.assertTrue(sing.isStructureValid(), "Embassy Singular Reactor SV 7x5x7 not formed");
+        h.assertTrue(sing.isIgnited() && sing.getSingularState().embassySustained
+                        && sing.getSingularState().hasHole(),
+                "Embassy Singular Reactor must be ignited with sustained black hole");
+
+        // 4. Energy Bank 3x3x3 formed & charged ~75%
+        BlockPos bankCtrl = center.offset(24, 1, 12);
+        var bankBe = level.getBlockEntity(bankCtrl);
+        h.assertTrue(bankBe instanceof com.sc.blockentity.BlockEntityEnergyBankControllerSC,
+                "Missing Energy Bank Controller in Power Center");
+        var bank = (com.sc.blockentity.BlockEntityEnergyBankControllerSC) bankBe;
+        h.assertTrue(bank.isFormed() && bank.getEnergy() >= bank.getCapacity() / 2,
+                "Embassy Energy Bank must be formed and >= 50% charged");
+
+        // 5. All 3 CTM Factories formed (Ore MV, Chemistry HV, Electronics HV)
+        BlockPos[] facCtrls = {
+                center.offset(-20, 1, 31),
+                center.offset(19, 1, 31),
+                center.offset(0, 1, 47)
+        };
+        for (BlockPos fp : facCtrls) {
+            var fbe = level.getBlockEntity(fp);
+            h.assertTrue(fbe instanceof com.sc.blockentity.BlockEntityFactoryControllerSC ctl && ctl.isFormed(),
+                    "Embassy factory not formed at " + fp);
+        }
+
+        // 6. Live Embassy Crew (8 Tuners + 3 Wardens) & Dispatcher Return Capsule offer at Trust 10+
+        var campusBox = net.minecraft.world.phys.AABB.encapsulatingFullBlocks(
+                center.offset(-35, -2, 0), center.offset(35, 16, 60));
+        var tuners = level.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.SettlementTunerEntitySC.class, campusBox);
+        var wardens = level.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.SettlementWardenEntitySC.class, campusBox);
+        h.assertTrue(tuners.size() >= 8, "Expected >= 8 Embassy Tuners, got " + tuners.size());
+        h.assertTrue(wardens.size() >= 3, "Expected >= 3 Embassy Wardens, got " + wardens.size());
+        var dispOffers = com.sc.substrate.SettlementEconomyAndSquadsSC.offersFor(
+                com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind.DISPATCHER);
+        boolean hasReturnCap = dispOffers.stream().anyMatch(o -> o.id().equals("dispReturnCapsule") && o.minTrust() == 10);
+        h.assertTrue(hasReturnCap, "Dispatcher must offer Return Capsule at Trust 10+");
+
+        // 7. Trust ladder & total Embassy protection (block break + explosion + magic damage + harmful potion)
+        h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                com.sc.init.SCContent4.generatorBlock(com.sc.energy.GeneratorType.SINGULAR_REACTOR).get()) == -1,
+                "Singular Reactor must be engineer-only (-1)");
+        h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                com.sc.init.SCContent2.CHARGE_PADS.get(com.sc.energy.Tier.HV).get())
+                        == com.sc.substrate.EmbassyAccessSC.TRUST_WORKSHOP,
+                "Charge Pad must require Trust 10");
+        h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                com.sc.init.SCContent6.plantBlock(com.sc.machine.PlantKind.ORES, com.sc.machine.PlantPartKind.CONTROLLER).get())
+                        == com.sc.substrate.EmbassyAccessSC.TRUST_FACTORIES,
+                "Ore Plant must require Trust 25");
+        h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                com.sc.init.SCContent6.plantBlock(com.sc.machine.PlantKind.ELECTRONICS, com.sc.machine.PlantPartKind.CONTROLLER).get())
+                        == com.sc.substrate.EmbassyAccessSC.TRUST_HIGH_TECH,
+                "Electronics Plant must require Trust 50");
+
+        Player surv = h.makeMockPlayer(GameType.SURVIVAL);
+        var breakEv = new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(
+                level, bridgePos, level.getBlockState(bridgePos), surv);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(breakEv);
+        h.assertTrue(breakEv.isCanceled(), "Survival player must not break blocks inside Embassy");
+
+        var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
+        h.assertTrue(zombie != null, "Failed to create test entity");
+        zombie.setPos(bridgePos.getX() + 0.5, bridgePos.getY() + 1.0, bridgePos.getZ() + 0.5);
+        var dmgEv = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                zombie, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        level.damageSources().magic(), 8.0F));
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(dmgEv);
+        h.assertTrue(dmgEv.isCanceled(), "Embassy campus must block incoming magic damage");
+
+        var potEv = new net.neoforged.neoforge.event.entity.living.MobEffectEvent.Applicable(
+                zombie, new net.minecraft.world.effect.MobEffectInstance(
+                        net.minecraft.world.effect.MobEffects.POISON, 100), null);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(potEv);
+        h.assertTrue(potEv.getResult()
+                == net.neoforged.neoforge.event.entity.living.MobEffectEvent.Applicable.Result.DO_NOT_APPLY,
+                "Embassy campus must block harmful magic effects");
+
+        // Clean up entities
+        tuners.forEach(net.minecraft.world.entity.Entity::discard);
+        wardens.forEach(net.minecraft.world.entity.Entity::discard);
+        h.succeed();
+    }
 }

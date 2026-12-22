@@ -503,6 +503,7 @@ public final class SettlementEconomyAndSquadsSC {
             // --- Dispatcher (Embassy) ---
             new TradeOffer("dispEmbassyFinder", DISPATCHER, 0, () -> chips(4), () -> ItemStack.EMPTY, () -> new ItemStack(SCContent9.EMBASSY_FINDER.get()), 1),
             new TradeOffer("dispSettlementMap", DISPATCHER, 0, () -> chips(4), () -> ItemStack.EMPTY, () -> new ItemStack(SCContent9.SETTLEMENT_MAP.get()), 1),
+            new TradeOffer("dispReturnCapsule", DISPATCHER, 10, () -> chips(8), () -> ItemStack.EMPTY, () -> new ItemStack(SCContent8.RETURN_CAPSULE.get()), 1),
             // --- Quartermaster (Embassy): sells electronics + buys Overworld & 1.21.1 modpack materials via Common Tags ---
             new TradeOffer("qmTransistors", QUARTERMASTER, 0, () -> chips(4), () -> ItemStack.EMPTY, () -> silicon(SiliconMaterial.TRANSISTOR, 8), 1),
             new TradeOffer("qmMemoryChips", QUARTERMASTER, 0, () -> chips(6), () -> ItemStack.EMPTY, () -> silicon(SiliconMaterial.MEMORY_CHIP, 2), 1),
