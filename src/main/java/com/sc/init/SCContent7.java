@@ -14,8 +14,10 @@ import com.sc.equipment.BladeType;
 import com.sc.equipment.DrillType;
 import com.sc.equipment.EmpModuleKind;
 import com.sc.equipment.SawType;
+import com.sc.equipment.ShieldType;
 import com.sc.equipment.ToolChipKind;
 import com.sc.equipment.WeaponType;
+import com.sc.item.EnergyShieldSC.ItemEnergyShieldSC;
 import com.sc.item.ToolModulesSC.ItemToolChipSC;
 import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
 import com.sc.item.EmpEquipmentSC.ItemEmpModuleSC;
@@ -92,6 +94,9 @@ public final class SCContent7 {
 
     public static final Map<BladeType, DeferredItem<ItemBladeSC>>
             BLADES = new EnumMap<>(BladeType.class);
+
+    public static final Map<ShieldType, DeferredItem<ItemEnergyShieldSC>>
+            SHIELDS = new EnumMap<>(ShieldType.class);
 
     public static final Map<WeaponType, DeferredItem<ItemWeaponSC>>
             WEAPONS = new EnumMap<>(WeaponType.class);
@@ -185,6 +190,14 @@ public final class SCContent7 {
             BLADES.put(blade, registerItem(
                     blade.id(),
                     () -> new ItemBladeSC(blade, new Item.Properties()),
+                    "equipment.blades"
+            ));
+        }
+
+        for (ShieldType shield : ShieldType.values()) {
+            SHIELDS.put(shield, registerItem(
+                    shield.id(),
+                    () -> new ItemEnergyShieldSC(shield, new Item.Properties()),
                     "equipment.blades"
             ));
         }
@@ -340,6 +353,10 @@ public final class SCContent7 {
 
     public static DeferredItem<ItemBladeSC> blade(BladeType type) {
         return BLADES.get(type);
+    }
+
+    public static DeferredItem<ItemEnergyShieldSC> shield(ShieldType type) {
+        return SHIELDS.get(type);
     }
 
     public static DeferredItem<ItemWeaponSC> weapon(WeaponType type) {

@@ -372,6 +372,7 @@ public final class SCCapabilityRegistrar {
         com.sc.init.SCContent7.DRILLS.values().forEach(h -> phase7EuItems.add(h.get()));
         com.sc.init.SCContent7.SAWS.values().forEach(h -> phase7EuItems.add(h.get()));
         com.sc.init.SCContent7.BLADES.values().forEach(h -> phase7EuItems.add(h.get()));
+        com.sc.init.SCContent7.SHIELDS.values().forEach(h -> phase7EuItems.add(h.get()));
         com.sc.init.SCContent7.WEAPONS.values().forEach(h -> phase7EuItems.add(h.get()));
         phase7EuItems.add(com.sc.init.SCContent7.EMP_GUN.get());
         phase7EuItems.add(com.sc.init.SCContent7.EMP_GUN_M.get());

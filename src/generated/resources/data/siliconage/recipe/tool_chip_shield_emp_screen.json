@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:ceramic_package"
+    },
+    {
+      "item": "siliconage:silicon_material_processor"
+    },
+    {
+      "item": "minecraft:shield"
+    },
+    {
+      "item": "minecraft:copper_block"
+    },
+    {
+      "item": "minecraft:amethyst_block"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tool_chip_shield_emp_screen"
+  }
+}

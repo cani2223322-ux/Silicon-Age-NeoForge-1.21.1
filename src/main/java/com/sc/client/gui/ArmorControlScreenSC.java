@@ -72,9 +72,26 @@ public final class ArmorControlScreenSC extends Screen {
         return -1;
     }
 
-    private ItemStack heldToolStack(Player p) {
-        int h = heldToolHand(p);
-        return h == 0 ? p.getMainHandItem() : h == 1 ? p.getOffhandItem() : ItemStack.EMPTY;
+    private int heldOffhandExtra(Player p) {
+        return ToolModulesSC.isModularEquipment(p.getMainHandItem())
+                && ToolModulesSC.isModularEquipment(p.getOffhandItem()) ? 1 : -1;
+    }
+
+    private ItemStack toolStackForTab(Player p, int tabIdx) {
+        if (tabIdx == 7) {
+            int h = heldToolHand(p);
+            return h == 0 ? p.getMainHandItem() : h == 1 ? p.getOffhandItem() : ItemStack.EMPTY;
+        }
+        if (tabIdx == 8 && heldOffhandExtra(p) == 1) {
+            return p.getOffhandItem();
+        }
+        return ItemStack.EMPTY;
+    }
+
+    private int toolHandForTab(Player p, int tabIdx) {
+        if (tabIdx == 7) return heldToolHand(p);
+        if (tabIdx == 8) return heldOffhandExtra(p);
+        return -1;
     }
 
     @Override
@@ -102,11 +119,19 @@ public final class ArmorControlScreenSC extends Screen {
     private Player player() { return Minecraft.getInstance().player; }
 
     private String[] currentTabs(Player p) {
-        ItemStack tool = heldToolStack(p);
-        if (!tool.isEmpty()) {
+        ItemStack t1 = toolStackForTab(p, 7);
+        ItemStack t2 = toolStackForTab(p, 8);
+        if (!t1.isEmpty() && !t2.isEmpty()) {
+            String[] out = new String[9];
+            System.arraycopy(BASE_TABS, 0, out, 0, 7);
+            out[7] = ToolModulesSC.getEquipmentCategoryRu(t1);
+            out[8] = ToolModulesSC.getEquipmentCategoryRu(t2);
+            return out;
+        }
+        if (!t1.isEmpty()) {
             String[] out = new String[8];
             System.arraycopy(BASE_TABS, 0, out, 0, 7);
-            out[7] = ToolModulesSC.getEquipmentCategoryRu(tool);
+            out[7] = ToolModulesSC.getEquipmentCategoryRu(t1);
             return out;
         }
         return BASE_TABS;
@@ -142,7 +167,7 @@ public final class ArmorControlScreenSC extends Screen {
         for (int t = 0; t < tabs.length; t++) {
             int tx = 8 + t * (tabW + gap);
             boolean act = t == activeTab;
-            boolean isToolTab = t == 7;
+            boolean isToolTab = t >= 7;
             boolean hot = GuiBigSC.isOver(tx, 28, tabW, 14, mx, my);
             int actBorder = isToolTab ? AMBER : CYAN;
             g.fill(x + tx, y + 28, x + tx + tabW, y + 42, act ? actBorder : hot ? 0xFF4C8BA6 : FRAME);
@@ -340,9 +365,9 @@ public final class ArmorControlScreenSC extends Screen {
     }
 
     private void renderToolTab(GuiGraphics g, Player p, int x, int y, double mx, double my) {
-        ItemStack tool = heldToolStack(p);
+        ItemStack tool = toolStackForTab(p, activeTab);
         if (tool.isEmpty()) {
-            TextFitSC.drawCentered(g, font, "Возьмите в руку Клинок, Бур, Пилу, Оружие или ПЭ-1",
+            TextFitSC.drawCentered(g, font, "Возьмите в руку Клинок, Щит, Бур, Пилу, Оружие или ПЭ-1",
                     x + 276, y + 135, 280, DIM);
             return;
         }
@@ -477,8 +502,8 @@ public final class ArmorControlScreenSC extends Screen {
                     }
                 }
             }
-        } else if (activeTab == 7) {
-            ItemStack tool = heldToolStack(p);
+        } else if (activeTab >= 7) {
+            ItemStack tool = toolStackForTab(p, activeTab);
             if (!tool.isEmpty()) {
                 List<ToolChipKind> tChips = ToolModulesSC.getInstalledChips(tool);
                 List<EmpModuleKind> eMods = tool.getItem() instanceof ItemEmpGunSC gun ? gun.getInstalledModules(tool) : List.of();
@@ -723,8 +748,8 @@ public final class ArmorControlScreenSC extends Screen {
             } else if (activeTab == 5) {
                 if (GuiBigSC.isOver(136, 181, 138, 16, mx, my)) { ArmorKeyBindsSC.clear(ArmorKeyBindsSC.BIND_POWER_CYCLE); return true; }
                 if (GuiBigSC.isOver(280, 181, 138, 16, mx, my)) { ArmorKeyBindsSC.clear(ArmorKeyBindsSC.BIND_CORE_CYCLE); return true; }
-            } else if (activeTab == 7) {
-                ItemStack tool = heldToolStack(p);
+            } else if (activeTab >= 7) {
+                ItemStack tool = toolStackForTab(p, activeTab);
                 List<ToolChipKind> tChips = ToolModulesSC.getInstalledChips(tool);
                 for (int i = 0; i < Math.min(12, tChips.size()); i++) {
                     int cx = 135 + (i % 2) * 145, cy = 74 + (i / 2) * 25;
@@ -807,9 +832,9 @@ public final class ArmorControlScreenSC extends Screen {
             }
             if (GuiBigSC.isOver(136, 181, 138, 16, mx, my)) { listeningBindId = ArmorKeyBindsSC.BIND_POWER_CYCLE; return true; }
             if (GuiBigSC.isOver(280, 181, 138, 16, mx, my)) { listeningBindId = ArmorKeyBindsSC.BIND_CORE_CYCLE; return true; }
-        } else if (activeTab == 7) {
-            int hand = heldToolHand(p);
-            ItemStack tool = heldToolStack(p);
+        } else if (activeTab >= 7) {
+            int hand = toolHandForTab(p, activeTab);
+            ItemStack tool = toolStackForTab(p, activeTab);
             if (hand >= 0 && !tool.isEmpty()) {
                 if (GuiBigSC.isOver(334, 48, 86, 14, mx, my)) {
                     SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_TOOL_MODE, hand, 0);

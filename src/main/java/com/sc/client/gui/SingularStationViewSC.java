@@ -124,6 +124,7 @@ public class SingularStationViewSC extends AbstractContainerScreen<Phase7MenusSC
             case 2 -> "Поножи";
             case 3 -> "Ботинки";
             case ArmorStationsAndBlocksSC.SLOT_COMBAT -> "Клинок/Оружие";
+            case ArmorStationsAndBlocksSC.SLOT_SHIELD -> "Энергощит";
             case ArmorStationsAndBlocksSC.SLOT_DRILL -> "Бур";
             case ArmorStationsAndBlocksSC.SLOT_SAW -> "Пила/Инстр.";
             default -> "Слот";
@@ -203,16 +204,22 @@ public class SingularStationViewSC extends AbstractContainerScreen<Phase7MenusSC
             g.fill(x + sx + 1, y + sy + 1, x + sx + 15, y + sy + 9, schemes[i].swatchArgb());
         }
 
-        // Equipment row: Меч / Бур / Пила (slots 6, 7, 8)
-        g.drawString(font, "Меч / Инструменты", x + 16, y + 140, VIOLET, false);
-        String[] eqShort = {"Меч", "Бур", "Пила"};
-        for (int j = 0; j < 3; j++) {
-            int slotIdx = ArmorStationsAndBlocksSC.SLOT_COMBAT + j;
+        // Equipment row: Меч / Щит / Бур / Пила (slots 6, 9, 7, 8)
+        g.drawString(font, "Меч / Щит / Инстр.", x + 16, y + 140, VIOLET, false);
+        int[] eqIds = {
+                ArmorStationsAndBlocksSC.SLOT_COMBAT,
+                ArmorStationsAndBlocksSC.SLOT_SHIELD,
+                ArmorStationsAndBlocksSC.SLOT_DRILL,
+                ArmorStationsAndBlocksSC.SLOT_SAW
+        };
+        String[] eqShort = {"Меч", "Щит", "Бур", "Пила"};
+        for (int j = 0; j < eqIds.length; j++) {
+            int slotIdx = eqIds[j];
             Slot s = menu.getSlot(slotIdx);
             int sx = x + s.x, sy = y + s.y;
             if (slotIdx == selectedSlot) g.fill(sx - 2, sy - 2, sx + 18, sy + 18, AMBER);
             GuiHoloSC.slot(g, sx, sy, s.hasItem());
-            TextFitSC.drawCentered(g, font, eqShort[j], sx + 8, sy + 18, 30,
+            TextFitSC.drawCentered(g, font, eqShort[j], sx + 8, sy + 18, 26,
                     slotIdx == selectedSlot ? AMBER : DIM);
         }
 

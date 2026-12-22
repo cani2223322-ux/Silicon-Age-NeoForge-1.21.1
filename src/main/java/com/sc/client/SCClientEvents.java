@@ -252,6 +252,16 @@ public final class SCClientEvents {
                 );
             }
 
+            ResourceLocation blockingProp = ResourceLocation.withDefaultNamespace("blocking");
+            for (var shield : com.sc.init.SCContent7.SHIELDS.values()) {
+                ItemProperties.register(
+                        shield.get(),
+                        blockingProp,
+                        (stack, level, entity, seed) ->
+                                entity != null && entity.isUsingItem() && entity.getUseItem() == stack ? 1.0F : 0.0F
+                );
+            }
+
             ResourceLocation singularSchemeProp = SiliconAgeMod.id("singular_scheme");
             var singMap = com.sc.init.SCContent7.ARMOR_PIECES.get(com.sc.equipment.ArmorSuit.SINGULAR);
             if (singMap != null) {

@@ -333,7 +333,8 @@ public final class EmpEquipmentSC {
                     : level.getCapability(SCCapabilities.EU_BLOCK, pos, null);
             var targets = new ArrayList<LivingEntity>();
             if (target != null && !com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
-                    .isProtectedByEmpScreen(level, target.getX(), target.getY(), target.getZ())) {
+                    .isProtectedByEmpScreen(level, target.getX(), target.getY(), target.getZ())
+                    && !EnergyShieldSC.isProtectedByShieldEmpScreen(target)) {
                 targets.add(target);
             }
             if (hasModule(gun, EmpModuleKind.WIDE))

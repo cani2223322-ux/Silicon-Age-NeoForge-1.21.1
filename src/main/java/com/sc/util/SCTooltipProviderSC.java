@@ -52,6 +52,7 @@ import com.sc.init.SCContent1;
 import com.sc.init.SCContent9;
 import com.sc.item.EmpEquipmentSC;
 import com.sc.item.EnergyArmorAndPasteSC;
+import com.sc.item.EnergyShieldSC;
 import com.sc.item.ItemBatterySC;
 import com.sc.item.ItemConverterModuleSC;
 import com.sc.item.ItemEntangledCrystalSC;
@@ -813,7 +814,32 @@ public final class SCTooltipProviderSC {
                     details.append(tChips.get(i).ruName());
                 }
             }
-            String howto = "Shift+ПКМ - вкл/выкл лезвия. Чипы (Размах, Волна, Выпад, Отражение, Формы) ставятся в слот Меча Станции обслуживания; управление и бинды в [K].";
+            String howto = "Shift+ПКМ - вкл/выкл лезвия. Чипы (Размах, Волна, Выпад, Формы) ставятся в слот Меча Станции обслуживания; защита и парирование — на Энергощите в левой руке. Бинды: [K].";
+            TooltipSC.moreCtrl(out, shift, ctrl, details.toString(), howto);
+            return;
+        }
+        if (item instanceof EnergyShieldSC.ItemEnergyShieldSC sh) {
+            var st = sh.getShieldType();
+            int tier = ToolModulesSC.getEquipmentTier(stack);
+            TooltipSC.add(out, ToolModulesSC.getTierColorCode(tier) + "Тир щита: T" + tier
+                    + " (" + st.suit().ruName() + ", " + st.chargeTier().name() + ") - чипы до T" + tier);
+            TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.charge",
+                    sh.getEnergy(stack), sh.getMaxEnergy(stack)));
+            var tChips = ToolModulesSC.getInstalledChips(stack);
+            TooltipSC.add(out, "\u00a77Сектор блока: " + Math.round(st.blockArcDeg())
+                    + "° | Чипы: " + tChips.size() + " / " + ToolModulesSC.getMaxSlots(stack));
+            StringBuilder details = new StringBuilder();
+            details.append("Энергощит тира T").append(tier).append(" (").append(st.chargeTier().name())
+                    .append("): не ломается пока есть EU (").append(st.euPerDamage())
+                    .append(" EU/урон, подпитка от нагрудника). При 0 EU остаётся слабый физический блок.");
+            if (!tChips.isEmpty()) {
+                details.append("\nУстановлено: ");
+                for (int i = 0; i < tChips.size(); i++) {
+                    if (i > 0) details.append(", ");
+                    details.append(tChips.get(i).ruName());
+                }
+            }
+            String howto = "Держите в левой руке (offhand) и зажимайте ПКМ для блока. Чипы (Рикошет, Парирование x2, Рипост, Таран, ЭМИ-экран, Барьер 360) ставятся в слот Щита Станции обслуживания; консоль и бинды: [K].";
             TooltipSC.moreCtrl(out, shift, ctrl, details.toString(), howto);
             return;
         }

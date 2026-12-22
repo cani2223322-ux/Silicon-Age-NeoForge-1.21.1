@@ -11,6 +11,7 @@ import com.sc.equipment.BladeType;
 import com.sc.equipment.DrillType;
 import com.sc.equipment.EmpModuleKind;
 import com.sc.equipment.SawType;
+import com.sc.equipment.ShieldType;
 import com.sc.equipment.SingularScheme;
 import com.sc.equipment.ToolChipKind;
 import com.sc.init.SCContent7;
@@ -19,6 +20,8 @@ import com.sc.item.EmpEquipmentSC.ItemEmpModuleSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemArmorChipSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemArmorCoreSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.item.EnergyShieldSC;
+import com.sc.item.EnergyShieldSC.ItemEnergyShieldSC;
 import com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
 import com.sc.item.PoweredMiningToolsSC.ItemSawSC;
 import com.sc.item.ToolModulesSC;
@@ -200,14 +203,15 @@ public final class ArmorStationsAndBlocksSC {
         }
     }
 
-    /** Equipment slot indices inside StationBE.items: 0..3 armor, 6 combat/blade/EMP, 7 drill, 8 saw/tool. */
+    /** Equipment slot indices inside StationBE.items: 0..3 armor, 6 blade/weapon/EMP, 7 drill, 8 saw/tool, 9 shield. */
     public static final int SLOT_COMBAT = 6;
     public static final int SLOT_DRILL = 7;
     public static final int SLOT_SAW = 8;
-    public static final int[] EQUIP_SLOTS = {0, 1, 2, 3, SLOT_COMBAT, SLOT_DRILL, SLOT_SAW};
+    public static final int SLOT_SHIELD = 9;
+    public static final int[] EQUIP_SLOTS = {0, 1, 2, 3, SLOT_COMBAT, SLOT_SHIELD, SLOT_DRILL, SLOT_SAW};
 
     public static boolean isEquipmentSlotIndex(int idx) {
-        return (idx >= 0 && idx < 4) || idx == SLOT_COMBAT || idx == SLOT_DRILL || idx == SLOT_SAW;
+        return (idx >= 0 && idx < 4) || idx == SLOT_COMBAT || idx == SLOT_DRILL || idx == SLOT_SAW || idx == SLOT_SHIELD;
     }
 
     public abstract static class StationBE extends BlockEntityEnergyBase implements IFluidHandler {
@@ -233,6 +237,7 @@ public final class ArmorStationsAndBlocksSC {
                     if (i == SLOT_COMBAT) return !locked() && isCombatSlotValid(stack);
                     if (i == SLOT_DRILL) return !locked() && isDrillSlotValid(stack);
                     if (i == SLOT_SAW) return !locked() && isSawSlotValid(stack);
+                    if (i == SLOT_SHIELD) return !locked() && isShieldSlotValid(stack);
                     return true;
                 }
 
@@ -265,7 +270,12 @@ public final class ArmorStationsAndBlocksSC {
             if (stack.getItem() instanceof ItemSawSC) return canServiceTool(stack);
             return stack.getItem() instanceof IEnergyItemSC
                     && !(stack.getItem() instanceof ItemEnergyArmorSC)
+                    && !(stack.getItem() instanceof ItemEnergyShieldSC)
                     && canServiceTool(stack);
+        }
+
+        protected boolean isShieldSlotValid(ItemStack stack) {
+            return stack.getItem() instanceof ItemEnergyShieldSC && canServiceTool(stack);
         }
 
         boolean locked() { return false; }
@@ -423,8 +433,8 @@ public final class ArmorStationsAndBlocksSC {
             if (mod.getItem() instanceof ItemToolChipSC toolChipItem) {
                 ToolChipKind chip = toolChipItem.getKind();
                 int[] order = isEquipmentSlotIndex(targetSlot)
-                        ? new int[]{targetSlot, SLOT_COMBAT, SLOT_DRILL, SLOT_SAW, 0, 1, 2, 3}
-                        : new int[]{SLOT_COMBAT, SLOT_DRILL, SLOT_SAW, 0, 1, 2, 3};
+                        ? new int[]{targetSlot, SLOT_COMBAT, SLOT_SHIELD, SLOT_DRILL, SLOT_SAW, 0, 1, 2, 3}
+                        : new int[]{SLOT_COMBAT, SLOT_SHIELD, SLOT_DRILL, SLOT_SAW, 0, 1, 2, 3};
                 for (int idx : order) {
                     ItemStack target = items.getStackInSlot(idx);
                     if (ToolModulesSC.isModularEquipment(target)
@@ -671,7 +681,7 @@ public final class ArmorStationsAndBlocksSC {
      */
     public static class ArmorStationBlockEntity extends StationBE {
         public ArmorStationBlockEntity(BlockPos p, BlockState s) {
-            super(SCContent7.ARMOR_STATION_BE.get(), p, s, Tier.MV, 9, SUIT_GASES, 16000);
+            super(SCContent7.ARMOR_STATION_BE.get(), p, s, Tier.MV, 10, SUIT_GASES, 16000);
         }
 
         @Override protected boolean isArmorSlotValid(ItemStack stack) {
@@ -739,7 +749,7 @@ public final class ArmorStationsAndBlocksSC {
         private final int[] drawnGases = new int[2];
 
         public SingularStationBlockEntity(BlockPos p, BlockState s) {
-            super(SCContent7.SINGULAR_STATION_BE.get(), p, s, Tier.SV, 9, SINGULAR_GASES, 32000);
+            super(SCContent7.SINGULAR_STATION_BE.get(), p, s, Tier.SV, 10, SINGULAR_GASES, 32000);
         }
 
         @Override protected boolean isArmorSlotValid(ItemStack stack) {
@@ -788,19 +798,24 @@ public final class ArmorStationsAndBlocksSC {
         public boolean applyScheme(SingularScheme scheme, int armorSlot) {
             if (scheme == null || locked()) return false;
             boolean changed = false;
-            if (armorSlot >= 0 && armorSlot < 4) {
+            if (isEquipmentSlotIndex(armorSlot)) {
                 ItemStack s = items.getStackInSlot(armorSlot);
                 if (s.getItem() instanceof ItemEnergyArmorSC a && a.getSuit() == ArmorSuit.SINGULAR) {
                     ItemEnergyArmorSC.setScheme(s, scheme);
                     changed = true;
+                } else if (s.getItem() instanceof ItemEnergyShieldSC sh && sh.getShieldType() == ShieldType.SINGULAR) {
+                    EnergyShieldSC.setScheme(s, scheme);
+                    changed = true;
                 }
             }
-            // If clicked swatch on an empty/non-singular slot or all pieces want matching scheme, apply to all singular pieces
             if (!changed) {
-                for (int i = 0; i < 4; i++) {
+                for (int i : EQUIP_SLOTS) {
                     ItemStack s = items.getStackInSlot(i);
                     if (s.getItem() instanceof ItemEnergyArmorSC a && a.getSuit() == ArmorSuit.SINGULAR) {
                         ItemEnergyArmorSC.setScheme(s, scheme);
+                        changed = true;
+                    } else if (s.getItem() instanceof ItemEnergyShieldSC sh && sh.getShieldType() == ShieldType.SINGULAR) {
+                        EnergyShieldSC.setScheme(s, scheme);
                         changed = true;
                     }
                 }
@@ -843,6 +858,7 @@ public final class ArmorStationsAndBlocksSC {
                 case "drill_exo" -> SCContent7.drill(DrillType.SINGULAR).get();
                 case "saw_exo" -> SCContent7.saw(SawType.SINGULAR).get();
                 case "blade_exo" -> SCContent7.blade(BladeType.SINGULAR).get();
+                case "shield_exo" -> SCContent7.shield(ShieldType.SINGULAR).get();
                 default -> null;
             };
         }
@@ -958,7 +974,7 @@ public final class ArmorStationsAndBlocksSC {
                 mode = a[0];
                 totalTicks = Math.max(0, a[2]);
                 progress = Math.clamp(a[1], 0, Math.max(1, totalTicks));
-                mask = a[3] & 0x1FF;
+                mask = a[3] & 0x3FF;
                 drawnGases[0] = Math.clamp(a[4], 0, effectiveTankCapacity());
                 drawnGases[1] = Math.clamp(a[5], 0, effectiveTankCapacity());
                 drawnEu = Math.clamp(t.getLong("DrawnEU"), 0L, getMaxEnergyStored());

@@ -291,12 +291,12 @@ public final class GuiReworkParityGameTestsSC {
             check(h, !replicator.getSlot(i).mayPlace(new ItemStack(Items.DIAMOND)),
                     "Replicator writable output " + i);
 
-        // Wide 444x266 A2-v3 / S1-v3 stations: 9 working (4 armor + module + capsule + 3 sword/tool bays) + 4 upgrades + 36 player inventory = 49 slots
-        check(h, armor.slots.size() == 49, "Armor station unexpected slot count " + armor.slots.size());
-        check(h, singular.slots.size() == 49, "Singular station unexpected slot count " + singular.slots.size());
+        // Wide 444x266 A2-v3 / S1-v3 stations: 10 working (4 armor + module + capsule + 4 sword/shield/tool bays) + 4 upgrades + 36 player inventory = 50 slots
+        check(h, armor.slots.size() == 50, "Armor station unexpected slot count " + armor.slots.size());
+        check(h, singular.slots.size() == 50, "Singular station unexpected slot count " + singular.slots.size());
         for (int i = 0; i < 4; i++) {
-            var aUpg = armor.getSlot(9 + i);
-            var sUpg = singular.getSlot(9 + i);
+            var aUpg = armor.getSlot(10 + i);
+            var sUpg = singular.getSlot(10 + i);
             check(h, aUpg.x == com.sc.menu.Phase7MenusSC.WIDE_UPG_X + i * 20
                     && aUpg.y == com.sc.menu.Phase7MenusSC.WIDE_UPG_Y, "Armor station upgrade slot " + i);
             check(h, sUpg.x == com.sc.menu.Phase7MenusSC.WIDE_UPG_X + i * 20

@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "PIP",
+    "PCP",
+    " P "
+  ],
+  "key": {
+    "P": {
+      "item": "siliconage:ti_plate"
+    },
+    "I": {
+      "item": "minecraft:shield"
+    },
+    "C": {
+      "item": "siliconage:energy_cell_mv"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:shield_nano"
+  }
+}

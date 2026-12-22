@@ -326,23 +326,30 @@ public final class ArmorHudAndKeysSC {
             nextY = y + panelH + 4;
         }
 
-        // Compact Held Tool / Blade / Weapon / EMP Badge
-        if (!heldTool.isEmpty()) {
+        // Compact Held Equipment Badge(s): mainhand + offhand shield/tool if both are Silicon Age!
+        List<ItemStack> heldList = new ArrayList<>(2);
+        if (ToolModulesSC.isModularEquipment(p.getMainHandItem())) heldList.add(p.getMainHandItem());
+        if (ToolModulesSC.isModularEquipment(p.getOffhandItem()) && p.getOffhandItem() != p.getMainHandItem()) {
+            heldList.add(p.getOffhandItem());
+        }
+        for (ItemStack ht : heldList) {
             int th = 26;
             int euPct = 0;
-            if (heldTool.getItem() instanceof IEnergyItemSC eu) {
-                euPct = (int) (eu.getEnergy(heldTool) * 100L / Math.max(1L, eu.getMaxEnergy(heldTool)));
+            if (ht.getItem() instanceof IEnergyItemSC eu) {
+                euPct = (int) (eu.getEnergy(ht) * 100L / Math.max(1L, eu.getMaxEnergy(ht)));
             }
-            int heatPct = ToolModulesSC.getHeatPercent(heldTool);
-            String title = ToolModulesSC.getEquipmentCategoryRu(heldTool) + " T" + ToolModulesSC.getEquipmentTier(heldTool);
+            int heatPct = ToolModulesSC.getHeatPercent(ht);
+            String title = ToolModulesSC.getEquipmentCategoryRu(ht) + " T" + ToolModulesSC.getEquipmentTier(ht);
             String extra = "";
-            if (heldTool.getItem() instanceof ItemBladeSC) {
-                extra = ItemBladeSC.isActive(heldTool) ? "ВКЛ" : "ВЫКЛ";
-            } else if (heldTool.getItem() instanceof ItemDrillSC d) {
-                int sz = 2 * d.getAreaRadius(heldTool) + 1;
+            if (ht.getItem() instanceof ItemBladeSC) {
+                extra = ItemBladeSC.isActive(ht) ? "ВКЛ" : "ВЫКЛ";
+            } else if (ht.getItem() instanceof ItemDrillSC d) {
+                int sz = 2 * d.getAreaRadius(ht) + 1;
                 extra = sz + "x" + sz;
-            } else if (heldTool.getItem() instanceof ItemEmpGunSC gun) {
-                extra = gun.getMode(heldTool).ruName;
+            } else if (ht.getItem() instanceof ItemEmpGunSC gun) {
+                extra = gun.getMode(ht).ruName;
+            } else if (ht.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC sh) {
+                extra = Math.round(sh.getShieldType().blockArcDeg()) + "°";
             }
             String line1 = title + (extra.isEmpty() ? "" : (" | " + extra));
             String line2 = "EU:" + euPct + "% | Нагр:" + heatPct + "% | [K]";
@@ -352,9 +359,10 @@ public final class ArmorHudAndKeysSC {
                 g.fill(x, ty, x + w, ty + th, 0xCC705226);
                 g.fill(x + 1, ty + 1, x + w - 1, ty + th - 1, 0xD40A131C);
             });
-            g.renderItem(heldTool, x + 5, ty + 5);
+            g.renderItem(ht, x + 5, ty + 5);
             g.drawString(font, line1, x + 25, ty + 4, 0xFFFFD07A, true);
             g.drawString(font, line2, x + 25, ty + 14, 0xFFA2E8F5, true);
+            nextY += th + 3;
         }
     }
 }

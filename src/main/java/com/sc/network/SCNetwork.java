@@ -680,6 +680,9 @@ public final class SCNetwork {
                     } else if (held.getItem() instanceof com.sc.item.PoweredMiningToolsSC.ItemSawSC sw
                             && chip == com.sc.equipment.ToolChipKind.SAW_LASER) {
                         sw.fireLaser(sl, sp, held);
+                    } else if (held.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC
+                            && chip == com.sc.equipment.ToolChipKind.SHIELD_BASH) {
+                        com.sc.item.EnergyShieldSC.triggerShieldBash(sp, payload.slotIdx());
                     } else if (held.getItem() instanceof com.sc.item.PoweredCombatToolsSC.ItemBladeSC b) {
                         var bf = switch (chip) {
                             case BLADE_SWEEP -> com.sc.equipment.BladeFeature.SWEEP;

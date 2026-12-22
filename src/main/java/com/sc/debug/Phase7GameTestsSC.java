@@ -15,6 +15,7 @@ import com.sc.equipment.BladeType;
 import com.sc.equipment.DrillType;
 import com.sc.equipment.EmpModuleKind;
 import com.sc.equipment.SawType;
+import com.sc.equipment.ShieldType;
 import com.sc.equipment.SingularScheme;
 import com.sc.equipment.ToolChipKind;
 import com.sc.equipment.WeaponType;
@@ -78,13 +79,15 @@ public final class Phase7GameTestsSC {
         h.assertTrue(armors == 16, "Expected 16 energy armor pieces");
         h.assertTrue(ArmorChipKind.values().length == 38, "Expected 38 armor chips, got " + ArmorChipKind.values().length);
         h.assertTrue(ArmorCoreKind.values().length == 4, "Expected 4 armor cores");
-        h.assertTrue(ToolChipKind.values().length == 34, "Expected 34 tool chips, got " + ToolChipKind.values().length);
+        h.assertTrue(ToolChipKind.values().length == 44, "Expected 44 tool/shield chips, got " + ToolChipKind.values().length);
         for (DrillType d : DrillType.values())
             h.assertTrue(new ItemStack(SCContent7.drill(d).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Drill EU_ITEM");
         for (SawType sw : SawType.values())
             h.assertTrue(new ItemStack(SCContent7.saw(sw).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Saw EU_ITEM");
         for (BladeType b : BladeType.values())
             h.assertTrue(new ItemStack(SCContent7.blade(b).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Blade EU_ITEM");
+        for (ShieldType sh : ShieldType.values())
+            h.assertTrue(new ItemStack(SCContent7.shield(sh).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Shield EU_ITEM");
         for (WeaponType w : WeaponType.values())
             h.assertTrue(new ItemStack(SCContent7.weapon(w).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Weapon EU_ITEM");
         h.assertTrue(new ItemStack(SCContent7.EMP_GUN.get()).getCapability(SCCapabilities.EU_ITEM) != null, "EMP gun EU_ITEM");
@@ -435,6 +438,16 @@ public final class Phase7GameTestsSC {
                 "Station DRILL_3X3 eject failed");
         h.assertTrue(!ToolModulesSC.hasChip(st.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_DRILL), ToolChipKind.DRILL_3X3),
                 "DRILL_3X3 still present after eject");
+
+        // Test dedicated SLOT_SHIELD=9 in Service Station MV + shield chip install/eject!
+        ItemStack qShield = new ItemStack(SCContent7.shield(ShieldType.QUANTUM).get());
+        st.getItemInventory().setStackInSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD, qShield);
+        st.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.toolChip(ToolChipKind.SHIELD_PARRY).get()));
+        h.assertTrue(st.installModuleIntoSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD), "Station SHIELD_PARRY install in SLOT_SHIELD failed");
+        h.assertTrue(ToolModulesSC.hasChip(st.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD), ToolChipKind.SHIELD_PARRY),
+                "SHIELD_PARRY missing after station install");
+        h.assertTrue(st.ejectToolChipFromSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD, ToolChipKind.SHIELD_PARRY, player),
+                "Station SHIELD_PARRY eject failed");
 
         // Test FULL_ENERGY_SHIELD + BOOSTER + GRAV_FLIGHT install on Singular chestplate
         singSt.getItemInventory().setStackInSlot(1, sChest);

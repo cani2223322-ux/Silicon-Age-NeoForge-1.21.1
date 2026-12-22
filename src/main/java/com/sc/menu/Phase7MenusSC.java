@@ -356,10 +356,11 @@ public final class Phase7MenusSC {
             addTabbedSlot(items, 4, 156, 138, () -> activeTab == 0 || activeTab == 1);
             // Menu index 5 -> BE 5: Fluid capsule/bucket slot — Tab 2
             addTabbedSlot(items, 5, 374, 56, () -> activeTab == 2);
-            // Menu indices 6..8 -> BE 6..8: Combat (Blade/Weapon/EMP), Drill, Saw/Tool slots
-            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_COMBAT, 24, 152));
-            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_DRILL, 60, 152));
-            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_SAW, 96, 152));
+            // Menu indices 6..9 -> BE 6,7,8,9: Blade/Weapon/EMP, Drill, Saw/Tool, Shield (aligned with 4 armor slots!)
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_COMBAT, 18, 152));
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_DRILL, 74, 152));
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_SAW, 102, 152));
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_SHIELD, 46, 152));
             finishStationWide(inv, be.getUpgradeInventory());
         }
 
@@ -401,10 +402,11 @@ public final class Phase7MenusSC {
             addTabbedSlot(items, 4, 156, 138, () -> activeTab == 0 || activeTab == 1);
             // Menu index 5 -> BE 5: Fluid capsule/bucket slot — Tab 2
             addTabbedSlot(items, 5, 374, 114, () -> activeTab == 2);
-            // Menu indices 6..8 -> BE 6..8: Combat (Blade/Weapon/EMP), Drill, Saw/Tool slots
-            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_COMBAT, 24, 152));
-            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_DRILL, 60, 152));
-            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_SAW, 96, 152));
+            // Menu indices 6..9 -> BE 6,7,8,9: Blade/Weapon/EMP, Drill, Saw/Tool, Shield (aligned with 4 armor slots!)
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_COMBAT, 18, 152));
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_DRILL, 74, 152));
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_SAW, 102, 152));
+            addSlot(new SlotItemHandler(items, ArmorStationsAndBlocksSC.SLOT_SHIELD, 46, 152));
             finishStationWide(inv, be.getUpgradeInventory());
         }
 

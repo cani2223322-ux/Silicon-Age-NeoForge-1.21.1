@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:ceramic_package"
+    },
+    {
+      "item": "siliconage:silicon_material_singular_matrix"
+    },
+    {
+      "item": "minecraft:shield"
+    },
+    {
+      "item": "minecraft:beacon"
+    },
+    {
+      "item": "minecraft:heavy_core"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tool_chip_shield_grav_barrier"
+  }
+}

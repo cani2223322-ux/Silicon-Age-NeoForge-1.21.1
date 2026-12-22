@@ -33,6 +33,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
@@ -240,6 +241,10 @@ public final class PoweredCombatToolsSC {
 
         @Override public InteractionResultHolder<ItemStack> use(Level l, Player p, InteractionHand h) {
             ItemStack s = p.getItemInHand(h);
+            if (h == InteractionHand.MAIN_HAND && !p.isShiftKeyDown()
+                    && p.getOffhandItem().getItem() instanceof EnergyShieldSC.ItemEnergyShieldSC) {
+                return InteractionResultHolder.pass(s);
+            }
             if (l instanceof ServerLevel server) {
                 if (p.isShiftKeyDown()) {
                     if (type == BladeType.SINGULAR && ToolModulesSC.isChipActive(s, ToolChipKind.BLADE_SINGULAR)
@@ -297,9 +302,10 @@ public final class PoweredCombatToolsSC {
                 case WAVE -> {
                     Vec3 a = p.getEyePosition(), b = endpoint(l, p, 12);
                     beam(l, a, b);
+                    float waveDmg = type.onDamage() * EnergyShieldSC.consumeHorizonWaveMultiplier(p);
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(0.75)))
                         if (e != p && e.isAlive() && !p.isAlliedTo(e) && e.getBoundingBox().inflate(0.75).clip(a, b).isPresent())
-                            hit(l, p, e, type.onDamage());
+                            hit(l, p, e, waveDmg);
                 }
                 default -> {
                     double r = f == BladeFeature.GRAV_PULL ? 10.0 : 3.5;
@@ -341,27 +347,11 @@ public final class PoweredCombatToolsSC {
         }
     }
 
-    @SubscribeEvent public static void damage(LivingIncomingDamageEvent ev) {
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void damage(LivingIncomingDamageEvent ev) {
         LivingEntity v = ev.getEntity();
         if (v.level().isClientSide) return;
-        if (ev.getSource().is(DamageTypeTags.IS_PROJECTILE)) {
-            for (ItemStack s : v.getHandSlots()) {
-                if (s.getItem() instanceof ItemBladeSC b && ItemBladeSC.isActive(s)) {
-                    boolean deflect = ItemBladeSC.isFeatureEnabled(s, BladeFeature.DEFLECT);
-                    boolean block = ItemBladeSC.isFeatureEnabled(s, BladeFeature.ENERGY_BLOCK)
-                            || ItemBladeSC.isFeatureEnabled(s, BladeFeature.GRAV_SHIELD);
-                    if ((deflect || block) && pay(s, v, b.type.euPerHit(), false)) {
-                        if (deflect && ev.getSource().getDirectEntity() instanceof Projectile proj) {
-                            proj.setDeltaMovement(proj.getDeltaMovement().scale(-1.2));
-                            proj.hurtMarked = true;
-                        }
-                        ev.setCanceled(true);
-                        return;
-                    }
-                }
-            }
-            return;
-        }
+        // Blocking & projectile deflection now live exclusively on offhand Energy Shields (ItemEnergyShieldSC)!
         if (!SPECIAL.get() && ev.getSource().getEntity() instanceof LivingEntity a && ev.getSource().getDirectEntity() == a) {
             ItemStack s = a.getMainHandItem();
             if (s.getItem() instanceof ItemBladeSC b) {
@@ -373,17 +363,10 @@ public final class PoweredCombatToolsSC {
                     if (ItemBladeSC.isFeatureEnabled(s, BladeFeature.CUTTING_EDGE)) d += 4;
                     if (ItemBladeSC.isFeatureEnabled(s, BladeFeature.EXECUTE) && v.getHealth() <= v.getMaxHealth() * 0.3F) d *= 1.5F;
                     if (ItemBladeSC.isFeatureEnabled(s, BladeFeature.ARMOR_PIERCE) && v.getArmorValue() > 0) d += 4;
+                    // Synergy with Energy Shield in offhand: Perfect Parry (x2) + Riposte (+50% blocked dmg)!
+                    d = (d + EnergyShieldSC.consumeRiposteDamage(a)) * EnergyShieldSC.consumeParryMultiplier(a);
                 }
                 ev.setAmount(d);
-            }
-        }
-        // Energy Block halves incoming melee damage AFTER attacker blade damage calculation!
-        for (ItemStack hand : v.getHandSlots()) {
-            if (hand.getItem() instanceof ItemBladeSC b && ItemBladeSC.isActive(hand)
-                    && ItemBladeSC.isFeatureEnabled(hand, BladeFeature.ENERGY_BLOCK)
-                    && pay(hand, v, b.type.euPerHit(), false)) {
-                ev.setAmount(ev.getAmount() * 0.5F);
-                break;
             }
         }
     }

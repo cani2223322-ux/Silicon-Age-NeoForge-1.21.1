@@ -7,6 +7,7 @@ import com.sc.equipment.SawType;
 import com.sc.equipment.ToolChipKind;
 import com.sc.equipment.WeaponType;
 import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
+import com.sc.item.EnergyShieldSC.ItemEnergyShieldSC;
 import com.sc.item.PoweredCombatToolsSC.ItemBladeSC;
 import com.sc.item.PoweredCombatToolsSC.ItemWeaponSC;
 import com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
@@ -53,6 +54,7 @@ public final class ToolModulesSC {
         return it instanceof ItemDrillSC
                 || it instanceof ItemSawSC
                 || it instanceof ItemBladeSC
+                || it instanceof ItemEnergyShieldSC
                 || it instanceof ItemWeaponSC
                 || it instanceof ItemEmpGunSC;
     }
@@ -69,6 +71,7 @@ public final class ToolModulesSC {
         if (it instanceof ItemDrillSC d) return d.getDrillType().suit().requiresSingularStation();
         if (it instanceof ItemSawSC sw) return sw.getSawType().suit().requiresSingularStation();
         if (it instanceof ItemBladeSC b) return b.getBladeType().suit().requiresSingularStation();
+        if (it instanceof ItemEnergyShieldSC sh) return sh.getShieldType().suit().requiresSingularStation();
         if (it instanceof ItemEmpGunSC g) return g.isModernised();
         return false; // Weapons (LV/MV/HV) and PE-1 (HV) fit in regular MV station
     }
@@ -80,6 +83,7 @@ public final class ToolModulesSC {
         if (it instanceof ItemDrillSC d) return d.getDrillType().suit().maxChipTier();
         if (it instanceof ItemSawSC sw) return sw.getSawType().suit().maxChipTier();
         if (it instanceof ItemBladeSC b) return b.getBladeType().suit().maxChipTier();
+        if (it instanceof ItemEnergyShieldSC sh) return sh.getShieldType().suit().maxChipTier();
         if (it instanceof ItemWeaponSC w) {
             return switch (w.getWeaponType()) {
                 case ION_CUTTER -> 1;
@@ -96,6 +100,7 @@ public final class ToolModulesSC {
         if (it instanceof ItemDrillSC) return "Бур";
         if (it instanceof ItemSawSC) return "Пила";
         if (it instanceof ItemBladeSC) return "Клинок";
+        if (it instanceof ItemEnergyShieldSC) return "Щит";
         if (it instanceof ItemWeaponSC) return "Оружие";
         if (it instanceof ItemEmpGunSC) return "ПЭ-1";
         return "";
@@ -122,6 +127,7 @@ public final class ToolModulesSC {
         if (it instanceof ItemDrillSC d) return slotsForSuitTier(d.getDrillType().suit().maxChipTier());
         if (it instanceof ItemSawSC sw) return slotsForSuitTier(sw.getSawType().suit().maxChipTier());
         if (it instanceof ItemBladeSC b) return slotsForSuitTier(b.getBladeType().suit().maxChipTier());
+        if (it instanceof ItemEnergyShieldSC sh) return slotsForSuitTier(sh.getShieldType().suit().maxChipTier());
         if (it instanceof ItemWeaponSC w) {
             return switch (w.getWeaponType()) {
                 case ION_CUTTER -> 2;
@@ -159,6 +165,7 @@ public final class ToolModulesSC {
             case DRILL -> it instanceof ItemDrillSC;
             case SAW -> it instanceof ItemSawSC;
             case BLADE -> it instanceof ItemBladeSC;
+            case SHIELD -> it instanceof ItemEnergyShieldSC;
             case WEAPON -> it instanceof ItemWeaponSC;
             case EMP -> it instanceof ItemEmpGunSC;
         };
@@ -321,6 +328,7 @@ public final class ToolModulesSC {
         if (it instanceof ItemDrillSC d) return d.getDrillType().heatCapacity();
         if (it instanceof ItemSawSC sw) return sw.getSawType().heatCapacity();
         if (it instanceof ItemBladeSC b) return b.getBladeType().heatCapacity();
+        if (it instanceof ItemEnergyShieldSC sh) return sh.getShieldType().heatCapacity();
         if (it instanceof ItemWeaponSC w) return w.getWeaponType().tier().ordinal() * 80 + 120;
         if (it instanceof ItemEmpGunSC g) return g.isModernised() ? 350 : 200;
         return 100;

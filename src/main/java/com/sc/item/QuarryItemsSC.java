@@ -184,7 +184,7 @@ public final class QuarryItemsSC {
                     }
                 }
                 player.displayClientMessage(Component.translatableWithFallback(
-                        "sc.orescanner.result", "Ore blocks (9×9): %s", count), true);
+                        "sc.orescanner.result", "Ore blocks (9x9): %s", count), true);
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
