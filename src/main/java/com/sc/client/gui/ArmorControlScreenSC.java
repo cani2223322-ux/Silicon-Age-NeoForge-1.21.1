@@ -1,5 +1,7 @@
 package com.sc.client.gui;
 
+import com.sc.client.ArmorHudAndKeysSC;
+import com.sc.client.ArmorHudConfigSC;
 import com.sc.client.ArmorKeyBindsSC;
 import com.sc.energy.IEnergyItemSC;
 import com.sc.equipment.ArmorChipKind;
@@ -27,6 +29,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -60,7 +63,10 @@ public final class ArmorControlScreenSC extends Screen {
 
     private int activeTab = 1;
     private int leftPos, topPos;
+    private float uiScale = 1.0F;
     private String listeningBindId = null;
+    private boolean fieldTrustPopupOpen = false;
+    private String fieldTrustInput = "";
 
     public ArmorControlScreenSC() {
         super(Component.literal("Консоль управления бронёй и снаряжением"));
@@ -94,10 +100,15 @@ public final class ArmorControlScreenSC extends Screen {
         return -1;
     }
 
+    private void updateLayout() {
+        uiScale = Math.clamp(Math.min((width - 12.0F) / W, (height - 12.0F) / H), 0.45F, 1.0F);
+        leftPos = Math.round((width - W * uiScale) * 0.5F);
+        topPos = Math.round((height - H * uiScale) * 0.5F);
+    }
+
     @Override
     protected void init() {
-        leftPos = (width - W) / 2;
-        topPos = (height - H) / 2;
+        updateLayout();
         Player p = Minecraft.getInstance().player;
         if (p != null) {
             boolean foundArmor = false;
@@ -146,8 +157,14 @@ public final class ArmorControlScreenSC extends Screen {
         String[] tabs = currentTabs(p);
         if (activeTab >= tabs.length) activeTab = 1;
 
-        int x = leftPos, y = topPos;
-        double mx = mouseX - x, my = mouseY - y;
+        updateLayout();
+        int x = 0, y = 0;
+        double mx = (mouseX - leftPos) / uiScale;
+        double my = (mouseY - topPos) / uiScale;
+
+        g.pose().pushPose();
+        g.pose().translate(leftPos, topPos, 0.0F);
+        g.pose().scale(uiScale, uiScale, 1.0F);
 
         g.drawManaged(() -> {
             g.fill(x, y, x + W, y + H, 0xFF101822);
@@ -191,12 +208,14 @@ public final class ArmorControlScreenSC extends Screen {
             renderToolTab(g, p, x, y, mx, my);
         }
 
-        // Floating rich hover tooltips over every armor & tool chip card!
+        g.pose().popPose();
+
+        // Floating rich hover tooltips over every armor & tool chip card (screen coords)
         renderHoverTooltips(g, p, mouseX, mouseY, mx, my);
     }
 
     private void renderTelemetryHeader(GuiGraphics g, Player p, int x, int y, double mx, double my) {
-        g.drawString(font, "Консоль [K]", x + 10, y + 9, 0xFFEAF8FF, false);
+        TextFitSC.draw(g, font, "Консоль", x + 8, y + 9, 44, 0xFFEAF8FF);
 
         long totalEu = 0, maxEu = 0;
         int totalHe = 0, maxHe = 0;
@@ -216,12 +235,12 @@ public final class ArmorControlScreenSC extends Screen {
         int euPct = maxEu > 0 ? (int) (totalEu * 100L / maxEu) : 0;
         int hePct = maxHe > 0 ? (totalHe * 100 / maxHe) : 0;
 
-        drawPill(g, x + 76, y + 6, 56, 14, "EU:" + euPct + "%", CYAN, 0xFF0B2230);
-        drawPill(g, x + 136, y + 6, 54, 14, "He:" + hePct + "%", hePct > 0 ? 0xFF68E8FF : RED, 0xFF0B2230);
+        drawPill(g, x + 54, y + 6, 48, 14, "EU:" + euPct + "%", CYAN, 0xFF0B2230);
+        drawPill(g, x + 105, y + 6, 46, 14, "He:" + hePct + "%", hePct > 0 ? 0xFF68E8FF : RED, 0xFF0B2230);
 
         int heatCol = (overheated || maxHeatPct >= 80) ? RED : maxHeatPct >= 50 ? AMBER : GREEN;
-        drawPill(g, x + 194, y + 6, 68, 14,
-                overheated ? "ПЕРЕГРЕВ" : ("Нагр:" + maxHeatPct + "%"),
+        drawPill(g, x + 154, y + 6, 54, 14,
+                overheated ? "ПЕРЕГРЕВ" : ("Т:" + maxHeatPct + "%"),
                 heatCol, overheated ? 0xFF3A121A : 0xFF111C24);
 
         ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
@@ -229,15 +248,23 @@ public final class ArmorControlScreenSC extends Screen {
         String coreTxt = core != null
                 ? "Ядро:" + ItemEnergyArmorSC.coreModeName(ItemEnergyArmorSC.getCoreMode(chest))
                 : "Ядро:нет";
-        drawPill(g, x + 266, y + 6, 80, 14, coreTxt,
+        drawPill(g, x + 211, y + 6, 68, 14, coreTxt,
                 core != null ? AMBER : DIM,
-                GuiBigSC.isOver(266, 6, 80, 14, mx, my) ? 0xFF332610 : 0xFF1C170D);
+                GuiBigSC.isOver(211, 6, 68, 14, mx, my) ? 0xFF332610 : 0xFF1C170D);
 
         int pMode = ItemEnergyArmorSC.getPowerMode(chest);
         int pmCol = pMode == EnergyArmorAndPasteSC.POWER_COMBAT ? RED
                 : pMode == EnergyArmorAndPasteSC.POWER_ECO ? GREEN : CYAN;
-        drawPill(g, x + 350, y + 6, 76, 14, ItemEnergyArmorSC.powerModeName(pMode),
-                pmCol, GuiBigSC.isOver(350, 6, 76, 14, mx, my) ? 0xFF281822 : 0xFF16131D);
+        drawPill(g, x + 282, y + 6, 64, 14, ItemEnergyArmorSC.powerModeName(pMode),
+                pmCol, GuiBigSC.isOver(282, 6, 64, 14, mx, my) ? 0xFF281822 : 0xFF16131D);
+
+        boolean hudOn = ArmorHudConfigSC.isVisible();
+        drawPill(g, x + 349, y + 6, 48, 14, hudOn ? "HUD:ВКЛ" : "HUD:ВЫК",
+                hudOn ? GREEN : RED,
+                GuiBigSC.isOver(349, 6, 48, 14, mx, my) ? (hudOn ? 0xFF163D2B : 0xFF3D161E) : (hudOn ? 0xFF0E291D : 0xFF261015));
+
+        drawPill(g, x + 400, y + 6, 26, 14, "Поз",
+                AMBER, GuiBigSC.isOver(400, 6, 26, 14, mx, my) ? 0xFF3A2A10 : 0xFF1C170D);
     }
 
     private void renderLeftSidebar(GuiGraphics g, Player p, int x, int y, double mx, double my) {
@@ -247,7 +274,12 @@ public final class ArmorControlScreenSC extends Screen {
 
         float yaw = ((Util.getMillis() % 18000L) / 50.0F) % 360.0F;
         Quaternionf rot = new Quaternionf().rotateZ((float) Math.PI).rotateY((float) Math.toRadians(yaw * 0.6F));
-        g.enableScissor(px + 1, py + 1, px + pw - 1, py + ph - 1);
+        Matrix4f m = g.pose().last().pose();
+        int sx0 = Math.round(m.m00() * (px + 1) + m.m30());
+        int sy0 = Math.round(m.m11() * (py + 1) + m.m31());
+        int sx1 = Math.round(m.m00() * (px + pw - 1) + m.m30());
+        int sy1 = Math.round(m.m11() * (py + ph - 1) + m.m31());
+        g.enableScissor(sx0, sy0, sx1, sy1);
         try {
             g.flush();
             InventoryScreen.renderEntityInInventory(
@@ -384,10 +416,16 @@ public final class ArmorControlScreenSC extends Screen {
             modeBtnTxt = "Зона: " + sz + "x" + sz;
         } else if (tool.getItem() instanceof ItemEmpGunSC gun) {
             modeBtnTxt = "Режим: " + gun.getMode(tool).ruName;
+        } else if (tool.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC
+                && ToolModulesSC.hasChip(tool, ToolChipKind.SHIELD_ENERGY_FIELD)) {
+            boolean fieldOn = ToolModulesSC.isChipActive(tool, ToolChipKind.SHIELD_ENERGY_FIELD);
+            modeBtnTxt = fieldOn ? "Поле: ВКЛ" : "Поле: ВЫКЛ";
         }
         if (!modeBtnTxt.isEmpty()) {
             boolean hot = GuiBigSC.isOver(334, 48, 86, 14, mx, my);
-            drawPill(g, x + 334, y + 48, 86, 14, modeBtnTxt, AMBER, hot ? 0xFF3A2810 : 0xFF1D150A);
+            int pillCol = modeBtnTxt.equals("Поле: ВКЛ") ? GREEN : AMBER;
+            int pillBg = modeBtnTxt.equals("Поле: ВКЛ") ? (hot ? 0xFF143A28 : 0xFF0C2418) : (hot ? 0xFF3A2810 : 0xFF1D150A);
+            drawPill(g, x + 334, y + 48, 86, 14, modeBtnTxt, pillCol, pillBg);
         }
 
         // Telemetry line: EU + Heat + Slots
@@ -403,11 +441,15 @@ public final class ArmorControlScreenSC extends Screen {
         List<EmpModuleKind> eMods = tool.getItem() instanceof ItemEmpGunSC gun ? gun.getInstalledModules(tool) : List.of();
         int total = tChips.size() + eMods.size();
 
+        boolean hasFieldChip = tool.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC
+                && ToolModulesSC.hasChip(tool, ToolChipKind.SHIELD_ENERGY_FIELD);
+        int maxCards = hasFieldChip ? 10 : 12;
+
         if (total == 0) {
             TextFitSC.drawCentered(g, font, "Модули не установлены — вставьте чипы в Станции обслуживания!",
                     x + 276, y + 136, 280, DIM);
-        } else {
-            for (int i = 0; i < Math.min(12, total); i++) {
+        } else if (!fieldTrustPopupOpen || !hasFieldChip) {
+            for (int i = 0; i < Math.min(maxCards, total); i++) {
                 int col = i % 2, row = i / 2;
                 int cx = 135 + col * 145;
                 int cy = 74 + row * 25;
@@ -451,6 +493,25 @@ public final class ArmorControlScreenSC extends Screen {
             }
         }
 
+        if (hasFieldChip) {
+            int rad = com.sc.item.EnergyShieldSC.getFieldRadius(tool);
+            boolean priv = com.sc.item.EnergyShieldSC.isFieldPrivate(tool);
+            int trustCnt = com.sc.item.EnergyShieldSC.getFieldTrusted(tool).size();
+            boolean rHot = GuiBigSC.isOver(135, 200, 92, 18, mx, my);
+            boolean pHot = GuiBigSC.isOver(231, 200, 96, 18, mx, my);
+            boolean tHot = GuiBigSC.isOver(331, 200, 90, 18, mx, my);
+            drawPill(g, x + 135, y + 200, 92, 18, "Радиус: " + rad + " бл.", CYAN, rHot ? 0xFF163444 : 0xFF0C1E2A);
+            drawPill(g, x + 231, y + 200, 96, 18, priv ? "Приват: ВКЛ" : "Приват: ВЫКЛ",
+                    priv ? RED : DIM, priv ? (pHot ? 0xFF421620 : 0xFF280E14) : (pHot ? 0xFF1B2B36 : 0xFF0F1922));
+            drawPill(g, x + 331, y + 200, 90, 18, "Доступ: " + trustCnt,
+                    fieldTrustPopupOpen ? AMBER : GREEN,
+                    fieldTrustPopupOpen ? 0xFF3A2810 : (tHot ? 0xFF143428 : 0xFF0C2018));
+
+            if (fieldTrustPopupOpen) {
+                renderShieldFieldTrustPopup(g, p, tool, x, y, mx, my);
+            }
+        }
+
         // Bottom: Mode bind + Form cycle button (for Singular blade with BLADE_SINGULAR)
         drawBindRow(g, x, y, 135, 224, 140, "Цикл режима:", ArmorKeyBindsSC.BIND_TOOL_MODE, mx, my);
         if (tool.getItem() instanceof ItemBladeSC && ToolModulesSC.isChipActive(tool, ToolChipKind.BLADE_SINGULAR)) {
@@ -460,10 +521,79 @@ public final class ArmorControlScreenSC extends Screen {
         } else {
             TextFitSC.draw(g, font, "Наведите на модуль для описания", x + 282, y + 228, 140, DIM);
         }
-        String foot = listeningBindId != null
+        String foot = fieldTrustPopupOpen
+                ? "Введите ник + Enter или нажмите на игрока рядом | ЛКМ по нику - удалить"
+                : listeningBindId != null
                 ? "Нажмите клавишу (+Ctrl/Shift/Alt) или M3-M5 | Esc - сброс"
-                : "ЛКМ по карточке - ВКЛ/ВЫКЛ | [Кл:] - назначить бинд (ПКМ - сброс)";
-        TextFitSC.draw(g, font, foot, x + 136, y + 244, 286, listeningBindId != null ? AMBER : GREEN);
+                : "ЛКМ по карточке - ВКЛ/ВЫКЛ | [Кл:] - бинд (ПКМ - сброс)";
+        TextFitSC.draw(g, font, foot, x + 136, y + 244, 286,
+                (listeningBindId != null || fieldTrustPopupOpen) ? AMBER : GREEN);
+    }
+
+    private void renderShieldFieldTrustPopup(GuiGraphics g, Player p, ItemStack shield, int x, int y, double mx, double my) {
+        int px = 135, py = 74, pw = 286, ph = 122;
+        g.fill(x + px, y + py, x + px + pw, y + py + ph, AMBER);
+        g.fill(x + px + 1, y + py + 1, x + px + pw - 1, y + py + ph - 1, 0xFF0A141E);
+
+        g.drawString(font, "Доступ к приватному полю щита (" + com.sc.item.EnergyShieldSC.getFieldTrusted(shield).size()
+                + "/" + com.sc.item.EnergyShieldSC.MAX_FIELD_TRUSTED + ")", x + px + 6, y + py + 5, AMBER, false);
+        boolean closeHot = GuiBigSC.isOver(px + pw - 16, py + 3, 13, 12, mx, my);
+        drawPill(g, x + px + pw - 16, y + py + 3, 13, 12, "X", RED, closeHot ? 0xFF421620 : 0xFF220E14);
+
+        // Text input box + Add button
+        g.fill(x + px + 6, y + py + 19, x + px + 214, y + py + 35, CYAN);
+        g.fill(x + px + 7, y + py + 20, x + px + 213, y + py + 34, 0xFF050C12);
+        String shown = fieldTrustInput.isEmpty() ? "Введите ник игрока..." : (fieldTrustInput + "_");
+        TextFitSC.draw(g, font, shown, x + px + 10, y + py + 23, 200, fieldTrustInput.isEmpty() ? DIM : 0xFFFFFFFF);
+        boolean addHot = GuiBigSC.isOver(px + 218, py + 19, 62, 16, mx, my);
+        drawPill(g, x + px + 218, y + py + 19, 62, 16, "+ Добавить", GREEN, addHot ? 0xFF18422C : 0xFF0E261A);
+
+        // Nearby players quick-add row
+        List<String> nearby = collectNearbyPlayerNames(p, shield);
+        g.drawString(font, "Рядом:", x + px + 6, y + py + 41, DIM, false);
+        if (nearby.isEmpty()) {
+            g.drawString(font, "нет других игроков", x + px + 46, y + py + 41, 0xFF526674, false);
+        } else {
+            for (int i = 0; i < Math.min(3, nearby.size()); i++) {
+                int bx = px + 46 + i * 78;
+                boolean hot = GuiBigSC.isOver(bx, py + 38, 74, 14, mx, my);
+                drawPill(g, x + bx, y + py + 38, 74, 14, "+" + nearby.get(i), CYAN, hot ? 0xFF183A4C : 0xFF0E222E);
+            }
+        }
+
+        // Trusted list (up to 12 in 3x4 grid, click to remove)
+        List<String> trusted = com.sc.item.EnergyShieldSC.getFieldTrusted(shield);
+        if (trusted.isEmpty()) {
+            TextFitSC.drawCentered(g, font, "Список пуст — в приватном режиме выталкиваются все чужие",
+                    x + px + pw / 2, y + py + 76, pw - 14, DIM);
+        } else {
+            for (int i = 0; i < Math.min(12, trusted.size()); i++) {
+                int col = i % 3, row = i / 3;
+                int tx = px + 6 + col * 92;
+                int ty = py + 56 + row * 15;
+                boolean hot = GuiBigSC.isOver(tx, ty, 88, 13, mx, my);
+                drawPill(g, x + tx, y + ty, 88, 13, trusted.get(i) + " [x]",
+                        hot ? RED : 0xFFE6F4FC, hot ? 0xFF3C141E : 0xFF13222E);
+            }
+        }
+    }
+
+    private List<String> collectNearbyPlayerNames(Player self, ItemStack shield) {
+        List<String> out = new ArrayList<>();
+        if (minecraft == null || minecraft.level == null) return out;
+        List<String> existing = com.sc.item.EnergyShieldSC.getFieldTrusted(shield);
+        for (Player other : minecraft.level.players()) {
+            if (other == self || other.isSpectator()) continue;
+            if (other.distanceToSqr(self) > 32.0 * 32.0) continue;
+            String n = other.getGameProfile().getName();
+            boolean already = false;
+            for (String e : existing) {
+                if (e.equalsIgnoreCase(n)) { already = true; break; }
+            }
+            if (!already) out.add(n);
+            if (out.size() >= 3) break;
+        }
+        return out;
     }
 
     private void renderHoverTooltips(GuiGraphics g, Player p, int mouseX, int mouseY, double mx, double my) {
@@ -502,13 +632,15 @@ public final class ArmorControlScreenSC extends Screen {
                     }
                 }
             }
-        } else if (activeTab >= 7) {
+        } else if (activeTab >= 7 && !fieldTrustPopupOpen) {
             ItemStack tool = toolStackForTab(p, activeTab);
             if (!tool.isEmpty()) {
                 List<ToolChipKind> tChips = ToolModulesSC.getInstalledChips(tool);
                 List<EmpModuleKind> eMods = tool.getItem() instanceof ItemEmpGunSC gun ? gun.getInstalledModules(tool) : List.of();
                 int total = tChips.size() + eMods.size();
-                for (int i = 0; i < Math.min(12, total); i++) {
+                boolean hasField = tool.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC
+                        && ToolModulesSC.hasChip(tool, ToolChipKind.SHIELD_ENERGY_FIELD);
+                for (int i = 0; i < Math.min(hasField ? 10 : 12, total); i++) {
                     int cx = 135 + (i % 2) * 145, cy = 74 + (i / 2) * 25;
                     if (GuiBigSC.isOver(cx, cy, 141, 23, mx, my)) {
                         List<Component> lines = new ArrayList<>();
@@ -517,7 +649,17 @@ public final class ArmorControlScreenSC extends Screen {
                             boolean disabled = ToolModulesSC.isChipDisabled(tool, tc);
                             lines.add(Component.literal(tc.ruName() + " [T" + tc.tier() + "]").withStyle(ChatFormatting.GOLD));
                             lines.add(Component.literal(tc.ruSummary()).withStyle(ChatFormatting.WHITE));
-                            if (tc.euCost() > 0) {
+                            if (tc == ToolChipKind.SHIELD_ENERGY_FIELD) {
+                                int r = com.sc.item.EnergyShieldSC.getFieldRadius(tool);
+                                long euT = com.sc.item.EnergyShieldSC.fieldEuPerTick(tool);
+                                int heatS = com.sc.item.EnergyShieldSC.fieldHeatPerSec(tool);
+                                boolean priv = com.sc.item.EnergyShieldSC.isFieldPrivate(tool);
+                                lines.add(Component.literal("Радиус: " + r + " бл. | Расход: " + euT
+                                        + " EU/t | Нагрев: +" + heatS + "/с").withStyle(ChatFormatting.AQUA));
+                                lines.add(Component.literal("Приватная зона: " + (priv ? "ВКЛ (+65% EU, +нагрев)" : "ВЫКЛ")
+                                        + " | Доверенных: " + com.sc.item.EnergyShieldSC.getFieldTrusted(tool).size())
+                                        .withStyle(priv ? ChatFormatting.RED : ChatFormatting.GRAY));
+                            } else if (tc.euCost() > 0) {
                                 lines.add(Component.literal("Расход: " + tc.euCost() + " EU").withStyle(ChatFormatting.GRAY));
                             }
                             if (tc.toggleable() || tc.isAction()) {
@@ -539,6 +681,20 @@ public final class ArmorControlScreenSC extends Screen {
                     }
                 }
             }
+        }
+        if (GuiBigSC.isOver(349, 6, 48, 14, mx, my)) {
+            List<Component> lines = List.of(
+                    Component.literal("HUD брони: " + (ArmorHudConfigSC.isVisible() ? "ВКЛ" : "ВЫКЛ")
+                            + " (" + ArmorHudConfigSC.styleNameRu() + ")").withStyle(ChatFormatting.AQUA),
+                    Component.literal("ЛКМ - скрыть/показать HUD | ПКМ - сменить вид (3D / Компакт)").withStyle(ChatFormatting.YELLOW)
+            );
+            g.renderComponentTooltip(font, lines, mouseX, mouseY);
+        } else if (GuiBigSC.isOver(400, 6, 26, 14, mx, my)) {
+            List<Component> lines = List.of(
+                    Component.literal("Позиция и масштаб HUD брони").withStyle(ChatFormatting.GOLD),
+                    Component.literal("Открыть редактор перетаскивания HUD на экране").withStyle(ChatFormatting.YELLOW)
+            );
+            g.renderComponentTooltip(font, lines, mouseX, mouseY);
         }
     }
 
@@ -613,41 +769,99 @@ public final class ArmorControlScreenSC extends Screen {
     }
 
     private void renderModesTab(GuiGraphics g, Player p, int x, int y, double mx, double my) {
-        g.drawString(font, "Режимы питания и Энергоядра", x + 136, y + 50, CYAN, false);
         ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
         int pMode = ItemEnergyArmorSC.getPowerMode(chest);
-        g.drawString(font, "Режим мощности костюма:", x + 136, y + 68, 0xFFEAF8FF, false);
-        String[] pmNames = {"СТАНДАРТ", "ЭКОНОМ (-25% расх.)", "БОЙ (макс. мощь)"};
+        g.drawString(font, "Режим мощности костюма:", x + 136, y + 49, CYAN, false);
+        String[] pmNames = {"СТАНДАРТ", "ЭКОНОМ (-25%)", "БОЙ (макс.)"};
         for (int m = 0; m < 3; m++) {
             int bx = 136 + m * 95;
             boolean act = pMode == m;
-            drawPill(g, x + bx, y + 81, 92, 18, pmNames[m], act ? CYAN : DIM,
-                    act ? 0xFF143C4E : GuiBigSC.isOver(bx, 81, 92, 18, mx, my) ? 0xFF102430 : 0xFF0C1822);
+            drawPill(g, x + bx, y + 60, 92, 16, pmNames[m], act ? CYAN : DIM,
+                    act ? 0xFF143C4E : GuiBigSC.isOver(bx, 60, 92, 16, mx, my) ? 0xFF102430 : 0xFF0C1822);
         }
 
         ArmorCoreKind core = ItemEnergyArmorSC.getCore(chest);
-        g.drawString(font, "Микрореактор нагрудника (Дейтерий D2):", x + 136, y + 112, AMBER, false);
+        String coreHdr = core != null
+                ? ("Ядро (D2): " + core.ruName() + " (+" + core.euPerTick() + " EU/t)")
+                : "Микрореактор нагрудника (D2): не установлен";
+        TextFitSC.draw(g, font, coreHdr, x + 136, y + 82, 282, core != null ? AMBER : DIM);
         if (core != null) {
             int cm = ItemEnergyArmorSC.getCoreMode(chest);
-            g.drawString(font, core.ruName() + " | Выработка: +" + core.euPerTick() + " EU/t", x + 136, y + 124, GREEN, false);
             String[] cmNames = {"АВТО (<95%)", "ВКЛ (100%)", "ВЫКЛ"};
             for (int m = 0; m < 3; m++) {
                 int bx = 136 + m * 95;
                 boolean act = cm == m;
-                drawPill(g, x + bx, y + 138, 92, 18, cmNames[m], act ? AMBER : DIM,
-                        act ? 0xFF3A2810 : GuiBigSC.isOver(bx, 138, 92, 18, mx, my) ? 0xFF241B0E : 0xFF0C1822);
+                drawPill(g, x + bx, y + 94, 92, 16, cmNames[m], act ? AMBER : DIM,
+                        act ? 0xFF3A2810 : GuiBigSC.isOver(bx, 94, 92, 16, mx, my) ? 0xFF241B0E : 0xFF0C1822);
             }
         } else {
-            g.drawString(font, "Энергоядро не установлено в нагрудник", x + 136, y + 126, DIM, false);
+            g.drawString(font, "Установите энергоядро в нагрудник на Станции обслуживания", x + 136, y + 97, DIM, false);
         }
 
-        g.drawString(font, "Персональные бинды режимов (ПКМ - сброс):", x + 136, y + 168, CYAN, false);
-        drawBindRow(g, x, y, 136, 181, 138, "Цикл мощности:", ArmorKeyBindsSC.BIND_POWER_CYCLE, mx, my);
-        drawBindRow(g, x, y, 280, 181, 138, "Цикл ядра:", ArmorKeyBindsSC.BIND_CORE_CYCLE, mx, my);
+        g.drawString(font, "Бинды режимов (ПКМ - сброс):", x + 136, y + 116, CYAN, false);
+        drawBindRow(g, x, y, 136, 128, 138, "Мощность:", ArmorKeyBindsSC.BIND_POWER_CYCLE, mx, my);
+        drawBindRow(g, x, y, 280, 128, 138, "Ядро:", ArmorKeyBindsSC.BIND_CORE_CYCLE, mx, my);
 
-        g.drawString(font, "Общие клавиши: [K] Консоль | [R] Рывок | [V] НВ (Shift+V HUD)", x + 136, y + 212, DIM, false);
+        g.fill(x + 136, y + 149, x + 418, y + 150, FRAME);
+        g.drawString(font, "HUD брони (вид, масштаб, позиция на экране):", x + 136, y + 154, CYAN, false);
+
+        // Row 1: Visibility toggle, 2 styles toggle, interactive mouse drag editor
+        boolean hudVis = ArmorHudConfigSC.isVisible();
+        drawPill(g, x + 136, y + 166, 76, 16, hudVis ? "HUD: ВКЛ" : "HUD: ВЫКЛ",
+                hudVis ? GREEN : RED,
+                GuiBigSC.isOver(136, 166, 76, 16, mx, my) ? (hudVis ? 0xFF163D2B : 0xFF3D161E) : 0xFF0C1822);
+
+        drawPill(g, x + 216, y + 166, 112, 16, "Вид: " + ArmorHudConfigSC.styleNameRu(),
+                CYAN, GuiBigSC.isOver(216, 166, 112, 16, mx, my) ? 0xFF14384A : 0xFF0C1822);
+
+        drawPill(g, x + 332, y + 166, 86, 16, "Двигать мышкой",
+                AMBER, GuiBigSC.isOver(332, 166, 86, 16, mx, my) ? 0xFF3A2810 : 0xFF1C170D);
+
+        // Row 2: Scale controls + 4 corner presets
+        g.drawString(font, "Масштаб:", x + 136, y + 190, DIM, false);
+        drawPill(g, x + 186, y + 186, 18, 16, "-", AMBER,
+                GuiBigSC.isOver(186, 186, 18, 16, mx, my) ? 0xFF3A2810 : 0xFF0C1822);
+        int scPct = Math.round((ArmorHudConfigSC.isAutoScale()
+                ? ArmorHudAndKeysSC.getLastComputedScale()
+                : ArmorHudConfigSC.getManualScale()) * 100.0F);
+        String scTxt = ArmorHudConfigSC.isAutoScale() ? ("Авто (" + scPct + "%)") : ("Руч. " + scPct + "%");
+        drawPill(g, x + 207, y + 186, 76, 16, scTxt,
+                ArmorHudConfigSC.isAutoScale() ? CYAN : AMBER,
+                GuiBigSC.isOver(207, 186, 76, 16, mx, my) ? 0xFF14384A : 0xFF0C1822);
+        drawPill(g, x + 286, y + 186, 18, 16, "+", AMBER,
+                GuiBigSC.isOver(286, 186, 18, 16, mx, my) ? 0xFF3A2810 : 0xFF0C1822);
+
+        drawPill(g, x + 312, y + 186, 24, 16, "СЛ", CYAN,
+                GuiBigSC.isOver(312, 186, 24, 16, mx, my) ? 0xFF14384A : 0xFF0C1822);
+        drawPill(g, x + 339, y + 186, 24, 16, "СП", CYAN,
+                GuiBigSC.isOver(339, 186, 24, 16, mx, my) ? 0xFF14384A : 0xFF0C1822);
+        drawPill(g, x + 366, y + 186, 24, 16, "НЛ", CYAN,
+                GuiBigSC.isOver(366, 186, 24, 16, mx, my) ? 0xFF14384A : 0xFF0C1822);
+        drawPill(g, x + 393, y + 186, 25, 16, "НП", CYAN,
+                GuiBigSC.isOver(393, 186, 25, 16, mx, my) ? 0xFF14384A : 0xFF0C1822);
+
+        // Row 3: Fine directional nudges + readout + Reset
+        g.drawString(font, "Сдвиг:", x + 136, y + 210, DIM, false);
+        drawPill(g, x + 176, y + 206, 22, 16, "<", 0xFFEAF8FF,
+                GuiBigSC.isOver(176, 206, 22, 16, mx, my) ? 0xFF14384A : 0xFF0C1822);
+        drawPill(g, x + 201, y + 206, 22, 16, "^", 0xFFEAF8FF,
+                GuiBigSC.isOver(201, 206, 22, 16, mx, my) ? 0xFF14384A : 0xFF0C1822);
+        drawPill(g, x + 226, y + 206, 22, 16, "v", 0xFFEAF8FF,
+                GuiBigSC.isOver(226, 206, 22, 16, mx, my) ? 0xFF14384A : 0xFF0C1822);
+        drawPill(g, x + 251, y + 206, 22, 16, ">", 0xFFEAF8FF,
+                GuiBigSC.isOver(251, 206, 22, 16, mx, my) ? 0xFF14384A : 0xFF0C1822);
+
+        String posTxt = "X:" + Math.round(ArmorHudConfigSC.getPosX() * 100.0F)
+                + "% Y:" + Math.round(ArmorHudConfigSC.getPosY() * 100.0F) + "%";
+        TextFitSC.draw(g, font, posTxt, x + 278, y + 210, 72, DIM);
+
+        drawPill(g, x + 354, y + 206, 64, 16, "Сброс HUD", RED,
+                GuiBigSC.isOver(354, 206, 64, 16, mx, my) ? 0xFF3D161E : 0xFF1E1014);
+
         if (listeningBindId != null) {
-            g.drawString(font, "Нажмите клавишу (+Ctrl/Shift/Alt) или M3-M5 | Esc - сброс", x + 136, y + 228, AMBER, false);
+            TextFitSC.draw(g, font, "Нажмите клавишу (+Ctrl/Shift/Alt) или M3-M5 | Esc - сброс", x + 136, y + 232, 282, AMBER);
+        } else {
+            TextFitSC.draw(g, font, "[K] Консоль | [R] Рывок | [V] НВ | [Shift+V] Скрыть HUD", x + 136, y + 232, 282, DIM);
         }
     }
 
@@ -700,6 +914,28 @@ public final class ArmorControlScreenSC extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (fieldTrustPopupOpen) {
+            if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+                fieldTrustPopupOpen = false;
+                return true;
+            }
+            if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE) {
+                if (!fieldTrustInput.isEmpty()) {
+                    fieldTrustInput = fieldTrustInput.substring(0, fieldTrustInput.length() - 1);
+                }
+                return true;
+            }
+            if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER) {
+                Player p = player();
+                int hand = p != null ? toolHandForTab(p, activeTab) : -1;
+                if (hand >= 0 && !fieldTrustInput.trim().isEmpty()) {
+                    SCNetwork.sendShieldFieldConfig(hand, SCNetwork.FIELD_CFG_ADD_TRUSTED, 0, fieldTrustInput.trim());
+                    fieldTrustInput = "";
+                }
+                return true;
+            }
+            return true;
+        }
         if (listeningBindId != null) {
             if (ArmorKeyBindsSC.isModifierKey(keyCode)) return true;
             if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE
@@ -716,10 +952,24 @@ public final class ArmorControlScreenSC extends Screen {
     }
 
     @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        if (fieldTrustPopupOpen) {
+            if ((Character.isLetterOrDigit(codePoint) || codePoint == '_' || codePoint == '-')
+                    && fieldTrustInput.length() < 24) {
+                fieldTrustInput += codePoint;
+            }
+            return true;
+        }
+        return super.charTyped(codePoint, modifiers);
+    }
+
+    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         Player p = player();
         if (p == null) return false;
-        double mx = mouseX - leftPos, my = mouseY - topPos;
+        updateLayout();
+        double mx = (mouseX - leftPos) / uiScale;
+        double my = (mouseY - topPos) / uiScale;
 
         if (listeningBindId != null) {
             if (button >= 2 && button <= 7) {
@@ -731,8 +981,12 @@ public final class ArmorControlScreenSC extends Screen {
             return true;
         }
 
-        // Right-click clears bind directly
+        // Right-click clears bind directly (or switches HUD style on HUD header pill)
         if (button == 1) {
+            if (GuiBigSC.isOver(349, 6, 48, 14, mx, my)) {
+                ArmorHudConfigSC.toggleStyle();
+                return true;
+            }
             if (activeTab < 4) {
                 ItemStack piece = p.getItemBySlot(EQS[activeTab]);
                 if (piece.getItem() instanceof ItemEnergyArmorSC) {
@@ -746,8 +1000,8 @@ public final class ArmorControlScreenSC extends Screen {
                     }
                 }
             } else if (activeTab == 5) {
-                if (GuiBigSC.isOver(136, 181, 138, 16, mx, my)) { ArmorKeyBindsSC.clear(ArmorKeyBindsSC.BIND_POWER_CYCLE); return true; }
-                if (GuiBigSC.isOver(280, 181, 138, 16, mx, my)) { ArmorKeyBindsSC.clear(ArmorKeyBindsSC.BIND_CORE_CYCLE); return true; }
+                if (GuiBigSC.isOver(136, 128, 138, 16, mx, my)) { ArmorKeyBindsSC.clear(ArmorKeyBindsSC.BIND_POWER_CYCLE); return true; }
+                if (GuiBigSC.isOver(280, 128, 138, 16, mx, my)) { ArmorKeyBindsSC.clear(ArmorKeyBindsSC.BIND_CORE_CYCLE); return true; }
             } else if (activeTab >= 7) {
                 ItemStack tool = toolStackForTab(p, activeTab);
                 List<ToolChipKind> tChips = ToolModulesSC.getInstalledChips(tool);
@@ -768,12 +1022,20 @@ public final class ArmorControlScreenSC extends Screen {
 
         if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
 
-        if (GuiBigSC.isOver(266, 6, 80, 14, mx, my)) {
+        if (GuiBigSC.isOver(211, 6, 68, 14, mx, my)) {
             SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_CORE_MODE, 1, -1);
             return true;
         }
-        if (GuiBigSC.isOver(350, 6, 76, 14, mx, my)) {
+        if (GuiBigSC.isOver(282, 6, 64, 14, mx, my)) {
             SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_POWER_MODE, 1, -1);
+            return true;
+        }
+        if (GuiBigSC.isOver(349, 6, 48, 14, mx, my)) {
+            ArmorHudConfigSC.toggleVisible();
+            return true;
+        }
+        if (GuiBigSC.isOver(400, 6, 26, 14, mx, my)) {
+            Minecraft.getInstance().setScreen(new HudPositionScreenSC(this));
             return true;
         }
 
@@ -783,6 +1045,7 @@ public final class ArmorControlScreenSC extends Screen {
         for (int t = 0; t < tabs.length; t++) {
             if (GuiBigSC.isOver(8 + t * (tabW + gap), 28, tabW, 14, mx, my)) {
                 activeTab = t;
+                fieldTrustPopupOpen = false;
                 return true;
             }
         }
@@ -790,6 +1053,7 @@ public final class ArmorControlScreenSC extends Screen {
         for (int i = 0; i < 4; i++) {
             if (GuiBigSC.isOver(12, 132 + i * 24, 108, 22, mx, my)) {
                 activeTab = i;
+                fieldTrustPopupOpen = false;
                 return true;
             }
         }
@@ -821,24 +1085,107 @@ public final class ArmorControlScreenSC extends Screen {
             }
         } else if (activeTab == 5) {
             for (int m = 0; m < 3; m++) {
-                if (GuiBigSC.isOver(136 + m * 95, 81, 92, 18, mx, my)) {
+                if (GuiBigSC.isOver(136 + m * 95, 60, 92, 16, mx, my)) {
                     SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_POWER_MODE, 1, m);
                     return true;
                 }
-                if (GuiBigSC.isOver(136 + m * 95, 138, 92, 18, mx, my)) {
+                if (GuiBigSC.isOver(136 + m * 95, 94, 92, 16, mx, my)) {
                     SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_CORE_MODE, 1, m);
                     return true;
                 }
             }
-            if (GuiBigSC.isOver(136, 181, 138, 16, mx, my)) { listeningBindId = ArmorKeyBindsSC.BIND_POWER_CYCLE; return true; }
-            if (GuiBigSC.isOver(280, 181, 138, 16, mx, my)) { listeningBindId = ArmorKeyBindsSC.BIND_CORE_CYCLE; return true; }
+            if (GuiBigSC.isOver(136, 128, 138, 16, mx, my)) { listeningBindId = ArmorKeyBindsSC.BIND_POWER_CYCLE; return true; }
+            if (GuiBigSC.isOver(280, 128, 138, 16, mx, my)) { listeningBindId = ArmorKeyBindsSC.BIND_CORE_CYCLE; return true; }
+
+            // HUD settings row 1
+            if (GuiBigSC.isOver(136, 166, 76, 16, mx, my)) { ArmorHudConfigSC.toggleVisible(); return true; }
+            if (GuiBigSC.isOver(216, 166, 112, 16, mx, my)) { ArmorHudConfigSC.toggleStyle(); return true; }
+            if (GuiBigSC.isOver(332, 166, 86, 16, mx, my)) {
+                Minecraft.getInstance().setScreen(new HudPositionScreenSC(this));
+                return true;
+            }
+
+            // HUD settings row 2 (scale & corners)
+            if (GuiBigSC.isOver(186, 186, 18, 16, mx, my)) {
+                ArmorHudConfigSC.adjustScale(-0.05F, ArmorHudAndKeysSC.getLastComputedScale());
+                return true;
+            }
+            if (GuiBigSC.isOver(207, 186, 76, 16, mx, my)) {
+                ArmorHudConfigSC.setAutoScale(true);
+                return true;
+            }
+            if (GuiBigSC.isOver(286, 186, 18, 16, mx, my)) {
+                ArmorHudConfigSC.adjustScale(0.05F, ArmorHudAndKeysSC.getLastComputedScale());
+                return true;
+            }
+            if (GuiBigSC.isOver(312, 186, 24, 16, mx, my)) { ArmorHudConfigSC.setCorner(0); return true; }
+            if (GuiBigSC.isOver(339, 186, 24, 16, mx, my)) { ArmorHudConfigSC.setCorner(1); return true; }
+            if (GuiBigSC.isOver(366, 186, 24, 16, mx, my)) { ArmorHudConfigSC.setCorner(2); return true; }
+            if (GuiBigSC.isOver(393, 186, 25, 16, mx, my)) { ArmorHudConfigSC.setCorner(3); return true; }
+
+            // HUD settings row 3 (fine arrows & reset)
+            if (GuiBigSC.isOver(176, 206, 22, 16, mx, my)) { ArmorHudConfigSC.nudge(-0.05F, 0.0F); return true; }
+            if (GuiBigSC.isOver(201, 206, 22, 16, mx, my)) { ArmorHudConfigSC.nudge(0.0F, -0.05F); return true; }
+            if (GuiBigSC.isOver(226, 206, 22, 16, mx, my)) { ArmorHudConfigSC.nudge(0.0F, 0.05F); return true; }
+            if (GuiBigSC.isOver(251, 206, 22, 16, mx, my)) { ArmorHudConfigSC.nudge(0.05F, 0.0F); return true; }
+            if (GuiBigSC.isOver(354, 206, 64, 16, mx, my)) { ArmorHudConfigSC.reset(); return true; }
         } else if (activeTab >= 7) {
             int hand = toolHandForTab(p, activeTab);
             ItemStack tool = toolStackForTab(p, activeTab);
             if (hand >= 0 && !tool.isEmpty()) {
+                boolean hasFieldChip = tool.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC
+                        && ToolModulesSC.hasChip(tool, ToolChipKind.SHIELD_ENERGY_FIELD);
+
                 if (GuiBigSC.isOver(334, 48, 86, 14, mx, my)) {
                     SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_TOOL_MODE, hand, 0);
                     return true;
+                }
+                if (hasFieldChip) {
+                    if (GuiBigSC.isOver(135, 200, 92, 18, mx, my)) {
+                        SCNetwork.sendShieldFieldConfig(hand, SCNetwork.FIELD_CFG_CYCLE_RADIUS, 0, "");
+                        return true;
+                    }
+                    if (GuiBigSC.isOver(231, 200, 96, 18, mx, my)) {
+                        SCNetwork.sendShieldFieldConfig(hand, SCNetwork.FIELD_CFG_TOGGLE_PRIVATE, 0, "");
+                        return true;
+                    }
+                    if (GuiBigSC.isOver(331, 200, 90, 18, mx, my)) {
+                        fieldTrustPopupOpen = !fieldTrustPopupOpen;
+                        return true;
+                    }
+                    if (fieldTrustPopupOpen) {
+                        int px = 135, py = 74, pw = 286;
+                        if (GuiBigSC.isOver(px + pw - 16, py + 3, 13, 12, mx, my)) {
+                            fieldTrustPopupOpen = false;
+                            return true;
+                        }
+                        if (GuiBigSC.isOver(px + 218, py + 19, 62, 16, mx, my)) {
+                            if (!fieldTrustInput.trim().isEmpty()) {
+                                SCNetwork.sendShieldFieldConfig(hand, SCNetwork.FIELD_CFG_ADD_TRUSTED, 0, fieldTrustInput.trim());
+                                fieldTrustInput = "";
+                            }
+                            return true;
+                        }
+                        List<String> nearby = collectNearbyPlayerNames(p, tool);
+                        for (int i = 0; i < Math.min(3, nearby.size()); i++) {
+                            int bx = px + 46 + i * 78;
+                            if (GuiBigSC.isOver(bx, py + 38, 74, 14, mx, my)) {
+                                SCNetwork.sendShieldFieldConfig(hand, SCNetwork.FIELD_CFG_ADD_TRUSTED, 0, nearby.get(i));
+                                return true;
+                            }
+                        }
+                        List<String> trusted = com.sc.item.EnergyShieldSC.getFieldTrusted(tool);
+                        for (int i = 0; i < Math.min(12, trusted.size()); i++) {
+                            int col = i % 3, row = i / 3;
+                            int tx = px + 6 + col * 92;
+                            int ty = py + 56 + row * 15;
+                            if (GuiBigSC.isOver(tx, ty, 88, 13, mx, my)) {
+                                SCNetwork.sendShieldFieldConfig(hand, SCNetwork.FIELD_CFG_REMOVE_TRUSTED, 0, trusted.get(i));
+                                return true;
+                            }
+                        }
+                        return true;
+                    }
                 }
                 if (tool.getItem() instanceof ItemBladeSC && ToolModulesSC.isChipActive(tool, ToolChipKind.BLADE_SINGULAR)
                         && GuiBigSC.isOver(282, 224, 138, 16, mx, my)) {
@@ -850,7 +1197,7 @@ public final class ArmorControlScreenSC extends Screen {
                     return true;
                 }
                 List<ToolChipKind> tChips = ToolModulesSC.getInstalledChips(tool);
-                for (int i = 0; i < Math.min(12, tChips.size()); i++) {
+                for (int i = 0; i < Math.min(hasFieldChip ? 10 : 12, tChips.size()); i++) {
                     int cx = 135 + (i % 2) * 145, cy = 74 + (i / 2) * 25;
                     ToolChipKind tc = tChips.get(i);
                     if (!tc.toggleable() && !tc.isAction()) continue;

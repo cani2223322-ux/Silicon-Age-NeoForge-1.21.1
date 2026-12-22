@@ -82,7 +82,12 @@ public final class Gui3DShowcaseSC {
 
         drawViewportFrame(g, vx, vy, vw, vh, 0xFF071622, 0xFF0A2030);
 
-        g.enableScissor(vx + 1, vy + 1, vx + vw - 1, vy + vh - 1);
+        var poseMat = g.pose().last().pose();
+        int scX0 = Math.round(poseMat.m00() * (vx + 1) + poseMat.m30());
+        int scY0 = Math.round(poseMat.m11() * (vy + 1) + poseMat.m31());
+        int scX1 = Math.round(poseMat.m00() * (vx + vw - 1) + poseMat.m30());
+        int scY1 = Math.round(poseMat.m11() * (vy + vh - 1) + poseMat.m31());
+        g.enableScissor(Math.min(scX0, scX1), Math.min(scY0, scY1), Math.max(scX0, scX1), Math.max(scY0, scY1));
         try {
             g.flush();
             Lighting.setupFor3DItems();
@@ -150,7 +155,12 @@ public final class Gui3DShowcaseSC {
 
         drawViewportFrame(g, vx, vy, vw, vh, 0xFF071622, 0xFF0C2420);
 
-        g.enableScissor(vx + 1, vy + 1, vx + vw - 1, vy + vh - 1);
+        var poseMat = g.pose().last().pose();
+        int scX0 = Math.round(poseMat.m00() * (vx + 1) + poseMat.m30());
+        int scY0 = Math.round(poseMat.m11() * (vy + 1) + poseMat.m31());
+        int scX1 = Math.round(poseMat.m00() * (vx + vw - 1) + poseMat.m30());
+        int scY1 = Math.round(poseMat.m11() * (vy + vh - 1) + poseMat.m31());
+        g.enableScissor(Math.min(scX0, scX1), Math.min(scY0, scY1), Math.max(scX0, scX1), Math.max(scY0, scY1));
         try {
             g.flush();
             Lighting.setupFor3DItems();
@@ -269,7 +279,12 @@ public final class Gui3DShowcaseSC {
         };
         Vector3f translate = new Vector3f(0.0F, animal.getBbHeight() * 0.5F + 0.04F, 0.0F);
 
-        g.enableScissor(vx + 1, vy + 1, vx + vw - 1, vy + vh - 1);
+        var poseMat = g.pose().last().pose();
+        int scX0 = Math.round(poseMat.m00() * (vx + 1) + poseMat.m30());
+        int scY0 = Math.round(poseMat.m11() * (vy + 1) + poseMat.m31());
+        int scX1 = Math.round(poseMat.m00() * (vx + vw - 1) + poseMat.m30());
+        int scY1 = Math.round(poseMat.m11() * (vy + vh - 1) + poseMat.m31());
+        g.enableScissor(Math.min(scX0, scX1), Math.min(scY0, scY1), Math.max(scX0, scX1), Math.max(scY0, scY1));
         try {
             g.flush();
             InventoryScreen.renderEntityInInventory(
@@ -312,7 +327,12 @@ public final class Gui3DShowcaseSC {
 
         drawViewportFrame(g, vx, vy, vw, vh, 0xFF071622, 0xFF0D2520);
 
-        g.enableScissor(vx + 1, vy + 1, vx + vw - 1, vy + vh - 1);
+        var poseMat = g.pose().last().pose();
+        int scX0 = Math.round(poseMat.m00() * (vx + 1) + poseMat.m30());
+        int scY0 = Math.round(poseMat.m11() * (vy + 1) + poseMat.m31());
+        int scX1 = Math.round(poseMat.m00() * (vx + vw - 1) + poseMat.m30());
+        int scY1 = Math.round(poseMat.m11() * (vy + vh - 1) + poseMat.m31());
+        g.enableScissor(Math.min(scX0, scX1), Math.min(scY0, scY1), Math.max(scX0, scX1), Math.max(scY0, scY1));
         try {
             g.flush();
             Lighting.setupFor3DItems();
@@ -431,7 +451,12 @@ public final class Gui3DShowcaseSC {
         float scale = Math.min(vw * 0.56F, vh * 0.41F);
         Vector3f translate = new Vector3f(0.0F, stand.getBbHeight() * 0.5F + 0.04F, 0.0F);
 
-        g.enableScissor(vx + 1, vy + 1, vx + vw - 1, vy + vh - 1);
+        var poseMat = g.pose().last().pose();
+        int scX0 = Math.round(poseMat.m00() * (vx + 1) + poseMat.m30());
+        int scY0 = Math.round(poseMat.m11() * (vy + 1) + poseMat.m31());
+        int scX1 = Math.round(poseMat.m00() * (vx + vw - 1) + poseMat.m30());
+        int scY1 = Math.round(poseMat.m11() * (vy + vh - 1) + poseMat.m31());
+        g.enableScissor(Math.min(scX0, scX1), Math.min(scY0, scY1), Math.max(scX0, scX1), Math.max(scY0, scY1));
         try {
             g.flush();
             InventoryScreen.renderEntityInInventory(
@@ -490,7 +515,12 @@ public final class Gui3DShowcaseSC {
         g.fill(cx - 8, pedY, cx + 9, pedY + 1, active ? accentColor : 0xFF3E6478);
 
         if (stack != null && !stack.isEmpty()) {
-            g.enableScissor(vx + 1, vy + 1, vx + vw - 1, vy + vh - 1);
+            var poseMat = g.pose().last().pose();
+        int scX0 = Math.round(poseMat.m00() * (vx + 1) + poseMat.m30());
+        int scY0 = Math.round(poseMat.m11() * (vy + 1) + poseMat.m31());
+        int scX1 = Math.round(poseMat.m00() * (vx + vw - 1) + poseMat.m30());
+        int scY1 = Math.round(poseMat.m11() * (vy + vh - 1) + poseMat.m31());
+        g.enableScissor(Math.min(scX0, scX1), Math.min(scY0, scY1), Math.max(scX0, scX1), Math.max(scY0, scY1));
             try {
                 g.flush();
                 Lighting.setupFor3DItems();

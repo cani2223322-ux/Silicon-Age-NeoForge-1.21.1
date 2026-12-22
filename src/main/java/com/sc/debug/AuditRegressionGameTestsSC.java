@@ -277,4 +277,55 @@ public final class AuditRegressionGameTestsSC {
         h.assertTrue(ctl.isFormed(), "FactoryController.onChunkUnloaded() must NOT disband formed factory");
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditShieldEnergyFieldTierRestrictionRadiusPrivateTrustedAndHeat(GameTestHelper h) {
+        // 1. T1 Nano & T2 Quantum shields MUST reject SHIELD_ENERGY_FIELD (T3 Exo+ only)
+        ItemStack nano = new ItemStack(SCContent7.shield(ShieldType.NANO).get());
+        ItemStack quantum = new ItemStack(SCContent7.shield(ShieldType.QUANTUM).get());
+        h.assertFalse(ToolModulesSC.canInstallChip(nano, ToolChipKind.SHIELD_ENERGY_FIELD),
+                "Nano shield (T1) must reject SHIELD_ENERGY_FIELD");
+        h.assertFalse(ToolModulesSC.canInstallChip(quantum, ToolChipKind.SHIELD_ENERGY_FIELD),
+                "Quantum shield (T2) must reject SHIELD_ENERGY_FIELD");
+
+        // 2. T3 Exo shield accepts chip (OFF by default), max radius = 8
+        ItemStack exo = new ItemStack(SCContent7.shield(ShieldType.EXO).get());
+        var exoItem = (EnergyShieldSC.ItemEnergyShieldSC) exo.getItem();
+        exoItem.charge(exo, exoItem.getMaxEnergy(exo), Tier.SV, false);
+        h.assertTrue(ToolModulesSC.installChip(exo, ToolChipKind.SHIELD_ENERGY_FIELD),
+                "Exo shield (T3) must accept SHIELD_ENERGY_FIELD");
+        h.assertTrue(ToolModulesSC.isChipDisabled(exo, ToolChipKind.SHIELD_ENERGY_FIELD),
+                "SHIELD_ENERGY_FIELD must start OFF by default");
+
+        h.assertTrue(EnergyShieldSC.getFieldRadius(exo) == 6, "Default field radius must be 6");
+        h.assertTrue(EnergyShieldSC.cycleFieldRadius(exo) == 8, "Exo radius cycle 6 -> 8");
+        h.assertTrue(EnergyShieldSC.cycleFieldRadius(exo) == 4, "Exo radius cycle 8 -> 4");
+
+        // 3. T4 Singular shield supports up to radius 10
+        ItemStack sing = new ItemStack(SCContent7.shield(ShieldType.SINGULAR).get());
+        h.assertTrue(ToolModulesSC.installChip(sing, ToolChipKind.SHIELD_ENERGY_FIELD),
+                "Singular shield (T4) must accept SHIELD_ENERGY_FIELD");
+        EnergyShieldSC.setFieldRadius(sing, 8);
+        h.assertTrue(EnergyShieldSC.cycleFieldRadius(sing) == 10, "Singular radius cycle 8 -> 10");
+
+        // 4. Private Zone increases EU/t and heat/s; trusted list works case-insensitively
+        long baseEu = EnergyShieldSC.fieldEuPerTick(exo);
+        int baseHeat = EnergyShieldSC.fieldHeatPerSec(exo);
+        EnergyShieldSC.setFieldPrivate(exo, true);
+        h.assertTrue(EnergyShieldSC.isFieldPrivate(exo), "Private zone flag must persist");
+        h.assertTrue(EnergyShieldSC.fieldEuPerTick(exo) > baseEu,
+                "Private zone must increase EU/t cost");
+        h.assertTrue(EnergyShieldSC.fieldHeatPerSec(exo) > baseHeat,
+                "Private zone must increase heat generation");
+
+        var owner = h.makeMockPlayer(GameType.SURVIVAL);
+        var friend = h.makeMockPlayer(GameType.SURVIVAL);
+        h.assertTrue(EnergyShieldSC.addFieldTrusted(exo, friend.getGameProfile().getName()),
+                "Adding trusted player must succeed");
+        h.assertTrue(EnergyShieldSC.isTrustedForField(exo, owner, friend),
+                "Trusted player must be allowed in private shield field");
+        h.assertTrue(EnergyShieldSC.removeFieldTrusted(exo, friend.getGameProfile().getName()),
+                "Removing trusted player must succeed");
+        h.succeed();
+    }
 }

@@ -8,13 +8,20 @@ import com.sc.energy.Tier;
 import com.sc.equipment.ShieldType;
 import com.sc.equipment.SingularScheme;
 import com.sc.equipment.ToolChipKind;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -61,10 +68,23 @@ public final class EnergyShieldSC {
     private static final String KEY_HEAT = "scHeat";
     private static final String KEY_JAM = "scEmpJam";
     private static final String KEY_SCHEME = "scSingScheme";
+    private static final String KEY_FIELD_LIVE = "scFieldLive";
+    private static final String KEY_FIELD_RADIUS = "scFieldRadius";
+    private static final String KEY_FIELD_PRIVATE = "scFieldPrivate";
+    private static final String KEY_FIELD_TRUSTED = "scFieldTrusted";
+    private static final String KEY_FIELD_OVERHEATED = "scFieldOverheated";
+    public static final int MAX_FIELD_TRUSTED = 12;
 
     private record ParryBonus(float mul, long expiresTick) {}
     private record RiposteBonus(float extraDamage, long expiresTick) {}
     private record HorizonCharge(int charges, long expiresTick) {}
+    private record ActiveShieldField(
+            UUID ownerId,
+            Vec3 center,
+            int radius,
+            boolean privateZone,
+            long updatedTick
+    ) {}
 
     private static final Map<UUID, Long> BLOCK_START_TICK = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> PARRY_COOLDOWN = new ConcurrentHashMap<>();
@@ -72,7 +92,14 @@ public final class EnergyShieldSC {
     private static final Map<UUID, RiposteBonus> RIPOSTE_BONUS = new ConcurrentHashMap<>();
     private static final Map<UUID, HorizonCharge> HORIZON_CHARGES = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> BASH_COOLDOWN = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<UUID, ActiveShieldField>> ACTIVE_FIELDS = new ConcurrentHashMap<>();
     private static final ThreadLocal<Boolean> SHOCK_ACTIVE = ThreadLocal.withInitial(() -> false);
+
+    private static void removePlayerActiveFields(UUID id) {
+        for (var map : ACTIVE_FIELDS.values()) {
+            map.remove(id);
+        }
+    }
 
     @SubscribeEvent
     public static void onPlayerLogout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent ev) {
@@ -83,6 +110,19 @@ public final class EnergyShieldSC {
         RIPOSTE_BONUS.remove(id);
         HORIZON_CHARGES.remove(id);
         BASH_COOLDOWN.remove(id);
+        removePlayerActiveFields(id);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerDimChange(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent ev) {
+        removePlayerActiveFields(ev.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onLevelUnload(net.neoforged.neoforge.event.level.LevelEvent.Unload ev) {
+        if (ev.getLevel() instanceof Level lvl) {
+            ACTIVE_FIELDS.remove(lvl.dimension());
+        }
     }
 
     @SubscribeEvent
@@ -93,6 +133,7 @@ public final class EnergyShieldSC {
         RIPOSTE_BONUS.clear();
         HORIZON_CHARGES.clear();
         BASH_COOLDOWN.clear();
+        ACTIVE_FIELDS.clear();
     }
 
     private static CompoundTag data(ItemStack s) {
@@ -105,6 +146,151 @@ public final class EnergyShieldSC {
 
     public static boolean isJammed(ItemStack s) {
         return data(s).getInt(KEY_JAM) > 0;
+    }
+
+    // ---- Shield Energy Field Chip (T3+ Exo / Singular) state & helpers ----
+
+    public static boolean isEnergyFieldLive(ItemStack s) {
+        return s.getItem() instanceof ItemEnergyShieldSC
+                && ToolModulesSC.isChipActive(s, ToolChipKind.SHIELD_ENERGY_FIELD)
+                && data(s).getBoolean(KEY_FIELD_LIVE);
+    }
+
+    public static void setEnergyFieldLive(ItemStack s, boolean live) {
+        if (data(s).getBoolean(KEY_FIELD_LIVE) == live) return;
+        CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putBoolean(KEY_FIELD_LIVE, live));
+    }
+
+    public static boolean isFieldOverheated(ItemStack s) {
+        return data(s).getBoolean(KEY_FIELD_OVERHEATED);
+    }
+
+    private static void setFieldOverheated(ItemStack s, boolean v) {
+        if (data(s).getBoolean(KEY_FIELD_OVERHEATED) == v) return;
+        CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putBoolean(KEY_FIELD_OVERHEATED, v));
+    }
+
+    public static int maxFieldRadius(ItemStack s) {
+        if (s.getItem() instanceof ItemEnergyShieldSC sh && sh.getShieldType() == ShieldType.SINGULAR) {
+            return 10;
+        }
+        return 8;
+    }
+
+    public static int getFieldRadius(ItemStack s) {
+        int r = data(s).getInt(KEY_FIELD_RADIUS);
+        if (r <= 0) return 6;
+        return Math.clamp(r, 4, maxFieldRadius(s));
+    }
+
+    public static void setFieldRadius(ItemStack s, int radius) {
+        int clamped = Math.clamp(radius, 4, maxFieldRadius(s));
+        CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt(KEY_FIELD_RADIUS, clamped));
+    }
+
+    public static int cycleFieldRadius(ItemStack s) {
+        int cur = getFieldRadius(s);
+        int max = maxFieldRadius(s);
+        int next = cur + 2;
+        if (next > max) next = 4;
+        setFieldRadius(s, next);
+        return next;
+    }
+
+    public static boolean isFieldPrivate(ItemStack s) {
+        return data(s).getBoolean(KEY_FIELD_PRIVATE);
+    }
+
+    public static void setFieldPrivate(ItemStack s, boolean priv) {
+        CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putBoolean(KEY_FIELD_PRIVATE, priv));
+    }
+
+    public static List<String> getFieldTrusted(ItemStack s) {
+        ListTag list = data(s).getList(KEY_FIELD_TRUSTED, Tag.TAG_STRING);
+        List<String> out = new ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            String n = list.getString(i).trim();
+            if (!n.isEmpty()) out.add(n);
+        }
+        return out;
+    }
+
+    public static boolean addFieldTrusted(ItemStack s, String name) {
+        if (name == null) return false;
+        String clean = name.trim();
+        if (clean.isEmpty() || clean.length() > 32) return false;
+        List<String> cur = getFieldTrusted(s);
+        if (cur.size() >= MAX_FIELD_TRUSTED) return false;
+        for (String e : cur) {
+            if (e.equalsIgnoreCase(clean)) return false;
+        }
+        cur.add(clean);
+        saveFieldTrusted(s, cur);
+        return true;
+    }
+
+    public static boolean removeFieldTrusted(ItemStack s, String name) {
+        if (name == null || name.isEmpty()) return false;
+        String clean = name.trim();
+        List<String> cur = getFieldTrusted(s);
+        boolean removed = cur.removeIf(e -> e.equalsIgnoreCase(clean));
+        if (removed) saveFieldTrusted(s, cur);
+        return removed;
+    }
+
+    private static void saveFieldTrusted(ItemStack s, List<String> names) {
+        CustomData.update(DataComponents.CUSTOM_DATA, s, t -> {
+            ListTag lt = new ListTag();
+            for (String n : names) lt.add(StringTag.valueOf(n));
+            t.put(KEY_FIELD_TRUSTED, lt);
+        });
+    }
+
+    public static boolean isTrustedForField(ItemStack s, @Nullable Player owner, @Nullable Player other) {
+        if (other == null) return false;
+        if (owner != null && owner.getUUID().equals(other.getUUID())) return true;
+        String name = other.getGameProfile().getName();
+        for (String t : getFieldTrusted(s)) {
+            if (t.equalsIgnoreCase(name)) return true;
+        }
+        return false;
+    }
+
+    public static long fieldEuPerTick(ItemStack s) {
+        int r = getFieldRadius(s);
+        long base = 1_800L + (long) (r - 4) * 600L;
+        return isFieldPrivate(s) ? (base * 165L / 100L) : base;
+    }
+
+    public static int fieldHeatPerSec(ItemStack s) {
+        int r = getFieldRadius(s);
+        int base = 12 + (r - 4) * 2;
+        return isFieldPrivate(s) ? base + 10 : base;
+    }
+
+    private static ItemStack findHeldFieldShield(Player p) {
+        ItemStack off = p.getOffhandItem();
+        if (off.getItem() instanceof ItemEnergyShieldSC
+                && ToolModulesSC.isChipActive(off, ToolChipKind.SHIELD_ENERGY_FIELD)) {
+            return off;
+        }
+        ItemStack main = p.getMainHandItem();
+        if (main.getItem() instanceof ItemEnergyShieldSC
+                && ToolModulesSC.isChipActive(main, ToolChipKind.SHIELD_ENERGY_FIELD)) {
+            return main;
+        }
+        return ItemStack.EMPTY;
+    }
+
+    private static void deactivateUnusedHeldFields(Player p, ItemStack activeStack) {
+        ItemStack off = p.getOffhandItem();
+        if (off != activeStack && off.getItem() instanceof ItemEnergyShieldSC && data(off).getBoolean(KEY_FIELD_LIVE)) {
+            setEnergyFieldLive(off, false);
+        }
+        ItemStack main = p.getMainHandItem();
+        if (main != activeStack && main.getItem() instanceof ItemEnergyShieldSC && data(main).getBoolean(KEY_FIELD_LIVE)) {
+            setEnergyFieldLive(main, false);
+        }
     }
 
     public static SingularScheme getScheme(ItemStack s) {
@@ -297,19 +483,44 @@ public final class EnergyShieldSC {
             if (level.isClientSide) return;
             int jam = data(s).getInt(KEY_JAM);
             if (jam > 0) putInt(s, KEY_JAM, jam - 1);
+            boolean held = entity instanceof Player pl
+                    && (pl.getMainHandItem() == s || pl.getOffhandItem() == s);
+            if (!held && data(s).getBoolean(KEY_FIELD_LIVE)) {
+                setEnergyFieldLive(s, false);
+            }
+            boolean fieldLive = held && isEnergyFieldLive(s);
             int curHeat = getHeat(s);
-            if (curHeat > 0) {
+            if (curHeat > 0 && !fieldLive) {
                 int cool = ToolModulesSC.applyCooling(s, type.heatDissipation());
-                putInt(s, KEY_HEAT, Math.max(0, curHeat - cool));
+                int next = Math.max(0, curHeat - cool);
+                putInt(s, KEY_HEAT, next);
+                if (isFieldOverheated(s) && next <= (type.heatCapacity() * 60 / 100)) {
+                    setFieldOverheated(s, false);
+                }
             }
         }
     }
 
-    /** Active Gravitational Barrier 360: pushes nearby hostile mobs out of 3.5 blocks while holding shield up! */
+    /**
+     * Ticks both Gravitational Barrier 360 (when raised) and the Shield Energy Field dome
+     * (active force field protecting everyone inside from hostile mobs/projectiles + optional Private Zone).
+     */
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post ev) {
         Player p = ev.getEntity();
-        if (p.level().isClientSide || !p.isUsingItem()) return;
+        if (p.level().isClientSide || !(p.level() instanceof ServerLevel sl)) return;
+
+        // 1. Mobile Energy Field Dome (SHIELD_ENERGY_FIELD, T3+ Exo/Singular)
+        ItemStack fieldStack = findHeldFieldShield(p);
+        deactivateUnusedHeldFields(p, fieldStack);
+        if (fieldStack.isEmpty() || p.isSpectator() || !p.isAlive()) {
+            removePlayerActiveFields(p.getUUID());
+        } else {
+            tickShieldEnergyField(sl, p, fieldStack, (ItemEnergyShieldSC) fieldStack.getItem());
+        }
+
+        // 2. Gravitational Barrier 360 (when actively blocking RMB)
+        if (!p.isUsingItem()) return;
         ItemStack active = p.getUseItem();
         if (!(active.getItem() instanceof ItemEnergyShieldSC sh)) return;
         if (!ToolModulesSC.isChipActive(active, ToolChipKind.SHIELD_GRAV_BARRIER)) return;
@@ -335,6 +546,151 @@ public final class EnergyShieldSC {
         }
     }
 
+    private static void tickShieldEnergyField(ServerLevel sl, Player p, ItemStack stack, ItemEnergyShieldSC sh) {
+        int heatCap = sh.getShieldType().heatCapacity();
+        boolean wasLive = data(stack).getBoolean(KEY_FIELD_LIVE);
+        if (isJammed(stack) || isFieldOverheated(stack) || sh.getHeat(stack) >= heatCap) {
+            if (sh.getHeat(stack) >= heatCap && !isFieldOverheated(stack)) {
+                setFieldOverheated(stack, true);
+                if (p instanceof ServerPlayer sp) {
+                    sp.displayClientMessage(Component.literal("Энергетическое поле отключено: перегрев щита!")
+                            .withStyle(ChatFormatting.RED), true);
+                }
+            }
+            setEnergyFieldLive(stack, false);
+            removePlayerActiveFields(p.getUUID());
+            return;
+        }
+
+        long cost = fieldEuPerTick(stack);
+        if (!sh.pay(stack, p, cost, false)) {
+            if (wasLive && p instanceof ServerPlayer sp) {
+                sp.displayClientMessage(Component.literal("Энергетическое поле отключено: недостаточно энергии!")
+                        .withStyle(ChatFormatting.RED), true);
+            }
+            setEnergyFieldLive(stack, false);
+            removePlayerActiveFields(p.getUUID());
+            return;
+        }
+
+        setEnergyFieldLive(stack, true);
+        int radius = getFieldRadius(stack);
+        boolean priv = isFieldPrivate(stack);
+        Vec3 center = p.position().add(0.0, 1.0, 0.0);
+
+        // Heat generation while dome is running (every 10 ticks = half of heat/sec)
+        if (p.tickCount % 10 == 0) {
+            sh.addHeat(stack, Math.max(1, fieldHeatPerSec(stack) / 2));
+            if (sh.getHeat(stack) >= heatCap) {
+                setFieldOverheated(stack, true);
+                setEnergyFieldLive(stack, false);
+                removePlayerActiveFields(p.getUUID());
+                if (p instanceof ServerPlayer sp) {
+                    sp.displayClientMessage(Component.literal("Энергетическое поле отключено: перегрев щита!")
+                            .withStyle(ChatFormatting.RED), true);
+                }
+                return;
+            }
+        }
+
+        ACTIVE_FIELDS.computeIfAbsent(sl.dimension(), k -> new ConcurrentHashMap<>())
+                .put(p.getUUID(), new ActiveShieldField(p.getUUID(), center, radius, priv, sl.getGameTime()));
+
+        if (p.tickCount % 2 != 0) return;
+
+        double rSq = (double) radius * (double) radius;
+        AABB box = new AABB(
+                center.x - radius, center.y - radius, center.z - radius,
+                center.x + radius, center.y + radius, center.z + radius
+        );
+        for (Entity e : sl.getEntities(p, box, ent ->
+                ent.isAlive() && (ent instanceof Enemy || ent instanceof Projectile || (priv && ent instanceof Player)))) {
+            Vec3 pos = e.position().add(0.0, e.getBbHeight() * 0.5, 0.0);
+            Vec3 out = pos.subtract(center);
+            double dSq = out.lengthSqr();
+            if (dSq > rSq) continue;
+
+            if (e instanceof Enemy) {
+                Vec3 dir = dSq < 1e-6 ? new Vec3(1, 0, 0) : new Vec3(out.x, 0, out.z).normalize();
+                if (dir.lengthSqr() < 1e-6) dir = new Vec3(1, 0, 0);
+                e.setDeltaMovement(dir.scale(0.85).add(0, 0.2, 0));
+                e.hurtMarked = true;
+                e.hasImpulse = true;
+            } else if (e instanceof Projectile proj) {
+                Entity projOwner = proj.getOwner();
+                boolean hostile = projOwner instanceof Enemy
+                        || (priv && projOwner instanceof Player pl && !isTrustedForField(stack, p, pl))
+                        || (projOwner == null);
+                if (!hostile) continue;
+                Vec3 dir = dSq < 1e-6 ? new Vec3(1, 0, 0) : out.normalize();
+                double spd = Math.max(1.3, proj.getDeltaMovement().length());
+                proj.setDeltaMovement(dir.scale(spd));
+                proj.hurtMarked = true;
+                proj.hasImpulse = true;
+            } else if (priv && e instanceof Player other && !other.isCreative() && !other.isSpectator()
+                    && !isTrustedForField(stack, p, other)) {
+                Vec3 flat = new Vec3(out.x, 0, out.z);
+                Vec3 dir = flat.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : flat.normalize();
+                other.setDeltaMovement(dir.scale(1.15).add(0, 0.25, 0));
+                other.hurtMarked = true;
+                other.hasImpulse = true;
+                if (other instanceof ServerPlayer osp && sl.getGameTime() % 20L == 0L) {
+                    osp.displayClientMessage(Component.literal("Доступ в приватное поле щита запрещён!")
+                            .withStyle(ChatFormatting.RED), true);
+                    sl.playSound(null, osp.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
+                            SoundSource.BLOCKS, 0.75F, 1.4F);
+                }
+            }
+        }
+    }
+
+    /** Protects all allies inside an active Shield Energy Field dome from hostile mobs and projectiles. */
+    private static boolean isProtectedByActiveShieldField(LivingEntity defender, net.minecraft.world.damagesource.DamageSource src) {
+        if (!(defender.level() instanceof ServerLevel sl)) return false;
+        var fields = ACTIVE_FIELDS.get(sl.dimension());
+        if (fields == null || fields.isEmpty()) return false;
+
+        Entity attacker = src.getEntity();
+        Entity direct = src.getDirectEntity();
+        boolean isHostileMob = attacker instanceof Enemy || direct instanceof Enemy;
+        boolean isProjectile = src.is(DamageTypeTags.IS_PROJECTILE) || direct instanceof Projectile;
+        if (!isHostileMob && !isProjectile) return false;
+
+        long now = sl.getGameTime();
+        Vec3 defPos = defender.position().add(0.0, defender.getBbHeight() * 0.5, 0.0);
+
+        for (var entry : fields.values()) {
+            if (now - entry.updatedTick() > 4L) continue;
+            double rSq = (double) entry.radius() * (double) entry.radius();
+            if (defPos.distanceToSqr(entry.center()) > rSq) continue;
+
+            Player owner = sl.getServer().getPlayerList().getPlayer(entry.ownerId());
+            if (owner == null || !owner.isAlive()) continue;
+            ItemStack shield = findHeldFieldShield(owner);
+            if (shield.isEmpty() || !(shield.getItem() instanceof ItemEnergyShieldSC sh)) continue;
+
+            // Check if defender is allowed to be protected by this dome
+            if (defender instanceof Enemy) continue;
+            if (defender instanceof Player defPl && entry.privateZone()
+                    && !isTrustedForField(shield, owner, defPl)) {
+                continue;
+            }
+            // If projectile came from owner or trusted player, don't block friendly fire/self
+            if (isProjectile && attacker instanceof Player attPl) {
+                if (isTrustedForField(shield, owner, attPl)) continue;
+                if (!entry.privateZone()) continue;
+            }
+
+            if (sh.pay(shield, owner, 350L, false)) {
+                sh.addHeat(shield, 3);
+                sl.playSound(null, defender.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
+                        SoundSource.PLAYERS, 0.55F, 1.5F);
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean withinArc(LivingEntity defender, @Nullable Vec3 sourcePos, float arcDeg) {
         if (arcDeg >= 359.0F || sourcePos == null) return true;
         Vec3 look = defender.getViewVector(1.0F);
@@ -349,9 +705,17 @@ public final class EnergyShieldSC {
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onIncomingDamage(LivingIncomingDamageEvent ev) {
         LivingEntity defender = ev.getEntity();
-        if (defender.level().isClientSide || !defender.isUsingItem()) return;
+        if (defender.level().isClientSide) return;
         var src = ev.getSource();
         if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+
+        // Check active Shield Energy Field dome protection first (protects owner and allies inside!)
+        if (isProtectedByActiveShieldField(defender, src)) {
+            ev.setCanceled(true);
+            return;
+        }
+
+        if (!defender.isUsingItem()) return;
 
         ItemStack shield = defender.getUseItem();
         if (!(shield.getItem() instanceof ItemEnergyShieldSC sh)) return;

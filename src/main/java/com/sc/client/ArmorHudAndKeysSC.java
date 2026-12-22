@@ -10,6 +10,7 @@ import com.sc.equipment.ArmorCoreKind;
 import com.sc.init.SCContent7;
 import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.item.EnergyShieldSC;
 import com.sc.item.PoweredCombatToolsSC.ItemBladeSC;
 import com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
 import com.sc.item.ToolModulesSC;
@@ -37,11 +38,10 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Top-left Armor & Equipment Telemetry HUD (Variant H2, pure GuiGraphics + live 3D worn suit):
- * - Renders actual 3D worn Nano / Quantum / Exo / Singular armor suit on the left (no generic rectangles!)
- * - Displays EU, mandatory Liquid Helium (He), Thermal Heat %, Core Deuterium (D2),
- *   every dynamic chip gas (Kr, O2, H2, Ar, D2O, SM), active chip icons,
- *   and a compact held-tool/blade/weapon/EMP status badge!
+ * Adaptive Armor & Equipment Telemetry HUD (pure GuiGraphics + live 3D worn suit):
+ * - Automatically scales to fit any game window size (never overlaps the hotbar)
+ * - Supports 2 display styles (Full 3D + Compact strip), custom scale, custom position, and toggle ON/OFF
+ *   persisted via ArmorHudConfigSC and configurable from ArmorControlScreenSC [K] or HudPositionScreenSC.
  */
 public final class ArmorHudAndKeysSC {
 
@@ -58,9 +58,15 @@ public final class ArmorHudAndKeysSC {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
     };
 
-    private static boolean hudEnabled = true;
+    public record HudLayout(int drawX, int drawY, int scaledW, int scaledH, float scale, int logicalW, int logicalH) {}
+
+    private static float lastComputedScale = 1.0F;
 
     private ArmorHudAndKeysSC() {}
+
+    public static float getLastComputedScale() {
+        return lastComputedScale;
+    }
 
     @EventBusSubscriber(modid = SiliconAgeMod.MODID, value = Dist.CLIENT)
     public static final class ModBus {
@@ -92,7 +98,7 @@ public final class ArmorHudAndKeysSC {
             }
             while (KEY_ARMOR_QUICK.consumeClick()) {
                 if (mc.player.isShiftKeyDown()) {
-                    hudEnabled = !hudEnabled;
+                    ArmorHudConfigSC.toggleVisible();
                 } else {
                     SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_QUICK_NV, 0, 0);
                 }
@@ -101,7 +107,7 @@ public final class ArmorHudAndKeysSC {
         }
     }
 
-    private record GasStat(String id, String label, int amt, int max, int barColor, int textColor) {
+    private record GasStat(String id, String label, String shortCode, int amt, int max, int barColor, int textColor) {
         int pct() { return max > 0 ? amt * 100 / max : 0; }
     }
 
@@ -115,6 +121,20 @@ public final class ArmorHudAndKeysSC {
             case "singular_matter" -> "Синг. мат. (СМ)";
             case "deuterium" -> "Дейтерий (D2)";
             case "liquid_helium" -> "Гелий (He)";
+            default -> gas;
+        };
+    }
+
+    private static String codeGas(String gas) {
+        return switch (gas) {
+            case "krypton" -> "Kr";
+            case "oxygen" -> "O2";
+            case "hydrogen" -> "H2";
+            case "argon" -> "Ar";
+            case "heavy_water" -> "D2O";
+            case "singular_matter" -> "СМ";
+            case "deuterium" -> "D2";
+            case "liquid_helium" -> "He";
             default -> gas;
         };
     }
@@ -146,10 +166,22 @@ public final class ArmorHudAndKeysSC {
     }
 
     private static void renderHud(GuiGraphics g, DeltaTracker delta) {
-        if (!hudEnabled) return;
         Minecraft mc = Minecraft.getInstance();
         Player p = mc.player;
         if (p == null || p.isSpectator() || mc.options.hideGui) return;
+        // Avoid double-drawing when the interactive HUD position editor is open
+        if (mc.screen instanceof com.sc.client.gui.HudPositionScreenSC) return;
+        if (!ArmorHudConfigSC.isVisible()) return;
+        renderArmorHud(g, p, g.guiWidth(), g.guiHeight(), false);
+    }
+
+    /**
+     * Renders the Armor & Equipment HUD with automatic/manual scaling and normalized positioning.
+     * Used both by the live HUD layer and by HudPositionScreenSC for live drag preview.
+     */
+    public static HudLayout renderArmorHud(GuiGraphics g, Player p, int screenW, int screenH, boolean editorPreview) {
+        Minecraft mc = Minecraft.getInstance();
+        Font font = mc.font;
 
         boolean wearingAny = false;
         long euSum = 0, euMax = 0;
@@ -196,173 +228,361 @@ public final class ArmorHudAndKeysSC {
             }
         }
 
-        ItemStack heldTool = ToolModulesSC.isModularEquipment(p.getMainHandItem()) ? p.getMainHandItem()
-                : ToolModulesSC.isModularEquipment(p.getOffhandItem()) ? p.getOffhandItem() : ItemStack.EMPTY;
-
-        if (!wearingAny && heldTool.isEmpty()) return;
-
-        Font font = mc.font;
-        int x = 6, y = 6, w = 166;
-        int nextY = y;
-
-        if (wearingAny) {
-            List<GasStat> extraList = new ArrayList<>();
-            for (var entry : extraGases.entrySet()) {
-                String id = entry.getKey();
-                int[] v = entry.getValue();
-                extraList.add(new GasStat(id, shortGasRu(id), v[0], v[1], gasBarColor(id), gasTextColor(id)));
-            }
-
-            ArmorCoreKind core = ItemEnergyArmorSC.getCore(chest);
-            int d2Pct = 0;
-            if (core != null && chest.getItem() instanceof ItemEnergyArmorSC ca) {
-                int d2 = ca.getGasMb(chest, "deuterium");
-                int d2Max = Math.max(1, ca.getGasCapacityMb(chest, "deuterium"));
-                d2Pct = d2 * 100 / d2Max;
-            }
-
-            int barX = 44;
-            int barW = 114;
-            int heatRowY = 33;
-            int coreRowY = 47;
-            int curY = core != null ? 64 : 58;
-            int extraStartY = curY;
-            curY += extraList.size() * 14;
-            int chipsY = curY + 1;
-            if (!activeChips.isEmpty()) curY += 13;
-            int panelH = Math.max(66, curY + 3);
-
-            int euPct = euMax > 0 ? (int) (euSum * 100L / euMax) : 0;
-            int hePct = heMax > 0 ? (heSum * 100 / heMax) : 0;
-
-            final boolean alert = anyJam || anyOverheat;
-            final boolean hasCore = core != null;
-            final int euFill = Math.round(barW * euPct / 100.0F);
-            final int heFill = Math.round(barW * hePct / 100.0F);
-            final int heatFill = Math.round(barW * maxHeatPct / 100.0F);
-            final int heatBarCol = (anyOverheat || maxHeatPct >= 80) ? 0xFFE84C5E
-                    : maxHeatPct >= 50 ? 0xFFE6A838 : 0xFF45C47A;
-            final int d2Fill = Math.round(barW * d2Pct / 100.0F);
-            final int hePctF = hePct;
-            final int d2PctF = d2Pct;
-            final int hFinal = panelH;
-            final int extraYFinal = extraStartY;
-
-            g.drawManaged(() -> {
-                g.fill(x, y, x + w, y + hFinal, alert ? 0xCCDF4656 : 0xCC2C5D73);
-                g.fill(x + 1, y + 1, x + w - 1, y + hFinal - 1, 0xD40A131C);
-
-                // EU Bar
-                g.fill(x + barX, y + 14, x + barX + barW, y + 18, 0xFF152A36);
-                if (euFill > 0) g.fill(x + barX, y + 14, x + barX + euFill, y + 18, 0xFF3CC2DC);
-
-                // He Cooling Bar
-                g.fill(x + barX, y + 28, x + barX + barW, y + 32, 0xFF152A36);
-                if (heFill > 0) g.fill(x + barX, y + 28, x + barX + heFill, y + 32, hePctF > 0 ? 0xFF56CCE0 : 0xFFE84C5E);
-
-                // Thermal Heat Bar
-                g.fill(x + barX, y + heatRowY + 9, x + barX + barW, y + heatRowY + 13, 0xFF1A1E24);
-                if (heatFill > 0) g.fill(x + barX, y + heatRowY + 9, x + barX + heatFill, y + heatRowY + 13, heatBarCol);
-
-                // Deuterium Core Fuel Bar
-                if (hasCore) {
-                    g.fill(x + barX, y + coreRowY + 10, x + barX + barW, y + coreRowY + 14, 0xFF281D10);
-                    if (d2Fill > 0) g.fill(x + barX, y + coreRowY + 10, x + barX + d2Fill, y + coreRowY + 14, d2PctF > 0 ? 0xFFE09838 : 0xFFE84C5E);
-                }
-
-                for (int i = 0; i < extraList.size(); i++) {
-                    GasStat gs = extraList.get(i);
-                    int by = y + extraYFinal + i * 14 + 9;
-                    int fill = Math.round(barW * gs.pct() / 100.0F);
-                    g.fill(x + barX, by, x + barX + barW, by + 3, 0xFF152430);
-                    if (fill > 0) g.fill(x + barX, by, x + barX + fill, by + 3, gs.amt() > 0 ? gs.barColor() : 0xFFE84C5E);
-                }
-            });
-
-            // Live 3D Worn Suit Showcase (shows ACTUAL Nano / Quantum / Exo / Singular armor!)
-            float anim = (Util.getMillis() % 1_000_000L) / 50.0F;
-            float yaw = (-22.0F + anim * 0.65F) % 360.0F;
-            Gui3DShowcaseSC.renderArmorMannequin3D(
-                    g, x + 4, y + 4, 36, 58,
-                    yaw, 4.0F, anim, !alert,
-                    head, chest, legs, feet
-            );
-
-            g.drawString(font, "EU: " + euPct + "%", x + barX, y + 5, 0xFFA2E8F5, true);
-            g.drawString(font, "Гелий (He): " + hePct + "%", x + barX, y + 19, hePct > 0 ? 0xFFACEAF5 : 0xFFFF7A88, true);
-
-            String heatLabel = anyOverheat ? ("ПЕРЕГРЕВ! " + maxHeatPct + "%") : ("Нагрев: " + maxHeatPct + "%");
-            int heatTxtCol = (anyOverheat || maxHeatPct >= 80) ? 0xFFFF7A88
-                    : maxHeatPct >= 50 ? 0xFFFFCF7A : 0xFF8EE8B0;
-            g.drawString(font, heatLabel, x + barX, y + heatRowY, heatTxtCol, true);
-
-            if (anyJam) {
-                g.drawString(font, "ЭМИ! Броня заглушена", x + barX, y + coreRowY, 0xFFFF7A88, true);
-            } else if (core != null) {
-                String coreLine = "D2: " + d2Pct + "% | "
-                        + ItemEnergyArmorSC.coreModeName(ItemEnergyArmorSC.getCoreMode(chest))
-                        + " +" + core.euPerTick();
-                g.drawString(font, coreLine, x + barX, y + coreRowY, d2Pct > 0 ? 0xFFFFCF7A : 0xFFFF7A88, true);
-            } else {
-                g.drawString(font, "Чипов: " + activeChips.size() + " | [K]", x + barX, y + coreRowY, 0xFFA5BDC9, true);
-            }
-
-            for (int i = 0; i < extraList.size(); i++) {
-                GasStat gs = extraList.get(i);
-                int ty = y + extraStartY + i * 14;
-                int col = gs.amt() > 0 ? gs.textColor() : 0xFFFF7A88;
-                g.drawString(font, gs.label() + ": " + gs.pct() + "%", x + barX, ty, col, true);
-            }
-
-            if (!activeChips.isEmpty()) {
-                for (int i = 0; i < activeChips.size(); i++) {
-                    g.pose().pushPose();
-                    g.pose().translate(x + barX + i * 13, y + chipsY, 0);
-                    g.pose().scale(0.625F, 0.625F, 1.0F);
-                    g.renderItem(new ItemStack(SCContent7.chip(activeChips.get(i)).get()), 0, 0);
-                    g.pose().popPose();
-                }
-            }
-            nextY = y + panelH + 4;
-        }
-
-        // Compact Held Equipment Badge(s): mainhand + offhand shield/tool if both are Silicon Age!
         List<ItemStack> heldList = new ArrayList<>(2);
         if (ToolModulesSC.isModularEquipment(p.getMainHandItem())) heldList.add(p.getMainHandItem());
         if (ToolModulesSC.isModularEquipment(p.getOffhandItem()) && p.getOffhandItem() != p.getMainHandItem()) {
             heldList.add(p.getOffhandItem());
         }
-        for (ItemStack ht : heldList) {
-            int th = 26;
-            int euPct = 0;
-            if (ht.getItem() instanceof IEnergyItemSC eu) {
-                euPct = (int) (eu.getEnergy(ht) * 100L / Math.max(1L, eu.getMaxEnergy(ht)));
-            }
-            int heatPct = ToolModulesSC.getHeatPercent(ht);
-            String title = ToolModulesSC.getEquipmentCategoryRu(ht) + " T" + ToolModulesSC.getEquipmentTier(ht);
-            String extra = "";
-            if (ht.getItem() instanceof ItemBladeSC) {
-                extra = ItemBladeSC.isActive(ht) ? "ВКЛ" : "ВЫКЛ";
-            } else if (ht.getItem() instanceof ItemDrillSC d) {
-                int sz = 2 * d.getAreaRadius(ht) + 1;
-                extra = sz + "x" + sz;
-            } else if (ht.getItem() instanceof ItemEmpGunSC gun) {
-                extra = gun.getMode(ht).ruName;
-            } else if (ht.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC sh) {
-                extra = Math.round(sh.getShieldType().blockArcDeg()) + "°";
-            }
-            String line1 = title + (extra.isEmpty() ? "" : (" | " + extra));
-            String line2 = "EU:" + euPct + "% | Нагр:" + heatPct + "% | [K]";
 
-            final int ty = nextY;
-            g.drawManaged(() -> {
-                g.fill(x, ty, x + w, ty + th, 0xCC705226);
-                g.fill(x + 1, ty + 1, x + w - 1, ty + th - 1, 0xD40A131C);
-            });
-            g.renderItem(ht, x + 5, ty + 5);
-            g.drawString(font, line1, x + 25, ty + 4, 0xFFFFD07A, true);
-            g.drawString(font, line2, x + 25, ty + 14, 0xFFA2E8F5, true);
-            nextY += th + 3;
+        boolean demoMode = false;
+        if (!wearingAny && heldList.isEmpty()) {
+            if (!editorPreview) return null;
+            wearingAny = true;
+            demoMode = true;
+            euSum = 100;
+            euMax = 100;
+            heSum = 100;
+            heMax = 100;
         }
+
+        List<GasStat> extraList = new ArrayList<>();
+        for (var entry : extraGases.entrySet()) {
+            String id = entry.getKey();
+            int[] v = entry.getValue();
+            extraList.add(new GasStat(id, shortGasRu(id), codeGas(id), v[0], v[1], gasBarColor(id), gasTextColor(id)));
+        }
+
+        ArmorCoreKind core = demoMode ? null : ItemEnergyArmorSC.getCore(chest);
+        int d2Pct = 0;
+        if (core != null && chest.getItem() instanceof ItemEnergyArmorSC ca) {
+            int d2 = ca.getGasMb(chest, "deuterium");
+            int d2Max = Math.max(1, ca.getGasCapacityMb(chest, "deuterium"));
+            d2Pct = d2 * 100 / d2Max;
+        }
+
+        boolean compact = ArmorHudConfigSC.getStyle() == ArmorHudConfigSC.STYLE_COMPACT;
+        int logicalW = compact ? 156 : 166;
+
+        // Calculate exact logical height before drawing so auto-scale & positioning are exact
+        int armorPanelH = 0;
+        int extraStartY = 0;
+        int chipsY = 0;
+        if (wearingAny) {
+            if (compact) {
+                int h = 23; // EU / He / Heat compact row
+                if (anyJam || core != null || !extraList.isEmpty()) {
+                    h += 11;
+                    if (extraList.size() > 3) h += 10;
+                }
+                armorPanelH = h + 3;
+            } else {
+                int curY = core != null ? 64 : 58;
+                extraStartY = curY;
+                curY += extraList.size() * 14;
+                chipsY = curY + 1;
+                if (!activeChips.isEmpty()) curY += 13;
+                armorPanelH = Math.max(66, curY + 3);
+            }
+        }
+
+        int heldCardH = compact ? 16 : 26;
+        int heldGap = compact ? 2 : 3;
+        int logicalH = 0;
+        if (wearingAny) {
+            logicalH += armorPanelH;
+            if (!heldList.isEmpty()) logicalH += compact ? 2 : 4;
+        }
+        if (!heldList.isEmpty()) {
+            logicalH += heldList.size() * heldCardH + Math.max(0, heldList.size() - 1) * heldGap;
+        }
+        logicalH = Math.max(16, logicalH);
+
+        // Compute adaptive scale (Auto or clamped Manual)
+        float scale = computeScale(logicalW, logicalH, screenW, screenH, compact);
+        lastComputedScale = scale;
+
+        int scaledW = Math.max(1, Math.round(logicalW * scale));
+        int scaledH = Math.max(1, Math.round(logicalH * scale));
+
+        int margin = 4;
+        int minX = margin;
+        int maxX = Math.max(minX, screenW - scaledW - margin);
+        int minY = margin;
+        // Keep clear of the hotbar when pinned at default top or near bottom-center
+        int bottomSafe = editorPreview ? margin : (ArmorHudConfigSC.getPosY() > 0.85F ? margin : 4);
+        int maxY = Math.max(minY, screenH - scaledH - bottomSafe);
+
+        int drawX = minX + Math.round((maxX - minX) * ArmorHudConfigSC.getPosX());
+        int drawY = minY + Math.round((maxY - minY) * ArmorHudConfigSC.getPosY());
+
+        g.pose().pushPose();
+        g.pose().translate(drawX, drawY, 0.0F);
+        g.pose().scale(scale, scale, 1.0F);
+
+        int nextY = 0;
+        int euPct = euMax > 0 ? (int) (euSum * 100L / euMax) : 0;
+        int hePct = heMax > 0 ? (heSum * 100 / heMax) : 0;
+
+        if (wearingAny) {
+            if (compact) {
+                renderCompactArmorPanel(g, font, logicalW, armorPanelH, euPct, hePct, maxHeatPct,
+                        anyJam, anyOverheat, core, chest, d2Pct, extraList, demoMode);
+            } else {
+                renderFullArmorPanel(g, font, logicalW, armorPanelH, extraStartY, chipsY,
+                        euPct, hePct, maxHeatPct, anyJam, anyOverheat, core, chest, d2Pct,
+                        head, chest, legs, feet, extraList, activeChips, demoMode);
+            }
+            nextY = armorPanelH + (compact ? 2 : 4);
+        }
+
+        for (ItemStack ht : heldList) {
+            if (compact) {
+                renderCompactHeldCard(g, font, ht, nextY, logicalW, heldCardH);
+            } else {
+                renderFullHeldCard(g, font, ht, nextY, logicalW, heldCardH);
+            }
+            nextY += heldCardH + heldGap;
+        }
+
+        g.pose().popPose();
+        return new HudLayout(drawX, drawY, scaledW, scaledH, scale, logicalW, logicalH);
+    }
+
+    private static float computeScale(int logicalW, int logicalH, int screenW, int screenH, boolean compact) {
+        float maxFit = Math.min((screenW - 8.0F) / logicalW, (screenH - 12.0F) / logicalH);
+        if (!ArmorHudConfigSC.isAutoScale()) {
+            return Math.clamp(Math.min(ArmorHudConfigSC.getManualScale(), maxFit), 0.40F, 1.30F);
+        }
+        float maxWFrac = compact ? 0.36F : 0.30F;
+        float availH = Math.max(48.0F, screenH - 52.0F);
+        float auto = Math.min((screenW * maxWFrac) / logicalW, (availH * 0.62F) / logicalH);
+        return Math.clamp(Math.min(auto, maxFit), 0.45F, 1.0F);
+    }
+
+    private static void renderFullArmorPanel(GuiGraphics g, Font font, int w, int panelH, int extraStartY, int chipsY,
+                                             int euPct, int hePct, int maxHeatPct,
+                                             boolean anyJam, boolean anyOverheat,
+                                             ArmorCoreKind core, ItemStack chest, int d2Pct,
+                                             ItemStack head, ItemStack chestStack, ItemStack legs, ItemStack feet,
+                                             List<GasStat> extraList, List<ArmorChipKind> activeChips,
+                                             boolean demoMode) {
+        int barX = 44;
+        int barW = 114;
+        int heatRowY = 33;
+        int coreRowY = 47;
+
+        final boolean alert = anyJam || anyOverheat;
+        final boolean hasCore = core != null;
+        final int euFill = Math.round(barW * euPct / 100.0F);
+        final int heFill = Math.round(barW * hePct / 100.0F);
+        final int heatFill = Math.round(barW * maxHeatPct / 100.0F);
+        final int heatBarCol = (anyOverheat || maxHeatPct >= 80) ? 0xFFE84C5E
+                : maxHeatPct >= 50 ? 0xFFE6A838 : 0xFF45C47A;
+        final int d2Fill = Math.round(barW * d2Pct / 100.0F);
+
+        g.drawManaged(() -> {
+            g.fill(0, 0, w, panelH, alert ? 0xCCDF4656 : 0xCC2C5D73);
+            g.fill(1, 1, w - 1, panelH - 1, 0xD40A131C);
+
+            // EU Bar
+            g.fill(barX, 14, barX + barW, 18, 0xFF152A36);
+            if (euFill > 0) g.fill(barX, 14, barX + euFill, 18, 0xFF3CC2DC);
+
+            // He Cooling Bar
+            g.fill(barX, 28, barX + barW, 32, 0xFF152A36);
+            if (heFill > 0) g.fill(barX, 28, barX + heFill, 32, hePct > 0 ? 0xFF56CCE0 : 0xFFE84C5E);
+
+            // Thermal Heat Bar
+            g.fill(barX, heatRowY + 9, barX + barW, heatRowY + 13, 0xFF1A1E24);
+            if (heatFill > 0) g.fill(barX, heatRowY + 9, barX + heatFill, heatRowY + 13, heatBarCol);
+
+            // Deuterium Core Fuel Bar
+            if (hasCore) {
+                g.fill(barX, coreRowY + 10, barX + barW, coreRowY + 14, 0xFF281D10);
+                if (d2Fill > 0) g.fill(barX, coreRowY + 10, barX + d2Fill, coreRowY + 14, d2Pct > 0 ? 0xFFE09838 : 0xFFE84C5E);
+            }
+
+            for (int i = 0; i < extraList.size(); i++) {
+                GasStat gs = extraList.get(i);
+                int by = extraStartY + i * 14 + 9;
+                int fill = Math.round(barW * gs.pct() / 100.0F);
+                g.fill(barX, by, barX + barW, by + 3, 0xFF152430);
+                if (fill > 0) g.fill(barX, by, barX + fill, by + 3, gs.amt() > 0 ? gs.barColor() : 0xFFE84C5E);
+            }
+        });
+
+        float anim = (Util.getMillis() % 1_000_000L) / 50.0F;
+        float yaw = (-22.0F + anim * 0.65F) % 360.0F;
+        Gui3DShowcaseSC.renderArmorMannequin3D(
+                g, 4, 4, 36, 58,
+                yaw, 4.0F, anim, !alert,
+                head, chestStack, legs, feet
+        );
+
+        g.drawString(font, "EU: " + euPct + "%", barX, 5, 0xFFA2E8F5, true);
+        g.drawString(font, "Гелий (He): " + hePct + "%", barX, 19, hePct > 0 ? 0xFFACEAF5 : 0xFFFF7A88, true);
+
+        String heatLabel = anyOverheat ? ("ПЕРЕГРЕВ! " + maxHeatPct + "%") : ("Нагрев: " + maxHeatPct + "%");
+        int heatTxtCol = (anyOverheat || maxHeatPct >= 80) ? 0xFFFF7A88
+                : maxHeatPct >= 50 ? 0xFFFFCF7A : 0xFF8EE8B0;
+        g.drawString(font, heatLabel, barX, heatRowY, heatTxtCol, true);
+
+        if (demoMode) {
+            g.drawString(font, "Предпросмотр HUD | [K]", barX, coreRowY, 0xFFA5BDC9, true);
+        } else if (anyJam) {
+            g.drawString(font, "ЭМИ! Броня заглушена", barX, coreRowY, 0xFFFF7A88, true);
+        } else if (core != null) {
+            String coreLine = "D2: " + d2Pct + "% | "
+                    + ItemEnergyArmorSC.coreModeName(ItemEnergyArmorSC.getCoreMode(chest))
+                    + " +" + core.euPerTick();
+            g.drawString(font, coreLine, barX, coreRowY, d2Pct > 0 ? 0xFFFFCF7A : 0xFFFF7A88, true);
+        } else {
+            g.drawString(font, "Чипов: " + activeChips.size() + " | [K]", barX, coreRowY, 0xFFA5BDC9, true);
+        }
+
+        for (int i = 0; i < extraList.size(); i++) {
+            GasStat gs = extraList.get(i);
+            int ty = extraStartY + i * 14;
+            int col = gs.amt() > 0 ? gs.textColor() : 0xFFFF7A88;
+            g.drawString(font, gs.label() + ": " + gs.pct() + "%", barX, ty, col, true);
+        }
+
+        if (!activeChips.isEmpty()) {
+            for (int i = 0; i < activeChips.size(); i++) {
+                g.pose().pushPose();
+                g.pose().translate(barX + i * 13, chipsY, 0);
+                g.pose().scale(0.625F, 0.625F, 1.0F);
+                g.renderItem(new ItemStack(SCContent7.chip(activeChips.get(i)).get()), 0, 0);
+                g.pose().popPose();
+            }
+        }
+    }
+
+    private static void renderCompactArmorPanel(GuiGraphics g, Font font, int w, int panelH,
+                                                int euPct, int hePct, int maxHeatPct,
+                                                boolean anyJam, boolean anyOverheat,
+                                                ArmorCoreKind core, ItemStack chest, int d2Pct,
+                                                List<GasStat> extraList, boolean demoMode) {
+        final boolean alert = anyJam || anyOverheat;
+        final int colW = 46;
+        final int euFill = Math.round(colW * euPct / 100.0F);
+        final int heFill = Math.round(colW * hePct / 100.0F);
+        final int heatFill = Math.round(colW * maxHeatPct / 100.0F);
+        final int heatBarCol = (anyOverheat || maxHeatPct >= 80) ? 0xFFE84C5E
+                : maxHeatPct >= 50 ? 0xFFE6A838 : 0xFF45C47A;
+
+        g.drawManaged(() -> {
+            g.fill(0, 0, w, panelH, alert ? 0xCCDF4656 : 0xCC2C5D73);
+            g.fill(1, 1, w - 1, panelH - 1, 0xD40A131C);
+
+            // 3 compact mini-bars side by side: EU | He | Heat
+            g.fill(5, 14, 5 + colW, 18, 0xFF152A36);
+            if (euFill > 0) g.fill(5, 14, 5 + euFill, 18, 0xFF3CC2DC);
+
+            g.fill(55, 14, 55 + colW, 18, 0xFF152A36);
+            if (heFill > 0) g.fill(55, 14, 55 + heFill, 18, hePct > 0 ? 0xFF56CCE0 : 0xFFE84C5E);
+
+            g.fill(105, 14, 105 + colW, 18, 0xFF1A1E24);
+            if (heatFill > 0) g.fill(105, 14, 105 + heatFill, 18, heatBarCol);
+        });
+
+        g.drawString(font, "EU:" + euPct + "%", 5, 4, 0xFFA2E8F5, true);
+        g.drawString(font, "He:" + hePct + "%", 55, 4, hePct > 0 ? 0xFFACEAF5 : 0xFFFF7A88, true);
+        int heatTxtCol = (anyOverheat || maxHeatPct >= 80) ? 0xFFFF7A88
+                : maxHeatPct >= 50 ? 0xFFFFCF7A : 0xFF8EE8B0;
+        g.drawString(font, (anyOverheat ? "!!" : "Т:") + maxHeatPct + "%", 105, 4, heatTxtCol, true);
+
+        int ry = 22;
+        if (anyJam) {
+            g.drawString(font, "ЭМИ! Броня заглушена", 5, ry, 0xFFFF7A88, true);
+            return;
+        }
+        if (demoMode) {
+            return;
+        }
+        if (core != null || !extraList.isEmpty()) {
+            StringBuilder row1 = new StringBuilder();
+            if (core != null) {
+                row1.append("D2:").append(d2Pct).append("% ");
+            }
+            int limit1 = core != null ? 2 : 3;
+            for (int i = 0; i < Math.min(limit1, extraList.size()); i++) {
+                GasStat gs = extraList.get(i);
+                if (!row1.isEmpty()) row1.append(" ");
+                row1.append(gs.shortCode()).append(":").append(gs.pct()).append("%");
+            }
+            g.drawString(font, row1.toString().trim(), 5, ry, core != null ? 0xFFFFCF7A : 0xFFA2E8F5, true);
+            if (extraList.size() > limit1) {
+                StringBuilder row2 = new StringBuilder();
+                for (int i = limit1; i < Math.min(limit1 + 3, extraList.size()); i++) {
+                    GasStat gs = extraList.get(i);
+                    if (!row2.isEmpty()) row2.append(" ");
+                    row2.append(gs.shortCode()).append(":").append(gs.pct()).append("%");
+                }
+                g.drawString(font, row2.toString(), 5, ry + 10, 0xFF9ED4FF, true);
+            }
+        }
+    }
+
+    private static String heldExtraText(ItemStack ht) {
+        if (ht.getItem() instanceof ItemBladeSC) {
+            return ItemBladeSC.isActive(ht) ? "ВКЛ" : "ВЫКЛ";
+        }
+        if (ht.getItem() instanceof ItemDrillSC d) {
+            int sz = 2 * d.getAreaRadius(ht) + 1;
+            return sz + "x" + sz;
+        }
+        if (ht.getItem() instanceof ItemEmpGunSC gun) {
+            return gun.getMode(ht).ruName;
+        }
+        if (ht.getItem() instanceof EnergyShieldSC.ItemEnergyShieldSC sh) {
+            if (EnergyShieldSC.isEnergyFieldLive(ht)) {
+                boolean priv = EnergyShieldSC.isFieldPrivate(ht);
+                return (priv ? "Приват R" : "Поле R") + EnergyShieldSC.getFieldRadius(ht);
+            }
+            return Math.round(sh.getShieldType().blockArcDeg()) + "°";
+        }
+        return "";
+    }
+
+    private static void renderFullHeldCard(GuiGraphics g, Font font, ItemStack ht, int ty, int w, int th) {
+        int euPct = 0;
+        if (ht.getItem() instanceof IEnergyItemSC eu) {
+            euPct = (int) (eu.getEnergy(ht) * 100L / Math.max(1L, eu.getMaxEnergy(ht)));
+        }
+        int heatPct = ToolModulesSC.getHeatPercent(ht);
+        String title = ToolModulesSC.getEquipmentCategoryRu(ht) + " T" + ToolModulesSC.getEquipmentTier(ht);
+        String extra = heldExtraText(ht);
+        String line1 = title + (extra.isEmpty() ? "" : (" | " + extra));
+        String line2 = "EU:" + euPct + "% | Нагр:" + heatPct + "% | [K]";
+
+        g.drawManaged(() -> {
+            g.fill(0, ty, w, ty + th, 0xCC705226);
+            g.fill(1, ty + 1, w - 1, ty + th - 1, 0xD40A131C);
+        });
+        g.renderItem(ht, 5, ty + 5);
+        g.drawString(font, line1, 25, ty + 4, 0xFFFFD07A, true);
+        g.drawString(font, line2, 25, ty + 14, 0xFFA2E8F5, true);
+    }
+
+    private static void renderCompactHeldCard(GuiGraphics g, Font font, ItemStack ht, int ty, int w, int th) {
+        int euPct = 0;
+        if (ht.getItem() instanceof IEnergyItemSC eu) {
+            euPct = (int) (eu.getEnergy(ht) * 100L / Math.max(1L, eu.getMaxEnergy(ht)));
+        }
+        String title = ToolModulesSC.getEquipmentCategoryRu(ht) + " T" + ToolModulesSC.getEquipmentTier(ht);
+        String extra = heldExtraText(ht);
+        String line = title + (extra.isEmpty() ? "" : (" " + extra)) + " | " + euPct + "%";
+
+        g.drawManaged(() -> {
+            g.fill(0, ty, w, ty + th, 0xCC705226);
+            g.fill(1, ty + 1, w - 1, ty + th - 1, 0xD40A131C);
+        });
+        g.pose().pushPose();
+        g.pose().translate(3, ty + 3, 0);
+        g.pose().scale(0.625F, 0.625F, 1.0F);
+        g.renderItem(ht, 0, 0);
+        g.pose().popPose();
+        g.drawString(font, line, 16, ty + 4, 0xFFFFD07A, true);
     }
 }

@@ -73,6 +73,12 @@ public final class SCNetwork {
                 ArmorActionPayload.STREAM_CODEC,
                 SCNetwork::handleArmorAction
         );
+
+        registrar.playToServer(
+                ShieldFieldConfigPayload.TYPE,
+                ShieldFieldConfigPayload.STREAM_CODEC,
+                SCNetwork::handleShieldFieldConfig
+        );
     }
 
     public record MenuStateSyncPayload(
@@ -718,6 +724,82 @@ public final class SCNetwork {
                     } else if (held.getItem() instanceof com.sc.item.EmpEquipmentSC.ItemEmpGunSC gun) {
                         var next = gun.cycleMode(held);
                         sp.displayClientMessage(net.minecraft.network.chat.Component.literal("ПЭ-1: " + next.ruName), true);
+                    } else if (held.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC
+                            && com.sc.item.ToolModulesSC.hasChip(held, com.sc.equipment.ToolChipKind.SHIELD_ENERGY_FIELD)) {
+                        boolean curOff = com.sc.item.ToolModulesSC.isChipDisabled(held, com.sc.equipment.ToolChipKind.SHIELD_ENERGY_FIELD);
+                        com.sc.item.ToolModulesSC.setChipDisabled(held, com.sc.equipment.ToolChipKind.SHIELD_ENERGY_FIELD, !curOff);
+                        sp.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                                "Энергетическое поле: " + (curOff ? "ВКЛ" : "ВЫКЛ")), true);
+                    }
+                }
+                default -> {}
+            }
+        });
+    }
+
+    // ---- Shield Energy Field Chip Config C2S Payload ----
+
+    public static final int FIELD_CFG_CYCLE_RADIUS = 1;
+    public static final int FIELD_CFG_TOGGLE_PRIVATE = 2;
+    public static final int FIELD_CFG_ADD_TRUSTED = 3;
+    public static final int FIELD_CFG_REMOVE_TRUSTED = 4;
+
+    public record ShieldFieldConfigPayload(int handIdx, int action, int intArg, String textArg)
+            implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<ShieldFieldConfigPayload> TYPE =
+                new CustomPacketPayload.Type<>(SiliconAgeMod.id("shield_field_cfg"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, ShieldFieldConfigPayload> STREAM_CODEC =
+                StreamCodec.composite(
+                        ByteBufCodecs.VAR_INT, ShieldFieldConfigPayload::handIdx,
+                        ByteBufCodecs.VAR_INT, ShieldFieldConfigPayload::action,
+                        ByteBufCodecs.VAR_INT, ShieldFieldConfigPayload::intArg,
+                        ByteBufCodecs.stringUtf8(64), ShieldFieldConfigPayload::textArg,
+                        ShieldFieldConfigPayload::new
+                );
+
+        @Override
+        public CustomPacketPayload.Type<ShieldFieldConfigPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public static void sendShieldFieldConfig(int handIdx, int action, int intArg, String textArg) {
+        PacketDistributor.sendToServer(new ShieldFieldConfigPayload(
+                handIdx, action, intArg, textArg == null ? "" : textArg));
+    }
+
+    private static void handleShieldFieldConfig(ShieldFieldConfigPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer sp) || sp.isSpectator()) return;
+            ItemStack held = payload.handIdx() == 1 ? sp.getOffhandItem() : sp.getMainHandItem();
+            if (!(held.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC)) return;
+            if (!com.sc.item.ToolModulesSC.hasChip(held, com.sc.equipment.ToolChipKind.SHIELD_ENERGY_FIELD)) return;
+            switch (payload.action()) {
+                case FIELD_CFG_CYCLE_RADIUS -> {
+                    int next = com.sc.item.EnergyShieldSC.cycleFieldRadius(held);
+                    sp.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                            "Поле щита: радиус " + next + " бл. ("
+                                    + com.sc.item.EnergyShieldSC.fieldEuPerTick(held) + " EU/t)"), true);
+                }
+                case FIELD_CFG_TOGGLE_PRIVATE -> {
+                    boolean next = !com.sc.item.EnergyShieldSC.isFieldPrivate(held);
+                    com.sc.item.EnergyShieldSC.setFieldPrivate(held, next);
+                    sp.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                            "Приватная зона щита: " + (next ? "ВКЛ" : "ВЫКЛ")), true);
+                }
+                case FIELD_CFG_ADD_TRUSTED -> {
+                    String name = payload.textArg() == null ? "" : payload.textArg().trim();
+                    if (com.sc.item.EnergyShieldSC.addFieldTrusted(held, name)) {
+                        sp.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                                "Доверенный в поле щита: +" + name), true);
+                    }
+                }
+                case FIELD_CFG_REMOVE_TRUSTED -> {
+                    String name = payload.textArg() == null ? "" : payload.textArg().trim();
+                    if (com.sc.item.EnergyShieldSC.removeFieldTrusted(held, name)) {
+                        sp.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                                "Удалён из поля щита: -" + name), true);
                     }
                 }
                 default -> {}

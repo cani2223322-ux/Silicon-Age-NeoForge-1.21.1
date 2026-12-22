@@ -10833,5 +10833,6 @@
   "item.siliconage.tool_chip_shield_riposte": "Чип щита: Рипост (Накопитель отдачи)",
   "item.siliconage.tool_chip_shield_emp_screen": "Чип щита: ЭМИ-экран щита",
   "item.siliconage.tool_chip_shield_horizon": "Чип щита: Горизонт поглощения",
-  "item.siliconage.tool_chip_shield_grav_barrier": "Чип щита: Гравитационный барьер 360"
+  "item.siliconage.tool_chip_shield_grav_barrier": "Чип щита: Гравитационный барьер 360",
+  "item.siliconage.tool_chip_shield_energy_field": "Чип щита: Энергетическое поле"
 }

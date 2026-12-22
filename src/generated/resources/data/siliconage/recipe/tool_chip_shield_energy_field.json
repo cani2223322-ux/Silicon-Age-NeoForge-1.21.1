@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:ceramic_package"
+    },
+    {
+      "item": "siliconage:silicon_material_processor"
+    },
+    {
+      "item": "siliconage:field_generator_sc"
+    },
+    {
+      "item": "minecraft:shield"
+    },
+    {
+      "item": "minecraft:beacon"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tool_chip_shield_energy_field"
+  }
+}
