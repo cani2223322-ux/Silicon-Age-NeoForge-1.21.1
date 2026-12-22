@@ -123,7 +123,7 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             @Override public int getRedstoneMode() { return menu.getRedstoneMode(); }
             @Override public Tier inputTier() { return menu.getSyncedInputTier(); }
             @Override public @Nullable Tier lineTier() { return menu.getSyncedLineTier(); }
-            @Override public boolean acceptsAnyVoltage() { return false; }
+            @Override public boolean acceptsAnyVoltage() { return menu.acceptsSyncedAnyVoltage(); }
         });
     }
 

@@ -398,6 +398,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
             if (controller.isStageRunning(i)) bits |= 1L << i;
         }
         if (controller.hasDisposalTank()) bits |= 1L << 4;
+        if (controller.acceptsAnyVoltage()) bits |= 1L << 5;
         return bits;
     }
 
@@ -774,6 +775,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
     public int getStageQueue(int s) { return s >= 0 && s < 4 ? (int) state[33 + s] : 0; }
     public boolean isStageRunning(int s) { return s >= 0 && s < 4 && (state[37] & (1L << s)) != 0L; }
     public boolean hasDisposalTank() { return (state[37] & (1L << 4)) != 0L; }
+    public boolean acceptsSyncedAnyVoltage() { return (state[37] & (1L << 5)) != 0L; }
 
     public List<SimpleFluidContent> getFluidSnapshot() { return fluids; }
     public List<String> getExtraStrings() { return extraStrings; }
