@@ -1,8 +1,12 @@
 package com.sc.block;
 
+import com.sc.SiliconAgeMod;
 import com.sc.blockentity.BlockEntityGeneratorSC;
 import com.sc.energy.GeneratorType;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -16,6 +20,10 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -36,12 +44,119 @@ public class BlockLeadShellSC extends Block {
             Block.box(1.0D, 16.0D, 1.0D, 15.0D, 29.0D, 15.0D)
     );
 
+    private static final byte SHAPE_TOWER = 1;
+    private static final byte SHAPE_CROWN = 2;
+
+    /**
+     * O(1) roof collision cache keyed by dimension + roof BlockPos.
+     * Avoids scanning 50 block entities per collision query on every lead block in the world.
+     */
+    private static final Object ROOF_LOCK = new Object();
+    private static final Map<ResourceKey<Level>, Map<BlockPos, Byte>> SERVER_ROOF_SHAPES = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<BlockPos, Byte>> CLIENT_ROOF_SHAPES = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<BlockPos, List<BlockPos>>> SERVER_BY_REACTOR = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Map<BlockPos, List<BlockPos>>> CLIENT_BY_REACTOR = new ConcurrentHashMap<>();
+    private static final Set<BlockPos> ANY_ROOF_POS = ConcurrentHashMap.newKeySet();
+
+    public static void updateReactorRoof(Level level, BlockPos center, GeneratorType type, boolean formed) {
+        if (level == null || (type != GeneratorType.TOKAMAK_XV && type != GeneratorType.SINGULAR_REACTOR)) {
+            return;
+        }
+        synchronized (ROOF_LOCK) {
+            ResourceKey<Level> dim = level.dimension();
+            var shapesMap = (level.isClientSide ? CLIENT_ROOF_SHAPES : SERVER_ROOF_SHAPES)
+                    .computeIfAbsent(dim, k -> new ConcurrentHashMap<>());
+            var byReactor = (level.isClientSide ? CLIENT_BY_REACTOR : SERVER_BY_REACTOR)
+                    .computeIfAbsent(dim, k -> new ConcurrentHashMap<>());
+
+            List<BlockPos> prev = byReactor.remove(center);
+            if (prev != null) {
+                for (BlockPos rp : prev) {
+                    shapesMap.remove(rp);
+                    if (!containsRoofAnywhere(rp)) ANY_ROOF_POS.remove(rp);
+                }
+            }
+            if (!formed) return;
+
+            int roofDy = type == GeneratorType.SINGULAR_REACTOR ? 2 : 1;
+            List<BlockPos> added = new ArrayList<>(12);
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    byte kind = 0;
+                    if (Math.abs(dx) == 2 && Math.abs(dz) == 2) {
+                        kind = SHAPE_TOWER;
+                    } else if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && (dx != 0 || dz != 0)) {
+                        kind = SHAPE_CROWN;
+                    }
+                    if (kind != 0) {
+                        BlockPos rp = center.offset(dx, roofDy, dz).immutable();
+                        shapesMap.put(rp, kind);
+                        ANY_ROOF_POS.add(rp);
+                        added.add(rp);
+                    }
+                }
+            }
+            byReactor.put(center.immutable(), added);
+        }
+    }
+
+    public static void removeReactorRoof(Level level, BlockPos center, GeneratorType type) {
+        updateReactorRoof(level, center, type, false);
+    }
+
+    private static boolean containsRoofAnywhere(BlockPos rp) {
+        for (var m : SERVER_ROOF_SHAPES.values()) if (m.containsKey(rp)) return true;
+        for (var m : CLIENT_ROOF_SHAPES.values()) if (m.containsKey(rp)) return true;
+        return false;
+    }
+
+    @EventBusSubscriber(modid = SiliconAgeMod.MODID)
+    public static final class Events {
+        @SubscribeEvent
+        public static void onLevelUnload(LevelEvent.Unload event) {
+            if (event.getLevel() instanceof Level lvl) {
+                synchronized (ROOF_LOCK) {
+                    ResourceKey<Level> dim = lvl.dimension();
+                    var map = (lvl.isClientSide ? CLIENT_ROOF_SHAPES : SERVER_ROOF_SHAPES).remove(dim);
+                    (lvl.isClientSide ? CLIENT_BY_REACTOR : SERVER_BY_REACTOR).remove(dim);
+                    if (map != null) {
+                        for (BlockPos rp : map.keySet()) {
+                            if (!containsRoofAnywhere(rp)) ANY_ROOF_POS.remove(rp);
+                        }
+                    }
+                }
+            }
+        }
+
+        @SubscribeEvent
+        public static void onServerStopped(ServerStoppedEvent event) {
+            synchronized (ROOF_LOCK) {
+                SERVER_ROOF_SHAPES.clear();
+                SERVER_BY_REACTOR.clear();
+                ANY_ROOF_POS.clear();
+                for (var m : CLIENT_ROOF_SHAPES.values()) ANY_ROOF_POS.addAll(m.keySet());
+            }
+        }
+    }
+
     public BlockLeadShellSC(BlockBehaviour.Properties properties) {
         super(properties.dynamicShape());
     }
 
     @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        if (ANY_ROOF_POS.isEmpty()) {
+            return Shapes.block();
+        }
+        if (level instanceof Level lvl) {
+            var map = (lvl.isClientSide ? CLIENT_ROOF_SHAPES : SERVER_ROOF_SHAPES).get(lvl.dimension());
+            Byte kind = map == null ? null : map.get(pos);
+            if (kind == null) return Shapes.block();
+            return kind == SHAPE_TOWER ? CRYO_TOWER_COLLISION : CROWN_RING_COLLISION;
+        }
+        if (!ANY_ROOF_POS.contains(pos)) {
+            return Shapes.block();
+        }
         BlockEntityGeneratorSC xv = findFormedTokamakXvRoof(level, pos);
         if (xv != null) {
             int dx = pos.getX() - xv.getBlockPos().getX();
@@ -64,7 +179,7 @@ public class BlockLeadShellSC extends Block {
                 return CROWN_RING_COLLISION;
             }
         }
-        return super.getCollisionShape(state, level, pos, ctx);
+        return Shapes.block();
     }
 
     @Override

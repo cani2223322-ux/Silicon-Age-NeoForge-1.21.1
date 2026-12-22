@@ -65,7 +65,7 @@ public class BlockEntityWirelessSC extends BlockEntityEnergyBase {
     private GlobalPos partnerPos;
     private int partnerTierOrdinal = -1;
     private int status = ST_IDLE, loss, distance, wearTicks;
-    private boolean beam = true, paused, giving = true, chunkForced;
+    private boolean beam = true, paused, giving = true, chunkForced, chunkTicketVerified;
 
     private final ItemStackHandler slots = new ItemStackHandler(2) {
         @Override
@@ -208,9 +208,8 @@ public class BlockEntityWirelessSC extends BlockEntityEnergyBase {
         nodes.put(nodeId, this);
     }
 
-    private void unregister() {
+    private void unregisterFromLoaded() {
         if (!(level instanceof ServerLevel sl)) return;
-        forceChunk(false);
         var nodes = LOADED.get(sl.getServer());
         if (nodes != null) {
             nodes.remove(nodeId, this);
@@ -218,14 +217,17 @@ public class BlockEntityWirelessSC extends BlockEntityEnergyBase {
         }
     }
 
-    @Override public void setRemoved() { forceChunk(false); unregister(); super.setRemoved(); }
-    @Override public void onChunkUnloaded() { unregister(); super.onChunkUnloaded(); }
+    @Override public void setRemoved() { forceChunk(false); unregisterFromLoaded(); super.setRemoved(); }
+    @Override public void onChunkUnloaded() { unregisterFromLoaded(); super.onChunkUnloaded(); }
 
     private void forceChunk(boolean want) {
-        if (chunkForced == want || !(level instanceof ServerLevel sl)) return;
+        if ((chunkTicketVerified && chunkForced == want) || !(level instanceof ServerLevel sl)) return;
         ChunkPos cp = new ChunkPos(worldPosition);
         QUANTUM_TICKETS.forceChunk(sl, worldPosition, cp.x, cp.z, want, true);
+        boolean changed = chunkForced != want;
         chunkForced = want;
+        chunkTicketVerified = true;
+        if (changed) setChanged();
     }
 
     private void remember(BlockEntityWirelessSC other) {
@@ -357,7 +359,9 @@ public class BlockEntityWirelessSC extends BlockEntityEnergyBase {
         BlockEntityWirelessSC rx = null;
         for (var candidate : LOADED.getOrDefault(sl.getServer(), Map.of()).values()) {
             if (candidate == this || candidate.isRemoved()
-                    || candidate.kind != WirelessKind.QUANTUM) continue;
+                    || candidate.kind != WirelessKind.QUANTUM
+                    || candidate.level == null
+                    || candidate.level.getBlockEntity(candidate.worldPosition) != candidate) continue;
             ItemStack b = candidate.slots.getStackInSlot(0);
             if (candidate.slots.isItemValid(0, b)
                     && ItemEntangledCrystalSC.pairOf(b) == pair
@@ -433,6 +437,8 @@ public class BlockEntityWirelessSC extends BlockEntityEnergyBase {
         super.saveAdditional(tag, registries);
         writeSavedExtra(tag);
         tag.putLong("NodeId", nodeId);
+        tag.putBoolean("ChunkForced", chunkForced);
+        if (linkedAt >= 0L) tag.putLong("LinkedAt", linkedAt);
         tag.put("WirelessSlots", slots.serializeNBT(registries));
         if (kind != WirelessKind.QUANTUM && partnerPos != null) {
             tag.putLong("PartnerId", partnerId);
@@ -447,6 +453,9 @@ public class BlockEntityWirelessSC extends BlockEntityEnergyBase {
         super.loadAdditional(tag, registries);
         readSavedExtra(tag);
         nodeId = tag.getLong("NodeId");
+        chunkForced = tag.getBoolean("ChunkForced");
+        chunkTicketVerified = false;
+        linkedAt = tag.contains("LinkedAt") ? tag.getLong("LinkedAt") : -1L;
         if (tag.contains("WirelessSlots"))
             slots.deserializeNBT(registries, tag.getCompound("WirelessSlots"));
         clearLink();

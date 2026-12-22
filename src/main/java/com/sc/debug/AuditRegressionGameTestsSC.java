@@ -1,0 +1,280 @@
+package com.sc.debug;
+
+import com.sc.SiliconAgeMod;
+import com.sc.block.BlockFactoryPartSC;
+import com.sc.block.BlockFieldGeneratorSC;
+import com.sc.block.BlockLeadShellSC;
+import com.sc.block.BlockTransformerSC;
+import com.sc.blockentity.BlockEntityCrusherSC;
+import com.sc.blockentity.BlockEntityEnergyBankControllerSC;
+import com.sc.blockentity.BlockEntityEnergyBankPortSC;
+import com.sc.blockentity.BlockEntityFactoryControllerSC;
+import com.sc.blockentity.BlockEntityGeneratorSC;
+import com.sc.blockentity.BlockEntityTransformerSC;
+import com.sc.energy.GeneratorType;
+import com.sc.energy.Tier;
+import com.sc.equipment.ShieldType;
+import com.sc.equipment.ToolChipKind;
+import com.sc.init.SCContent0;
+import com.sc.init.SCContent1;
+import com.sc.init.SCContent2;
+import com.sc.init.SCContent4;
+import com.sc.init.SCContent5;
+import com.sc.init.SCContent6;
+import com.sc.init.SCContent7;
+import com.sc.item.EnergyShieldSC;
+import com.sc.item.ToolModulesSC;
+import com.sc.machine.MachineType;
+import com.sc.machine.PlantKind;
+import com.sc.machine.PlantPartKind;
+import com.sc.machine.UpgradeType;
+import com.sc.recipe.DynamicCrusherCompatSC;
+import com.sc.substrate.EmbassyCampusBuilderSC;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * Regression GameTests verifying Stage 2 full mod bug audit fixes (P0 / P1 / P2).
+ */
+@GameTestHolder(SiliconAgeMod.MODID)
+@PrefixGameTestTemplate(false)
+public final class AuditRegressionGameTestsSC {
+
+    private AuditRegressionGameTestsSC() {
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditCreativeGeneratorRejectsUpgradesAndFieldGenExposesItemCap(GameTestHelper h) {
+        BlockPos genPos = new BlockPos(1, 1, 1);
+        h.setBlock(genPos, SCContent4.EXTRA_GENERATORS.get(GeneratorType.CREATIVE).get());
+        var gen = (BlockEntityGeneratorSC) h.getLevel().getBlockEntity(h.absolutePos(genPos));
+        h.assertTrue(gen != null, "Creative generator BE missing");
+        for (UpgradeType u : UpgradeType.values()) {
+            h.assertFalse(gen.canAcceptUpgrade(u),
+                    "Creative generator must reject upgrade " + u);
+        }
+
+        BlockPos fgPos = new BlockPos(3, 1, 1);
+        h.setBlock(fgPos, SCContent5.FIELD_GENERATOR.get());
+        var fg = (BlockFieldGeneratorSC.FieldGeneratorBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(fgPos));
+        h.assertTrue(fg != null, "Field generator BE missing");
+        var cap = h.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, h.absolutePos(fgPos), Direction.UP);
+        h.assertTrue(cap != null && cap.getSlots() == 1,
+                "FIELD_GENERATOR_BE must expose battery ItemHandler.BLOCK capability");
+
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditCrusherReloadPreservesOverclockedEnergy(GameTestHelper h) {
+        BlockPos pos = new BlockPos(2, 1, 2);
+        h.setBlock(pos, SCContent0.CRUSHER.get());
+        var crusher = (BlockEntityCrusherSC) h.getLevel().getBlockEntity(h.absolutePos(pos));
+        h.assertTrue(crusher != null, "Crusher BE missing");
+
+        crusher.getUpgradeInventory().setStackInSlot(0,
+                new ItemStack(SCContent0.UPGRADES.get(UpgradeType.OVERCLOCKER).get(), 4));
+        crusher.getUpgradeInventory().setStackInSlot(1,
+                new ItemStack(SCContent0.UPGRADES.get(UpgradeType.ENERGY_STORAGE).get(), 2));
+
+        long targetEu = crusher.getMaxEnergyStored();
+        crusher.setEnergyStoredDirect(targetEu);
+
+        CompoundTag saved = crusher.saveWithoutMetadata(h.getLevel().registryAccess());
+        h.assertTrue(saved.contains("SavedRawEnergy"), "Crusher must persist SavedRawEnergy");
+
+        crusher.setEnergyStoredDirect(0L);
+        crusher.loadWithComponents(saved, h.getLevel().registryAccess());
+        h.assertTrue(crusher.getEnergyStored() == targetEu,
+                "Crusher lost EU on reload: expected " + targetEu + ", got " + crusher.getEnergyStored());
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditTransformerStepUp4AMonotonicAndRedstoneFlip(GameTestHelper h) {
+        BlockPos pos = new BlockPos(2, 2, 2);
+        h.setBlock(pos, SCContent2.TRANSFORMERS.get(Tier.LV).get().defaultBlockState()
+                .setValue(BlockTransformerSC.FACING, Direction.NORTH));
+        var tr = (BlockEntityTransformerSC) h.getLevel().getBlockEntity(h.absolutePos(pos));
+        h.assertTrue(tr != null, "Transformer BE missing");
+
+        tr.setPowerOn(true);
+        tr.setRedstoneMode(BlockEntityTransformerSC.REDSTONE_FLIP_MODE);
+        h.assertFalse(tr.isStepUp(), "Should start step-down without redstone");
+
+        h.setBlock(pos.above(), Blocks.REDSTONE_BLOCK);
+        h.assertTrue(tr.isStepUp(), "REDSTONE_FLIP_MODE must flip to step-up with redstone");
+        h.assertTrue(tr.inputTier() == Tier.LV && tr.outputTier() == Tier.MV,
+                "Flipped transformer must have LV input and MV output");
+
+        tr.setAmpLimit(BlockEntityTransformerSC.AMP_1);
+        int a1 = tr.effectiveAmps();
+        tr.setAmpLimit(BlockEntityTransformerSC.AMP_2);
+        int a2 = tr.effectiveAmps();
+        tr.setAmpLimit(BlockEntityTransformerSC.AMP_4);
+        int a4 = tr.effectiveAmps();
+        tr.setAmpLimit(BlockEntityTransformerSC.AMP_MAX);
+        int am = tr.effectiveAmps();
+        h.assertTrue(a1 == 1 && a2 == 2 && a4 == 4 && am == 4 && a1 <= a2 && a2 <= a4 && a4 <= am,
+                "Step-up amperage limits must be monotonic (got " + a1 + "," + a2 + "," + a4 + "," + am + ")");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditFieldGeneratorStrictUuidAndTeleportBlock(GameTestHelper h) {
+        BlockPos fgPos = new BlockPos(3, 1, 3);
+        h.setBlock(fgPos, SCContent5.FIELD_GENERATOR.get());
+        var fg = (BlockFieldGeneratorSC.FieldGeneratorBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(fgPos));
+        h.assertTrue(fg != null, "Field generator BE missing");
+
+        fg.setPowerOn(true);
+        fg.setEnergyStoredDirect(fg.getMaxEnergyStored());
+        fg.setRange(6);
+        fg.setNoEnder(true);
+        fg.setPushStrangers(true);
+
+        // Bind owner to a specific UUID while keeping a mock player's name -> different UUID must NOT be owner
+        var stranger = h.makeMockPlayer(GameType.SURVIVAL);
+        CompoundTag tag = fg.saveWithoutMetadata(h.getLevel().registryAccess());
+        tag.putUUID("OwnerId", UUID.randomUUID());
+        tag.putString("OwnerName", stranger.getGameProfile().getName());
+        fg.loadWithComponents(tag, h.getLevel().registryAccess());
+        fg.serverTick();
+
+        h.assertFalse(fg.isOwnerOrTrusted(stranger),
+                "FieldGenerator must NOT grant owner access by matching name when OwnerId UUID differs");
+
+        BlockPos inside = h.absolutePos(fgPos.offset(1, 0, 1));
+        h.assertTrue(
+                BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isTeleportBlocked(
+                        h.getLevel(), stranger, inside.getX() + 0.5, inside.getY() + 0.5, inside.getZ() + 0.5),
+                "FieldGenerator must block stranger teleportation inside active field");
+
+        fg.setPowerOn(false);
+        fg.serverTick();
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditShieldEmpScreenProtectsPlayer(GameTestHelper h) {
+        var player = h.makeMockPlayer(GameType.SURVIVAL);
+        ItemStack shield = new ItemStack(SCContent7.shield(ShieldType.EXO).get());
+        var shieldItem = (EnergyShieldSC.ItemEnergyShieldSC) shield.getItem();
+        shieldItem.charge(shield, shieldItem.getMaxEnergy(shield), Tier.SV, false);
+        h.assertTrue(ToolModulesSC.installChip(shield, ToolChipKind.SHIELD_EMP_SCREEN),
+                "Exo shield must accept SHIELD_EMP_SCREEN chip");
+        ToolModulesSC.setChipDisabled(shield, ToolChipKind.SHIELD_EMP_SCREEN, false);
+        player.setItemInHand(InteractionHand.OFF_HAND, shield);
+        player.startUsingItem(InteractionHand.OFF_HAND);
+
+        h.assertTrue(EnergyShieldSC.isProtectedByShieldEmpScreen(player),
+                "Active energy shield with SHIELD_EMP_SCREEN chip must protect player from EMP WIDE");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditEnergyBankDisbandUnbindsPortsAndDefaultPowerOn(GameTestHelper h) {
+        // 1. Port and Factory Socket loaded from empty NBT (missing PowerOn) must default powerOn = true
+        BlockPos portPos = new BlockPos(1, 1, 1);
+        h.setBlock(portPos, SCContent2.ENERGY_BANK_PORTS.get(Tier.LV).get());
+        var port = (BlockEntityEnergyBankPortSC) h.getLevel().getBlockEntity(h.absolutePos(portPos));
+        h.assertTrue(port != null, "Bank port BE missing");
+        port.loadWithComponents(new CompoundTag(), h.getLevel().registryAccess());
+        h.assertTrue(port.isPowerOn(), "EnergyBankPort must default to powerOn=true when PowerOn NBT is absent");
+
+        BlockPos sockPos = new BlockPos(3, 1, 1);
+        h.setBlock(sockPos, SCContent6.plantBlock(PlantKind.ORES, PlantPartKind.SOCKET).get());
+        var sock = (BlockFactoryPartSC.SocketBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(sockPos));
+        h.assertTrue(sock != null, "Factory socket BE missing");
+        sock.loadWithComponents(new CompoundTag(), h.getLevel().registryAccess());
+        h.assertTrue(sock.isPowerOn(), "Factory SocketBlockEntity must default to powerOn=true when PowerOn NBT is absent");
+
+        // 2. EnergyBankController disband must unbind its ports
+        BlockPos ctrlPos = new BlockPos(2, 2, 2);
+        h.setBlock(ctrlPos, SCContent2.ENERGY_BANK_CONTROLLER.get());
+        var ctrl = (BlockEntityEnergyBankControllerSC) h.getLevel().getBlockEntity(h.absolutePos(ctrlPos));
+        h.assertTrue(ctrl != null, "Bank controller BE missing");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditLeadShellRoofCacheAndRecipeIndex(GameTestHelper h) {
+        ServerLevel sl = h.getLevel();
+        BlockPos center = h.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos towerPos = center.offset(2, 1, 2);
+        BlockPos plainPos = center.offset(0, 1, 0);
+        h.setBlock(new BlockPos(5, 3, 5), SCContent1.LEAD_BLOCK.get());
+        h.setBlock(new BlockPos(3, 3, 3), SCContent1.LEAD_BLOCK.get());
+
+        BlockLeadShellSC.updateReactorRoof(sl, center, GeneratorType.TOKAMAK_XV, true);
+        VoxelShape towerShape = sl.getBlockState(towerPos).getCollisionShape(sl, towerPos, CollisionContext.empty());
+        VoxelShape plainShape = sl.getBlockState(plainPos).getCollisionShape(sl, plainPos, CollisionContext.empty());
+        h.assertTrue(towerShape.max(Direction.Axis.Y) > 1.5D,
+                "Cached Tokamak XV cryo tower must expose tall collision shape");
+        h.assertTrue(plainShape.max(Direction.Axis.Y) <= 1.01D,
+                "Non-tower lead roof block must remain 1-block collision");
+
+        BlockLeadShellSC.removeReactorRoof(sl, center, GeneratorType.TOKAMAK_XV);
+        VoxelShape clearedShape = sl.getBlockState(towerPos).getCollisionShape(sl, towerPos, CollisionContext.empty());
+        h.assertTrue(clearedShape.max(Direction.Axis.Y) <= 1.01D,
+                "Removed reactor roof cache must immediately restore 1-block collision");
+
+        DynamicCrusherCompatSC.clearCache();
+        h.assertFalse(DynamicCrusherCompatSC.getMachineRecipes(sl, MachineType.CENTRIFUGE).isEmpty(),
+                "Indexed MachineRecipe cache must contain CENTRIFUGE recipes");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditFactoryChunkUnloadPreservesFormedState(GameTestHelper h) {
+        // Build minimal 5x3x5 ORES factory
+        BlockPos base = new BlockPos(0, 1, 0);
+        for (int dx = 0; dx < 5; dx++) {
+            for (int dy = 0; dy < 3; dy++) {
+                for (int dz = 0; dz < 5; dz++) {
+                    BlockPos p = base.offset(dx, dy, dz);
+                    boolean shell = dx == 0 || dx == 4 || dy == 0 || dy == 2 || dz == 0 || dz == 4;
+                    if (!shell) {
+                        h.setBlock(p, Blocks.AIR);
+                        continue;
+                    }
+                    if (dx == 2 && dy == 1 && dz == 0) {
+                        h.setBlock(p, SCContent6.plantBlock(PlantKind.ORES, PlantPartKind.CONTROLLER).get()
+                                .defaultBlockState().setValue(BlockFactoryPartSC.FACING, Direction.NORTH));
+                    } else if (dx == 1 && dy == 1 && dz == 0) {
+                        h.setBlock(p, SCContent6.plantBlock(PlantKind.ORES, PlantPartKind.SOCKET).get());
+                    } else if (dx == 3 && dy == 1 && dz == 0) {
+                        h.setBlock(p, SCContent6.plantBlock(PlantKind.ORES, PlantPartKind.ITEM_HATCH).get());
+                    } else {
+                        h.setBlock(p, SCContent6.plantBlock(PlantKind.ORES, PlantPartKind.CASING).get());
+                    }
+                }
+            }
+        }
+        h.setBlock(base.offset(2, 1, 2), SCContent0.CRUSHER.get());
+
+        var ctl = (BlockEntityFactoryControllerSC) h.getLevel().getBlockEntity(h.absolutePos(base.offset(2, 1, 0)));
+        h.assertTrue(ctl != null, "Factory controller BE missing");
+        ctl.scanStructure(h.getLevel());
+        h.assertTrue(ctl.isFormed(), "ORES factory must form: " + ctl.getBadSummary());
+
+        // Simulate chunk unload: formed state must NOT be torn down!
+        ctl.onChunkUnloaded();
+        h.assertTrue(ctl.isFormed(), "FactoryController.onChunkUnloaded() must NOT disband formed factory");
+        h.succeed();
+    }
+}

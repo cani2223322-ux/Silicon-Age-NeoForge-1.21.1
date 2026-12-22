@@ -257,6 +257,11 @@ public final class SCCapabilityRegistrar {
                 com.sc.init.SCContent5.FIELD_GENERATOR_BE.get(),
                 (be, side) -> be
         );
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                com.sc.init.SCContent5.FIELD_GENERATOR_BE.get(),
+                (be, side) -> be.getBatteryInventory()
+        );
 
         event.registerItem(
                 Capabilities.FluidHandler.ITEM,

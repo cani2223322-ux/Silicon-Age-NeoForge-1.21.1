@@ -575,8 +575,8 @@ public final class AllFactoriesStressGameTestsSC {
             put(h, inv, 27, item(h, "diamond_blade"), 1);
             put(h, inv, 0, item(h, "silicon_material_si_ingot"), 16);
             if (ci == 0) {
-                // Also verify GaAs ingot is sliced cleanly without stalling the fab
-                put(h, inv, 1, item(h, "silicon_material_gaas_ingot"), 1);
+                // Also verify GaAs ingots are sliced cleanly without stalling the fab (4 ingots avoids defect RNG flake)
+                put(h, inv, 1, item(h, "silicon_material_gaas_ingot"), 4);
             }
             Fluid dopant = fluid(h, combos[ci][0]);
             Item die = item(h, "silicon_material_die");

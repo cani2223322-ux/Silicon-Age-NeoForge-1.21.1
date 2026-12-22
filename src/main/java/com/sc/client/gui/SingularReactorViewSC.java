@@ -128,8 +128,17 @@ final class SingularReactorViewSC {
                         : 0.0F);
         GuiEnergyGaugeSC.draw(g, x + SCMenuLayout.Q_GAUGE_X, y + SCMenuLayout.POWER_GAUGE_Y,
                 SCMenuLayout.GAUGE_W, SCMenuLayout.Q_GAUGE_H, storeFrac);
-        GuiBatterySlotSC.draw(g, x + SCMenuLayout.Q_BATTERY_X, y + SCMenuLayout.Q_BATTERY_Y,
-                menu.getSlot(2).getItem(), have, max, true, menu.isSyncedPowerOn());
+        ItemStack bat = menu.getSlot(2).getItem();
+        long batCharge = 0L, batCap = 0L;
+        if (!bat.isEmpty()) {
+            var eu = bat.getCapability(com.sc.capability.SCCapabilities.EU_ITEM);
+            if (eu != null) {
+                batCharge = eu.getEnergy(bat);
+                batCap = eu.getMaxEnergy(bat);
+            }
+        }
+        GuiBatterySlotSC.draw(g, x + SHIFT_X, y + (SCMenuLayout.Q_BATTERY_Y - SCMenuLayout.BATTERY_Y),
+                bat, batCharge, batCap, true, menu.isSyncedPowerOn() && batCharge < batCap);
         powerWidget.drawButtons(g, x + SHIFT_X, y, mouseX, mouseY);
         powerWidget.drawGaugeOffOverlay(g, font, x + SHIFT_X, y);
     }

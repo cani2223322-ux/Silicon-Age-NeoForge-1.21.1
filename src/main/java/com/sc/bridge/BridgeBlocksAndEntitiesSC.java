@@ -42,6 +42,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.*;
 import net.minecraft.world.phys.shapes.*;
+import net.neoforged.neoforge.common.world.chunk.TicketController;
 import net.neoforged.neoforge.fluids.*;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -50,6 +51,20 @@ import static com.sc.bridge.BridgeCoreSC.*;
 
 public final class BridgeBlocksAndEntitiesSC {
     private BridgeBlocksAndEntitiesSC() {}
+
+    public static final TicketController BRIDGE_TICKETS = new TicketController(
+            com.sc.SiliconAgeMod.id("bridge_portal"),
+            (level, helper) -> helper.getBlockTickets().forEach((pos, chunks) -> {
+                BlockState st = level.getBlockState(pos);
+                boolean keepCtrl = st.getBlock() instanceof BlockBridgeControllerSC
+                        && st.hasProperty(BlockBridgeControllerSC.ACTIVE)
+                        && st.getValue(BlockBridgeControllerSC.ACTIVE);
+                boolean keepVortex = st.is(SCContent8.BRIDGE_VORTEX.get());
+                if (!keepCtrl && !keepVortex) {
+                    helper.removeAllTickets(pos);
+                }
+            })
+    );
 
     public enum BridgePartKind {
         ENERGY_PORT, GAS_PORT, CAPACITOR, FOCUSER, COOLER, MASS_COMPENSATOR,
@@ -355,7 +370,7 @@ public final class BridgeBlocksAndEntitiesSC {
         public static final int AUTO_Y = Integer.MIN_VALUE;
         public static final int MAX_BOOKMARKS_BASE = 8, MAX_BOOKMARKS_NAV = 32, MAX_JOURNAL = 20;
         private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
-        private static long openSeq = 1L;
+        private static long openSeq = ((System.currentTimeMillis() & 0x7FFFFFFFL) << 16) | 1L;
 
         private static volatile java.util.function.BiConsumer<BridgeControllerBlockEntity, Boolean>
                 clientMultiblockHook = (b, r) -> {};
@@ -797,6 +812,9 @@ public final class BridgeBlocksAndEntitiesSC {
 
         public void rescan(ServerLevel sl) {
             ScanResult scan = BridgeCoreSC.scan(sl, worldPosition);
+            if ("bridge.error.unloaded".equals(scan.problemKey())) {
+                return;
+            }
             if (vortexOpen && (!scan.valid() || scan.signature() != calibratedSig)) closeBridge(true);
             if (lastScan != null) for (BlockPos p : lastScan.gasPorts())
                 if (!scan.gasPorts().contains(p) && sl.hasChunkAt(p) && sl.getBlockEntity(p) instanceof BridgeGasPortBlockEntity g
@@ -804,6 +822,11 @@ public final class BridgeBlocksAndEntitiesSC {
             boolean prevValid = clientValid;
             int prevSize = clientRingSize;
             Direction.Axis prevAxis = clientAxis;
+            int prevCaps = boundCapacitors;
+            int prevEnergyPorts = boundEnergyPorts;
+            int prevGasPorts = boundGasPorts;
+            int prevStab = clientStabilisers;
+            String prevProblem = clientProblem;
             lastScan = scan;
             boundCapacitors = scan.capacitorCount();
             boundEnergyPorts = scan.energyPorts().size();
@@ -820,7 +843,9 @@ public final class BridgeBlocksAndEntitiesSC {
             syncRingCoilsLit(sl, scan);
             if (prevValid != clientValid || prevSize != clientRingSize || prevAxis != clientAxis) {
                 markDirtyAndSync();
-            } else {
+            } else if (prevCaps != boundCapacitors || prevEnergyPorts != boundEnergyPorts
+                    || prevGasPorts != boundGasPorts || prevStab != clientStabilisers
+                    || !Objects.equals(prevProblem, clientProblem)) {
                 setChanged();
             }
         }
@@ -868,37 +893,45 @@ public final class BridgeBlocksAndEntitiesSC {
 
         private static boolean canPlaceVortexAt(ServerLevel lvl, BlockPos p) {
             if (lvl.isOutsideBuildHeight(p)) return false;
+            if (com.sc.substrate.EmbassyWorldGenSC.isInsideEmbassyCampus(lvl, p)) return false;
+            if (com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                    .isBlockProtectedFromExplosion(lvl, p, 0L)) return false;
             BlockState st = lvl.getBlockState(p);
-            return st.isAir() || st.is(SCContent8.BRIDGE_VORTEX.get()) || (!st.blocksMotion() && st.getFluidState().isEmpty());
+            return st.isAir() || st.is(SCContent8.BRIDGE_VORTEX.get());
         }
+
+        private @Nullable BlockPos forcedBOwnerPos;
 
         private void forcePortalChunks(ServerLevel ctrlLevel, ServerLevel destLevel, BlockPos destPos) {
             releaseForcedChunks(ctrlLevel);
             forcedACx = worldPosition.getX() >> 4;
             forcedACz = worldPosition.getZ() >> 4;
-            ctrlLevel.setChunkForced(forcedACx, forcedACz, true);
+            BRIDGE_TICKETS.forceChunk(ctrlLevel, worldPosition, forcedACx, forcedACz, true, true);
             forcedA = true;
 
             forcedBDim = destLevel.dimension();
             forcedBCx = destPos.getX() >> 4;
             forcedBCz = destPos.getZ() >> 4;
+            forcedBOwnerPos = destPos.immutable();
             destLevel.getChunk(forcedBCx, forcedBCz);
             if (destLevel != ctrlLevel || forcedBCx != forcedACx || forcedBCz != forcedACz) {
-                destLevel.setChunkForced(forcedBCx, forcedBCz, true);
+                BRIDGE_TICKETS.forceChunk(destLevel, forcedBOwnerPos, forcedBCx, forcedBCz, true, true);
                 forcedB = true;
             }
         }
 
         private void releaseForcedChunks(ServerLevel ctrlLevel) {
             if (forcedA) {
-                ctrlLevel.setChunkForced(forcedACx, forcedACz, false);
+                BRIDGE_TICKETS.forceChunk(ctrlLevel, worldPosition, forcedACx, forcedACz, false, true);
                 forcedA = false;
             }
             if (forcedB && forcedBDim != null && ctrlLevel.getServer() != null) {
                 ServerLevel dl = ctrlLevel.getServer().getLevel(forcedBDim);
-                if (dl != null) dl.setChunkForced(forcedBCx, forcedBCz, false);
+                BlockPos owner = forcedBOwnerPos != null ? forcedBOwnerPos : worldPosition;
+                if (dl != null) BRIDGE_TICKETS.forceChunk(dl, owner, forcedBCx, forcedBCz, false, true);
                 forcedB = false;
                 forcedBDim = null;
+                forcedBOwnerPos = null;
             }
         }
 
@@ -1278,6 +1311,18 @@ public final class BridgeBlocksAndEntitiesSC {
                 for (int i = 0; i < endBCells.size(); i++) packedCells[i] = endBCells.get(i).asLong();
                 t.putLongArray("EndBCells", packedCells);
             }
+            if (forcedA) {
+                t.putBoolean("ForcedA", true);
+                t.putInt("ForcedACx", forcedACx);
+                t.putInt("ForcedACz", forcedACz);
+            }
+            if (forcedB && forcedBDim != null) {
+                t.putBoolean("ForcedB", true);
+                t.putString("ForcedBDim", forcedBDim.location().toString());
+                t.putInt("ForcedBCx", forcedBCx);
+                t.putInt("ForcedBCz", forcedBCz);
+                if (forcedBOwnerPos != null) t.putLong("ForcedBOwner", forcedBOwnerPos.asLong());
+            }
         }
 
         @Override protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
@@ -1310,6 +1355,15 @@ public final class BridgeBlocksAndEntitiesSC {
             endBCells.clear();
             for (long lp : t.getLongArray("EndBCells")) endBCells.add(BlockPos.of(lp));
             shortageTicks = t.getInt("Shortage");
+            forcedA = t.getBoolean("ForcedA");
+            forcedACx = t.getInt("ForcedACx");
+            forcedACz = t.getInt("ForcedACz");
+            forcedB = t.getBoolean("ForcedB");
+            ResourceLocation fbd = ResourceLocation.tryParse(t.getString("ForcedBDim"));
+            forcedBDim = fbd == null ? null : ResourceKey.create(Registries.DIMENSION, fbd);
+            forcedBCx = t.getInt("ForcedBCx");
+            forcedBCz = t.getInt("ForcedBCz");
+            forcedBOwnerPos = t.contains("ForcedBOwner") ? BlockPos.of(t.getLong("ForcedBOwner")) : null;
             lastScan = null;
             if (level != null && level.isClientSide) clientMultiblockHook.accept(this, false);
         }

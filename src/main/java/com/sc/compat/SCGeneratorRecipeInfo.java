@@ -90,7 +90,7 @@ public record SCGeneratorRecipeInfo(
                     if (!d.isEmpty()) fluids.add(d);
                     out.add(new SCGeneratorRecipeInfo(
                             type.id(), type, items, fluids, genStack,
-                            TooltipSC.tr("sc.nei.gen.sing1", 100, 1000, 131072),
+                            TooltipSC.tr("sc.nei.gen.sing1", type.ignitionThreshold() / 1_000_000L, 1000, 131072),
                             TooltipSC.tr("sc.nei.gen.sing2", 2)
                     ));
                 }

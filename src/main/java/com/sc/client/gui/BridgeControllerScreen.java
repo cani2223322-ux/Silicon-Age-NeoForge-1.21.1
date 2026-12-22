@@ -675,7 +675,6 @@ public final class BridgeControllerScreen extends AbstractContainerScreen<Bridge
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g, mouseX, mouseY, partialTick);
         super.render(g, mouseX, mouseY, partialTick);
         renderBridgeTooltips(g, mouseX, mouseY);
     }
@@ -785,7 +784,6 @@ public final class BridgeControllerScreen extends AbstractContainerScreen<Bridge
         if (isSpace() && over(150, 73, 80, 11)) {
             localDim = (localDim + 1) % DIM_NAMES.length;
             pushTargetNow();
-            sendBtn(BridgeItemsAndMenuSC.BTN_CYCLE_DIM, 0);
             return true;
         }
         if (over(232, 73, 34, 11)) {

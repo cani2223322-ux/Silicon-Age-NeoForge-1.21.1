@@ -62,8 +62,8 @@ final class MvProcessingViewSC {
     private record Tank(int index, int x, int w, int clearX, String label) {
     }
 
-    private static final Tank INPUT_A = new Tank(0, 80, 14, 81, "Входной бак А");
-    private static final Tank INPUT_B = new Tank(1, 97, 14, 98, "Входной бак Б");
+    private static final Tank INPUT_A = new Tank(0, 80, 15, 81, "Входной бак А");
+    private static final Tank INPUT_B = new Tank(1, 97, 15, 98, "Входной бак Б");
     private static final Tank OUTPUT = new Tank(2, 184, 16, 186, "Выходной бак");
 
     private MvProcessingViewSC() {

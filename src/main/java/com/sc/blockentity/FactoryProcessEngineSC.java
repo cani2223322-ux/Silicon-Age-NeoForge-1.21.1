@@ -89,6 +89,75 @@ public final class FactoryProcessEngineSC {
 
     public static void installHook() {
         BlockEntityFactoryControllerSC.processTicker = FactoryProcessEngineSC::tickPlant;
+        BlockEntityFactoryControllerSC.processFlushHook = FactoryProcessEngineSC::flushRuntimeState;
+    }
+
+    private static final class RuntimeState {
+        final List<ItemStack> workBuffer = new ArrayList<>();
+        final Map<Integer, ActiveJob> activeJobs = new TreeMap<>();
+        boolean workDirty;
+        boolean jobsDirty;
+    }
+
+    private static RuntimeState getOrLoadRuntime(ServerLevel level, BlockEntityFactoryControllerSC ctl) {
+        if (ctl.processRuntimeState instanceof RuntimeState rs) {
+            return rs;
+        }
+        RuntimeState rs = new RuntimeState();
+        CompoundTag data = ctl.getPersistentData();
+        ListTag list = data.getList(WORK, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            ItemStack.parse(level.registryAccess(), list.getCompound(i)).ifPresent(rs.workBuffer::add);
+        }
+        if (data.contains(LEGACY_JOB) || data.contains(LEGACY_PROG) || data.contains(LEGACY_CURSOR)) {
+            data.remove(LEGACY_JOB);
+            data.remove(LEGACY_PROG);
+            data.remove(LEGACY_CURSOR);
+            rs.jobsDirty = true;
+        }
+        if (data.contains(JOBS, Tag.TAG_COMPOUND)) {
+            CompoundTag jobsTag = data.getCompound(JOBS);
+            for (String key : jobsTag.getAllKeys()) {
+                int idx;
+                try {
+                    idx = Integer.parseInt(key);
+                } catch (NumberFormatException ex) {
+                    rs.jobsDirty = true;
+                    continue;
+                }
+                ActiveJob job = ActiveJob.load(level, jobsTag.getCompound(key));
+                if (job == null) {
+                    rs.jobsDirty = true;
+                    continue;
+                }
+                rs.activeJobs.put(idx, job);
+            }
+        }
+        ctl.processRuntimeState = rs;
+        return rs;
+    }
+
+    private static void flushRuntimeState(ServerLevel level, BlockEntityFactoryControllerSC ctl) {
+        if (!(ctl.processRuntimeState instanceof RuntimeState rs)) return;
+        CompoundTag data = ctl.getPersistentData();
+        if (rs.workDirty) {
+            ListTag work = new ListTag();
+            for (ItemStack st : rs.workBuffer) {
+                if (!st.isEmpty()) work.add(st.save(level.registryAccess()));
+            }
+            data.put(WORK, work);
+            rs.workDirty = false;
+        }
+        if (rs.jobsDirty) {
+            if (rs.activeJobs.isEmpty()) {
+                data.remove(JOBS);
+            } else {
+                CompoundTag jobsTag = new CompoundTag();
+                rs.activeJobs.forEach((idx, job) -> jobsTag.put(String.valueOf(idx), job.save(level)));
+                data.put(JOBS, jobsTag);
+            }
+            rs.jobsDirty = false;
+        }
     }
 
     private static boolean tickPlant(ServerLevel level, BlockEntityFactoryControllerSC ctl) {
@@ -333,13 +402,14 @@ public final class FactoryProcessEngineSC {
         final CompoundTag data;
         final boolean ores, oresAdv, electronics, chemBasic, chemAdv, elecBasic, elecAdv;
         final int invSlots = BlockEntityFactoryControllerSC.TOTAL_SLOTS;
+        final RuntimeState runtime;
         final List<ItemStack> stock = new ArrayList<>();
         final List<RecipeHolder<MachineRecipe>> recipes;
         final List<RecipeHolder<CrusherRecipe>> crusherRecipes;
         final Set<MachineType> installed = EnumSet.noneOf(MachineType.class);
         final int[] stageCounts = new int[BlockEntityFactoryControllerSC.STAGES];
         final int[] kindCounts = new int[BlockEntityFactoryControllerSC.ADV_KINDS];
-        final Map<Integer, ActiveJob> activeJobs = new TreeMap<>();
+        final Map<Integer, ActiveJob> activeJobs;
         final Map<Fluid, Integer> pendingFluidGain = new LinkedHashMap<>();
         final Map<String, Integer> pendingItemCounts = new HashMap<>();
         final int heat;
@@ -350,6 +420,8 @@ public final class FactoryProcessEngineSC {
         Engine(BlockEntityFactoryControllerSC ctl, ServerLevel level) {
             this.ctl = ctl;
             this.level = level;
+            this.runtime = getOrLoadRuntime(level, ctl);
+            this.activeJobs = runtime.activeJobs;
             kind = ctl.getPlantKind();
             data = ctl.getPersistentData();
             ctlOverclockers = ctl.upgradeCount(UpgradeType.OVERCLOCKER);
@@ -388,52 +460,35 @@ public final class FactoryProcessEngineSC {
                                 && i < BlockEntityFactoryControllerSC.SPARE_TOOL_START && (oresAdv || chemAdv));
                 stock.add(take ? inv.getStackInSlot(i).copy() : ItemStack.EMPTY);
             }
-            ListTag list = data.getList(WORK, Tag.TAG_COMPOUND);
-            for (int i = 0; i < list.size(); i++) {
-                ItemStack.parse(level.registryAccess(), list.getCompound(i)).ifPresent(stock::add);
-            }
+            stock.addAll(runtime.workBuffer);
             ensureRecipeCache(level.getRecipeManager());
-            recipes = cachedMachineRecipes.stream()
-                    .filter(r -> installed.contains(r.value().machineType()))
-                    .toList();
+            List<RecipeHolder<MachineRecipe>> matched = new ArrayList<>();
+            for (MachineType mt : installed) {
+                List<RecipeHolder<MachineRecipe>> bucket = cachedByMachine.get(mt);
+                if (bucket != null) matched.addAll(bucket);
+            }
+            recipes = matched;
             crusherRecipes = installed.contains(MachineType.CRUSHER)
                     ? cachedCrusherRecipes : List.of();
         }
 
         private void loadActiveJobs() {
-            if (data.contains(LEGACY_JOB) || data.contains(LEGACY_PROG) || data.contains(LEGACY_CURSOR)) {
-                data.remove(LEGACY_JOB);
-                data.remove(LEGACY_PROG);
-                data.remove(LEGACY_CURSOR);
-                jobsDirty = true;
-            }
-            if (!data.contains(JOBS, Tag.TAG_COMPOUND)) return;
-            CompoundTag jobsTag = data.getCompound(JOBS);
             var stations = ctl.getStations();
-            for (String key : jobsTag.getAllKeys()) {
-                int idx;
-                try {
-                    idx = Integer.parseInt(key);
-                } catch (NumberFormatException ex) {
-                    jobsDirty = true;
-                    continue;
-                }
-                ActiveJob job = ActiveJob.load(level, jobsTag.getCompound(key));
-                if (job == null) {
-                    jobsDirty = true;
-                    continue;
-                }
+            Iterator<Map.Entry<Integer, ActiveJob>> it = activeJobs.entrySet().iterator();
+            while (it.hasNext()) {
+                var e = it.next();
+                int idx = e.getKey();
+                ActiveJob job = e.getValue();
                 if (idx < 0 || idx >= stations.size()
                         || stations.get(idx).type() != job.type
                         || !installed.contains(job.type)) {
-                    // Station removed or changed — refund consumed inputs to WORK buffer cleanly
                     for (ItemStack refund : job.consumedInputs) {
                         addToWorkBuffer(refund);
                     }
+                    it.remove();
                     jobsDirty = true;
                     continue;
                 }
-                activeJobs.put(idx, job);
                 trackPendingJob(job);
             }
         }
@@ -491,23 +546,25 @@ public final class FactoryProcessEngineSC {
 
         private void persistBuffers() {
             if (workDirty) {
+                runtime.workBuffer.clear();
                 ListTag work = new ListTag();
                 for (int i = invSlots; i < stock.size(); i++) {
                     ItemStack st = stock.get(i);
-                    if (!st.isEmpty()) work.add(st.save(level.registryAccess()));
+                    if (!st.isEmpty()) {
+                        runtime.workBuffer.add(st);
+                        work.add(st.save(level.registryAccess()));
+                    }
                 }
                 data.put(WORK, work);
+                runtime.workDirty = false;
                 ctl.setChanged();
             }
             if (jobsDirty) {
-                if (activeJobs.isEmpty()) {
-                    data.remove(JOBS);
-                } else {
-                    CompoundTag jobsTag = new CompoundTag();
-                    activeJobs.forEach((idx, job) -> jobsTag.put(String.valueOf(idx), job.save(level)));
-                    data.put(JOBS, jobsTag);
+                runtime.jobsDirty = true;
+                // Avoid NBT-serializing active jobs or calling setChanged() every tick; flush in saveAdditional
+                if (level.getGameTime() % 20L == 0L || activeJobs.isEmpty()) {
+                    ctl.setChanged();
                 }
-                ctl.setChanged();
             }
         }
 

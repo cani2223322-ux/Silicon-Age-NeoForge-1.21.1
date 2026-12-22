@@ -395,7 +395,6 @@ public final class SubstrateEntityRenderersSC {
 
         @Override
         public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            renderBackground(g, mouseX, mouseY, partialTick);
             super.render(g, mouseX, mouseY, partialTick);
 
             double rx = mouseX - leftPos;

@@ -36,6 +36,7 @@ public class BlockEntityPipeSC extends BlockEntityBaseSC implements IPipeNodeSC 
     private int corrosionTicks;
     private boolean corrodedThisTick;
     private int rrCounter;
+    private int idleCooldown;
 
     public BlockEntityPipeSC(
             BlockEntityType<?> type,
@@ -144,29 +145,39 @@ public class BlockEntityPipeSC extends BlockEntityBaseSC implements IPipeNodeSC 
 
         if (!be.bufferTank.isEmpty()) {
             be.notifyFluidPassed(be.bufferTank.getFluid());
+            be.idleCooldown = 0;
         }
 
-        int budget = be.pipeType.throughput();
+        if (be.idleCooldown > 0) {
+            be.idleCooldown--;
+        } else {
+            int initialBudget = be.pipeType.throughput();
+            int budget = initialBudget;
 
-        for (Direction dir : DIRECTIONS) {
-            if (budget <= 0) {
-                break;
+            for (Direction dir : DIRECTIONS) {
+                if (budget <= 0) {
+                    break;
+                }
+                if (be.getPipeMode(dir).extracts(ConduitKind.PIPE)) {
+                    budget -= LogisticsRouterSC.routeFluidFrom(
+                            sl, pos, be, dir,
+                            budget, null, be.rrCounter++
+                    );
+                }
             }
-            if (be.getPipeMode(dir).extracts(ConduitKind.PIPE)) {
-                budget -= LogisticsRouterSC.routeFluidFrom(
-                        sl, pos, be, dir,
-                        budget, null, be.rrCounter++
+
+            if (budget > 0 && !be.bufferTank.isEmpty()) {
+                be.notifyFluidPassed(be.bufferTank.getFluid());
+
+                budget -= LogisticsRouterSC.pushInternalFluid(
+                        sl, pos, be, be.bufferTank,
+                        budget, be.rrCounter++
                 );
             }
-        }
 
-        if (budget > 0 && !be.bufferTank.isEmpty()) {
-            be.notifyFluidPassed(be.bufferTank.getFluid());
-
-            LogisticsRouterSC.pushInternalFluid(
-                    sl, pos, be, be.bufferTank,
-                    budget, be.rrCounter++
-            );
+            if (budget == initialBudget && be.bufferTank.isEmpty()) {
+                be.idleCooldown = 4;
+            }
         }
 
         boolean exposed = be.corrodedThisTick;

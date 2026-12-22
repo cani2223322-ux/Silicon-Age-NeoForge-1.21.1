@@ -423,6 +423,9 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
         @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
             controllerPos = tag.contains("ControllerPos") ? BlockPos.of(tag.getLong("ControllerPos")) : null;
             super.loadAdditional(tag, registries);
+            if (!tag.contains("PowerOn")) {
+                this.powerOn = true;
+            }
             if (level != null && level.isClientSide) {
                 level.invalidateCapabilities(worldPosition);
             }

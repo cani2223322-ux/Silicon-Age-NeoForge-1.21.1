@@ -105,6 +105,7 @@ public final class ArmorKeyBindsSC {
         if (v == null || !v.contains(":")) return null;
         try {
             String[] p = v.split(":");
+            if (p.length < 2) return null;
             int key = Integer.parseInt(p[0].trim());
             int mods = Integer.parseInt(p[1].trim()) & (CTRL | SHIFT | ALT);
             if (key == 0) return null;

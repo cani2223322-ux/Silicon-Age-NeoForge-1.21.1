@@ -68,6 +68,7 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
     private long smoothEuOut;
     private final long[] sideTickInAcc = new long[6];
     private final long[] sideLastIn = new long[6];
+    private int lastRedstoneSignal = -1;
 
     public BlockEntityTransformerSC(
             BlockEntityType<?> type,
@@ -206,7 +207,7 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
         return switch (ampLimit) {
             case AMP_1 -> 1;
             case AMP_2 -> 2;
-            case AMP_4 -> isStepUp() ? 1 : 4;
+            case AMP_4 -> 4;
             case AMP_MAX -> isStepUp() ? 4 : 8;
             default -> 4;
         };
@@ -291,11 +292,29 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
         return sideLastIn[d.ordinal()];
     }
 
+    public void onRedstoneChanged() {
+        if (level == null || level.isClientSide) return;
+        int powered = level.hasNeighborSignal(worldPosition) ? 1 : 0;
+        if (lastRedstoneSignal == powered) return;
+        lastRedstoneSignal = powered;
+        if (getRedstoneMode() == REDSTONE_FLIP_MODE
+                || getRedstoneMode() == REDSTONE_HIGH
+                || getRedstoneMode() == REDSTONE_LOW) {
+            invalidateGridAndVisuals();
+        }
+    }
+
     public static void serverTick(
             Level level, BlockPos pos, BlockState state, BlockEntityTransformerSC be
     ) {
         if (level.isClientSide) {
             return;
+        }
+        int sig = level.hasNeighborSignal(pos) ? 1 : 0;
+        if (be.lastRedstoneSignal < 0) {
+            be.lastRedstoneSignal = sig;
+        } else if (be.lastRedstoneSignal != sig) {
+            be.onRedstoneChanged();
         }
         be.lastEuIn = be.tickInAcc;
         be.lastEuOut = be.tickOutAcc;

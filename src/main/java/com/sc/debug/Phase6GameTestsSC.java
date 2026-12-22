@@ -667,6 +667,11 @@ public final class Phase6GameTestsSC {
         int ticksToFirstDie = -1;
         for (int step = 0; step < 12_000 && !c.isElecOrderDone(); step++) {
             if (step % 40 == 0) fluidGen.serverTick();
+            if (inv.getStackInSlot(25).isEmpty()
+                    && inv.getStackInSlot(BlockEntityFactoryControllerSC.SPARE_TOOL_START + 1).isEmpty()
+                    && c.getElecLost() > 0) {
+                put(h, inv, 25, item(h, "photomask"), 1);
+            }
             c.setEnergyStoredDirect(c.getMaxEnergyStored());
             tick(c);
             int runningNow = 0;

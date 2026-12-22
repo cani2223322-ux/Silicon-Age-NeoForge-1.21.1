@@ -1,6 +1,7 @@
 package com.sc.recipe;
 
 import com.sc.SiliconAgeMod;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,11 +30,75 @@ public final class DynamicCrusherCompatSC {
     private static final Map<Item, Optional<RecipeHolder<CrusherRecipe>>> CACHE =
             new ConcurrentHashMap<>();
 
+    private record RecipeIndex(
+            List<RecipeHolder<CrusherRecipe>> staticCrusher,
+            List<RecipeHolder<MachineRecipe>> machineCrusher,
+            Map<com.sc.machine.MachineType, List<RecipeHolder<MachineRecipe>>> machinesByType
+    ) {}
+
+    private static final Object INDEX_LOCK = new Object();
+    private static final java.util.WeakHashMap<net.minecraft.world.item.crafting.RecipeManager, RecipeIndex>
+            INDEX_BY_MANAGER = new java.util.WeakHashMap<>();
+
     private DynamicCrusherCompatSC() {
     }
 
     public static void clearCache() {
-        CACHE.clear();
+        synchronized (INDEX_LOCK) {
+            CACHE.clear();
+            INDEX_BY_MANAGER.clear();
+        }
+    }
+
+    private static RecipeIndex indexFor(Level level) {
+        var rm = level.getRecipeManager();
+        synchronized (INDEX_LOCK) {
+            RecipeIndex existing = INDEX_BY_MANAGER.get(rm);
+            if (existing != null) return existing;
+            List<RecipeHolder<CrusherRecipe>> staticCrusher = List.copyOf(rm.getAllRecipesFor(CrusherRecipe.TYPE_INSTANCE));
+            var byType = new java.util.EnumMap<com.sc.machine.MachineType, java.util.List<RecipeHolder<MachineRecipe>>>(
+                    com.sc.machine.MachineType.class);
+            var crusherMach = new java.util.ArrayList<RecipeHolder<MachineRecipe>>();
+            for (var holder : rm.getAllRecipesFor(MachineRecipe.TYPE_INSTANCE)) {
+                MachineRecipe mr = holder.value();
+                byType.computeIfAbsent(mr.machineType(), k -> new java.util.ArrayList<>()).add(holder);
+                if (mr.machineType() == com.sc.machine.MachineType.CRUSHER
+                        && mr.itemInputs().size() == 1
+                        && !mr.itemOutputs().isEmpty()
+                        && mr.fluidInputA().isEmpty()
+                        && mr.fluidInputB().isEmpty()) {
+                    crusherMach.add(holder);
+                }
+            }
+            var frozen = new java.util.EnumMap<com.sc.machine.MachineType, List<RecipeHolder<MachineRecipe>>>(
+                    com.sc.machine.MachineType.class);
+            for (var e : byType.entrySet()) {
+                frozen.put(e.getKey(), List.copyOf(e.getValue()));
+            }
+            RecipeIndex built = new RecipeIndex(staticCrusher, List.copyOf(crusherMach), frozen);
+            INDEX_BY_MANAGER.put(rm, built);
+            return built;
+        }
+    }
+
+    public static List<RecipeHolder<MachineRecipe>> getMachineRecipes(Level level, com.sc.machine.MachineType type) {
+        return indexFor(level).machinesByType().getOrDefault(type, List.of());
+    }
+
+    @Nullable
+    public static RecipeHolder<MachineRecipe> findMachineRecipe(
+            Level level,
+            com.sc.machine.MachineType type,
+            MachineRecipe.MachineInput input
+    ) {
+        RecipeHolder<MachineRecipe> best = null;
+        for (var holder : getMachineRecipes(level, type)) {
+            MachineRecipe r = holder.value();
+            if (r.matches(input, level) && (best == null || r.specificity() > best.value().specificity())) {
+                best = holder;
+            }
+        }
+        return best;
     }
 
     @Nullable
@@ -41,11 +106,12 @@ public final class DynamicCrusherCompatSC {
         if (input == null || input.isEmpty()) {
             return null;
         }
+        RecipeIndex idx = indexFor(level);
         // 1. Pick the most specific static CrusherRecipe (explicit item recipes beat broad tag recipes like c:ores/quartz).
         SingleRecipeInput single = new SingleRecipeInput(input);
         RecipeHolder<CrusherRecipe> bestStatic = null;
         int bestSpec = Integer.MAX_VALUE;
-        for (var holder : level.getRecipeManager().getAllRecipesFor(CrusherRecipe.TYPE_INSTANCE)) {
+        for (var holder : idx.staticCrusher()) {
             CrusherRecipe r = holder.value();
             if (!r.matches(single, level)) continue;
             int spec = crusherSpecificity(r);
@@ -61,15 +127,8 @@ public final class DynamicCrusherCompatSC {
 
         // 2. Also honour siliconage:machine_processing recipes targeting machine="crusher" (e.g. phase10 combat scrap).
         RecipeHolder<MachineRecipe> bestMachine = null;
-        for (var holder : level.getRecipeManager().getAllRecipesFor(MachineRecipe.TYPE_INSTANCE)) {
+        for (var holder : idx.machineCrusher()) {
             MachineRecipe mr = holder.value();
-            if (mr.machineType() != com.sc.machine.MachineType.CRUSHER
-                    || mr.itemInputs().size() != 1
-                    || mr.itemOutputs().isEmpty()
-                    || !mr.fluidInputA().isEmpty()
-                    || !mr.fluidInputB().isEmpty()) {
-                continue;
-            }
             if (!mr.itemInputs().get(0).test(input, mr.consumesToolsWhole())) continue;
             if (bestMachine == null || mr.specificity() > bestMachine.value().specificity()) {
                 bestMachine = holder;

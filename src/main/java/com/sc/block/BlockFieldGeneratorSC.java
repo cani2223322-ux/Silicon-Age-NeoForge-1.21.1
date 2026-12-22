@@ -55,6 +55,8 @@ import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.Nullable;
 
@@ -129,6 +131,18 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
 
     @EventBusSubscriber(modid = SiliconAgeMod.MODID)
     public static class Events {
+        @SubscribeEvent
+        public static void onLevelUnload(LevelEvent.Unload event) {
+            if (event.getLevel() instanceof ServerLevel sl) {
+                FieldGeneratorBlockEntity.ACTIVE.remove(sl.dimension());
+            }
+        }
+
+        @SubscribeEvent
+        public static void onServerStopped(ServerStoppedEvent event) {
+            FieldGeneratorBlockEntity.ACTIVE.clear();
+        }
+
         @SubscribeEvent(priority = EventPriority.HIGHEST)
         public static void onExplosionStart(ExplosionEvent.Start event) {
             if (!(event.getLevel() instanceof ServerLevel sl)) return;
@@ -397,10 +411,11 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
          */
         public boolean isOwnerOrTrusted(@Nullable Player p) {
             if (p == null || p instanceof FakePlayer) return false;
-            if (ownerId == null) return true;
-            if (ownerId.equals(p.getUUID())) return true;
             String name = p.getGameProfile().getName();
-            if (!ownerName.isEmpty() && ownerName.equalsIgnoreCase(name)) return true;
+            if (ownerId == null) {
+                return ownerName.isEmpty() || ownerName.equalsIgnoreCase(name);
+            }
+            if (ownerId.equals(p.getUUID())) return true;
             for (String t : trusted) {
                 if (t.equalsIgnoreCase(name)) return true;
             }
@@ -915,98 +930,103 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             AABB box = FieldShapeSC.bounds(fieldMode, shifted, range, customHeight,
                     sl.getMinBuildHeight(), sl.getMaxBuildHeight());
 
-            if (magicShieldMode > MAGIC_OFF) {
+            boolean needMagic = magicShieldMode > MAGIC_OFF;
+            boolean needRepel = mobRepel || projectileDeflect;
+            boolean needPlayer = healPlayers || wirelessCharge || pushStrangers;
+
+            if (needMagic || needRepel || needPlayer) {
                 for (Entity e : sl.getEntities((Entity) null, box, ent ->
-                        isMagicProjectile(ent) || isMagicAoeEntity(ent))) {
+                        (needMagic && (isMagicProjectile(ent) || isMagicAoeEntity(ent)))
+                                || (needRepel && ((mobRepel && isFieldBlockedMob(ent)) || (projectileDeflect && ent instanceof Projectile)))
+                                || (needPlayer && ent instanceof Player))) {
                     Vec3 point = e.position();
                     if (!contains(nodes, point.x, point.y, point.z)) continue;
-                    if (e instanceof Projectile proj && isMagicProjectile(proj)) {
-                        if (!shouldBlockMagicFrom(proj.getOwner())) continue;
-                        Vec3 center = fieldMode.perNode()
-                                ? Vec3.atCenterOf(Collections.min(shifted,
-                                Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(point))))
-                                : box.getCenter();
-                        reflectProjectileAtCaster(sl, proj, center, this);
-                    } else if (isMagicAoeEntity(e)) {
-                        Entity owner = e instanceof TraceableEntity te ? te.getOwner() : null;
-                        if (shouldBlockMagicFrom(owner)) {
-                            e.discard();
-                        }
-                    }
-                }
-            }
 
-            if (mobRepel || projectileDeflect) {
-                for (Entity e : sl.getEntities((Entity) null, box, e ->
-                        (mobRepel && isFieldBlockedMob(e)) || (projectileDeflect && e instanceof Projectile))) {
-                    if (e instanceof Projectile p) {
-                        if (p.getOwner() instanceof Player pl && isOwnerOrTrusted(pl)) continue;
-                        // Do not overwrite caster-targeted anti-magic reflection
-                        long refl = p.getPersistentData().getLong("SCMagicReflectedTick");
-                        if (refl > 0L && sl.getGameTime() - refl < 12L) continue;
-                    }
-                    Vec3 point = e.position();
-                    if (!contains(nodes, point.x, point.y, point.z)) continue;
-                    Vec3 center = fieldMode.perNode()
-                            ? Vec3.atCenterOf(Collections.min(shifted,
-                            Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(point))))
-                            : box.getCenter();
-                    Vec3 out = point.subtract(center);
-                    if (isFieldBlockedMob(e) && e.onGround()) out = new Vec3(out.x, 0, out.z);
-                    if (out.lengthSqr() < 1E-8) out = new Vec3(1, 0, 0);
-                    out = out.normalize();
-                    if (e instanceof Projectile)
-                        e.setDeltaMovement(out.scale(Math.max(1.5, e.getDeltaMovement().length())));
-                    else e.setDeltaMovement(out.scale(.75).add(0, .18, 0));
-                    e.hurtMarked = true;
-                    e.hasImpulse = true;
-                }
-            }
-
-            if (healPlayers || wirelessCharge || pushStrangers) {
-                for (Player pl : sl.getEntitiesOfClass(Player.class, box)) {
-                    if (!contains(nodes, pl.getX(), pl.getY(), pl.getZ())) continue;
-                    boolean allowed = isOwnerOrTrusted(pl);
-                    if (allowed) {
-                        if (healPlayers && sl.getGameTime() % 20 == 0 && pl.getHealth() < pl.getMaxHealth()
-                                && pay(nodes, 80L)) {
-                            pl.heal(1.0F);
-                        }
-                        if (wirelessCharge) {
-                            long budget = wirelessChargeRatePerTick();
-                            Tier chargeTier = inputTier();
-                            for (int i = 0; i < pl.getInventory().getContainerSize() && budget > 0; i++) {
-                                ItemStack st = pl.getInventory().getItem(i);
-                                if (st.isEmpty()) continue;
-                                IEnergyItemSC eu = st.getCapability(SCCapabilities.EU_ITEM);
-                                if (eu == null && st.getItem() instanceof IEnergyItemSC direct) eu = direct;
-                                if (eu == null) continue;
-                                long need = eu.charge(st, budget, chargeTier, true);
-                                if (need > 0 && pay(nodes, need)) {
-                                    eu.charge(st, need, chargeTier, false);
-                                    budget -= need;
+                    if (needPlayer && e instanceof Player pl) {
+                        boolean allowed = isOwnerOrTrusted(pl);
+                        if (allowed) {
+                            if (healPlayers && sl.getGameTime() % 20 == 0 && pl.getHealth() < pl.getMaxHealth()
+                                    && pay(nodes, 80L)) {
+                                pl.heal(1.0F);
+                            }
+                            if (wirelessCharge) {
+                                long budget = wirelessChargeRatePerTick();
+                                Tier chargeTier = inputTier();
+                                for (int i = 0; i < pl.getInventory().getContainerSize() && budget > 0; i++) {
+                                    ItemStack st = pl.getInventory().getItem(i);
+                                    if (st.isEmpty()) continue;
+                                    IEnergyItemSC eu = st.getCapability(SCCapabilities.EU_ITEM);
+                                    if (eu == null && st.getItem() instanceof IEnergyItemSC direct) eu = direct;
+                                    if (eu == null) continue;
+                                    long need = eu.charge(st, budget, chargeTier, true);
+                                    if (need > 0 && pay(nodes, need)) {
+                                        eu.charge(st, need, chargeTier, false);
+                                        budget -= need;
+                                    }
                                 }
                             }
+                        } else if (pushStrangers && !pl.isCreative() && !pl.isSpectator()) {
+                            Vec3 center = fieldMode.perNode()
+                                    ? Vec3.atCenterOf(Collections.min(shifted,
+                                    Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(point))))
+                                    : box.getCenter();
+                            Vec3 out = point.subtract(center);
+                            out = new Vec3(out.x, 0, out.z);
+                            if (out.lengthSqr() < 1E-6) out = new Vec3(1, 0, 0);
+                            Vec3 dir = out.normalize();
+                            pl.setDeltaMovement(dir.scale(1.15).add(0, 0.25, 0));
+                            pl.hurtMarked = true;
+                            pl.hasImpulse = true;
+                            if (pl instanceof ServerPlayer sp && sl.getGameTime() % 20L == 0L) {
+                                sp.displayClientMessage(Component.literal("Доступ в зону силового поля запрещён!")
+                                        .withStyle(ChatFormatting.RED), true);
+                                sl.playSound(null, sp.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
+                                        SoundSource.BLOCKS, 0.8F, 1.4F);
+                            }
                         }
-                    } else if (pushStrangers && !pl.isCreative() && !pl.isSpectator()) {
-                        Vec3 point = pl.position();
+                        continue;
+                    }
+
+                    boolean reflectedMagic = false;
+                    if (needMagic) {
+                        if (e instanceof Projectile proj && isMagicProjectile(proj)) {
+                            if (shouldBlockMagicFrom(proj.getOwner())) {
+                                Vec3 center = fieldMode.perNode()
+                                        ? Vec3.atCenterOf(Collections.min(shifted,
+                                        Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(point))))
+                                        : box.getCenter();
+                                reflectProjectileAtCaster(sl, proj, center, this);
+                                reflectedMagic = true;
+                            }
+                        } else if (isMagicAoeEntity(e)) {
+                            Entity owner = e instanceof TraceableEntity te ? te.getOwner() : null;
+                            if (shouldBlockMagicFrom(owner)) {
+                                e.discard();
+                                continue;
+                            }
+                        }
+                    }
+
+                    if (needRepel && !reflectedMagic
+                            && ((mobRepel && isFieldBlockedMob(e)) || (projectileDeflect && e instanceof Projectile))) {
+                        if (e instanceof Projectile p) {
+                            if (p.getOwner() instanceof Player pl && isOwnerOrTrusted(pl)) continue;
+                            long refl = p.getPersistentData().getLong("SCMagicReflectedTick");
+                            if (refl > 0L && sl.getGameTime() - refl < 12L) continue;
+                        }
                         Vec3 center = fieldMode.perNode()
                                 ? Vec3.atCenterOf(Collections.min(shifted,
                                 Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(point))))
                                 : box.getCenter();
                         Vec3 out = point.subtract(center);
-                        out = new Vec3(out.x, 0, out.z);
-                        if (out.lengthSqr() < 1E-6) out = new Vec3(1, 0, 0);
-                        Vec3 dir = out.normalize();
-                        pl.setDeltaMovement(dir.scale(1.15).add(0, 0.25, 0));
-                        pl.hurtMarked = true;
-                        pl.hasImpulse = true;
-                        if (pl instanceof ServerPlayer sp && sl.getGameTime() % 20L == 0L) {
-                            sp.displayClientMessage(Component.literal("Доступ в зону силового поля запрещён!")
-                                    .withStyle(ChatFormatting.RED), true);
-                            sl.playSound(null, sp.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
-                                    SoundSource.BLOCKS, 0.8F, 1.4F);
-                        }
+                        if (isFieldBlockedMob(e) && e.onGround()) out = new Vec3(out.x, 0, out.z);
+                        if (out.lengthSqr() < 1E-8) out = new Vec3(1, 0, 0);
+                        out = out.normalize();
+                        if (e instanceof Projectile)
+                            e.setDeltaMovement(out.scale(Math.max(1.5, e.getDeltaMovement().length())));
+                        else e.setDeltaMovement(out.scale(.75).add(0, .18, 0));
+                        e.hurtMarked = true;
+                        e.hasImpulse = true;
                     }
                 }
             }

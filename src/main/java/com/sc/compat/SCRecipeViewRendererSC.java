@@ -266,7 +266,10 @@ public final class SCRecipeViewRendererSC {
         GuiHoloSC.screen(g, HOLO_X, HOLO_Y, HOLO_W, HOLO_H);
         drawRightPowerPillar(g, type.tier(), 0.78F + 0.14F * (float) Math.sin(animT * 0.16F));
 
-        int fuelItems = Math.min(2, info.fuelItems().size());
+        int fuelItems = (type == GeneratorType.SOLID_FUEL
+                || (type == GeneratorType.COMBUSTION && !info.fuelItems().isEmpty()))
+                ? 1
+                : Math.min(2, info.fuelItems().size());
         for (int i = 0; i < fuelItems; i++) {
             Pos p = genFuelItemPos(i, fuelItems);
             GuiHoloSC.slot(g, p.x(), p.y(), false);

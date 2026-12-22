@@ -60,8 +60,12 @@ public final class EnergyNetSC {
     private record CableNetwork(
             CableType cableType,
             Map<BlockPos, List<BlockPos>> edges,
-            List<Endpoint> endpoints
+            List<Endpoint> endpoints,
+            Map<BlockPos, Map<BlockPos, Integer>> distanceCache
     ) {
+        CableNetwork(CableType cableType, Map<BlockPos, List<BlockPos>> edges, List<Endpoint> endpoints) {
+            this(cableType, edges, endpoints, new HashMap<>());
+        }
     }
 
     private record Port(Endpoint endpoint, IEnergyHandlerSC handler) {
@@ -570,6 +574,11 @@ public final class EnergyNetSC {
             CableNetwork net,
             BlockPos start
     ) {
+        Map<BlockPos, Integer> cached = net.distanceCache().get(start);
+        if (cached != null) {
+            return cached;
+        }
+
         Map<BlockPos, Integer> distance = new HashMap<>();
 
         if (!level.hasChunkAt(start) || !net.edges().containsKey(start)) {
@@ -598,6 +607,7 @@ public final class EnergyNetSC {
             }
         }
 
+        net.distanceCache().put(start, distance);
         return distance;
     }
 

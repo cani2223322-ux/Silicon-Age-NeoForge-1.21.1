@@ -770,6 +770,7 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
         tag.putInt("TotalTicks", totalTicks);
         tag.putLong("LockedEuPerTick", lockedEuPerTick);
         tag.putInt("LockedInputSlot", lockedInputSlot);
+        tag.putLong("SavedRawEnergy", energyStored);
 
         if (lockedRecipeId != null) {
             tag.putString("LockedRecipeId", lockedRecipeId.toString());
@@ -834,6 +835,9 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
             lockedEuPerTick = 0L;
             lockedInputSlot = -1;
             lockedRecipeId = null;
+        }
+        if (tag.contains("SavedRawEnergy", Tag.TAG_LONG)) {
+            setEnergyStoredDirect(tag.getLong("SavedRawEnergy"));
         }
 
         working = false;

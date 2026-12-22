@@ -32,9 +32,10 @@ import net.neoforged.neoforge.fluids.FluidStack;
  */
 final class CombustionGeneratorViewSC {
 
-    // Canonical 1.7.10 tank position (31x70) & 2-click clear button below it.
+    // Canonical 1.7.10 tank position (24x70 compact) & 2-click clear button below it.
     static final int TANK_X = 11;
     static final int TANK_Y = 32;
+    static final int TANK_W = 24;
     static final int CLEAR_X = 18;
     static final int CLEAR_Y = 103;
 
@@ -226,7 +227,7 @@ final class CombustionGeneratorViewSC {
         }
 
         // Canonical fuel tank tooltip.
-        if (GuiBigSC.isOver(TANK_X, TANK_Y, GuiTankGaugeSC.WIDTH, GuiTankGaugeSC.HEIGHT, mx, my)) {
+        if (GuiBigSC.isOver(TANK_X, TANK_Y, TANK_W, GuiTankGaugeSC.HEIGHT, mx, my)) {
             FluidStack fluid = menu.getSyncedFuelTankA();
             List<Component> lines = new ArrayList<>(4);
             lines.add(Component.literal("Топливный бак").withStyle(ChatFormatting.WHITE));
@@ -318,7 +319,7 @@ final class CombustionGeneratorViewSC {
             }
             return true;
         }
-        if (GuiBigSC.isOver(TANK_X, TANK_Y, GuiTankGaugeSC.WIDTH, GuiTankGaugeSC.HEIGHT, mx, my)) {
+        if (GuiBigSC.isOver(TANK_X, TANK_Y, TANK_W, GuiTankGaugeSC.HEIGHT, mx, my)) {
             if (shiftDown && !fuel.isEmpty()) {
                 sendButton.accept(GeneratorMenu.BTN_CLEAR_TANK_BASE);
             }

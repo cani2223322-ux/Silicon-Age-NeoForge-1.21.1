@@ -47,6 +47,9 @@ public final class SiliconAgeEmiPlugin implements EmiPlugin {
 
         registry.addCategory(crushing);
         registry.addWorkstation(crushing, EmiStack.of(SCContent0.CRUSHER.get()));
+        for (Block controller : SCCompatInspector.plantControllersFor(MachineType.CRUSHER)) {
+            registry.addWorkstation(crushing, EmiStack.of(controller));
+        }
 
         for (RecipeHolder<CrusherRecipe> holder :
                 manager.getAllRecipesFor(CrusherRecipe.TYPE_INSTANCE)) {

@@ -61,6 +61,8 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
     private boolean powered;
     private boolean registered;
     private int roundRobin;
+    private int pipeIdleCooldown;
+    private int tubeIdleCooldown;
     private boolean loading;
 
     private FluidStack lastSyncedFluid = FluidStack.EMPTY;
@@ -775,6 +777,8 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
 
         if (signal != be.powered) {
             be.powered = signal;
+            be.pipeIdleCooldown = 0;
+            be.tubeIdleCooldown = 0;
             be.invalidateAll();
         }
 
@@ -782,21 +786,33 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
 
         if (be.pipe != null) {
             boolean exposed = isCorrosive(be.pipeTank.getFluid());
-            int budget = be.pipe.throughput();
-
             if (!be.pipeTank.isEmpty()) {
-                budget -= LogisticsRouterSC.pushInternalFluid(
-                        server, pos, be, be.pipeTank, budget, seed);
+                be.pipeIdleCooldown = 0;
             }
+            if (be.pipeIdleCooldown > 0) {
+                be.pipeIdleCooldown--;
+            } else {
+                int initialBudget = be.pipe.throughput();
+                int budget = initialBudget;
 
-            for (int i = 0; i < SIDE_COUNT && budget > 0; i++) {
-                Direction side = SIDES[Math.floorMod(seed + i, SIDE_COUNT)];
+                if (!be.pipeTank.isEmpty()) {
+                    budget -= LogisticsRouterSC.pushInternalFluid(
+                            server, pos, be, be.pipeTank, budget, seed);
+                }
 
-                if (!be.getPipeMode(side).extracts(PIPE)) continue;
+                for (int i = 0; i < SIDE_COUNT && budget > 0; i++) {
+                    Direction side = SIDES[Math.floorMod(seed + i, SIDE_COUNT)];
 
-                budget -= LogisticsRouterSC.routeFluidFrom(
-                        server, pos, be, side, budget,
-                        f -> be.allowsPipeFluid(side, f), seed);
+                    if (!be.getPipeMode(side).extracts(PIPE)) continue;
+
+                    budget -= LogisticsRouterSC.routeFluidFrom(
+                            server, pos, be, side, budget,
+                            f -> be.allowsPipeFluid(side, f), seed);
+                }
+
+                if (budget == initialBudget && be.pipeTank.isEmpty()) {
+                    be.pipeIdleCooldown = 4;
+                }
             }
 
             be.tickCorrosion(server, exposed);
@@ -806,6 +822,12 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
 
         if (!be.tube) return;
 
+        if (be.tubeIdleCooldown > 0) {
+            be.tubeIdleCooldown--;
+            return;
+        }
+
+        int movedItems = 0;
         for (Direction side : SIDES) {
             if (!be.getTubeMode(side).extracts(TUBE)) continue;
 
@@ -813,9 +835,12 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
                     4 + ItemTubeSpeedSC.ITEMS_PER_UPGRADE
                             * be.getSpeedUpgradeCount(side));
 
-            LogisticsRouterSC.routeItemsFrom(
+            movedItems += LogisticsRouterSC.routeItemsFrom(
                     server, pos, be, side, maxItems,
                     s -> be.allowsTubeItem(side, s), seed);
+        }
+        if (movedItems == 0) {
+            be.tubeIdleCooldown = 4;
         }
     }
 

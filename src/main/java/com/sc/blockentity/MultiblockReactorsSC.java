@@ -68,6 +68,28 @@ public final class MultiblockReactorsSC {
         final List<BlockPos> gravityCoils = new ArrayList<>(16);
     }
 
+    private record CachedWalls(long tick, Walls walls) {}
+    private static final java.util.WeakHashMap<BlockEntityGeneratorSC, CachedWalls> SAME_TICK_WALLS =
+            new java.util.WeakHashMap<>();
+
+    private static Walls getOrScanXvWalls(Level level, BlockPos c, BlockEntityGeneratorSC gen) {
+        long now = level.getGameTime();
+        CachedWalls cw = SAME_TICK_WALLS.get(gen);
+        if (cw != null && cw.tick() == now) return cw.walls();
+        Walls w = scanTokamakXvWalls(level, c, gen);
+        SAME_TICK_WALLS.put(gen, new CachedWalls(now, w));
+        return w;
+    }
+
+    private static Walls getOrScanSingularWalls(Level level, BlockPos c, BlockEntityGeneratorSC gen) {
+        long now = level.getGameTime();
+        CachedWalls cw = SAME_TICK_WALLS.get(gen);
+        if (cw != null && cw.tick() == now) return cw.walls();
+        Walls w = scanSingularWalls(level, c, gen);
+        SAME_TICK_WALLS.put(gen, new CachedWalls(now, w));
+        return w;
+    }
+
     private MultiblockReactorsSC() {}
 
     public static void installHooks() {
@@ -181,11 +203,15 @@ public final class MultiblockReactorsSC {
         }
 
         if (type == GeneratorType.TOKAMAK_XV) {
-            return validateTokamakXv(level, gen);
+            boolean ok = validateTokamakXv(level, gen);
+            com.sc.block.BlockLeadShellSC.updateReactorRoof(level, c, type, ok);
+            return ok;
         }
 
         if (type == GeneratorType.SINGULAR_REACTOR) {
-            return validateSingular(level, gen);
+            boolean ok = validateSingular(level, gen);
+            com.sc.block.BlockLeadShellSC.updateReactorRoof(level, c, type, ok);
+            return ok;
         }
         return true;
     }
@@ -342,9 +368,9 @@ public final class MultiblockReactorsSC {
 
     private static boolean validateTokamakXv(Level level, BlockEntityGeneratorSC gen) {
         BlockPos c = gen.getBlockPos();
-        if (!level.isAreaLoaded(c, 3)) return false;
+        if (!level.isAreaLoaded(c, 3)) return gen.isStructureValid();
 
-        Walls walls = scanTokamakXvWalls(level, c, gen);
+        Walls walls = getOrScanXvWalls(level, c, gen);
         if (!level.isClientSide) {
             for (var dp : walls.dataPorts) dp.bind(c);
         }
@@ -463,7 +489,7 @@ public final class MultiblockReactorsSC {
     public static long tickTokamakXv(ServerLevel level, BlockEntityGeneratorSC gen) {
         BlockPos c = gen.getBlockPos();
         if (!level.isAreaLoaded(c, 3)) return 0L;
-        Walls walls = scanTokamakXvWalls(level, c, gen);
+        Walls walls = getOrScanXvWalls(level, c, gen);
         boolean ready = gen.isStructureValid();
 
         // 1. Not ignited: cool down, draw ignition EU from port storages, auto-ignite once ready!
@@ -817,8 +843,8 @@ public final class MultiblockReactorsSC {
 
     private static boolean validateSingular(Level level, BlockEntityGeneratorSC gen) {
         BlockPos c = gen.getBlockPos();
-        if (!level.isAreaLoaded(c, 3)) return false;
-        Walls walls = scanSingularWalls(level, c, gen);
+        if (!level.isAreaLoaded(c, 3)) return gen.isStructureValid();
+        Walls walls = getOrScanSingularWalls(level, c, gen);
         SingularReactorStateSC st = gen.getSingularState();
         if (!level.isClientSide) {
             for (var dp : walls.dataPorts) dp.bind(c);
@@ -1056,7 +1082,7 @@ public final class MultiblockReactorsSC {
             st.recordMassSample();
         }
 
-        Walls walls = scanSingularWalls(level, c, gen);
+        Walls walls = getOrScanSingularWalls(level, c, gen);
         boolean ready = gen.isStructureValid();
         boolean powerOn = gen.isEffectivePowerOn();
         int prevPhase = st.phase;
@@ -1078,7 +1104,7 @@ public final class MultiblockReactorsSC {
             if (powerOn) {
                 outEu = pushEnergyToPorts(gen, walls, SingularReactorStateSC.RATED);
             }
-            if (st.phase != prevPhase || time % 20L == 0L) {
+            if (st.phase != prevPhase) {
                 for (var gp : walls.gravityCoils) {
                     BlockState gs = level.getBlockState(gp);
                     if (gs.hasProperty(BlockReactorPartSC.LIT) && !gs.getValue(BlockReactorPartSC.LIT)) {

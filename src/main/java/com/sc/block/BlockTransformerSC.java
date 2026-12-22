@@ -275,6 +275,21 @@ public class BlockTransformerSC extends Block
     }
 
     @Override
+    protected void neighborChanged(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Block neighborBlock,
+            BlockPos neighborPos,
+            boolean movedByPiston
+    ) {
+        super.neighborChanged(state, level, pos, neighborBlock, neighborPos, movedByPiston);
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof BlockEntityTransformerSC be) {
+            be.onRedstoneChanged();
+        }
+    }
+
+    @Override
     protected void onRemove(
             BlockState state,
             Level level,

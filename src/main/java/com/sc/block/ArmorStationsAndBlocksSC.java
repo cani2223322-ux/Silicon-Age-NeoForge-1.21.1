@@ -725,13 +725,24 @@ public final class ArmorStationsAndBlocksSC {
             return installModuleIntoSlot(-1);
         }
 
+        private int idlePlayerScanCooldown;
+
         public static void serverTick(Level l, BlockPos p, BlockState s, ArmorStationBlockEntity be) {
             boolean work = be.tickFluidCapsuleSlot();
             if (be.isEffectivePowerOn()) {
                 long[] budget = {Math.min(4096L, be.energyStored)};
                 for (int i : EQUIP_SLOTS) work |= be.serviceItem(be.items.getStackInSlot(i), budget);
-                for (Player player : l.getEntitiesOfClass(Player.class, new AABB(p.above()), x -> !x.isSpectator())) {
-                    for (ItemStack armor : player.getArmorSlots()) work |= be.serviceItem(armor, budget);
+                if (be.idlePlayerScanCooldown > 0) {
+                    be.idlePlayerScanCooldown--;
+                } else {
+                    List<Player> players = l.getEntitiesOfClass(Player.class, new AABB(p.above()), x -> !x.isSpectator());
+                    if (players.isEmpty()) {
+                        be.idlePlayerScanCooldown = 4;
+                    } else {
+                        for (Player player : players) {
+                            for (ItemStack armor : player.getArmorSlots()) work |= be.serviceItem(armor, budget);
+                        }
+                    }
                 }
             }
             if (work) be.setChanged();
@@ -824,28 +835,48 @@ public final class ArmorStationsAndBlocksSC {
             return changed;
         }
 
-        public int countNearbyStabilisers() {
+        private int cachedStabilisers;
+        private boolean cachedResonance;
+        private long lastEnvScanTick = Long.MIN_VALUE;
+
+        private void refreshEnvCache(boolean force) {
+            if (level == null) {
+                cachedStabilisers = 0;
+                cachedResonance = false;
+                return;
+            }
+            long now = level.getGameTime();
+            if (!force && lastEnvScanTick != Long.MIN_VALUE && (now - lastEnvScanTick) < 40L) {
+                return;
+            }
+            lastEnvScanTick = now;
             int n = 0;
-            if (level != null) {
-                for (BlockPos p : BlockPos.betweenClosed(worldPosition.offset(-4, -1, -4), worldPosition.offset(4, 1, 4))) {
-                    if (level.hasChunkAt(p) && level.getBlockState(p).getBlock() instanceof BlockGravStabiliserSC && ++n == 4) break;
+            for (BlockPos p : BlockPos.betweenClosed(worldPosition.offset(-4, -1, -4), worldPosition.offset(4, 1, 4))) {
+                if (level.hasChunkAt(p) && level.getBlockState(p).getBlock() instanceof BlockGravStabiliserSC && ++n == 4) break;
+            }
+            cachedStabilisers = n;
+
+            boolean res = false;
+            Block singBlock = BuiltInRegistries.BLOCK.get(SiliconAgeMod.id("singular_reactor"));
+            for (BlockPos p : BlockPos.betweenClosed(worldPosition.offset(-8, -8, -8), worldPosition.offset(8, 8, 8))) {
+                if (!level.hasChunkAt(p)) continue;
+                BlockState s = level.getBlockState(p);
+                if (s.is(singBlock) && s.hasProperty(BlockStateProperties.LIT) && s.getValue(BlockStateProperties.LIT)) {
+                    res = true;
+                    break;
                 }
             }
-            return n;
+            cachedResonance = res;
+        }
+
+        public int countNearbyStabilisers() {
+            refreshEnvCache(false);
+            return cachedStabilisers;
         }
 
         public boolean hasReactorResonance() {
-            if (level != null) {
-                for (BlockPos p : BlockPos.betweenClosed(worldPosition.offset(-8, -8, -8), worldPosition.offset(8, 8, 8))) {
-                    if (!level.hasChunkAt(p)) continue;
-                    BlockState s = level.getBlockState(p);
-                    if (s.hasProperty(BlockStateProperties.LIT) && s.getValue(BlockStateProperties.LIT)
-                            && BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath().equals("singular_reactor")) {
-                        return true;
-                    }
-                }
-            }
-            return false;
+            refreshEnvCache(false);
+            return cachedResonance;
         }
 
         private Item target(ItemStack s) {
@@ -889,7 +920,10 @@ public final class ArmorStationsAndBlocksSC {
             long eu = (kind == 1 ? 5_000_000L : 10_000_000L) * sum * rate / 100;
             int matter = (kind == 1 ? 100 : 50) * sum * rate / 100;
             int helium = matter * 10;
-            if (kind == 2 && hasReactorResonance()) eu = eu * 90 / 100;
+            if (kind == 2) {
+                refreshEnvCache(true);
+                if (cachedResonance) eu = eu * 90 / 100;
+            }
             if (bits == 0 || energyStored < eu || gases[0] < matter || gases[1] < helium) return false;
             energyStored -= drawnEu = eu;
             gases[0] -= drawnGases[0] = matter;
@@ -939,6 +973,8 @@ public final class ArmorStationsAndBlocksSC {
             reset();
         }
 
+        private int idlePlayerScanCooldown;
+
         public static void serverTick(Level l, BlockPos p, BlockState s, SingularStationBlockEntity be) {
             boolean work = be.tickFluidCapsuleSlot();
             if (be.isWorking() && be.isEffectivePowerOn()) {
@@ -953,8 +989,17 @@ public final class ArmorStationsAndBlocksSC {
             if (!be.isWorking() && be.isEffectivePowerOn()) {
                 long[] budget = {Math.min(131_072L, be.energyStored)};
                 for (int i : EQUIP_SLOTS) work |= be.serviceItem(be.items.getStackInSlot(i), budget);
-                for (Player player : l.getEntitiesOfClass(Player.class, new AABB(p.above()), x -> !x.isSpectator())) {
-                    for (ItemStack armor : player.getArmorSlots()) work |= be.serviceItem(armor, budget);
+                if (be.idlePlayerScanCooldown > 0) {
+                    be.idlePlayerScanCooldown--;
+                } else {
+                    List<Player> players = l.getEntitiesOfClass(Player.class, new AABB(p.above()), x -> !x.isSpectator());
+                    if (players.isEmpty()) {
+                        be.idlePlayerScanCooldown = 4;
+                    } else {
+                        for (Player player : players) {
+                            for (ItemStack armor : player.getArmorSlots()) work |= be.serviceItem(armor, budget);
+                        }
+                    }
                 }
             }
             if (work) be.setChanged();

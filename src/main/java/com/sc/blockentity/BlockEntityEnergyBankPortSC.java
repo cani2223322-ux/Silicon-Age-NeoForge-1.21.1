@@ -148,6 +148,10 @@ public class BlockEntityEnergyBankPortSC extends BlockEntityEnergyBase
     ) {
         super.loadAdditional(tag, registries);
 
+        if (!tag.contains("PowerOn")) {
+            this.powerOn = true;
+        }
+
         controllerPos = tag.contains(TAG_CONTROLLER, Tag.TAG_LONG)
                 ? BlockPos.of(tag.getLong(TAG_CONTROLLER))
                 : null;

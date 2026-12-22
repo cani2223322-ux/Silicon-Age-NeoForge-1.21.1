@@ -74,6 +74,27 @@ public final class EnergyShieldSC {
     private static final Map<UUID, Long> BASH_COOLDOWN = new ConcurrentHashMap<>();
     private static final ThreadLocal<Boolean> SHOCK_ACTIVE = ThreadLocal.withInitial(() -> false);
 
+    @SubscribeEvent
+    public static void onPlayerLogout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent ev) {
+        UUID id = ev.getEntity().getUUID();
+        BLOCK_START_TICK.remove(id);
+        PARRY_COOLDOWN.remove(id);
+        PARRY_BONUS.remove(id);
+        RIPOSTE_BONUS.remove(id);
+        HORIZON_CHARGES.remove(id);
+        BASH_COOLDOWN.remove(id);
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(net.neoforged.neoforge.event.server.ServerStoppedEvent ev) {
+        BLOCK_START_TICK.clear();
+        PARRY_COOLDOWN.clear();
+        PARRY_BONUS.clear();
+        RIPOSTE_BONUS.clear();
+        HORIZON_CHARGES.clear();
+        BASH_COOLDOWN.clear();
+    }
+
     private static CompoundTag data(ItemStack s) {
         return s.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
     }

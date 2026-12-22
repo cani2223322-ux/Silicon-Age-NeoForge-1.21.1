@@ -417,6 +417,14 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
         badReason = 0;
         badPos = BlockPos.ZERO;
 
+        if (level instanceof ServerLevel server) {
+            for (BlockPos portPos : portPositions) {
+                if (!nextPorts.contains(portPos) && server.hasChunkAt(portPos)
+                        && server.getBlockEntity(portPos) instanceof BlockEntityEnergyBankPortSC port) {
+                    port.bindController(null);
+                }
+            }
+        }
         portPositions.clear();
         portPositions.addAll(nextPorts);
 
@@ -442,6 +450,14 @@ public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
         portsOut = 0;
         Arrays.fill(portTiers, 0);
 
+        if (level instanceof ServerLevel server) {
+            for (BlockPos portPos : portPositions) {
+                if (server.hasChunkAt(portPos)
+                        && server.getBlockEntity(portPos) instanceof BlockEntityEnergyBankPortSC port) {
+                    port.bindController(null);
+                }
+            }
+        }
         portPositions.clear();
 
         badReason = reason;

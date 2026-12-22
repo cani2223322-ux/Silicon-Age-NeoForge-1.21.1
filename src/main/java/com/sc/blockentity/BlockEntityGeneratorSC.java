@@ -402,6 +402,9 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
 
     @Override
     public boolean canAcceptUpgrade(UpgradeType type) {
+        if (generatorType == null || generatorType == GeneratorType.CREATIVE) {
+            return false;
+        }
         return switch (type) {
             case ENERGY_STORAGE -> true;
             case TRANSFORMER -> generatorType != null && generatorType.tier().ordinal() < Tier.SV.ordinal();
@@ -986,34 +989,42 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
                 recordXvStabilitySample();
             }
             boolean coilLit = lit && structureValid;
-            for (int dx = -2; dx <= 2; dx++) {
-                for (int dz = -2; dz <= 2; dz++) {
-                    if (dx == 0 && dz == 0) continue;
-                    BlockPos cp = pos.offset(dx, 0, dz);
-                    if (!server.hasChunkAt(cp)) continue;
-                    BlockState cs = server.getBlockState(cp);
-                    if (cs.getBlock() instanceof com.sc.block.BlockReactorPartSC p
-                            && p.getPartKind() == com.sc.block.BlockReactorPartSC.PartKind.TOKAMAK_COIL
-                            && cs.hasProperty(com.sc.block.BlockReactorPartSC.LIT)
-                            && cs.getValue(com.sc.block.BlockReactorPartSC.LIT) != coilLit) {
-                        server.setBlock(cp, cs.setValue(com.sc.block.BlockReactorPartSC.LIT, coilLit), 3);
+            int coilFlag = coilLit ? 1 : 0;
+            if (lastCoilLitState != coilFlag || previousStructure != structureValid) {
+                lastCoilLitState = coilFlag;
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        if (dx == 0 && dz == 0) continue;
+                        BlockPos cp = pos.offset(dx, 0, dz);
+                        if (!server.hasChunkAt(cp)) continue;
+                        BlockState cs = server.getBlockState(cp);
+                        if (cs.getBlock() instanceof com.sc.block.BlockReactorPartSC p
+                                && p.getPartKind() == com.sc.block.BlockReactorPartSC.PartKind.TOKAMAK_COIL
+                                && cs.hasProperty(com.sc.block.BlockReactorPartSC.LIT)
+                                && cs.getValue(com.sc.block.BlockReactorPartSC.LIT) != coilLit) {
+                            server.setBlock(cp, cs.setValue(com.sc.block.BlockReactorPartSC.LIT, coilLit), 3);
+                        }
                     }
                 }
             }
         }
         if (generatorType == GeneratorType.TOKAMAK) {
             boolean coilLit = lit && structureValid;
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    if (dx == 0 && dz == 0) continue;
-                    BlockPos cp = pos.offset(dx, 0, dz);
-                    if (!server.hasChunkAt(cp)) continue;
-                    BlockState cs = server.getBlockState(cp);
-                    if (cs.getBlock() instanceof com.sc.block.BlockReactorPartSC p
-                            && p.getPartKind() == com.sc.block.BlockReactorPartSC.PartKind.TOKAMAK_COIL
-                            && cs.hasProperty(com.sc.block.BlockReactorPartSC.LIT)
-                            && cs.getValue(com.sc.block.BlockReactorPartSC.LIT) != coilLit) {
-                        server.setBlock(cp, cs.setValue(com.sc.block.BlockReactorPartSC.LIT, coilLit), 3);
+            int coilFlag = coilLit ? 1 : 0;
+            if (lastCoilLitState != coilFlag || previousStructure != structureValid) {
+                lastCoilLitState = coilFlag;
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        if (dx == 0 && dz == 0) continue;
+                        BlockPos cp = pos.offset(dx, 0, dz);
+                        if (!server.hasChunkAt(cp)) continue;
+                        BlockState cs = server.getBlockState(cp);
+                        if (cs.getBlock() instanceof com.sc.block.BlockReactorPartSC p
+                                && p.getPartKind() == com.sc.block.BlockReactorPartSC.PartKind.TOKAMAK_COIL
+                                && cs.hasProperty(com.sc.block.BlockReactorPartSC.LIT)
+                                && cs.getValue(com.sc.block.BlockReactorPartSC.LIT) != coilLit) {
+                            server.setBlock(cp, cs.setValue(com.sc.block.BlockReactorPartSC.LIT, coilLit), 3);
+                        }
                     }
                 }
             }
@@ -1021,10 +1032,14 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         if (previousStructure != structureValid) {
             invalidateTokamakRingCapabilities();
             EnergyNetSC.instance().invalidate(server);
+            com.sc.block.BlockLeadShellSC.updateReactorRoof(server, pos, generatorType, structureValid);
         }
-        if (previous != lastOutputEu || previousStructure != structureValid) markDirtyAndSync();
-        else if (previousHeat != heat) setChanged();
+        boolean activeChanged = (previous > 0L) != (lastOutputEu > 0L);
+        if (activeChanged || previousStructure != structureValid) markDirtyAndSync();
+        else if (previous != lastOutputEu || previousHeat != heat) setChanged();
     }
+
+    private int lastCoilLitState = -1;
 
     public void dropLooseWorkingInventory() {
         if (!(level instanceof ServerLevel server)) return;
@@ -1158,35 +1173,47 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
                 && prevValid != structureValid) {
             invalidateTokamakRingCapabilities();
         }
-        if (level != null && level.isClientSide
+        if (level != null
                 && (generatorType == GeneratorType.TOKAMAK_XV || generatorType == GeneratorType.SINGULAR_REACTOR)) {
-            clientMultiblockHook.accept(this, false);
+            com.sc.block.BlockLeadShellSC.updateReactorRoof(level, worldPosition, generatorType, structureValid);
+            if (level.isClientSide) {
+                clientMultiblockHook.accept(this, false);
+            }
         }
     }
 
     @Override
     public void onLoad() {
         super.onLoad();
-        if (level != null && level.isClientSide
+        if (level != null
                 && (generatorType == GeneratorType.TOKAMAK_XV || generatorType == GeneratorType.SINGULAR_REACTOR)) {
-            clientMultiblockHook.accept(this, false);
+            com.sc.block.BlockLeadShellSC.updateReactorRoof(level, worldPosition, generatorType, structureValid);
+            if (level.isClientSide) {
+                clientMultiblockHook.accept(this, false);
+            }
         }
     }
 
     @Override
     public void setRemoved() {
-        if (level != null && level.isClientSide
+        if (level != null
                 && (generatorType == GeneratorType.TOKAMAK_XV || generatorType == GeneratorType.SINGULAR_REACTOR)) {
-            clientMultiblockHook.accept(this, true);
+            com.sc.block.BlockLeadShellSC.removeReactorRoof(level, worldPosition, generatorType);
+            if (level.isClientSide) {
+                clientMultiblockHook.accept(this, true);
+            }
         }
         super.setRemoved();
     }
 
     @Override
     public void onChunkUnloaded() {
-        if (level != null && level.isClientSide
+        if (level != null
                 && (generatorType == GeneratorType.TOKAMAK_XV || generatorType == GeneratorType.SINGULAR_REACTOR)) {
-            clientMultiblockHook.accept(this, true);
+            com.sc.block.BlockLeadShellSC.removeReactorRoof(level, worldPosition, generatorType);
+            if (level.isClientSide) {
+                clientMultiblockHook.accept(this, true);
+            }
         }
         super.onChunkUnloaded();
     }

@@ -213,6 +213,10 @@ public final class BridgeCoreSC {
         if (!targetLevel.getWorldBorder().isWithinBounds(destBlock) || targetLevel.isOutsideBuildHeight(destBlock)
                 || !clear(targetLevel.getBlockState(destBlock)) || !clear(targetLevel.getBlockState(destBlock.above())))
             return null;
+        if (com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                .isTeleportBlocked(targetLevel, entity, targetPos.x, targetPos.y, targetPos.z, false)) {
+            return null;
+        }
         entity.fallDistance = 0;
         Entity moved = entity;
         if (entity.level() == targetLevel) {

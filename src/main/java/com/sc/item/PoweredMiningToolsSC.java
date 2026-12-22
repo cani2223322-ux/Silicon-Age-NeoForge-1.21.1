@@ -638,6 +638,11 @@ public final class PoweredMiningToolsSC {
                     BlockState state = l.getBlockState(q);
                     if (state.is(BlockTags.LEAVES) && !state.hasBlockEntity() && state.getDestroySpeed(l, q) >= 0
                             && (p == null || l.mayInteract(p, q))) {
+                        if (p != null) {
+                            var ev = new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(l, q.immutable(), state, p);
+                            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(ev);
+                            if (ev.isCanceled()) continue;
+                        }
                         List<ItemStack> leafDrops = computeModifiedDrops(l, state, q, p, s);
                         if (l.destroyBlock(q, false, p)) deliverDrops(l, q, p, s, leafDrops);
                     } else if (seen.size() < maxLogs && state.is(BlockTags.LOGS) && q.getY() >= pos.getY()

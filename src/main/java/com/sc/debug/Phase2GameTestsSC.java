@@ -268,10 +268,11 @@ public final class Phase2GameTestsSC {
             giving.setEnergyStoredDirect(50_000L);
 
             var half = SCContent2.ENTANGLED_HALF.get();
+            long pairId = (helper.getLevel().random.nextLong() & Long.MAX_VALUE) | 1L;
             giving.getSlotInventory().setStackInSlot(0,
-                    ItemEntangledCrystalSC.createHalf(half, 0x1234L, 1));
+                    ItemEntangledCrystalSC.createHalf(half, pairId, 1));
             receiving.getSlotInventory().setStackInSlot(0,
-                    ItemEntangledCrystalSC.createHalf(half, 0x1234L, 2));
+                    ItemEntangledCrystalSC.createHalf(half, pairId, 2));
 
             helper.runAfterDelay(10, () -> {
                 try {
@@ -282,6 +283,8 @@ public final class Phase2GameTestsSC {
                     helper.assertTrue(giving.isLinkedTo(receiving),
                             "Quantum translators did not establish a mutual link");
                 } finally {
+                    giving.getSlotInventory().setStackInSlot(0, ItemStack.EMPTY);
+                    receiving.getSlotInventory().setStackInSlot(0, ItemStack.EMPTY);
                     giving.setPaused(true);
                     receiving.setPaused(true);
                 }

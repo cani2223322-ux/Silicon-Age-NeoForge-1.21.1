@@ -714,7 +714,8 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
         }
         if (SolarPanelViewSC.handles(clickType)
                 || WaterWheelViewSC.handles(clickType)
-                || WindRtgGeneratorViewSC.handles(clickType)) {
+                || WindRtgGeneratorViewSC.handles(clickType)
+                || TokamakViewSC.handles(clickType)) {
             if (powerWidget.mouseClicked(
                     mouseX, mouseY, button, leftPos, topPos, menu.containerId, menu.getBlockPos()
             )) {

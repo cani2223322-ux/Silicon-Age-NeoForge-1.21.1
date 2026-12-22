@@ -23,6 +23,10 @@ public class BlockEntityTankSC extends BlockEntityBaseSC {
 
     private final FluidTank tank;
     private boolean autoOutput;
+    private int lastSyncedAmount = -1;
+    private net.minecraft.world.level.material.Fluid lastSyncedFluid = net.minecraft.world.level.material.Fluids.EMPTY;
+    private long lastSyncTick = Long.MIN_VALUE;
+    private int lastComparator = -1;
 
     public BlockEntityTankSC(
             BlockEntityType<?> type,
@@ -38,13 +42,29 @@ public class BlockEntityTankSC extends BlockEntityBaseSC {
         this.tank = new FluidTank(capacity) {
             @Override
             protected void onContentsChanged() {
-                markDirtyAndSync();
+                setChanged();
+                int amt = getFluidAmount();
+                var fl = getFluid().getFluid();
+                long now = level != null ? level.getGameTime() : 0L;
+                int thresh = Math.max(100, getCapacity() / 64);
+                boolean typeOrEmptyChanged = fl != lastSyncedFluid || (amt == 0) != (lastSyncedAmount == 0) || lastSyncedAmount < 0;
+                boolean bigDelta = Math.abs(amt - lastSyncedAmount) >= thresh && (now - lastSyncTick) >= 4L;
+                if (typeOrEmptyChanged || bigDelta) {
+                    lastSyncedAmount = amt;
+                    lastSyncedFluid = fl;
+                    lastSyncTick = now;
+                    markDirtyAndSync();
+                }
 
                 if (level != null) {
-                    level.updateNeighbourForOutputSignal(
-                            worldPosition,
-                            getBlockState().getBlock()
-                    );
+                    int comp = comparatorLevel();
+                    if (comp != lastComparator) {
+                        lastComparator = comp;
+                        level.updateNeighbourForOutputSignal(
+                                worldPosition,
+                                getBlockState().getBlock()
+                        );
+                    }
                 }
             }
         };

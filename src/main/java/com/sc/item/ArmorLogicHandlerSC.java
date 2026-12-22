@@ -63,14 +63,48 @@ public final class ArmorLogicHandlerSC {
     private static final ResourceLocation MOD_SPEED = SiliconAgeMod.id("energy_armor_speed");
     private static final ResourceLocation MOD_STEP = SiliconAgeMod.id("energy_armor_step");
 
+    private record SafePos(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim, Vec3 pos) {}
+
     private static final Map<UUID, Long> LAST_DASH_TICK = new ConcurrentHashMap<>();
-    private static final Map<UUID, Vec3> LAST_SAFE_POS = new ConcurrentHashMap<>();
+    private static final Map<UUID, SafePos> LAST_SAFE_POS = new ConcurrentHashMap<>();
     private static final Map<UUID, Float> FALL_TRACK = new ConcurrentHashMap<>();
     private static final Map<UUID, Boolean> WAS_FLYING = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> SOFT_DESCENT_UNTIL = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> TIME_SLOW_UNTIL = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> GRAV_DOME_UNTIL = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> ACTIVE_SKILL_CD = new ConcurrentHashMap<>();
+
+    @SubscribeEvent
+    public static void onPlayerLogout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent ev) {
+        UUID id = ev.getEntity().getUUID();
+        LAST_DASH_TICK.remove(id);
+        LAST_SAFE_POS.remove(id);
+        FALL_TRACK.remove(id);
+        WAS_FLYING.remove(id);
+        SOFT_DESCENT_UNTIL.remove(id);
+        TIME_SLOW_UNTIL.remove(id);
+        GRAV_DOME_UNTIL.remove(id);
+        ACTIVE_SKILL_CD.remove(id);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerDimChange(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent ev) {
+        UUID id = ev.getEntity().getUUID();
+        LAST_SAFE_POS.remove(id);
+        FALL_TRACK.remove(id);
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(net.neoforged.neoforge.event.server.ServerStoppedEvent ev) {
+        LAST_DASH_TICK.clear();
+        LAST_SAFE_POS.clear();
+        FALL_TRACK.clear();
+        WAS_FLYING.clear();
+        SOFT_DESCENT_UNTIL.clear();
+        TIME_SLOW_UNTIL.clear();
+        GRAV_DOME_UNTIL.clear();
+        ACTIVE_SKILL_CD.clear();
+    }
 
     private static boolean radiationInstalled;
 
@@ -157,31 +191,39 @@ public final class ArmorLogicHandlerSC {
         long cost = ArmorChipKind.DASH.euCost();
         if (a.getEnergy(legs) < cost) return false;
         long paid = a.discharge(legs, cost, a.getSuit().chargeTier(), false);
+        Vec3 look = player.getLookAngle().normalize();
+        ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+        boolean boosted = chest.getItem() instanceof ItemEnergyArmorSC ca
+                && ca.canUseChip(chest, ArmorChipKind.BOOSTER)
+                && ca.getGasMb(chest, "hydrogen") >= 2;
+        boolean phaseDash = a.getSuit() == ArmorSuit.SINGULAR && a.getSingularLevel(legs) >= 2;
+        Vec3 phaseDest = null;
+        if (phaseDash) {
+            double dist = boosted ? 16.0 : 12.0;
+            Vec3 eye = player.getEyePosition();
+            Vec3 target = eye.add(look.scale(dist));
+            HitResult hit = player.level().clip(new ClipContext(
+                    eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            Vec3 raw = hit.getType() == HitResult.Type.MISS
+                    ? target
+                    : hit.getLocation().subtract(look.scale(0.8));
+            phaseDest = new Vec3(raw.x, Math.max(player.level().getMinBuildHeight() + 2, raw.y), raw.z);
+            if (com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                    .isTeleportBlocked(player.serverLevel(), player, phaseDest.x, phaseDest.y, phaseDest.z, true)) {
+                return false;
+            }
+        }
         if (paid < cost) return false;
         refundRecuperator(legs, a, paid);
         drainHelium(legs, a, 2, now);
         a.addHeat(legs, 8);
         LAST_DASH_TICK.put(player.getUUID(), now);
 
-        Vec3 look = player.getLookAngle().normalize();
-        ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
-        boolean boosted = chest.getItem() instanceof ItemEnergyArmorSC ca
-                && ca.canUseChip(chest, ArmorChipKind.BOOSTER)
-                && ca.getGasMb(chest, "hydrogen") >= 2;
         if (boosted) {
             drainGasWithCryo(chest, (ItemEnergyArmorSC) chest.getItem(), "hydrogen", 2, now);
         }
-        if (a.getSuit() == ArmorSuit.SINGULAR && a.getSingularLevel(legs) >= 2) {
-            // Phase Dash: safe teleport up to 12 blocks (16 with Booster) along look vector
-            double dist = boosted ? 16.0 : 12.0;
-            Vec3 eye = player.getEyePosition();
-            Vec3 target = eye.add(look.scale(dist));
-            HitResult hit = player.level().clip(new ClipContext(
-                    eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-            Vec3 dest = hit.getType() == HitResult.Type.MISS
-                    ? target
-                    : hit.getLocation().subtract(look.scale(0.8));
-            player.teleportTo(dest.x, Math.max(player.level().getMinBuildHeight() + 2, dest.y), dest.z);
+        if (phaseDash && phaseDest != null) {
+            player.teleportTo(phaseDest.x, phaseDest.y, phaseDest.z);
             player.fallDistance = 0F;
         } else {
             // Kinetic Dash impulse (+40% with Booster)
@@ -320,7 +362,16 @@ public final class ArmorLogicHandlerSC {
                     if (ba.getEnergy(boots) >= cost && ba.drainGas(boots, "singular_matter", 10, false) > 0) {
                         ba.discharge(boots, cost, ba.getSuit().chargeTier(), false);
                         drainHelium(boots, ba, 5, gameTick);
-                        Vec3 safe = LAST_SAFE_POS.get(sp.getUUID());
+                        SafePos safeRec = LAST_SAFE_POS.get(sp.getUUID());
+                        Vec3 safe = null;
+                        if (safeRec != null && safeRec.dim().equals(sp.level().dimension())) {
+                            BlockPos bp = BlockPos.containing(safeRec.pos());
+                            if (sp.serverLevel().isLoaded(bp)
+                                    && !sp.serverLevel().getBlockState(bp).blocksMotion()
+                                    && !sp.serverLevel().getBlockState(bp.above()).blocksMotion()) {
+                                safe = safeRec.pos();
+                            }
+                        }
                         if (safe == null) {
                             BlockPos spawn = sp.serverLevel().getSharedSpawnPos();
                             safe = Vec3.atBottomCenterOf(spawn.above());
@@ -508,9 +559,9 @@ public final class ArmorLogicHandlerSC {
             if (jam > 0) ItemEnergyArmorSC.setJamTicks(s, jam - 1);
         }
 
-        // Track safe ground position for Void Rescue & fall distance for Grav Strike
+        // Track safe ground position (dimension-aware!) for Void Rescue & fall distance for Grav Strike
         if (p.onGround() && p.getY() > p.level().getMinBuildHeight() + 4) {
-            LAST_SAFE_POS.put(p.getUUID(), p.position());
+            LAST_SAFE_POS.put(p.getUUID(), new SafePos(p.level().dimension(), p.position()));
         }
 
         ItemStack head = p.getItemBySlot(EquipmentSlot.HEAD);

@@ -357,11 +357,13 @@ public final class EmbassyCampusBuilderSC {
         n += connectUndergroundBranch(level, hvTrunk, hvPad1.below(), c.getY() - 3, CableType.TUNGSTEN);
         n += connectUndergroundBranch(level, hvTrunk, hvPad2.below(), c.getY() - 3, CableType.TUNGSTEN);
 
-        // 3. MV Bus (CableType.SILVER) at y = -4:
-        //    From MV transformer output (d=17, w=22, y=0) -> Ore Plant MV socket, Armor Station, 2 MV Charge Pads!
+        // 3. MV Bus (CableType.SILVER) at y = -4, offset to w = 23 so vertical drop never crosses HV bus at w = 22!
+        //    From MV transformer output (d=17, w=22, y=0) -> (17, 23, 0) -> (17, 23, -4) -> Ore Plant MV, Armor Station, 2 MV Pads!
         BlockPos mvTap = toWorld(c, axis, 17, 22, 0);
-        BlockPos mvTrunk = toWorld(c, axis, 17, 22, -4);
-        n += layCableLine(level, mvTap, mvTrunk, CableType.SILVER);
+        BlockPos mvDropTop = toWorld(c, axis, 17, 23, 0);
+        BlockPos mvTrunk = toWorld(c, axis, 17, 23, -4);
+        n += layCableLine(level, mvTap, mvDropTop, CableType.SILVER);
+        n += layCableLine(level, mvDropTop, mvTrunk, CableType.SILVER);
 
         BlockPos oreSocket = toWorld(c, axis, -22, 34, 0).offset(0, 1, 3);
         BlockPos armorStation = toWorld(c, axis, 17, 48, 0);
@@ -373,11 +375,13 @@ public final class EmbassyCampusBuilderSC {
         n += connectUndergroundBranch(level, mvTrunk, mvPad1.below(), c.getY() - 4, CableType.SILVER);
         n += connectUndergroundBranch(level, mvTrunk, mvPad2.below(), c.getY() - 4, CableType.SILVER);
 
-        // 4. LV Bus (CableType.COPPER_INSULATED) at y = -5:
-        //    From LV transformer output (d=15, w=22, y=0) -> 4 LV/MV workshop machines in Ore Hall!
+        // 4. LV Bus (CableType.COPPER_INSULATED) at y = -5, offset to w = 24 so vertical drop never crosses HV (w=22) or MV (w=23)!
+        //    From LV transformer output (d=15, w=22, y=0) -> (15, 24, 0) -> (15, 24, -5) -> 4 LV/MV workshop machines!
         BlockPos lvTap = toWorld(c, axis, 15, 22, 0);
-        BlockPos lvTrunk = toWorld(c, axis, 15, 22, -5);
-        n += layCableLine(level, lvTap, lvTrunk, CableType.COPPER_INSULATED);
+        BlockPos lvDropTop = toWorld(c, axis, 15, 24, 0);
+        BlockPos lvTrunk = toWorld(c, axis, 15, 24, -5);
+        n += layCableLine(level, lvTap, lvDropTop, CableType.COPPER_INSULATED);
+        n += layCableLine(level, lvDropTop, lvTrunk, CableType.COPPER_INSULATED);
         for (int i = 0; i < 4; i++) {
             BlockPos mp = toWorld(c, axis, -18 + i, 30, 0);
             n += connectUndergroundBranch(level, lvTrunk, mp.below(), c.getY() - 5, CableType.COPPER_INSULATED);

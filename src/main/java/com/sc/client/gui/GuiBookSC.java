@@ -248,7 +248,13 @@ public class GuiBookSC extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mx, int my, float delta) {
+        g.fill(0, 0, width, height, 0x88000000);
+    }
+
+    @Override
     public void render(GuiGraphics g, int mx, int my, float delta) {
+        renderBackground(g, mx, my, delta);
         g.fill(left, top, left + W, top + H, BG);
         g.renderOutline(left, top, W, H, CYAN);
         g.hLine(left + 3, left + W - 4, top + 25, CYAN);
@@ -275,7 +281,9 @@ public class GuiBookSC extends Screen {
                         x, top + 162 + i * 12, TEXT, false);
             }
         }
-        super.render(g, mx, my, delta);
+        for (var r : this.renderables) {
+            r.render(g, mx, my, delta);
+        }
         for (Icon icon : icons) {
             if (hover(icon, mx, my)) g.renderTooltip(font, icon.stack(), mx, my);
         }

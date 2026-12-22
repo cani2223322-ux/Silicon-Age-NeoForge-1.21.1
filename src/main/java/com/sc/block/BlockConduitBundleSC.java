@@ -47,6 +47,9 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -374,9 +377,32 @@ public class BlockConduitBundleSC extends Block
             return false;
         }
 
+        int rescuedMb = 0;
+        int lostMb = 0;
         switch (target) {
             case CABLE -> be.removeCable();
-            case PIPE -> be.removePipe();
+            case PIPE -> {
+                FluidStack buffered = be.getPipeFluid();
+                if (!buffered.isEmpty()) {
+                    FluidStack remaining = buffered.copy();
+                    for (Direction dir : Direction.values()) {
+                        if (remaining.isEmpty()) break;
+                        BlockPos np = pos.relative(dir);
+                        if (!sl.hasChunkAt(np)) continue;
+                        IFluidHandler neighbor = sl.getCapability(
+                                Capabilities.FluidHandler.BLOCK, np, dir.getOpposite());
+                        if (neighbor != null) {
+                            int filled = neighbor.fill(remaining.copy(), IFluidHandler.FluidAction.EXECUTE);
+                            if (filled > 0) {
+                                remaining.shrink(filled);
+                            }
+                        }
+                    }
+                    rescuedMb = buffered.getAmount() - remaining.getAmount();
+                    lostMb = remaining.getAmount();
+                }
+                be.removePipe();
+            }
             case TUBE -> {
                 be.removeTube();
                 if (player == null || !player.isCreative()) {
@@ -398,10 +424,13 @@ public class BlockConduitBundleSC extends Block
         }
 
         if (player != null) {
-            player.displayClientMessage(
-                    Component.literal("Демонтировано: ").append(removedStack.getHoverName()),
-                    true
-            );
+            var msg = Component.literal("Демонтировано: ").append(removedStack.getHoverName());
+            if (rescuedMb > 0 && lostMb == 0) {
+                msg = msg.copy().append(" (жидкость перекачана: " + rescuedMb + " mB)");
+            } else if (lostMb > 0) {
+                msg = msg.copy().append(" (слито: " + lostMb + " mB)");
+            }
+            player.displayClientMessage(msg, true);
         }
 
         sl.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1.0F, 1.0F);

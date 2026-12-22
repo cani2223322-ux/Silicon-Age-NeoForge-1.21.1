@@ -200,32 +200,40 @@ public class BlockShowerSC extends Block implements EntityBlock {
             }
         }
 
+        private int idleScanCooldown;
+
         public void serverTick(Level level, BlockPos pos, BlockState state) {
             dischargeBattery();
 
             boolean active = false;
             if (isEffectivePowerOn() && energyStored >= EU_PER_TICK
                     && waterTank.getFluidAmount() >= WATER_PER_TICK) {
-                AABB area = new AABB(
-                        pos.getX() + 0.05, pos.getY() + 1.0, pos.getZ() + 0.05,
-                        pos.getX() + 0.95, pos.getY() + 2.0, pos.getZ() + 0.95);
+                if (idleScanCooldown > 0) {
+                    idleScanCooldown--;
+                } else {
+                    AABB area = new AABB(
+                            pos.getX() + 0.05, pos.getY() + 1.0, pos.getZ() + 0.05,
+                            pos.getX() + 0.95, pos.getY() + 2.0, pos.getZ() + 0.95);
 
-                List<Player> players = level.getEntitiesOfClass(Player.class,
-                        area, p -> RadiationSC.doseOf(p) > 0.0F);
+                    List<Player> players = level.getEntitiesOfClass(Player.class,
+                            area, p -> RadiationSC.doseOf(p) > 0.0F);
 
-                if (!players.isEmpty()) {
-                    active = true;
-                    consumeEnergyInternal(EU_PER_TICK);
-                    waterTank.drain(WATER_PER_TICK,
-                            IFluidHandler.FluidAction.EXECUTE);
+                    if (!players.isEmpty()) {
+                        active = true;
+                        consumeEnergyInternal(EU_PER_TICK);
+                        waterTank.drain(WATER_PER_TICK,
+                                IFluidHandler.FluidAction.EXECUTE);
 
-                    if (++washTicks >= 20) {
-                        washTicks = 0;
-                        for (Player p : players) {
-                            RadiationSC.setDose(p, Math.max(0.0F,
-                                    RadiationSC.doseOf(p) - DOSE_PER_SEC));
-                            p.clearFire();
+                        if (++washTicks >= 20) {
+                            washTicks = 0;
+                            for (Player p : players) {
+                                RadiationSC.setDose(p, Math.max(0.0F,
+                                        RadiationSC.doseOf(p) - DOSE_PER_SEC));
+                                p.clearFire();
+                            }
                         }
+                    } else {
+                        idleScanCooldown = 4;
                     }
                 }
             }

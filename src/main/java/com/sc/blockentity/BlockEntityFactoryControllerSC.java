@@ -171,8 +171,14 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private List<HatchBlockEntity> hatches = List.of();
     private List<SocketBlockEntity> sockets = List.of();
 
+    /** Opaque in-memory runtime buffer owned by FactoryProcessEngineSC to avoid per-tick NBT churn. */
+    @Nullable Object processRuntimeState;
+    public static volatile java.util.function.BiConsumer<ServerLevel, BlockEntityFactoryControllerSC> processFlushHook =
+            (lvl, ctl) -> {};
+    private long pendingReloadEnergy = -1L;
+
     private boolean formed, hasDisposalTank, scanDirty = true, lowEnergy, outFullFlag, waterMissingFlag, interiorLit;
-    private int formedHeight, expectedHeight = 3, radiatorCount, lastStage = 3, lineMask = 0xFFFF;
+    private int formedHeight, formedLat = -1, expectedHeight = 3, radiatorCount, lastStage = 3, lineMask = 0xFFFF;
     private BlockPos boxOrigin = BlockPos.ZERO;
     private int badReasonCode = BAD_NONE;
     private String badSummary = "";
@@ -522,8 +528,14 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         if (level instanceof ServerLevel) { LOADED.add(this); scanDirty = true; }
     }
 
-    private void detach() {
+    private void detach(boolean chunkUnload) {
         LOADED.remove(this);
+        if (chunkUnload) {
+            // Never mutate world blocks or send chunk updates during chunk unload!
+            hatches = List.of();
+            sockets = List.of();
+            return;
+        }
         if (level instanceof ServerLevel sl) {
             if ((plantKind == PlantKind.ORES || plantKind == PlantKind.ORES_ADV
                     || plantKind == PlantKind.CHEMISTRY || plantKind == PlantKind.CHEMISTRY_ADV
@@ -535,8 +547,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         }
     }
 
-    @Override public void setRemoved() { detach(); super.setRemoved(); }
-    @Override public void onChunkUnloaded() { detach(); super.onChunkUnloaded(); }
+    @Override public void setRemoved() { detach(false); super.setRemoved(); }
+    @Override public void onChunkUnloaded() { detach(true); super.onChunkUnloaded(); }
 
     public static void markNearbyDirty(Level level, BlockPos p) {
         if (!level.isClientSide) for (var c : LOADED) {
@@ -631,8 +643,27 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         List<BlockPos> bestBadList = List.of();
         boolean anyLoaded = false;
 
+        int fastH = (formed && formedHeight >= 3 && formedHeight <= plantKind.maxHeight()) ? formedHeight : -1;
+        int fastLat = (fastH > 0 && formedLat >= 1 && formedLat < side - 1) ? formedLat : -1;
+        int totalPairs = (plantKind.maxHeight() - 2) * Math.max(0, side - 2);
+        int[] candH = new int[totalPairs + 1];
+        int[] candLat = new int[totalPairs + 1];
+        int candCount = 0;
+        if (fastH > 0 && fastLat > 0) {
+            candH[candCount] = fastH;
+            candLat[candCount++] = fastLat;
+        }
         for (int height = plantKind.maxHeight(); height >= 3; height--) {
             for (int lat = 1; lat < side - 1; lat++) {
+                if (height == fastH && lat == fastLat) continue;
+                candH[candCount] = height;
+                candLat[candCount++] = lat;
+            }
+        }
+
+        for (int ci = 0; ci < candCount; ci++) {
+            int height = candH[ci];
+            int lat = candLat[ci]; {
                 BlockPos center = worldPosition.relative(in, side / 2).relative(right, side / 2 - lat).above(height / 2 - 1);
                 if (!lvl.isAreaLoaded(center, side)) continue;
                 anyLoaded = true;
@@ -716,11 +747,16 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
 
                 if (bad.isEmpty()) {
                     boxOrigin = minCorner(worldPosition, right, in, lat, side);
+                    formedLat = lat;
                     expectedHeight = height;
                     badReasonCode = BAD_NONE;
                     badSummary = "";
                     badPositions = List.of();
                     bind(height, hs, ss, ms, radiators, disposal);
+                    if (pendingReloadEnergy >= 0L) {
+                        energyStored = Math.clamp(pendingReloadEnergy, 0L, getMaxEnergyStored());
+                        pendingReloadEnergy = -1L;
+                    }
                     return;
                 }
 
@@ -734,6 +770,11 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
             }
         }
 
+        if (!anyLoaded && formed) {
+            // Do not disband a formed factory merely because neighbor chunks haven't finished loading yet
+            scanDirty = true;
+            return;
+        }
         boxOrigin = bestOrigin;
         expectedHeight = bestHeight;
         badReasonCode = anyLoaded ? bestBadCode : BAD_UNLOADED;
@@ -900,7 +941,7 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         if (!(level instanceof ServerLevel lvl)) return;
         if (!be.isRemoved()) LOADED.add(be);
         long time = lvl.getGameTime();
-        if (be.scanDirty || time % 40 == 0) be.scanStructure(lvl);
+        if (be.scanDirty || time % 200 == 0) be.scanStructure(lvl);
         while (!be.recentOps.isEmpty() && time - be.recentOps.peekFirst() > 1200L) {
             be.recentOps.removeFirst();
         }
@@ -1668,6 +1709,10 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
 
     public void dropLooseWorkingInventory(Level lvl, BlockPos pos) {
         if (!lvl.isClientSide) {
+            if (lvl instanceof ServerLevel sl) {
+                processFlushHook.accept(sl, this);
+            }
+            processRuntimeState = null;
             for (int i = 0; i < TOTAL_SLOTS; i++) {
                 Block.popResource(lvl, pos, itemInventory.getStackInSlot(i));
                 itemInventory.setStackInSlot(i, ItemStack.EMPTY);
@@ -1770,7 +1815,11 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     }
 
     @Override protected void saveAdditional(CompoundTag t, HolderLookup.Provider r) {
+        if (level instanceof ServerLevel sl) {
+            processFlushHook.accept(sl, this);
+        }
         super.saveAdditional(t, r);
+        t.putLong("SavedRawEnergy", energyStored);
         writeSavedExtra(t);
         t.putBoolean("Formed", formed);
         t.putInt("FormedHeight", formedHeight);
@@ -1782,6 +1831,8 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     @Override protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
         boolean prevFormed = formed;
         super.loadAdditional(t, r);
+        pendingReloadEnergy = t.contains("SavedRawEnergy") ? Math.max(0L, t.getLong("SavedRawEnergy")) : -1L;
+        processRuntimeState = null;
         readSavedExtra(t);
         formed = t.getBoolean("Formed");
         formedHeight = t.contains("FormedHeight") ? Math.max(0, t.getInt("FormedHeight")) : 0;

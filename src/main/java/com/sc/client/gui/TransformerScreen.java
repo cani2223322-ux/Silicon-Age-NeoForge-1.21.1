@@ -237,7 +237,8 @@ public class TransformerScreen extends AbstractContainerScreen<TransformerMenu> 
 
         // Right pillar: Canonical Power/Redstone buttons + Tall Energy Gauge
         powerWidget.drawButtons(g, x + PILLAR_DX, y, mouseX, mouseY);
-        float fill = (float) menu.getSyncedEnergy() / (float) menu.getSyncedMaxEnergy();
+        long maxE = menu.getSyncedMaxEnergy();
+        float fill = maxE > 0L ? (float) menu.getSyncedEnergy() / (float) maxE : 0.0F;
         GuiEnergyGaugeSC.draw(g, x + PILLAR_X, y + GAUGE_Y, SCMenuLayout.GAUGE_W, GAUGE_H, fill);
         if (!menu.isSyncedPowerOn()) {
             drawTallGaugeOffOverlay(g, x + PILLAR_X, y + GAUGE_Y, SCMenuLayout.GAUGE_W, GAUGE_H);
@@ -249,7 +250,6 @@ public class TransformerScreen extends AbstractContainerScreen<TransformerMenu> 
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g, mouseX, mouseY, partialTick);
         super.render(g, mouseX, mouseY, partialTick);
         renderCustomTooltips(g, mouseX, mouseY);
     }
@@ -1034,7 +1034,7 @@ public class TransformerScreen extends AbstractContainerScreen<TransformerMenu> 
         return switch (menu.getSyncedAmpLimit()) {
             case BlockEntityTransformerSC.AMP_1 -> 1;
             case BlockEntityTransformerSC.AMP_2 -> 2;
-            case BlockEntityTransformerSC.AMP_4 -> menu.isSyncedStepUp() ? 1 : 4;
+            case BlockEntityTransformerSC.AMP_4 -> 4;
             case BlockEntityTransformerSC.AMP_MAX -> menu.isSyncedStepUp() ? 4 : 8;
             default -> 4;
         };

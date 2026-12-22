@@ -274,11 +274,11 @@ public final class SCTooltipProviderSC {
 
         // 6. Energy Storages & Charge Pads
         if (block instanceof BlockChargePadSC cp) {
-            appendEnergyStorage(cp.getTier(), true, shift, ctrl, out);
+            appendEnergyStorage(stack, cp.getTier(), true, shift, ctrl, out);
             return;
         }
         if (block instanceof BlockEnergyStorageSC es) {
-            appendEnergyStorage(es.getTier(), false, shift, ctrl, out);
+            appendEnergyStorage(stack, es.getTier(), false, shift, ctrl, out);
             return;
         }
 
@@ -1272,9 +1272,24 @@ public final class SCTooltipProviderSC {
         };
     }
 
-    private static void appendEnergyStorage(Tier tier, boolean pad, boolean shift, boolean ctrl, List<Component> out) {
+    private static void appendEnergyStorage(ItemStack stack, Tier tier, boolean pad, boolean shift, boolean ctrl, List<Component> out) {
         long cap = storageBaseCapacity(tier);
-        TooltipSC.add(out, TooltipSC.tr("sc.storage.tooltip.charge", "0", TooltipSC.fmt(cap)));
+        long stored = 0L;
+        var saved = stack.get(SCDataComponents.SAVED_MACHINE.get());
+        if (saved != null) {
+            stored = Math.max(0L, saved.energy());
+            int storageUpgrades = 0;
+            for (ItemStack upg : saved.upgrades().nonEmptyItems()) {
+                if (com.sc.item.ItemUpgradeSC.typeOf(upg) == UpgradeType.ENERGY_STORAGE) {
+                    storageUpgrades += upg.getCount();
+                }
+            }
+            if (storageUpgrades > 0) {
+                cap += UpgradeType.storageBonus(storageUpgrades);
+            }
+            if (stored > cap) cap = stored;
+        }
+        TooltipSC.add(out, TooltipSC.tr("sc.storage.tooltip.charge", TooltipSC.fmt(stored), TooltipSC.fmt(cap)));
         pickaxeOnly(out);
         StringBuilder details = new StringBuilder();
         details.append(TooltipSC.tr("sc.storage.tooltip.in", tier.getVoltage(), tier.name()));
@@ -1372,7 +1387,7 @@ public final class SCTooltipProviderSC {
             TooltipSC.more(out, shift, ctrl, TooltipSC.tr("sc.tooltip.embassyRing.details"), TooltipSC.tr("sc.tooltip.embassyRing.howto"));
             return true;
         }
-        if ("relay".equals(path) || "relay_mast".equals(path)) {
+        if ("relay".equals(path) || "relay_relay".equals(path) || "relay_mast".equals(path)) {
             boolean mast = "relay_mast".equals(path);
             TooltipSC.wrap(out, TooltipSC.tr("sc.tooltip.relay." + (mast ? "mast" : "relay")), "\u00a77");
             String details = mast
@@ -1672,6 +1687,11 @@ public final class SCTooltipProviderSC {
                 }
                 if (hit) {
                     machines.add(mr.machineType());
+                }
+            } else if (holder.value() instanceof com.sc.recipe.CrusherRecipe cr) {
+                if ((!cr.primaryOutput().isEmpty() && cr.primaryOutput().getItem() == stack.getItem())
+                        || (!cr.secondaryOutput().isEmpty() && cr.secondaryOutput().getItem() == stack.getItem())) {
+                    machines.add(MachineType.CRUSHER);
                 }
             }
         }

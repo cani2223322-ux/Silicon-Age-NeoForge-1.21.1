@@ -48,8 +48,32 @@ import static com.sc.machine.QuarryModuleKind.*;
 public class BlockQuarrySC extends Block implements EntityBlock {
     public static final TicketController QUARRY_TICKETS = new TicketController(
             SiliconAgeMod.id("quarry_loader"),
-            (level, helper) -> helper.getBlockTickets().keySet().forEach(helper::removeAllTickets)
+            (level, helper) -> helper.getBlockTickets().forEach((pos, chunks) -> {
+                if (!(level.getBlockState(pos).getBlock() instanceof BlockQuarrySC)) {
+                    helper.removeAllTickets(pos);
+                }
+            })
     );
+
+    private static volatile @Nullable List<Block> cachedDeepScanOres;
+
+    public static void invalidateDeepOreCache() {
+        cachedDeepScanOres = null;
+    }
+
+    private static List<Block> getDeepScanOres() {
+        List<Block> cached = cachedDeepScanOres;
+        if (cached != null) return cached;
+        List<Block> list = new ArrayList<>();
+        for (var b : BuiltInRegistries.BLOCK) {
+            if (b.defaultBlockState().is(QuarryBlockEntity.ORES) && b.asItem() != Items.AIR) {
+                list.add(b);
+            }
+        }
+        List<Block> frozen = List.copyOf(list);
+        cachedDeepScanOres = frozen;
+        return frozen;
+    }
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty LIT = BlockStateProperties.LIT;
     private final Tier tier;
@@ -229,6 +253,9 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                 if (i >= 27 && i < 45) {
                     resize();
                     onUpgradesChanged();
+                }
+                if (i >= 27) {
+                    cachedExoChances = null;
                 }
                 if (i == 47) {
                     layerY = Integer.MIN_VALUE;
@@ -624,11 +651,21 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             }
         }
 
+        private @Nullable ChunkPos lastTicketTargetChunk;
+        private boolean lastTicketActive;
+        private @Nullable List<ExoOreChance> cachedExoChances;
+        private int cachedExoKey = Integer.MIN_VALUE;
+
         private void tickets(ServerLevel s, @Nullable BlockPos target) {
+            boolean wantActive = target != null && isModuleActive(CHUNK_LOADER) && running && !done && isEffectivePowerOn();
+            ChunkPos targetChunk = wantActive ? new ChunkPos(target) : null;
+            if (wantActive == lastTicketActive && Objects.equals(targetChunk, lastTicketTargetChunk)) {
+                return;
+            }
             Set<ChunkPos> wanted = new HashSet<>();
-            if (target != null && isModuleActive(CHUNK_LOADER) && running && !done && isEffectivePowerOn()) {
+            if (wantActive) {
                 wanted.add(new ChunkPos(worldPosition));
-                wanted.add(new ChunkPos(target));
+                wanted.add(targetChunk);
             }
             forced.removeIf(c -> {
                 if (wanted.contains(c)) return false;
@@ -640,10 +677,14 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                     forced.add(c);
                 }
             }
+            lastTicketActive = wantActive;
+            lastTicketTargetChunk = targetChunk;
         }
 
         @Override
         public void setRemoved() {
+            lastTicketActive = false;
+            lastTicketTargetChunk = null;
             if (level instanceof ServerLevel s) tickets(s, null);
             super.setRemoved();
         }
@@ -678,7 +719,17 @@ public class BlockQuarrySC extends Block implements EntityBlock {
          * weights, deep-scan rules, and lens/stabilizer multipliers as server-side haul().
          */
         public List<ExoOreChance> computeExoChances() {
-            return computeExoChances(isModuleActive(DEEP_SCAN), isModuleActive(STABILIZER), getUnlockedLensSlots());
+            boolean deep = isModuleActive(DEEP_SCAN);
+            boolean stab = isModuleActive(STABILIZER);
+            int unlocked = getUnlockedLensSlots();
+            int key = (deep ? 1 : 0) | (stab ? 2 : 0) | (unlocked << 2) | (disabledModulesMask << 6);
+            if (cachedExoChances != null && cachedExoKey == key && cachedDeepScanOres != null) {
+                return cachedExoChances;
+            }
+            List<ExoOreChance> built = computeExoChances(deep, stab, unlocked);
+            cachedExoChances = built;
+            cachedExoKey = key;
+            return built;
         }
 
         public List<ExoOreChance> computeExoChances(boolean deep, boolean stab, int unlockedLenses) {
@@ -690,8 +741,8 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                 pool.put(b, 1L);
             }
             if (deep) {
-                for (var b : BuiltInRegistries.BLOCK) {
-                    if (b.defaultBlockState().is(ORES) && b.asItem() != Items.AIR) pool.putIfAbsent(b, 1L);
+                for (var b : getDeepScanOres()) {
+                    pool.putIfAbsent(b, 1L);
                 }
             }
             Map<Block, Integer> lensCounts = new HashMap<>();
@@ -926,7 +977,7 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             double pmEu = switch (powerMode) { case 0 -> 0.70; case 2 -> 2.15; default -> 1.0; };
             double rate = Math.pow(1.4, speed) / 20.0 * pmRate;
             double eu = Math.pow(1.6, speed) * (eco ? 0.75 : 1.0) * pmEu;
-            setChanged();
+            if (s.getGameTime() % 20L == 0L) setChanged();
             if (isExo()) {
                 tickets(s, worldPosition);
                 long cost = Math.round(200000 * eu * (isModuleActive(STABILIZER) ? 1.5 : 1.0));
@@ -934,6 +985,7 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                 if (workProgress >= 1.0 && energyStored >= cost
                         && mine(s, worldPosition, haul(s).defaultBlockState(), cost)) {
                     workProgress -= 1.0;
+                    setChanged();
                 }
                 lastEuPerTick = tickEuAccum > 0 ? tickEuAccum : Math.round(cost * rate);
                 return;
@@ -1052,6 +1104,7 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                 oc.putInt(e.getKey().toString(), e.getValue());
             }
             t.put("OreCounts", oc);
+            t.putLongArray("ForcedChunks", forced.stream().mapToLong(ChunkPos::toLong).toArray());
         }
 
         private void readState(CompoundTag t) {
@@ -1139,6 +1192,13 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                     else pumpTanks[i].setFluid(FluidStack.EMPTY);
                 }
                 washTank.readFromNBT(r, t.getCompound("Wash"));
+                forced.clear();
+                for (long packed : t.getLongArray("ForcedChunks")) {
+                    forced.add(new ChunkPos(packed));
+                }
+                lastTicketActive = !forced.isEmpty();
+                lastTicketTargetChunk = null;
+                cachedExoChances = null;
             } finally {
                 loading = false;
             }

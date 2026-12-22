@@ -343,6 +343,7 @@ public final class EmpEquipmentSC {
                                 && e.isAlive() && !e.isSpectator() && e.distanceToSqr(hit) <= 12.25
                                 && !com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
                                         .isProtectedByEmpScreen(level, e.getX(), e.getY(), e.getZ())
+                                && !EnergyShieldSC.isProtectedByShieldEmpScreen(e)
                                 && (!(shooter != null && e instanceof Player ep) || shooter.canHarmPlayer(ep))));
             if ((handler == null && targets.isEmpty()) || !spend(gun, shooter, mode)) return false;
             long drained = 0, max = limit(mode);

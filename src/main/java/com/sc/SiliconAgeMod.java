@@ -30,9 +30,18 @@ public final class SiliconAgeMod {
                 (RegisterTicketControllersEvent e) -> {
                     e.register(BlockEntityWirelessSC.QUANTUM_TICKETS);
                     e.register(com.sc.block.BlockQuarrySC.QUARRY_TICKETS);
+                    e.register(com.sc.bridge.BridgeBlocksAndEntitiesSC.BRIDGE_TICKETS);
                 }
         );
         EnergyNetSC.registerEvents(NeoForge.EVENT_BUS);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.TagsUpdatedEvent e) -> {
+            com.sc.recipe.DynamicCrusherCompatSC.clearCache();
+            com.sc.block.BlockQuarrySC.invalidateDeepOreCache();
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.OnDatapackSyncEvent e) -> {
+            com.sc.recipe.DynamicCrusherCompatSC.clearCache();
+            com.sc.block.BlockQuarrySC.invalidateDeepOreCache();
+        });
     }
 
     public static ResourceLocation id(String path) {

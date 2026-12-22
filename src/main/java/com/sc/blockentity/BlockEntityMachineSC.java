@@ -687,21 +687,37 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         return false;
     }
 
+    private AABB cachedPlantArea;
+    private long cachedPlantAreaTick = Long.MIN_VALUE;
+    private int cachedPlantKey = Integer.MIN_VALUE;
+    private boolean cachedPlantHasWork;
+    private long cachedPlantWorkTick = Long.MIN_VALUE;
+
     private boolean plantation(Level level, BlockPos pos) {
         total = UpgradeType.processingTicks(20, upgradeCount(UpgradeType.OVERCLOCKER));
         BlockPos center = pos.offset(plantOffX, 0, plantOffZ);
-        AABB area = plantationPickupArea(level, center);
+        long now = level.getGameTime();
+        int areaKey = (plantOffX * 31 + plantOffZ) * 31 + plantHalfSize();
+        if (cachedPlantArea == null || cachedPlantKey != areaKey || (now - cachedPlantAreaTick) >= 20L) {
+            cachedPlantArea = plantationPickupArea(level, center);
+            cachedPlantAreaTick = now;
+            cachedPlantKey = areaKey;
+        }
+        AABB area = cachedPlantArea;
 
-        if (!hasPlantationWork(level, center, area)) {
-            if (progress != 0) {
-                progress = 0;
-                setChanged();
+        if (progress == 0) {
+            if (cachedPlantWorkTick == Long.MIN_VALUE || (now - cachedPlantWorkTick) >= 20L || cachedPlantHasWork) {
+                cachedPlantHasWork = hasPlantationWork(level, center, area);
+                cachedPlantWorkTick = now;
             }
-            return false;
+            if (!cachedPlantHasWork) {
+                return false;
+            }
         }
         if (!spend()) return false;
         if (++progress < total) return true;
         progress = 0;
+        cachedPlantWorkTick = Long.MIN_VALUE;
 
         int r = plantHalfSize();
         int minY = center.getY() - 1;
@@ -771,12 +787,8 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         var input = new MachineRecipe.MachineInput(machineType, List.of(
                 itemInventory.getStackInSlot(0), itemInventory.getStackInSlot(1),
                 itemInventory.getStackInSlot(2)), inputTankA.getFluid(), inputTankB.getFluid());
-        RecipeHolder<MachineRecipe> best = null;
-        for (var holder : level.getRecipeManager().getAllRecipesFor(MachineRecipe.TYPE_INSTANCE)) {
-            MachineRecipe r = holder.value();
-            if (r.matches(input, level) && (best == null
-                    || r.specificity() > best.value().specificity())) best = holder;
-        }
+        RecipeHolder<MachineRecipe> best = com.sc.recipe.DynamicCrusherCompatSC.findMachineRecipe(
+                level, machineType, input);
         String id = best == null ? "" : best.id().toString();
         if (!recipeId.equals(id)) {
             recipeId = id;

@@ -234,15 +234,16 @@ public class GeneratorMenu extends AbstractContainerMenu
             int y,
             boolean hideWhenXvTabNotZero
     ) {
+        boolean offscreen = x < 0 || y < 0;
         addSlot(new SlotItemHandler(handler, index, x, y) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return generator != null && (!hideWhenXvTabNotZero || xvFuelSlotsVisible) && super.mayPlace(stack);
+                return !offscreen && generator != null && (!hideWhenXvTabNotZero || xvFuelSlotsVisible) && super.mayPlace(stack);
             }
 
             @Override
             public boolean isActive() {
-                return !hideWhenXvTabNotZero || xvFuelSlotsVisible;
+                return !offscreen && (!hideWhenXvTabNotZero || xvFuelSlotsVisible);
             }
         });
     }

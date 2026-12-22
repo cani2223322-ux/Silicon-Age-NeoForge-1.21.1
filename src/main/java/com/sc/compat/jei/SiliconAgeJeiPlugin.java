@@ -111,6 +111,9 @@ public final class SiliconAgeJeiPlugin implements IModPlugin {
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
         registration.addRecipeCatalyst(new ItemStack(SCContent0.CRUSHER.get()), CRUSHER_JEI_TYPE);
+        for (Block plantController : SCCompatInspector.plantControllersFor(MachineType.CRUSHER)) {
+            registration.addRecipeCatalyst(new ItemStack(plantController), CRUSHER_JEI_TYPE);
+        }
         for (MachineType type : MachineType.values()) {
             RecipeType<MachineRecipe> jeiType = MACHINE_JEI_TYPES.get(type);
             registration.addRecipeCatalyst(
@@ -129,27 +132,52 @@ public final class SiliconAgeJeiPlugin implements IModPlugin {
 
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
-        // Clickable progress arrow & 2.5D scene inside CrusherScreen -> opens Crusher recipes
-        registration.addRecipeClickArea(CrusherScreen.class, 33, 46, 20, 22, CRUSHER_JEI_TYPE);
-        registration.addRecipeClickArea(CrusherScreen.class, 82, 25, 121, 64, CRUSHER_JEI_TYPE);
+        // Clickable progress arrow & 2.5D scene inside CrusherScreen -> opens both Crusher & Phase-10 Crusher recipes
+        RecipeType<MachineRecipe> crusherMachineType = MACHINE_JEI_TYPES.get(MachineType.CRUSHER);
+        if (crusherMachineType != null) {
+            registration.addRecipeClickArea(CrusherScreen.class, 33, 46, 20, 22, CRUSHER_JEI_TYPE, crusherMachineType);
+            registration.addRecipeClickArea(CrusherScreen.class, 82, 25, 121, 64, CRUSHER_JEI_TYPE, crusherMachineType);
+        } else {
+            registration.addRecipeClickArea(CrusherScreen.class, 33, 46, 20, 22, CRUSHER_JEI_TYPE);
+            registration.addRecipeClickArea(CrusherScreen.class, 82, 25, 121, 64, CRUSHER_JEI_TYPE);
+        }
 
-        // Dynamic click area inside MachineScreen -> opens recipes for THAT exact open machine
+        // Dynamic click area inside MachineScreen -> avoids ORE_WASHER input slots & PLANTATION 3D drag viewport
         registration.addGuiContainerHandler(MachineScreen.class, new IGuiContainerHandler<>() {
             @Override
             public Collection<IGuiClickableArea> getGuiClickableAreas(
                     MachineScreen screen, double guiMouseX, double guiMouseY) {
                 MachineType type = screen.getMenu().getSyncedMachineType();
                 RecipeType<MachineRecipe> jeiType = MACHINE_JEI_TYPES.get(type);
-                if (jeiType == null) {
+                if (jeiType == null || type == MachineType.PLANTATION) {
                     return List.of();
+                }
+                if (type == MachineType.ORE_WASHER) {
+                    return List.of(IGuiClickableArea.createBasic(106, 24, 34, 42, jeiType));
                 }
                 return List.of(IGuiClickableArea.createBasic(64, 24, 72, 42, jeiType));
             }
         });
 
-        // Clickable scene inside GeneratorScreen & SolidFuelGeneratorScreen -> opens Generator recipes
+        // Clickable scene inside SolidFuelGeneratorScreen & dynamic safe rects inside GeneratorScreen
         registration.addRecipeClickArea(SolidFuelGeneratorScreen.class, 72, 24, 96, 62, GENERATOR_JEI_TYPE);
-        registration.addRecipeClickArea(GeneratorScreen.class, 64, 24, 90, 56, GENERATOR_JEI_TYPE);
+        registration.addGuiContainerHandler(GeneratorScreen.class, new IGuiContainerHandler<>() {
+            @Override
+            public Collection<IGuiClickableArea> getGuiClickableAreas(
+                    GeneratorScreen screen, double guiMouseX, double guiMouseY) {
+                GeneratorType gt = screen.getMenu().getSyncedGeneratorType();
+                if (gt == null || gt == GeneratorType.CREATIVE) {
+                    return List.of();
+                }
+                if (gt == GeneratorType.TOKAMAK_XV || gt == GeneratorType.SINGULAR_REACTOR) {
+                    if (screen.getMenu().getXvActiveTab() != 0) {
+                        return List.of();
+                    }
+                    return List.of(IGuiClickableArea.createBasic(96, 52, 92, 56, GENERATOR_JEI_TYPE));
+                }
+                return List.of(IGuiClickableArea.createBasic(64, 24, 90, 56, GENERATOR_JEI_TYPE));
+            }
+        });
     }
 
     private static boolean overPowerPillar(double mouseX, double mouseY) {
