@@ -3,6 +3,7 @@ package com.sc.block;
 import com.sc.SiliconAgeMod;
 import com.sc.blockentity.BlockEntityEnergyBase;
 import com.sc.blockentity.FieldShapeSC;
+import com.sc.capability.SCCapabilities;
 import com.sc.component.SCDataComponents;
 import com.sc.energy.FieldMode;
 import com.sc.energy.IEnergyItemSC;
@@ -11,6 +12,7 @@ import com.sc.substrate.EmbassyWorldGenSC;
 import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -49,6 +51,8 @@ import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -156,6 +160,12 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                 }
                 return;
             }
+            if (src.is(DamageTypeTags.IS_LIGHTNING)) {
+                if (FieldGeneratorBlockEntity.isProtectedByEmpScreen(sl, target.getX(), target.getY(), target.getZ())) {
+                    event.setCanceled(true);
+                    return;
+                }
+            }
             if (FieldGeneratorBlockEntity.isMagicDamage(src)) {
                 if (EmbassyWorldGenSC.isInsideEmbassyCampus(sl, target.blockPosition())
                         || FieldGeneratorBlockEntity.isMagicDamageBlocked(sl, target, src)) {
@@ -180,13 +190,18 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         public static void onProjectileImpact(ProjectileImpactEvent event) {
             Projectile proj = event.getProjectile();
             if (!(proj.level() instanceof ServerLevel sl)) return;
-            if (!FieldGeneratorBlockEntity.isMagicProjectile(proj)) return;
-            if (EmbassyWorldGenSC.isInsideEmbassyCampus(sl, proj.blockPosition())) {
-                FieldGeneratorBlockEntity.reflectProjectileAtCaster(sl, proj, Vec3.atCenterOf(proj.blockPosition()), null);
-                event.setCanceled(true);
-                return;
+            if (FieldGeneratorBlockEntity.isMagicProjectile(proj)) {
+                if (EmbassyWorldGenSC.isInsideEmbassyCampus(sl, proj.blockPosition())) {
+                    FieldGeneratorBlockEntity.reflectProjectileAtCaster(sl, proj, Vec3.atCenterOf(proj.blockPosition()), null);
+                    event.setCanceled(true);
+                    return;
+                }
+                if (FieldGeneratorBlockEntity.interceptMagicProjectile(sl, proj)) {
+                    event.setCanceled(true);
+                    return;
+                }
             }
-            if (FieldGeneratorBlockEntity.interceptMagicProjectile(sl, proj)) {
+            if (FieldGeneratorBlockEntity.interceptPhysicalProjectile(sl, proj)) {
                 event.setCanceled(true);
             }
         }
@@ -195,6 +210,11 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         public static void onEntityJoin(EntityJoinLevelEvent event) {
             if (!(event.getLevel() instanceof ServerLevel sl)) return;
             Entity ent = event.getEntity();
+            if (ent instanceof LightningBolt
+                    && FieldGeneratorBlockEntity.isProtectedByEmpScreen(sl, ent.getX(), ent.getY(), ent.getZ())) {
+                event.setCanceled(true);
+                return;
+            }
             if (!FieldGeneratorBlockEntity.isMagicAoeEntity(ent)) return;
             if (EmbassyWorldGenSC.isInsideEmbassyCampus(sl, ent.blockPosition())
                     || FieldGeneratorBlockEntity.isMagicAoeBlocked(sl, ent)) {
@@ -209,8 +229,10 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                 return;
             }
             if (!(event.getEntity().level() instanceof ServerLevel sl)) return;
+            boolean enderItem = event instanceof EntityTeleportEvent.EnderPearl
+                    || event instanceof EntityTeleportEvent.ChorusFruit;
             if (FieldGeneratorBlockEntity.isTeleportBlocked(sl, event.getEntity(),
-                    event.getTargetX(), event.getTargetY(), event.getTargetZ())) {
+                    event.getTargetX(), event.getTargetY(), event.getTargetZ(), enderItem)) {
                 event.setCanceled(true);
             }
         }
@@ -235,6 +257,39 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         public static void onFluidPlace(BlockEvent.FluidPlaceBlockEvent event) {
             if (event.getLevel() instanceof ServerLevel sl
                     && FieldGeneratorBlockEntity.isBlockChangeBlocked(sl, event.getPos(), null)) {
+                event.setCanceled(true);
+            }
+        }
+
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
+        public static void onToolModify(BlockEvent.BlockToolModificationEvent event) {
+            if (event.getLevel() instanceof ServerLevel sl
+                    && FieldGeneratorBlockEntity.isBlockChangeBlocked(sl, event.getPos(), event.getPlayer())) {
+                event.setCanceled(true);
+            }
+        }
+
+        @SubscribeEvent(priority = EventPriority.HIGH)
+        public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+            if (!(event.getLevel() instanceof ServerLevel sl)) return;
+            Player pl = event.getEntity();
+            if (pl.isCreative()) return;
+            // Allow owner/OP to open the generator itself, but block strangers from opening containers/machines in privateZone
+            if (sl.getBlockState(event.getPos()).getBlock() instanceof BlockFieldGeneratorSC) return;
+            if (FieldGeneratorBlockEntity.isPrivateInteractionBlocked(sl, event.getPos(), pl)) {
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.FAIL);
+            }
+        }
+
+        @SubscribeEvent(priority = EventPriority.HIGH)
+        public static void onAttackEntity(AttackEntityEvent event) {
+            if (!(event.getEntity().level() instanceof ServerLevel sl)) return;
+            Player pl = event.getEntity();
+            if (pl.isCreative()) return;
+            Entity target = event.getTarget();
+            if (target != null && !(target instanceof Enemy)
+                    && FieldGeneratorBlockEntity.isPrivateInteractionBlocked(sl, target.blockPosition(), pl)) {
                 event.setCanceled(true);
             }
         }
@@ -334,6 +389,22 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         public boolean access(@Nullable Player p) {
             if (p == null || ownerId == null || ownerId.equals(p.getUUID()) || p.hasPermissions(2)) return true;
             return isTrusted(p);
+        }
+
+        /**
+         * Strict owner/trusted check for survival field mechanics (pushStrangers, privateZone, heal, charge,
+         * projectile pass-through, anti-magic, ender pearl blocking). OP permission does NOT bypass this in survival!
+         */
+        public boolean isOwnerOrTrusted(@Nullable Player p) {
+            if (p == null || p instanceof FakePlayer) return false;
+            if (ownerId == null) return true;
+            if (ownerId.equals(p.getUUID())) return true;
+            String name = p.getGameProfile().getName();
+            if (!ownerName.isEmpty() && ownerName.equalsIgnoreCase(name)) return true;
+            for (String t : trusted) {
+                if (t.equalsIgnoreCase(name)) return true;
+            }
+            return false;
         }
 
         public boolean isTrusted(@Nullable Player p) {
@@ -544,7 +615,7 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         private boolean shouldBlockMagicFrom(@Nullable Entity caster) {
             if (magicShieldMode == MAGIC_OFF) return false;
             if (magicShieldMode == MAGIC_ALL) return true;
-            return !(caster instanceof Player pl && !(pl instanceof FakePlayer) && access(pl));
+            return !(caster instanceof Player pl && isOwnerOrTrusted(pl));
         }
 
         /**
@@ -623,7 +694,7 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                 if (g == null || g.magicShieldMode == MAGIC_OFF) continue;
                 if (!g.containsPoint(target.getX(), target.getY(), target.getZ())) continue;
                 if (g.magicShieldMode == MAGIC_ALL) return true;
-                if (target instanceof Player pl && g.access(pl)) return true;
+                if (target instanceof Player pl && g.isOwnerOrTrusted(pl)) return true;
                 if (source != null && g.shouldBlockMagicFrom(source)) return true;
             }
             return false;
@@ -640,15 +711,54 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             return false;
         }
 
+        public static boolean isProtectedByEmpScreen(ServerLevel sl, double x, double y, double z) {
+            for (BlockPos pos : ACTIVE.getOrDefault(sl.dimension(), Set.of())) {
+                var g = at(sl, pos);
+                if (g != null && g.empScreen && g.containsPoint(x, y, z)) return true;
+            }
+            return false;
+        }
+
+        public static boolean interceptPhysicalProjectile(ServerLevel sl, Projectile proj) {
+            for (BlockPos pos : ACTIVE.getOrDefault(sl.dimension(), Set.of())) {
+                var g = at(sl, pos);
+                if (g == null || !g.projectileDeflect) continue;
+                if (!g.containsPoint(proj.getX(), proj.getY(), proj.getZ())) continue;
+                if (proj.getOwner() instanceof Player pl && g.isOwnerOrTrusted(pl)) continue;
+                Vec3 center = Vec3.atCenterOf(g.worldPosition.offset(g.offX, g.offY, g.offZ));
+                Vec3 out = proj.position().subtract(center);
+                if (out.lengthSqr() < 1E-8) out = new Vec3(1, 0.2, 0);
+                out = out.normalize();
+                double speed = Math.max(1.5D, proj.getDeltaMovement().length());
+                proj.setDeltaMovement(out.scale(speed));
+                proj.setPos(proj.getX() + out.x * 0.5, proj.getY() + out.y * 0.5, proj.getZ() + out.z * 0.5);
+                proj.hurtMarked = true;
+                proj.hasImpulse = true;
+                return true;
+            }
+            return false;
+        }
+
         public static boolean isTeleportBlocked(ServerLevel sl, Entity e, double tx, double ty, double tz) {
+            return isTeleportBlocked(sl, e, tx, ty, tz, false);
+        }
+
+        public static boolean isTeleportBlocked(ServerLevel sl, Entity e, double tx, double ty, double tz, boolean enderItem) {
             for (BlockPos pos : ACTIVE.getOrDefault(sl.dimension(), Set.of())) {
                 var g = at(sl, pos);
                 if (g == null) continue;
                 if (!g.containsPoint(tx, ty, tz)) continue;
-                if (g.noEnder && !(e instanceof Player)) return true;
+                if (g.noEnder) {
+                    if (!(e instanceof Player pl)) return true;
+                    if (enderItem && !pl.isCreative() && !g.isOwnerOrTrusted(pl)) return true;
+                }
                 if (g.magicShieldMode == MAGIC_ALL) return true;
                 if (g.magicShieldMode == MAGIC_STRANGERS) {
-                    if (!(e instanceof Player pl && !(pl instanceof FakePlayer) && g.access(pl))) return true;
+                    if (!(e instanceof Player pl && g.isOwnerOrTrusted(pl))) return true;
+                }
+                if (g.pushStrangers && e instanceof Player pl && !pl.isCreative() && !pl.isSpectator()
+                        && !g.isOwnerOrTrusted(pl)) {
+                    return true;
                 }
             }
             return false;
@@ -663,11 +773,21 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                 if (!g.containsPoint(x, y, z)) continue;
                 if (actor instanceof Player pl && !(pl instanceof FakePlayer)) {
                     if (pl.isCreative()) continue;
-                    if (!g.access(pl)) return true;
+                    if (!g.isOwnerOrTrusted(pl)) return true;
                 } else {
-                    // FakePlayer or non-player (modded spell Break/Conjure/Explosion-fluid)
                     if (g.magicShieldMode > MAGIC_OFF || g.privateZone) return true;
                 }
+            }
+            return false;
+        }
+
+        public static boolean isPrivateInteractionBlocked(ServerLevel sl, BlockPos p, Player pl) {
+            if (pl.isCreative()) return false;
+            double x = p.getX() + 0.5, y = p.getY() + 0.5, z = p.getZ() + 0.5;
+            for (BlockPos pos : ACTIVE.getOrDefault(sl.dimension(), Set.of())) {
+                var g = at(sl, pos);
+                if (g == null || !g.privateZone) continue;
+                if (g.containsPoint(x, y, z) && !g.isOwnerOrTrusted(pl)) return true;
             }
             return false;
         }
@@ -820,7 +940,7 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                 for (Entity e : sl.getEntities((Entity) null, box, e ->
                         (mobRepel && isFieldBlockedMob(e)) || (projectileDeflect && e instanceof Projectile))) {
                     if (e instanceof Projectile p) {
-                        if (p.getOwner() != null && p.getOwner().getUUID().equals(ownerId)) continue;
+                        if (p.getOwner() instanceof Player pl && isOwnerOrTrusted(pl)) continue;
                         // Do not overwrite caster-targeted anti-magic reflection
                         long refl = p.getPersistentData().getLong("SCMagicReflectedTick");
                         if (refl > 0L && sl.getGameTime() - refl < 12L) continue;
@@ -832,20 +952,21 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                             Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(point))))
                             : box.getCenter();
                     Vec3 out = point.subtract(center);
-                    if (isFieldBlockedMob(e)) out = new Vec3(out.x, 0, out.z);
+                    if (isFieldBlockedMob(e) && e.onGround()) out = new Vec3(out.x, 0, out.z);
                     if (out.lengthSqr() < 1E-8) out = new Vec3(1, 0, 0);
                     out = out.normalize();
                     if (e instanceof Projectile)
                         e.setDeltaMovement(out.scale(Math.max(1.5, e.getDeltaMovement().length())));
-                    else e.setDeltaMovement(out.scale(.65).add(0, .15, 0));
+                    else e.setDeltaMovement(out.scale(.75).add(0, .18, 0));
                     e.hurtMarked = true;
+                    e.hasImpulse = true;
                 }
             }
 
-            if (healPlayers || wirelessCharge || (privateZone && pushStrangers)) {
+            if (healPlayers || wirelessCharge || pushStrangers) {
                 for (Player pl : sl.getEntitiesOfClass(Player.class, box)) {
                     if (!contains(nodes, pl.getX(), pl.getY(), pl.getZ())) continue;
-                    boolean allowed = access(pl);
+                    boolean allowed = isOwnerOrTrusted(pl);
                     if (allowed) {
                         if (healPlayers && sl.getGameTime() % 20 == 0 && pl.getHealth() < pl.getMaxHealth()
                                 && pay(nodes, 80L)) {
@@ -856,7 +977,10 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                             Tier chargeTier = inputTier();
                             for (int i = 0; i < pl.getInventory().getContainerSize() && budget > 0; i++) {
                                 ItemStack st = pl.getInventory().getItem(i);
-                                if (st.isEmpty() || !(st.getItem() instanceof IEnergyItemSC eu)) continue;
+                                if (st.isEmpty()) continue;
+                                IEnergyItemSC eu = st.getCapability(SCCapabilities.EU_ITEM);
+                                if (eu == null && st.getItem() instanceof IEnergyItemSC direct) eu = direct;
+                                if (eu == null) continue;
                                 long need = eu.charge(st, budget, chargeTier, true);
                                 if (need > 0 && pay(nodes, need)) {
                                     eu.charge(st, need, chargeTier, false);
@@ -864,13 +988,25 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                                 }
                             }
                         }
-                    } else if (privateZone && pushStrangers && !pl.isCreative() && !pl.isSpectator()) {
-                        Vec3 center = box.getCenter();
-                        Vec3 out = pl.position().subtract(center);
+                    } else if (pushStrangers && !pl.isCreative() && !pl.isSpectator()) {
+                        Vec3 point = pl.position();
+                        Vec3 center = fieldMode.perNode()
+                                ? Vec3.atCenterOf(Collections.min(shifted,
+                                Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(point))))
+                                : box.getCenter();
+                        Vec3 out = point.subtract(center);
                         out = new Vec3(out.x, 0, out.z);
                         if (out.lengthSqr() < 1E-6) out = new Vec3(1, 0, 0);
-                        pl.setDeltaMovement(out.normalize().scale(0.6).add(0, 0.12, 0));
+                        Vec3 dir = out.normalize();
+                        pl.setDeltaMovement(dir.scale(1.15).add(0, 0.25, 0));
                         pl.hurtMarked = true;
+                        pl.hasImpulse = true;
+                        if (pl instanceof ServerPlayer sp && sl.getGameTime() % 20L == 0L) {
+                            sp.displayClientMessage(Component.literal("Доступ в зону силового поля запрещён!")
+                                    .withStyle(ChatFormatting.RED), true);
+                            sl.playSound(null, sp.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
+                                    SoundSource.BLOCKS, 0.8F, 1.4F);
+                        }
                     }
                 }
             }

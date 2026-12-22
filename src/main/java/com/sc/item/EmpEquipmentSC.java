@@ -262,16 +262,25 @@ public final class EmpEquipmentSC {
                     || !target.isAlive() || target.isSpectator())) return false;
             if (pos != null && !level.hasChunkAt(pos)) return false;
             EmpMode mode = getMode(gun);
+            if (pos != null && com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                    .isProtectedByEmpScreen(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)) {
+                pos = null;
+            }
             var machine = pos != null && level.getBlockEntity(pos) instanceof BlockEntityEnergyBase m
                     ? m : null;
             IEnergyHandlerSC handler = machine != null ? machine : pos == null ? null
                     : level.getCapability(SCCapabilities.EU_BLOCK, pos, null);
             var targets = new java.util.ArrayList<LivingEntity>();
-            if (target != null) targets.add(target);
+            if (target != null && !com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                    .isProtectedByEmpScreen(level, target.getX(), target.getY(), target.getZ())) {
+                targets.add(target);
+            }
             if (hasModule(gun, EmpModuleKind.WIDE))
                 targets.addAll(level.getEntitiesOfClass(LivingEntity.class,
                         new AABB(hit, hit).inflate(3.5), e -> e != shooter && e != target
                                 && e.isAlive() && !e.isSpectator() && e.distanceToSqr(hit) <= 12.25
+                                && !com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                                        .isProtectedByEmpScreen(level, e.getX(), e.getY(), e.getZ())
                                 && (!(shooter != null && e instanceof Player ep) || shooter.canHarmPlayer(ep))));
             if ((handler == null && targets.isEmpty()) || !spend(gun, shooter, mode)) return false;
             long drained = 0, max = limit(mode);

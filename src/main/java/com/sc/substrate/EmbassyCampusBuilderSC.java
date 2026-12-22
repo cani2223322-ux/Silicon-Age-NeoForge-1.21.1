@@ -1123,7 +1123,7 @@ public final class EmbassyCampusBuilderSC {
         int[][] gOff = {
                 {-5, 9, 0}, {5, 9, 0},
                 {0, 64, 0}, {-5, 34, 0},
-                {-42, 10, 7}, {42, 10, 7}
+                {5, 34, 0}, {-37, 26, 0}
         };
         for (int i = 0; i < ranks.length; i++) {
             BlockPos gp = toWorld(c, axis, gOff[i][0], gOff[i][1], gOff[i][2]);

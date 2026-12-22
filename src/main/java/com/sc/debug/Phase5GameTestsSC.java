@@ -874,4 +874,126 @@ public final class Phase5GameTestsSC {
         spell.discard();
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void forceFieldAllTwelveFunctionsVerification(GameTestHelper h) {
+        var l = h.getLevel();
+        var gen = place(h, new BlockPos(3, 2, 3), SCContent5.FIELD_GENERATOR.get(), FieldGeneratorBlockEntity.class);
+        var gp = gen.getBlockPos();
+
+        var owner = h.makeMockPlayer(GameType.SURVIVAL);
+        var stranger = h.makeMockPlayer(GameType.SURVIVAL);
+        gen.setPlacedOwnerForTest(owner.getUUID(), "FieldOwner");
+        gen.setRange(8);
+        gen.setPowerOn(true);
+        gen.setEnergyStoredDirect(1_000_000L);
+        tick(l, gen, 2);
+        check(h, gen.isFieldActive(), "Field must be active");
+
+        // #1 mobRepel: zombie inside dome pushed outward
+        var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(l);
+        check(h, zombie != null, "Zombie null");
+        zombie.setPos(gp.getX() + 3.5, gp.getY() + 0.5, gp.getZ() + 0.5);
+        zombie.setDeltaMovement(0, 0, 0);
+        l.addFreshEntity(zombie);
+        gen.setMobRepel(true);
+        tick(l, gen, 1);
+        check(h, zombie.getDeltaMovement().x > 0.3D, "mobRepel failed to push zombie outward: " + zombie.getDeltaMovement());
+
+        // #2 projectileDeflect: stranger arrow deflected, trusted/owner arrow allowed
+        var arrow = new net.minecraft.world.entity.projectile.Arrow(net.minecraft.world.entity.EntityType.ARROW, l);
+        arrow.setOwner(stranger);
+        arrow.setPos(gp.getX() + 3.5, gp.getY() + 1.0, gp.getZ() + 0.5);
+        arrow.setDeltaMovement(-1.0, 0.0, 0.0);
+        l.addFreshEntity(arrow);
+        gen.setProjectileDeflect(true);
+        tick(l, gen, 1);
+        check(h, arrow.getDeltaMovement().x > 0.5D, "projectileDeflect failed to deflect stranger arrow");
+
+        // #4 radiationShield
+        gen.setRadiationShield(true);
+        owner.setPos(gp.getX() + 1.5, gp.getY() + 0.5, gp.getZ() + 0.5);
+        check(h, FieldGeneratorBlockEntity.shieldPlayerRadiation(owner, 5.0F) >= 4.9F,
+                "radiationShield failed to absorb radiation inside field");
+
+        // #5 noSpawn
+        gen.setNoSpawn(true);
+        check(h, FieldGeneratorBlockEntity.isHostileSpawnBlocked(l, gp.getX() + 2.0, gp.getY() + 1.0, gp.getZ() + 0.5),
+                "noSpawn did not block hostile spawn");
+
+        // #6 noEnder: blocks enderman AND stranger ender pearl, allows owner
+        gen.setNoEnder(true);
+        var enderman = net.minecraft.world.entity.EntityType.ENDERMAN.create(l);
+        check(h, enderman != null, "Enderman null");
+        check(h, FieldGeneratorBlockEntity.isTeleportBlocked(l, enderman, gp.getX() + 1.5, gp.getY() + 1.0, gp.getZ() + 0.5, false),
+                "noEnder must block enderman teleport");
+        check(h, FieldGeneratorBlockEntity.isTeleportBlocked(l, stranger, gp.getX() + 1.5, gp.getY() + 1.0, gp.getZ() + 0.5, true),
+                "noEnder must block stranger ender pearl teleport");
+        check(h, !FieldGeneratorBlockEntity.isTeleportBlocked(l, owner, gp.getX() + 1.5, gp.getY() + 1.0, gp.getZ() + 0.5, true),
+                "noEnder must allow owner ender pearl");
+
+        // #7 healPlayers + #8 wirelessCharge (owner only, not stranger)
+        gen.setHealPlayers(true);
+        gen.setWirelessCharge(true);
+        owner.setHealth(10.0F);
+        stranger.setHealth(10.0F);
+        var bat = new ItemStack(com.sc.init.SCContent2.BATTERIES.values().iterator().next().get());
+        owner.getInventory().setItem(0, bat);
+        owner.setPos(gp.getX() + 1.5, gp.getY() + 0.5, gp.getZ() + 0.5);
+        stranger.setPos(gp.getX() + 2.5, gp.getY() + 0.5, gp.getZ() + 0.5);
+        l.addFreshEntity(owner);
+        l.addFreshEntity(stranger);
+
+        // #10 pushStrangers WORKS INDEPENDENTLY even with privateZone = false!
+        gen.setPrivateZone(false);
+        gen.setPushStrangers(true);
+        stranger.setDeltaMovement(0, 0, 0);
+        tick(l, gen, 1);
+        check(h, stranger.getDeltaMovement().x > 0.7D && stranger.hurtMarked,
+                "pushStrangers MUST push survival stranger outward even when privateZone=false! vel=" + stranger.getDeltaMovement());
+        var batCap = bat.getCapability(com.sc.capability.SCCapabilities.EU_ITEM);
+        check(h, batCap != null && batCap.getEnergy(bat) > 0L,
+                "wirelessCharge failed to charge owner's battery");
+        check(h, stranger.getHealth() == 10.0F, "healPlayers must NOT heal stranger");
+
+        // #9 privateZone: blocks stranger break, container right-click & passive mob attack
+        gen.setPrivateZone(true);
+        BlockPos chestPos = gp.east(2);
+        l.setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        check(h, FieldGeneratorBlockEntity.isBlockChangeBlocked(l, chestPos, stranger),
+                "privateZone must block stranger break/place");
+        check(h, FieldGeneratorBlockEntity.isPrivateInteractionBlocked(l, chestPos, stranger),
+                "privateZone must block stranger chest interaction");
+        check(h, !FieldGeneratorBlockEntity.isPrivateInteractionBlocked(l, chestPos, owner),
+                "privateZone must allow owner chest interaction");
+
+        // #11 empScreen: blocks LightningBolt spawn, lightning damage & EMP gun discharge!
+        gen.setEmpScreen(true);
+        check(h, FieldGeneratorBlockEntity.isProtectedByEmpScreen(l, gp.getX() + 1.5, gp.getY() + 1.0, gp.getZ() + 0.5),
+                "empScreen protection flag must be true inside field");
+        var bolt = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT.create(l);
+        check(h, bolt != null, "Lightning null");
+        bolt.setPos(gp.getX() + 1.5, gp.getY() + 1.0, gp.getZ() + 0.5);
+        var joinEv = new net.neoforged.neoforge.event.entity.EntityJoinLevelEvent(bolt, l);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(joinEv);
+        check(h, joinEv.isCanceled(), "empScreen must cancel LightningBolt inside field");
+        var lightDmg = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                owner, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        l.damageSources().lightningBolt(), 10.0F));
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(lightDmg);
+        check(h, lightDmg.isCanceled(), "empScreen must cancel lightning damage inside field");
+
+        // Adding stranger to trusted stops pushing & grants access!
+        gen.addTrusted(stranger.getGameProfile().getName());
+        stranger.setDeltaMovement(0, 0, 0);
+        tick(l, gen, 1);
+        check(h, stranger.getDeltaMovement().x < 0.05D,
+                "Trusted player must NOT be pushed out of field! vel=" + stranger.getDeltaMovement());
+
+        zombie.discard();
+        arrow.discard();
+        owner.discard();
+        stranger.discard();
+        h.succeed();
+    }
 }

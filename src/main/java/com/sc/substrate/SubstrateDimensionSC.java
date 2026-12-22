@@ -128,7 +128,9 @@ public final class SubstrateDimensionSC {
         if (sl.getGameTime() % 40L != 0
                 || !isEmpStormActive(sl) || !sl.canSeeSky(player.blockPosition().above())
                 || SubstrateBlocksAndItemsSC.RelayBlockEntity.hasActiveRelayNear(
-                        sl, player.blockPosition(), 32)) return;
+                        sl, player.blockPosition(), 32)
+                || com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isProtectedByEmpScreen(
+                        sl, player.getX(), player.getY(), player.getZ())) return;
         ItemStack chest = player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
         if (chest.getItem() instanceof com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC armor
                 && armor.getSuit() == com.sc.equipment.ArmorSuit.SINGULAR
