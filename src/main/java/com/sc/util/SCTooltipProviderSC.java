@@ -664,6 +664,14 @@ public final class SCTooltipProviderSC {
         // 4. Energy Armor
         if (item instanceof EnergyArmorAndPasteSC.ItemEnergyArmorSC arm) {
             ArmorSuit suit = arm.getSuit();
+            String tierColor = switch (suit) {
+                case NANO -> "\u00a7b";
+                case QUANTUM -> "\u00a7e";
+                case EXO -> "\u00a7a";
+                case SINGULAR -> "\u00a7d";
+            };
+            TooltipSC.add(out, tierColor + "Тир брони: T" + suit.maxChipTier() + " (" + suit.ruName()
+                    + ", " + suit.chargeTier().name() + ") - чипы до T" + suit.maxChipTier());
             TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.charge",
                     arm.getEnergy(stack), arm.getMaxEnergy(stack)));
             int he = arm.getGasMb(stack, "liquid_helium");
@@ -687,8 +695,8 @@ public final class SCTooltipProviderSC {
                 TooltipSC.add(out, "\u00a7eБез EU работает только физическая оболочка брони.");
             }
             StringBuilder details = new StringBuilder();
-            details.append("Костюм тира ").append(suit.chargeTier().name())
-                    .append(": буфер ").append(TooltipSC.fmt(suit.maxCharge())).append(" EU, расход ")
+            details.append("Броня тира T").append(suit.maxChipTier()).append(" (").append(suit.chargeTier().name())
+                    .append("): буфер ").append(TooltipSC.fmt(suit.maxCharge())).append(" EU, расход ")
                     .append(suit.euPerDamage()).append(" EU за удар. Обязательно охлаждение жидким гелием (He).");
             if (!chips.isEmpty()) {
                 details.append("\nУстановлено: ");
@@ -712,9 +720,17 @@ public final class SCTooltipProviderSC {
         // 5. Armor Chips
         if (item instanceof EnergyArmorAndPasteSC.ItemArmorChipSC chip) {
             var kind = chip.getKind();
+            String tc = switch (kind.tier()) {
+                case 1 -> "\u00a7b";
+                case 2 -> "\u00a7e";
+                case 3 -> "\u00a7a";
+                default -> "\u00a7d";
+            };
+            TooltipSC.add(out, tc + "Тир чипа: T" + kind.tier() + " | Деталь: " + kind.slotBind().ruLabel()
+                    + (kind.requiredGas() != null ? (" | Газ: " + kind.gasShortBadge()) : ""));
             TooltipSC.wrap(out, kind.ruSummary(), "\u00a77");
             String details = "Назначение: " + kind.slotBind().ruLabel()
-                    + " | Тир чипа: T" + kind.tier()
+                    + " | Требуется броня тира T" + kind.tier() + "+"
                     + (kind.requiredGas() != null ? (" | Открывает бак: " + kind.gasShortBadge()) : " | Без газа")
                     + (kind.euCost() > 0 ? (" | Расход: " + kind.euCost() + " EU") : " | Пассивный модуль");
             String howto = kind.tier() >= 3
@@ -727,6 +743,13 @@ public final class SCTooltipProviderSC {
         // 5b. Armor Energy Cores (Micro-Reactors)
         if (item instanceof EnergyArmorAndPasteSC.ItemArmorCoreSC coreItem) {
             var kind = coreItem.getKind();
+            String tc = switch (kind.tier()) {
+                case 1 -> "\u00a7b";
+                case 2 -> "\u00a7e";
+                case 3 -> "\u00a7a";
+                default -> "\u00a7d";
+            };
+            TooltipSC.add(out, tc + "Тир ядра: T" + kind.tier() + " (" + kind.minSuit().ruName() + "+) | Только нагрудник");
             TooltipSC.wrap(out, "Микротермоядерный реактор нагрудника: +" + kind.euPerTick() + " EU/t на дейтерии (D2).", "\u00a76");
             String details = "Только для нагрудника (" + kind.minSuit().ruName() + "+). Заряжает все 4 элемента брони и инструмент в руке. "
                     + "Режимы: АВТО (<95%), ВКЛ, ВЫКЛ. Запускается даже с 0 EU при наличии He и D2.";
