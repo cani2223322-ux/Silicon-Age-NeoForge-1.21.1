@@ -82,12 +82,12 @@ public class TransformerScreen extends AbstractContainerScreen<TransformerMenu> 
 
     private static final int MODE_BTN_X = 128;
     private static final int MODE_BTN_Y = 100;
-    private static final int MODE_BTN_W = 111;
+    private static final int MODE_BTN_W = 108;
     private static final int MODE_BTN_H = 16;
 
-    private static final int BRK_BTN_X = 242;
+    private static final int BRK_BTN_X = 239;
     private static final int BRK_BTN_Y = 100;
-    private static final int BRK_BTN_W = 72;
+    private static final int BRK_BTN_W = 75;
     private static final int BRK_BTN_H = 16;
 
     private static final int AMP_ROW_Y = 119;
@@ -713,7 +713,7 @@ public class TransformerScreen extends AbstractContainerScreen<TransformerMenu> 
         g.fill(x + BRK_BTN_X + 4, y + BRK_BTN_Y + 5, x + BRK_BTN_X + 8, y + BRK_BTN_Y + 11, brkAccent);
         TextFitSC.draw(
                 g, font,
-                brkOn ? "Автомат ВКЛ" : "Автомат ВЫК",
+                brkOn ? "Защита: ВКЛ" : "Защита: ВЫКЛ",
                 x + BRK_BTN_X + 11, y + BRK_BTN_Y + 4, BRK_BTN_W - 14,
                 brkOn ? 0xFFDCFFE4 : 0xFFFFCCCC
         );

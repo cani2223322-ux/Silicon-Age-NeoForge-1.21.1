@@ -38,6 +38,7 @@ public class TransformerMenu extends AbstractContainerMenu implements ISyncedMen
     private static final int STATE_SIZE = 15;
     private static final double MAX_DISTANCE_SQR = 64.0D;
 
+    private final Inventory playerInv;
     private final BlockPos pos;
     private final @Nullable BlockEntityTransformerSC be;
 
@@ -59,7 +60,20 @@ public class TransformerMenu extends AbstractContainerMenu implements ISyncedMen
     public TransformerMenu(
             MenuType<?> menuType, int containerId, Inventory playerInv, FriendlyByteBuf extraData
     ) {
-        this(menuType, containerId, playerInv, extraData.readBlockPos(), null);
+        this(menuType, containerId, playerInv, extraData.readBlockPos());
+    }
+
+    private TransformerMenu(
+            MenuType<?> menuType, int containerId, Inventory playerInv, BlockPos pos
+    ) {
+        this(
+                menuType,
+                containerId,
+                playerInv,
+                pos,
+                playerInv.player.level().getBlockEntity(pos) instanceof BlockEntityTransformerSC tr
+                        ? tr : null
+        );
     }
 
     private TransformerMenu(
@@ -67,7 +81,8 @@ public class TransformerMenu extends AbstractContainerMenu implements ISyncedMen
             BlockPos pos, @Nullable BlockEntityTransformerSC be
     ) {
         super(menuType, containerId);
-        this.pos = pos;
+        this.playerInv = playerInv;
+        this.pos = pos.immutable();
         this.be = be;
         if (be != null) {
             this.syncedState = captureState();
@@ -118,7 +133,10 @@ public class TransformerMenu extends AbstractContainerMenu implements ISyncedMen
     @Override
     public void broadcastChanges() {
         super.broadcastChanges();
-        if (be == null || be.getLevel() == null || be.getLevel().isClientSide) {
+        if (!(playerInv.player instanceof ServerPlayer sp)
+                || be == null
+                || sp.containerMenu != this
+                || !stillValid(sp)) {
             return;
         }
         long[] cur = captureState();
@@ -131,20 +149,12 @@ public class TransformerMenu extends AbstractContainerMenu implements ISyncedMen
         if (stateChanged) {
             lastSentState = cur.clone();
             this.syncedState = cur;
+            SCNetwork.sendMenuState(sp, containerId, cur, List.of());
         }
         if (extrasChanged) {
             lastSentStrings = List.copyOf(curNeighbors);
             this.syncedNeighbors = lastSentStrings;
-        }
-        for (var p : be.getLevel().players()) {
-            if (p instanceof ServerPlayer sp && sp.containerMenu == this) {
-                if (stateChanged) {
-                    SCNetwork.sendMenuState(sp, containerId, cur, List.of());
-                }
-                if (extrasChanged) {
-                    SCNetwork.sendMenuExtras(sp, containerId, curNeighbors, List.of());
-                }
-            }
+            SCNetwork.sendMenuExtras(sp, containerId, curNeighbors, List.of());
         }
     }
 
