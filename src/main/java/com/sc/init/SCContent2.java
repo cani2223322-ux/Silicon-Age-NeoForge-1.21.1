@@ -28,6 +28,7 @@ import com.sc.item.ItemLinkCardSC;
 import com.sc.menu.EnergyBankMenu;
 import com.sc.menu.EnergyConverterMenu;
 import com.sc.menu.EnergyStorageMenu;
+import com.sc.menu.TransformerMenu;
 import com.sc.menu.WirelessMenu;
 import com.sc.registry.SCBookLinks;
 import com.sc.registry.SCRegistries;
@@ -418,7 +419,28 @@ public final class SCContent2 {
                     )
             );
 
+    public static final DeferredHolder<MenuType<?>, MenuType<TransformerMenu>>
+            TRANSFORMER_MENU = SCRegistries.MENUS.register(
+                    "transformer",
+                    () -> IMenuTypeExtension.create(
+                            (id, inv, buf) -> new TransformerMenu(
+                                    SCContent2.TRANSFORMER_MENU.get(),
+                                    id, inv, buf
+                            )
+                    )
+            );
+
     static {
+        BlockTransformerSC.setMenuOpener((sp, tr) -> sp.openMenu(
+                new SimpleMenuProvider(
+                        (id, inv, p) -> new TransformerMenu(
+                                TRANSFORMER_MENU.get(),
+                                id, inv, tr
+                        ),
+                        tr.getBlockState().getBlock().getName()
+                ),
+                tr.getBlockPos()
+        ));
         BlockEnergyBankControllerSC.setMenuOpener((sp, ctrl) -> sp.openMenu(
                 new SimpleMenuProvider(
                         (id, inv, p) -> new EnergyBankMenu(

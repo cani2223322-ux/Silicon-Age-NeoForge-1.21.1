@@ -384,6 +384,11 @@ public final class GuiPowerSC {
                         "Работает при отсутствии сигнала"
                 ).withStyle(ChatFormatting.GRAY);
 
+                case 3 -> Component.translatableWithFallback(
+                        "gui.siliconage.redstone.flip_mode",
+                        "Меняет режим (Пониж. / Повыш.) по сигналу"
+                ).withStyle(ChatFormatting.AQUA);
+
                 default -> Component.translatableWithFallback(
                         "gui.siliconage.redstone.ignore",
                         "Игнорирует сигнал"
@@ -483,6 +488,16 @@ public final class GuiPowerSC {
             int y,
             int mode
     ) {
+        if (mode == 3) {
+            // Cyan/amber bi-directional flip icon for Transformer redstone mode inversion.
+            g.fill(x + 2, y + 3, x + 7, y + 4, 0xFF5CE0FF);
+            g.fill(x + 6, y + 2, x + 7, y + 3, 0xFF5CE0FF);
+            g.fill(x + 6, y + 4, x + 7, y + 5, 0xFF5CE0FF);
+            g.fill(x + 3, y + 7, x + 8, y + 8, 0xFFFFC34D);
+            g.fill(x + 3, y + 6, x + 4, y + 7, 0xFFFFC34D);
+            g.fill(x + 3, y + 8, x + 4, y + 9, 0xFFFFC34D);
+            return;
+        }
         if (mode != 1 && mode != 2) {
             g.fill(x + 2, y + 5, x + 8, y + 6, GREY);
             return;

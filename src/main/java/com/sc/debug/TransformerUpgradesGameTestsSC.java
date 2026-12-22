@@ -2,12 +2,14 @@ package com.sc.debug;
 
 import com.sc.SiliconAgeMod;
 import com.sc.block.BlockFieldGeneratorSC;
+import com.sc.block.BlockTransformerSC;
 import com.sc.blockentity.BlockEntityCrusherSC;
 import com.sc.blockentity.BlockEntityEnergyConverterSC;
 import com.sc.blockentity.BlockEntityEnergyStorageSC;
 import com.sc.blockentity.BlockEntityFactoryControllerSC;
 import com.sc.blockentity.BlockEntityGeneratorSC;
 import com.sc.blockentity.BlockEntityMachineSC;
+import com.sc.blockentity.BlockEntityTransformerSC;
 import com.sc.energy.GeneratorType;
 import com.sc.energy.Tier;
 import com.sc.init.SCContent0;
@@ -25,6 +27,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -297,6 +300,168 @@ public final class TransformerUpgradesGameTestsSC {
         plant.getUpgradeInventory().setStackInSlot(0, universalStack(1));
         if (!plant.acceptsAnyVoltage() || plant.inputTier() != Tier.SV) {
             h.fail("MV Ore Plant + Universal Transformer expected SV/any");
+            return;
+        }
+
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void transformerBlockSixFaceRolesAndModelData(GameTestHelper h) {
+        BlockPos pos = new BlockPos(2, 2, 2);
+        h.setBlock(pos, SCContent2.TRANSFORMERS.get(Tier.LV).get().defaultBlockState()
+                .setValue(BlockTransformerSC.FACING, Direction.NORTH)
+                .setValue(BlockTransformerSC.STEP_UP, false));
+        BlockEntityTransformerSC tr = h.getBlockEntity(pos);
+        if (tr == null) {
+            h.fail("Transformer BE missing");
+            return;
+        }
+
+        // Default: NORTH is HIGH (sink in step-down), other 5 are LOW (source in step-down)
+        if (tr.getSideRole(Direction.NORTH) != BlockEntityTransformerSC.ROLE_HIGH
+                || tr.getSideRole(Direction.SOUTH) != BlockEntityTransformerSC.ROLE_LOW
+                || !tr.isEnergySink(Direction.NORTH) || !tr.isEnergySource(Direction.SOUTH)) {
+            h.fail("Default 1-HIGH/5-LOW roles mismatch");
+            return;
+        }
+
+        // Customize faces: UP=HIGH, EAST=OFF, WEST=LOW
+        tr.setSideRole(Direction.UP, BlockEntityTransformerSC.ROLE_HIGH);
+        tr.setSideRole(Direction.EAST, BlockEntityTransformerSC.ROLE_OFF);
+        if (tr.canConnectEnergy(Direction.EAST) || tr.isEnergySink(Direction.EAST) || tr.isEnergySource(Direction.EAST)) {
+            h.fail("ROLE_OFF face must refuse cable connection, sink, and source");
+            return;
+        }
+        if (!tr.isEnergySink(Direction.UP) || tr.isEnergySource(Direction.UP)) {
+            h.fail("Custom ROLE_HIGH face should be sink in step-down mode");
+            return;
+        }
+
+        // Verify ModelData carries packed side mask
+        var md = tr.getModelData();
+        Integer mask = md.get(BlockEntityTransformerSC.PROP_SIDE_MASK);
+        if (mask == null
+                || BlockEntityTransformerSC.unpackSideRole(mask, Direction.UP) != BlockEntityTransformerSC.ROLE_HIGH
+                || BlockEntityTransformerSC.unpackSideRole(mask, Direction.EAST) != BlockEntityTransformerSC.ROLE_OFF
+                || BlockEntityTransformerSC.unpackSideRole(mask, Direction.WEST) != BlockEntityTransformerSC.ROLE_LOW) {
+            h.fail("Transformer ModelData mask mismatch: " + mask);
+            return;
+        }
+
+        // Flip to step-up: HIGH faces become sources, LOW faces become sinks, OFF stays disconnected
+        tr.setStepUp(true);
+        if (!tr.isEnergySource(Direction.UP) || !tr.isEnergySink(Direction.SOUTH) || tr.canConnectEnergy(Direction.EAST)) {
+            h.fail("Step-up did not invert HIGH/LOW roles properly");
+            return;
+        }
+
+        // Reset sides restores default 1 HIGH (facing) / 5 LOW
+        tr.resetSidesToDefault();
+        if (tr.getSideRole(Direction.UP) != BlockEntityTransformerSC.ROLE_LOW
+                || tr.getSideRole(Direction.EAST) != BlockEntityTransformerSC.ROLE_LOW
+                || tr.getSideRole(Direction.NORTH) != BlockEntityTransformerSC.ROLE_HIGH) {
+            h.fail("resetSidesToDefault did not restore 1 HIGH / 5 LOW");
+            return;
+        }
+
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void transformerBlockAmperageLimiterAndRedstoneFlip(GameTestHelper h) {
+        BlockPos pos = new BlockPos(2, 2, 2);
+        h.setBlock(pos, SCContent2.TRANSFORMERS.get(Tier.LV).get().defaultBlockState()
+                .setValue(BlockTransformerSC.FACING, Direction.WEST)
+                .setValue(BlockTransformerSC.STEP_UP, false));
+        BlockEntityTransformerSC tr = h.getBlockEntity(pos);
+        if (tr == null) {
+            h.fail("Transformer BE missing");
+            return;
+        }
+
+        // Amperage caps in step-down (LV-MV: output LV=32 EU/t)
+        tr.setAmpLimit(BlockEntityTransformerSC.AMP_1);
+        if (tr.effectiveAmps() != 1) {
+            h.fail("Expected 1A, got " + tr.effectiveAmps());
+            return;
+        }
+        tr.setAmpLimit(BlockEntityTransformerSC.AMP_2);
+        if (tr.effectiveAmps() != 2) {
+            h.fail("Expected 2A, got " + tr.effectiveAmps());
+            return;
+        }
+        tr.setAmpLimit(BlockEntityTransformerSC.AMP_4);
+        if (tr.effectiveAmps() != 4) {
+            h.fail("Expected 4A, got " + tr.effectiveAmps());
+            return;
+        }
+        tr.setAmpLimit(BlockEntityTransformerSC.AMP_MAX);
+        if (tr.effectiveAmps() != 8) {
+            h.fail("Expected 8A max in step-down, got " + tr.effectiveAmps());
+            return;
+        }
+
+        // Redstone Mode 3 (REDSTONE_FLIP_MODE): flips step-down -> step-up when powered by redstone!
+        tr.setRedstoneMode(BlockEntityTransformerSC.REDSTONE_FLIP_MODE);
+        if (tr.isStepUp()) {
+            h.fail("Transformer should remain step-down without redstone signal");
+            return;
+        }
+        h.setBlock(pos.above(), Blocks.REDSTONE_BLOCK);
+        if (!tr.isStepUp() || !tr.isEffectivePowerOn()) {
+            h.fail("Redstone mode 3 failed to flip transformer into step-up mode while staying powered");
+            return;
+        }
+        // In step-up with AMP_MAX, effectiveAmps should be 4
+        if (tr.effectiveAmps() != 4) {
+            h.fail("Expected 4A max in step-up, got " + tr.effectiveAmps());
+            return;
+        }
+
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void transformerBlockCircuitBreakerTripsInsteadOfExploding(GameTestHelper h) {
+        BlockPos pos = new BlockPos(2, 2, 2);
+        h.setBlock(pos, SCContent2.TRANSFORMERS.get(Tier.LV).get().defaultBlockState()
+                .setValue(BlockTransformerSC.FACING, Direction.NORTH)
+                .setValue(BlockTransformerSC.STEP_UP, false));
+        BlockEntityTransformerSC tr = h.getBlockEntity(pos);
+        if (tr == null) {
+            h.fail("Transformer BE missing");
+            return;
+        }
+
+        // Default breakerEnabled = true: HV (512 EU) into LV-MV (max MV 128 EU) must trip OFF safely!
+        if (!tr.isBreakerEnabled()) {
+            h.fail("Expected circuit breaker enabled by default");
+            return;
+        }
+        long accepted = tr.receiveEnergy(Direction.NORTH, Tier.HV.getVoltage(), 512L, false);
+        if (accepted != 0L || tr.isRemoved()) {
+            h.fail("Breaker failed to protect transformer from HV overvoltage: accepted=" + accepted + " removed=" + tr.isRemoved());
+            return;
+        }
+        if (tr.isPowerOn() || !tr.isBreakerTripped() || tr.getTrippedTierOrd() != Tier.HV.ordinal()) {
+            h.fail("Expected powerOn=false, breakerTripped=true, trippedTier=HV; got on="
+                    + tr.isPowerOn() + " tripped=" + tr.isBreakerTripped() + " tierOrd=" + tr.getTrippedTierOrd());
+            return;
+        }
+
+        // Resetting power clears tripped latch
+        tr.setPowerOn(true);
+        if (tr.isBreakerTripped() || !tr.isPowerOn()) {
+            h.fail("Turning power back ON should clear breakerTripped flag");
+            return;
+        }
+
+        // With breaker disabled, HV overvoltage MUST explode the transformer
+        tr.setBreakerEnabled(false);
+        tr.receiveEnergy(Direction.NORTH, Tier.HV.getVoltage(), 512L, false);
+        if (!tr.isRemoved()) {
+            h.fail("Transformer with circuit breaker DISABLED should explode on HV overvoltage!");
             return;
         }
 

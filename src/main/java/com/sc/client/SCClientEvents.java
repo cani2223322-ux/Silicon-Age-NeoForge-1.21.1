@@ -10,6 +10,7 @@ import com.sc.client.gui.EnergyStorageScreen;
 import com.sc.client.gui.GeneratorScreen;
 import com.sc.client.gui.MachineScreen;
 import com.sc.client.gui.SolidFuelGeneratorScreen;
+import com.sc.client.gui.TransformerScreen;
 import com.sc.client.gui.WirelessScreen;
 import com.sc.client.render.ConduitBundleRendererSC;
 import com.sc.client.render.FactoryCtmModelSC;
@@ -26,6 +27,7 @@ import com.sc.client.render.EnergyBankRendererSC;
 import com.sc.client.render.TokamakCtmModelSC;
 import com.sc.client.render.TokamakRendererSC;
 import com.sc.client.render.TokamakXvCtmModelSC;
+import com.sc.client.render.TransformerModelSC;
 import com.sc.client.render.WorkZoneRendererSC;
 import com.sc.energy.GeneratorType;
 import com.sc.init.SCContent5;
@@ -85,6 +87,11 @@ public final class SCClientEvents {
         event.register(
                 SCContent2.ENERGY_CONVERTER_MENU.get(),
                 EnergyConverterScreen::new
+        );
+
+        event.register(
+                SCContent2.TRANSFORMER_MENU.get(),
+                TransformerScreen::new
         );
 
         event.register(
@@ -322,6 +329,20 @@ public final class SCClientEvents {
         wrapBridgeBlock(models, SCContent8.BRIDGE_PORTAL_SHIELD.get(), BridgeCtmModelSC.Role.PODIUM);
         wrapBridgeBlock(models, SCContent8.BRIDGE_FOCUSER.get(), BridgeCtmModelSC.Role.FOCUSER);
         wrapBridgeBlock(models, SCContent8.BRIDGE_VORTEX.get(), BridgeCtmModelSC.Role.VORTEX);
+
+        // 7 Transformers (LV-MV .. XV-SV): per-face dynamic Variant 1 Substation models
+        for (var entry : SCContent2.TRANSFORMERS.entrySet()) {
+            var block = entry.getValue().get();
+            String pairSlug = block.getLowTier().name().toLowerCase(java.util.Locale.ROOT)
+                    + block.getHighTier().name().toLowerCase(java.util.Locale.ROOT);
+            for (var state : block.getStateDefinition().getPossibleStates()) {
+                var loc = net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state);
+                var existing = models.get(loc);
+                if (existing != null) {
+                    models.put(loc, new TransformerModelSC(existing, pairSlug));
+                }
+            }
+        }
     }
 
     private static void wrapBridgeBlock(

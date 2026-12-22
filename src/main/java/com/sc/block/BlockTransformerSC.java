@@ -5,10 +5,12 @@ import com.sc.energy.EnergyNetSC;
 import com.sc.energy.Tier;
 import com.sc.item.ItemWrenchSC;
 import com.sc.tag.SCTags;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -22,6 +24,7 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -40,6 +43,12 @@ public class BlockTransformerSC extends Block
 
     public static final BooleanProperty STEP_UP =
             BooleanProperty.create("step_up");
+
+    private static @Nullable BiConsumer<ServerPlayer, BlockEntityTransformerSC> menuOpener;
+
+    public static void setMenuOpener(BiConsumer<ServerPlayer, BlockEntityTransformerSC> opener) {
+        menuOpener = opener;
+    }
 
     private final Tier lowTier;
     private final Supplier<BlockEntityType<BlockEntityTransformerSC>>
@@ -84,6 +93,20 @@ public class BlockTransformerSC extends Block
                 pos,
                 state
         );
+    }
+
+    @Override
+    public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(
+            Level level, BlockState state, BlockEntityType<T> blockEntityType
+    ) {
+        if (level.isClientSide || blockEntityType != beTypeSupplier.get()) {
+            return null;
+        }
+        return (lvl, p, st, be) -> {
+            if (be instanceof BlockEntityTransformerSC tr) {
+                BlockEntityTransformerSC.serverTick(lvl, p, st, tr);
+            }
+        };
     }
 
     @Override
@@ -195,20 +218,12 @@ public class BlockTransformerSC extends Block
             Player player,
             BlockHitResult hitResult
     ) {
-        if (player.isShiftKeyDown()) {
-            if (!level.isClientSide) {
-                applyTransformerState(
-                        level,
-                        pos,
-                        state.cycle(STEP_UP),
-                        player
-                );
-            }
-
-            return InteractionResult.sidedSuccess(level.isClientSide);
+        if (!level.isClientSide && player instanceof ServerPlayer sp
+                && level.getBlockEntity(pos) instanceof BlockEntityTransformerSC be
+                && menuOpener != null) {
+            menuOpener.accept(sp, be);
         }
-
-        return InteractionResult.PASS;
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     private static void applyTransformerState(

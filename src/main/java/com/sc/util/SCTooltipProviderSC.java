@@ -287,8 +287,11 @@ public final class SCTooltipProviderSC {
             TooltipSC.add(out, TooltipSC.tr("sc.transformer.tooltip.faces", high.name(), high.getVoltage(), low.name(), low.getVoltage()));
             pickaxeOnly(out);
             TooltipSC.more(out, shift, ctrl,
-                    TooltipSC.tr("sc.transformer.tooltip.stepup"),
-                    TooltipSC.tr("sc.transformer.tooltip.use"));
+                    "Преобразование " + high.name() + " (" + high.getVoltage() + " EU) <-> "
+                            + low.name() + " (" + low.getVoltage() + " EU). Настройка каждой из 6 граней, "
+                            + "ограничитель ампеража (1A-Макс) и автомат защиты от перенапряжения.",
+                    "ПКМ по блоку открывает пульт управления с 3D-настройкой граней, осциллографом и автоматом защиты. "
+                            + "Ключ поворачивает переднюю грань; редстоун (режим 4) переключает понижение/повышение.");
             return;
         }
 
