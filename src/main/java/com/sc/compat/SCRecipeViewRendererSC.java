@@ -23,7 +23,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
  * Renders the riveted steel chassis, inset title header with Tier badge, dark recessed holo viewport,
  * holo slot pockets, riveted fluid tanks, the machine's/generator's live 2.5D scene, animated cyan
  * progress bar, right-side GuiEnergyGaugeSC power pillar with ON switch, and Russian telemetry.
- * Strictly zero GL11, zero U+00D7, zero guillemets.
+ * Strictly shader-safe (pure GuiGraphics/RenderType), zero U+00D7, zero guillemets.
  */
 public final class SCRecipeViewRendererSC {
 
