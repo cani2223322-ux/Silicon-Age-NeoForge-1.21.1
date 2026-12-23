@@ -1,6 +1,30 @@
 # Журнал изменений / Changelog — Silicon Age (NeoForge 1.21.1)
 
-## Не выпущено — 0.3.0-alpha (NeoForge 1.21.1)
+## 0.1.0-beta (SiliconAgeBeta-0.1.0) — 2026-12-23
+
+### Русский
+Первый публичный бета-пре-релиз полного переноса **Silicon Age: From Wafer to ExoTech** на **Minecraft 1.21.1 (NeoForge 21.1.268, Java 21)**:
+
+- **Полный перенос ядра и контента (Фазы 0–13):** 8 уровней напряжения `LV`–`SV`, 16 руд (`Y = -64..320`), 25 жидкостей и газов, дерево Гевея, 35 станков, 23 генератора, 6 многоблочных заводов (`5x3x5` и `7x3x7`–`7x5x7`), Токамак / Токамак `XV` / Сингулярный реактор `SV`, радиация с воксельным экранированием, Репликатор `XV`, карьеры `LV`–`XV`, Наземный `5x5` и Пространственный `7x7` мосты, измерение «Подложка (Si-14)» с 28 сущностями, боссом Надзирателем пробоя, торговлей и контрактами, справочник (`[G]`), 44 достижения и интеграции `JEI / EMI / Jade / AE2 / Ad Astra / Curios`.
+- **Гибридный стандарт GUI 2.5D + живое 3D без `GL11`:** переработаны все экраны станков, генераторов, ферм, карьеров, заводов, реакторов, Энергобанка, трансформаторов (интерактивный 3D-выбор граней, ампераж `1A/2A/4A/Макс`, авто-режим) и мостов; все машины ставятся выключенными с защитой двойного клика от перенапряжения и единым стандартом баков и энергостолбов.
+- **Соосные кабели и трубы:** единый 3-канальный узел коммуникаций (`EU + Жидкость + Предметы`) со встроенными 16-слотовыми фильтрами (Белый/Чёрный список, NBT), ускорителями и полной телеметрией в `Jade`.
+- **Посольство-городок и защита Силового поля:** переработанный индустриальный городок Посольства с Сингулярным реактором, подстанциями, заводами с доступом по уровню доверия и вокзалом Звёздного моста; в Генератор силового поля добавлена полная защита от взрывов и **антимагия** с отражением заклинаний обратно в кастера и выталкиванием посторонних игроков.
+- **Модульная энергоброня, инструменты и 4 энергощита (`Nano / Quantum / Exo / Singular`):** энергетические ядра на дейтерии, обязательное охлаждение жидким гелием и контроль перегрева, расширенные слоты чипов (включая «Чип: Магнит и автопитание» до 20/20 за EU, «Форсаж двигателя», «Гравитационный полёт»), 4 модульных энергощита во второй руке с 3D-моделями и 13 чипами щита (включая T3+ купол **«Энергетическое поле»** против враждебных мобов/снарядов с Приватной зоной и белым списком доверенных), 3D-манекен на станциях обслуживания, консоль `[K]` с персональными биндами и тултипами, а также **адаптивный интерактивный HUD** (перетаскивание и масштаб мышкой прямо в `[K]`, 2 вида отображения — Полный 3D и Компакт).
+- **Полный аудит стабильности и TPS:** устранены 44 выявленных бага `P0/P1/P2` (устойчивость заводов и мостов к выгрузке чанков, `TicketController` для чанклоадеров, кэширование и оптимизация TPS, защита прав и телепортов, рестарт-сохранность); `141 / 141` автоматических GameTests.
+
+### English
+First public beta pre-release of **Silicon Age: From Wafer to ExoTech** for **Minecraft 1.21.1 (NeoForge 21.1.268, Java 21)**:
+
+- **Complete Port (Phases 0–13):** 8 EU voltage tiers (`LV`–`SV`), 16 ores (`Y = -64..320`), 25 fluids & gases, Hevea rubber trees, 35 processing machines, 23 generators, 6 industrial multiblock plants (`5x3x5` & `7x3x7`–`7x5x7`), Tokamak / Tokamak `XV` / Singular Reactor `SV`, voxel-shielded radiation, Replicator `XV`, `LV`–`XV` quarries, Ground `5x5` & Space `7x7` Bridges, the **Substrate (Si-14)** dimension with 28 entities, Breakdown Warden boss, trading & contracts, Engineer's Handbook (`[G]`), 44 advancements, and optional `JEI / EMI / Jade / AE2 / Ad Astra / Curios` integrations.
+- **Shader-Safe Hybrid 2.5D + Live 3D GUIs (`0` raw `GL11`):** reworked every machine, generator, farm, quarry, plant, reactor, Energy Bank, Transformer (interactive 3D face selector & amperage control), and Bridge screen; all machines deploy powered-off with double-click overvoltage protection.
+- **Coaxial Conduits:** 3-channel conduit bundles (`EU + Fluid + Item`) with built-in 16-slot whitelist/blacklist NBT filters, speed upgrades, and full `Jade` telemetry.
+- **Industrial Embassy & Force Field Anti-Magic:** upgraded Embassy campus with Singular Reactor, substations, trust-gated factories, and Star Bridge station; Force Field Generator upgraded with full explosion protection, unauthorized player repulsion, and **Anti-Magic** spell reflection.
+- **Modular Energy Armor, Tools & 4 Energy Shields (`Nano / Quantum / Exo / Singular`):** deuterium micro-reactor cores, mandatory liquid helium cooling & thermal heat, expanded chip slots (`38+` armor chips & `45` tool/blade/shield chips including the T3+ **Energy Field** dome shield chip with Private Zone & trusted list), 3D mannequin service stations, `[K]` console with custom keybinds & rich tooltips, and an **adaptive interactive HUD** (direct mouse drag & corner/wheel resize inside `[K]`, Full 3D & Compact modes).
+- **Full Stability & TPS Audit:** 44 verified `P0/P1/P2` bug fixes covering chunk unload safety, `TicketController` chunkloading, TPS optimizations, protection & restart persistence; `141 / 141` automated GameTests passing.
+
+---
+
+## История переноса — Фазы 0–13 (архив разработки)
 
 ### Русский
 - Начат перенос основного мода Silicon Age с Forge 1.7.10 (`0.2.8`) на NeoForge `21.1.268` (Minecraft `1.21.1`, Java `21`).
