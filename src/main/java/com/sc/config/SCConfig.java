@@ -11,9 +11,14 @@ public final class SCConfig {
     public static final ModConfigSpec.BooleanValue OVERHEAT_BREAKS_BLOCKS;
     public static final ModConfigSpec.DoubleValue CONVERTER_FE_PER_EU;
     public static final ModConfigSpec.IntValue CONVERTER_LOSS_PERCENT;
+    public static final ModConfigSpec.BooleanValue SERVER_UPDATE_CHECK;
 
     public static final ModConfigSpec.DoubleValue SOUND_VOLUME;
     public static final ModConfigSpec.BooleanValue MACHINE_SOUNDS;
+    public static final ModConfigSpec.BooleanValue SITE_MESSAGE;
+    public static final ModConfigSpec.BooleanValue UPDATE_CHECK;
+    public static final ModConfigSpec.ConfigValue<String> UPDATE_CHANNEL;
+    public static final ModConfigSpec.ConfigValue<String> UPDATE_URL;
 
     static {
         ModConfigSpec.Builder common = new ModConfigSpec.Builder();
@@ -44,6 +49,13 @@ public final class SCConfig {
                 .defineInRange("converterLossPercent", 4, 0, 50);
 
         common.pop();
+        common.push("updates");
+
+        SERVER_UPDATE_CHECK = common
+                .comment("Check for newer Silicon Age releases on Dedicated Server startup (notifies operators on login).")
+                .define("serverCheck", true);
+
+        common.pop();
         COMMON_SPEC = common.build();
 
         ModConfigSpec.Builder client = new ModConfigSpec.Builder();
@@ -57,6 +69,28 @@ public final class SCConfig {
         MACHINE_SOUNDS = client
                 .comment("Enable machine operating sounds.")
                 .define("machineSounds", true);
+
+        client.pop();
+        client.push("site");
+
+        SITE_MESSAGE = client
+                .comment("Show a chat message with links to silicon-age.site when joining a world or server.")
+                .define("message", true);
+
+        client.pop();
+        client.push("updates");
+
+        UPDATE_CHECK = client
+                .comment("Check once per session if a newer Silicon Age release is available and print a download link in chat.")
+                .define("check", true);
+
+        UPDATE_CHANNEL = client
+                .comment("Release channel to notify about: 'beta' (includes pre-releases) or 'stable' (full releases only).")
+                .define("channel", "beta");
+
+        UPDATE_URL = client
+                .comment("URL used to check for Silicon Age 1.21.1 updates (supports GitHub Releases API and version.json).")
+                .define("url", com.sc.util.UpdateCheckSC.DEFAULT_URL);
 
         client.pop();
         CLIENT_SPEC = client.build();
@@ -91,5 +125,25 @@ public final class SCConfig {
 
     public static boolean machineSounds() {
         return CLIENT_SPEC.isLoaded() ? MACHINE_SOUNDS.get() : true;
+    }
+
+    public static boolean siteMessage() {
+        return CLIENT_SPEC.isLoaded() ? SITE_MESSAGE.get() : true;
+    }
+
+    public static boolean updateCheck() {
+        return CLIENT_SPEC.isLoaded() ? UPDATE_CHECK.get() : true;
+    }
+
+    public static String updateChannel() {
+        return CLIENT_SPEC.isLoaded() ? UPDATE_CHANNEL.get() : "beta";
+    }
+
+    public static String updateUrl() {
+        return CLIENT_SPEC.isLoaded() ? UPDATE_URL.get() : com.sc.util.UpdateCheckSC.DEFAULT_URL;
+    }
+
+    public static boolean serverUpdateCheck() {
+        return COMMON_SPEC.isLoaded() ? SERVER_UPDATE_CHECK.get() : true;
     }
 }

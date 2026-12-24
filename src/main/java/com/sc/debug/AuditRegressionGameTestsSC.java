@@ -328,4 +328,47 @@ public final class AuditRegressionGameTestsSC {
                 "Removing trusted player must succeed");
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void auditUpdateCheckerParsesGithubAndSiteFormats(GameTestHelper h) {
+        // 1. GitHub Releases API array: ignores drafts, picks newest matching channel
+        String ghJson = """
+                [
+                  {"tag_name":"v0.2.0-beta","draft":true,"prerelease":true,"html_url":"https://example.com/draft"},
+                  {"tag_name":"v0.1.0-beta","draft":false,"prerelease":true,"html_url":"https://github.com/cani2223322-ux/Silicon-Age-NeoForge-1.21.1/releases/tag/v0.1.0-beta"},
+                  {"tag_name":"v0.1.2-beta","draft":false,"prerelease":true,"html_url":"https://github.com/cani2223322-ux/Silicon-Age-NeoForge-1.21.1/releases/tag/v0.1.2-beta"}
+                ]
+                """;
+        var betaInfo = com.sc.util.UpdateCheckSC.parse(ghJson, "beta");
+        h.assertTrue(betaInfo != null && "0.1.2-beta".equals(betaInfo.version),
+                "GitHub parser must pick newest non-draft prerelease for beta channel");
+        h.assertTrue(betaInfo.url.endsWith("/v0.1.2-beta"), "Download URL must point to v0.1.2-beta release");
+        h.assertTrue(com.sc.util.UpdateCheckSC.parse(ghJson, "stable") == null,
+                "Stable channel must ignore beta prereleases");
+
+        // 2. Site version.json format with RU/EN notes and changelog page
+        String siteJson = """
+                {"version":"0.1.5-beta","channel":"beta","url":"https://silicon-age.site/dl","page":"https://silicon-age.site/whatsnew.html","changes":{"ru":["Новое 1"],"en":["New 1"]}}
+                """;
+        var siteInfo = com.sc.util.UpdateCheckSC.parse(siteJson, "beta");
+        h.assertTrue(siteInfo != null && "0.1.5-beta".equals(siteInfo.version)
+                        && siteInfo.ru.length == 1 && "https://silicon-age.site/whatsnew.html".equals(siteInfo.page),
+                "Site version.json parser must read version, page, and changes");
+
+        // 3. Version comparison & invalid JSON resilience
+        h.assertTrue(com.sc.util.UpdateCheckSC.compare("0.1.10-beta", "0.1.9") > 0, "0.1.10 > 0.1.9");
+        h.assertTrue(com.sc.util.UpdateCheckSC.compare("0.1.0-beta", "0.1.0") == 0, "0.1.0-beta == 0.1.0");
+        h.assertTrue(com.sc.util.UpdateCheckSC.compare("0.1.1-beta", "0.1.0") > 0, "0.1.1 > 0.1.0");
+        h.assertTrue(com.sc.util.UpdateCheckSC.parse("not json", "beta") == null, "Malformed JSON must return null");
+
+        // 4. Chat message builds clickable download component
+        var msg = com.sc.util.UpdateCheckSC.message(betaInfo, "0.1.0");
+        h.assertTrue(msg.getString().contains("[Silicon Age]"), "Chat message must carry [Silicon Age] prefix");
+        h.assertTrue(msg.getSiblings().stream().anyMatch(c ->
+                        c.getStyle().getClickEvent() != null
+                                && c.getStyle().getClickEvent().getAction() == net.minecraft.network.chat.ClickEvent.Action.OPEN_URL
+                                && c.getStyle().getClickEvent().getValue().equals(betaInfo.url)),
+                "Chat message must contain clickable OPEN_URL link to the update");
+        h.succeed();
+    }
 }
