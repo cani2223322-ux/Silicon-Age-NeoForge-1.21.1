@@ -205,16 +205,33 @@ public final class BridgeCoreSC {
         tag.putString(CD_DIM, e.level().dimension().location().toString());
     }
 
+    public static void notifyBridgeActionbar(Entity entity, String msg, ChatFormatting color) {
+        if (!(entity instanceof ServerPlayer sp)) return;
+        long now = sp.level().getGameTime();
+        var tag = sp.getPersistentData();
+        if (tag.getLong("scBridgeMsgCd") > now) return;
+        tag.putLong("scBridgeMsgCd", now + 20L);
+        sp.displayClientMessage(Component.literal(msg).withStyle(color), true);
+    }
+
     public static @Nullable Entity teleport(Entity entity, ServerLevel targetLevel, Vec3 targetPos, float yaw) {
         if (entity == null || targetLevel == null || targetPos == null || entity.level().isClientSide
                 || entity.isRemoved() || isOnTeleportCooldown(entity)
                 || !mayCrossDimension.test(entity, targetLevel.dimension())) return null;
         BlockPos destBlock = BlockPos.containing(targetPos);
-        if (!targetLevel.getWorldBorder().isWithinBounds(destBlock) || targetLevel.isOutsideBuildHeight(destBlock)
-                || !clear(targetLevel.getBlockState(destBlock)) || !clear(targetLevel.getBlockState(destBlock.above())))
+        if (!targetLevel.getWorldBorder().isWithinBounds(destBlock) || targetLevel.isOutsideBuildHeight(destBlock)) {
+            notifyBridgeActionbar(entity, "Точка выхода портала вне границ мира!", ChatFormatting.RED);
             return null;
+        }
+        // Ensure destination chunk is loaded before inspecting exit blocks or force fields
+        targetLevel.getChunk(destBlock.getX() >> 4, destBlock.getZ() >> 4);
+        if (!clear(targetLevel.getBlockState(destBlock)) || !clear(targetLevel.getBlockState(destBlock.above()))) {
+            notifyBridgeActionbar(entity, "Выход портала перекрыт блоками!", ChatFormatting.RED);
+            return null;
+        }
         if (com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
-                .isTeleportBlocked(targetLevel, entity, targetPos.x, targetPos.y, targetPos.z, false)) {
+                .isBridgeTeleportBlocked(targetLevel, entity, targetPos.x, targetPos.y, targetPos.z)) {
+            notifyBridgeActionbar(entity, "Вход заблокирован приватным силовым полем!", ChatFormatting.RED);
             return null;
         }
         entity.fallDistance = 0;

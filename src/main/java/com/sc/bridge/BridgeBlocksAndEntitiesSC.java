@@ -153,7 +153,12 @@ public final class BridgeBlocksAndEntitiesSC {
         public @Nullable BridgeControllerBlockEntity resolveOwner(ServerLevel anyLevel) {
             if (controllerDim == null || controllerPos == null || anyLevel.getServer() == null) return null;
             ServerLevel ctrlLevel = anyLevel.getServer().getLevel(controllerDim);
-            if (ctrlLevel == null || !ctrlLevel.hasChunkAt(controllerPos)) return null;
+            if (ctrlLevel == null || !ctrlLevel.getWorldBorder().isWithinBounds(controllerPos)
+                    || ctrlLevel.isOutsideBuildHeight(controllerPos)) return null;
+            if (!ctrlLevel.hasChunkAt(controllerPos)) {
+                // Ensure End A controller chunk is loaded when resolving return portal from another dimension
+                ctrlLevel.getChunk(controllerPos.getX() >> 4, controllerPos.getZ() >> 4);
+            }
             if (ctrlLevel.getBlockEntity(controllerPos) instanceof BridgeControllerBlockEntity ctl
                     && !ctl.isRemoved() && ctl.isVortexOpen() && ctl.getOpenId() == openId) {
                 return ctl;
@@ -241,13 +246,17 @@ public final class BridgeBlocksAndEntitiesSC {
         }
 
         @Override protected void entityInside(BlockState s, Level l, BlockPos p, Entity e) {
-            if (!(l instanceof ServerLevel sl) || e.getPersistentData().getLong("scBridgeCd") > sl.getGameTime()) return;
+            if (!(l instanceof ServerLevel sl) || BridgeCoreSC.isOnTeleportCooldown(e)) return;
             if (sl.getBlockEntity(p) instanceof BridgeVortexBlockEntity vbe && vbe.getControllerPos() != null) {
                 var c = vbe.resolveOwner(sl);
                 if (c != null) {
                     c.onEntityEnterVortex(sl, e, vbe.getEnd());
                     return;
                 }
+                // Stale End B / End A vortex cell whose controller already closed
+                sl.setBlockAndUpdate(p, Blocks.AIR.defaultBlockState());
+                BridgeCoreSC.notifyBridgeActionbar(e, "Портал уже закрылся!", net.minecraft.ChatFormatting.YELLOW);
+                return;
             }
             var c = fallbackNearbyOwner(sl, p);
             if (c != null) c.onEntityEnterVortex(sl, e, 0);
@@ -906,7 +915,12 @@ public final class BridgeBlocksAndEntitiesSC {
             releaseForcedChunks(ctrlLevel);
             forcedACx = worldPosition.getX() >> 4;
             forcedACz = worldPosition.getZ() >> 4;
-            BRIDGE_TICKETS.forceChunk(ctrlLevel, worldPosition, forcedACx, forcedACz, true, true);
+            // Force a 3x3 chunk region around End A so the entire 7x7 ring & BridgeCoreSC.scan(r=10) stay loaded
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BRIDGE_TICKETS.forceChunk(ctrlLevel, worldPosition, forcedACx + dx, forcedACz + dz, true, true);
+                }
+            }
             forcedA = true;
 
             forcedBDim = destLevel.dimension();
@@ -914,21 +928,35 @@ public final class BridgeBlocksAndEntitiesSC {
             forcedBCz = destPos.getZ() >> 4;
             forcedBOwnerPos = destPos.immutable();
             destLevel.getChunk(forcedBCx, forcedBCz);
-            if (destLevel != ctrlLevel || forcedBCx != forcedACx || forcedBCz != forcedACz) {
-                BRIDGE_TICKETS.forceChunk(destLevel, forcedBOwnerPos, forcedBCx, forcedBCz, true, true);
+            if (destLevel != ctrlLevel || Math.abs(forcedBCx - forcedACx) > 1 || Math.abs(forcedBCz - forcedACz) > 1) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        BRIDGE_TICKETS.forceChunk(destLevel, forcedBOwnerPos, forcedBCx + dx, forcedBCz + dz, true, true);
+                    }
+                }
                 forcedB = true;
             }
         }
 
         private void releaseForcedChunks(ServerLevel ctrlLevel) {
             if (forcedA) {
-                BRIDGE_TICKETS.forceChunk(ctrlLevel, worldPosition, forcedACx, forcedACz, false, true);
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        BRIDGE_TICKETS.forceChunk(ctrlLevel, worldPosition, forcedACx + dx, forcedACz + dz, false, true);
+                    }
+                }
                 forcedA = false;
             }
             if (forcedB && forcedBDim != null && ctrlLevel.getServer() != null) {
                 ServerLevel dl = ctrlLevel.getServer().getLevel(forcedBDim);
                 BlockPos owner = forcedBOwnerPos != null ? forcedBOwnerPos : worldPosition;
-                if (dl != null) BRIDGE_TICKETS.forceChunk(dl, owner, forcedBCx, forcedBCz, false, true);
+                if (dl != null) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            BRIDGE_TICKETS.forceChunk(dl, owner, forcedBCx + dx, forcedBCz + dz, false, true);
+                        }
+                    }
+                }
                 forcedB = false;
                 forcedBDim = null;
                 forcedBOwnerPos = null;
@@ -1132,9 +1160,15 @@ public final class BridgeBlocksAndEntitiesSC {
 
         /** Two-way teleport: end 0 (ring End A) -> End B; end 1 (destination End B) -> back to ring End A! */
         public @Nullable Entity onEntityEnterVortex(ServerLevel fromLevel, Entity e, int end) {
-            if (!vortexOpen || lastScan == null || e.getPersistentData().getLong("scBridgeCd") > fromLevel.getGameTime()
-                    || (lastScan.hasShield() && e instanceof Enemy)
-                    || (!(e instanceof Player) && !lastScan.hasMass())) return null;
+            if (!vortexOpen || BridgeCoreSC.isOnTeleportCooldown(e)) return null;
+            if (lastScan == null && this.level instanceof ServerLevel ctrlSl) {
+                rescan(ctrlSl);
+            }
+            boolean hasShield = lastScan != null ? lastScan.hasShield() : clientHasShield;
+            boolean hasMass = lastScan != null ? lastScan.hasMass() : clientHasMass;
+            int kind = lastScan != null ? lastScan.kind() : clientKind;
+            Direction.Axis ringAx = lastScan != null ? lastScan.ringAxis() : clientAxis;
+            if ((hasShield && e instanceof Enemy) || (!(e instanceof Player) && !hasMass)) return null;
 
             ServerLevel destLevel;
             BlockPos destPos;
@@ -1143,7 +1177,7 @@ public final class BridgeBlocksAndEntitiesSC {
             if (end == 0) {
                 // End A (ring) -> End B (destination)
                 GlobalPos t = openedTarget != null ? openedTarget : getEffectiveTarget();
-                if (t == null || (lastScan.kind() == GROUND && !t.dimension().equals(fromLevel.dimension()))) return null;
+                if (t == null || (kind == GROUND && !t.dimension().equals(fromLevel.dimension()))) return null;
                 destLevel = fromLevel.getServer().getLevel(t.dimension());
                 if (destLevel == null) return null;
                 BlockPos baseB = endBPos != null ? endBPos : t.pos();
@@ -1155,9 +1189,9 @@ public final class BridgeBlocksAndEntitiesSC {
                 if (!(this.level instanceof ServerLevel ctrlLevel)) return null;
                 destLevel = ctrlLevel;
                 BlockPos ringFloor = worldPosition.above(2);
-                Direction outDir = (lastScan.ringAxis() == Direction.Axis.X) ? Direction.SOUTH : Direction.EAST;
+                Direction outDir = (ringAx == Direction.Axis.X) ? Direction.SOUTH : Direction.EAST;
                 destPos = pickClearExit(destLevel, ringFloor, outDir);
-                exitYaw = (lastScan.ringAxis() == Direction.Axis.X) ? 0.0F : -90.0F;
+                exitYaw = (ringAx == Direction.Axis.X) ? 0.0F : -90.0F;
             }
 
             Entity moved = BridgeCoreSC.teleport(e, destLevel, Vec3.atBottomCenterOf(destPos), exitYaw);
@@ -1169,10 +1203,19 @@ public final class BridgeBlocksAndEntitiesSC {
         }
 
         private static BlockPos pickClearExit(ServerLevel lvl, BlockPos center, Direction outDir) {
-            BlockPos front = center.relative(outDir);
-            if (isExitCellFree(lvl, front)) return front;
-            BlockPos back = center.relative(outDir.getOpposite());
-            if (isExitCellFree(lvl, back)) return back;
+            BlockPos[] candidates = {
+                    center.relative(outDir),
+                    center.relative(outDir.getOpposite()),
+                    center.relative(outDir).above(),
+                    center.relative(outDir.getOpposite()).above(),
+                    center,
+                    center.above()
+            };
+            for (BlockPos c : candidates) {
+                if (!lvl.getWorldBorder().isWithinBounds(c) || lvl.isOutsideBuildHeight(c)) continue;
+                lvl.getChunk(c.getX() >> 4, c.getZ() >> 4);
+                if (isExitCellFree(lvl, c)) return c;
+            }
             return center;
         }
 

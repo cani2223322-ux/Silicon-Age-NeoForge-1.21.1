@@ -502,4 +502,49 @@ public final class AuditRegressionGameTestsSC {
                 "Threat Scanner must NOT highlight players");
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void auditBridgeReturnWorksInsideOwnerMagicAllFieldAndBlocksStrangerPrivate(GameTestHelper h) {
+        BlockPos fgPos = new BlockPos(2, 2, 2);
+        h.setBlock(fgPos, SCContent5.FIELD_GENERATOR.get());
+        var fg = h.getBlockEntity(fgPos);
+        h.assertTrue(fg instanceof BlockFieldGeneratorSC.FieldGeneratorBlockEntity, "Missing FieldGenerator");
+        var gen = (BlockFieldGeneratorSC.FieldGeneratorBlockEntity) fg;
+
+        var owner = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        var stranger = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        stranger.setUUID(UUID.randomUUID());
+        gen.setEnergyStoredDirect(gen.getMaxEnergyStored());
+        gen.setPowerOn(true);
+        gen.setRange(8);
+        gen.setMagicShieldMode(BlockFieldGeneratorSC.FieldGeneratorBlockEntity.MAGIC_ALL);
+        gen.setPushStrangers(true);
+        CompoundTag fgTag = gen.saveWithoutMetadata(h.getLevel().registryAccess());
+        fgTag.putUUID("OwnerId", owner.getUUID());
+        fgTag.putString("OwnerName", owner.getGameProfile().getName());
+        gen.loadWithComponents(fgTag, h.getLevel().registryAccess());
+        gen.serverTick();
+
+        BlockPos inside = h.absolutePos(fgPos.offset(2, 0, 0));
+        double tx = inside.getX() + 0.5, ty = inside.getY(), tz = inside.getZ() + 0.5;
+
+        // 1. Magic teleport is still blocked by MAGIC_ALL even for owner
+        h.assertTrue(BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isTeleportBlocked(h.getLevel(), owner, tx, ty, tz),
+                "MAGIC_ALL must still block magic teleports");
+
+        // 2. Technological Space Bridge / Return Capsule MUST allow owner back home despite MAGIC_ALL + pushStrangers
+        h.assertFalse(BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isBridgeTeleportBlocked(h.getLevel(), owner, tx, ty, tz),
+                "Space Bridge must NOT lock owner out of their own MAGIC_ALL field");
+        var movedOwner = com.sc.bridge.BridgeCoreSC.teleport(owner, h.getLevel(), new net.minecraft.world.phys.Vec3(tx, ty, tz), 0F);
+        h.assertTrue(movedOwner != null, "Owner must be able to return through BridgeCoreSC.teleport into MAGIC_ALL field");
+
+        // 3. Untrusted survival stranger is still blocked from entering private pushStrangers field via Bridge
+        h.assertTrue(BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isBridgeTeleportBlocked(h.getLevel(), stranger, tx, ty, tz),
+                "Private pushStrangers field must still block untrusted survival stranger via Space Bridge");
+        var movedStranger = com.sc.bridge.BridgeCoreSC.teleport(stranger, h.getLevel(), new net.minecraft.world.phys.Vec3(tx, ty, tz), 0F);
+        h.assertTrue(movedStranger == null, "Untrusted survival stranger must not teleport into private field");
+        gen.setPowerOn(false);
+        gen.serverTick();
+        h.succeed();
+    }
 }

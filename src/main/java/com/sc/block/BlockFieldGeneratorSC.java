@@ -779,6 +779,30 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             return false;
         }
 
+        /**
+         * Technology-only gate for Space/Ground Bridges and Return Capsules.
+         * Anti-magic (MAGIC_ALL / MAGIC_STRANGERS) and noEnder never lock owners/trusted players
+         * out of their own base — only private stranger exclusion (pushStrangers) blocks untrusted
+         * survival/adventure players, while hostile mobs remain blocked by mobRepel/noEnder.
+         */
+        public static boolean isBridgeTeleportBlocked(ServerLevel sl, Entity e, double tx, double ty, double tz) {
+            for (BlockPos pos : ACTIVE.getOrDefault(sl.dimension(), Set.of())) {
+                var g = at(sl, pos);
+                if (g == null || !g.containsPoint(tx, ty, tz)) continue;
+                if (e instanceof Player pl) {
+                    if (g.pushStrangers && !pl.isCreative() && !pl.isSpectator()
+                            && !g.isOwnerOrTrusted(pl)) {
+                        return true;
+                    }
+                } else {
+                    if (g.noEnder || (g.mobRepel && isFieldBlockedMob(e))) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         public static boolean isBlockChangeBlocked(ServerLevel sl, BlockPos p, @Nullable Entity actor) {
             double x = p.getX() + 0.5, y = p.getY() + 0.5, z = p.getZ() + 0.5;
             for (BlockPos pos : ACTIVE.getOrDefault(sl.dimension(), Set.of())) {
