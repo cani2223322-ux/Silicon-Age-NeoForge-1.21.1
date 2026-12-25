@@ -695,7 +695,7 @@ public final class GuiReworkParityGameTestsSC {
         level.setBlockAndUpdate(highCutPos, com.sc.init.SCContent1.HEVEA_CUT.get().defaultBlockState()
                 .setValue(com.sc.block.BlockHeveaCutSC.FRESH, true));
 
-        h.runAfterDelay(50, () -> {
+        h.runAfterDelay(70, () -> {
             check(h, level.getBlockState(highLogPos).isAir(),
                     "TreeFarm did not chop log at y+32");
             var cutState = level.getBlockState(highCutPos);

@@ -391,4 +391,23 @@ public final class AuditRegressionGameTestsSC {
         h.assertTrue(be.getEnergyStored() == 0L, "EMP POINT must drain machine EU buffer");
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void auditMagnetAndAutoFeedAreSeparateChips(GameTestHelper h) {
+        h.assertTrue(com.sc.equipment.ArmorChipKind.UTILITY.slotBind() == com.sc.equipment.ArmorChipKind.SlotBind.CHESTPLATE,
+                "Magnet (UTILITY) must bind to CHESTPLATE");
+        h.assertTrue(com.sc.equipment.ArmorChipKind.AUTO_FEED.slotBind() == com.sc.equipment.ArmorChipKind.SlotBind.HELMET,
+                "Auto-Feed must bind to HELMET");
+        ItemStack helm = new ItemStack(SCContent7.armor(com.sc.equipment.ArmorSuit.NANO, net.minecraft.world.item.ArmorItem.Type.HELMET).get());
+        ItemStack chest = new ItemStack(SCContent7.armor(com.sc.equipment.ArmorSuit.QUANTUM, net.minecraft.world.item.ArmorItem.Type.CHESTPLATE).get());
+        h.assertTrue(com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.installChip(helm, com.sc.equipment.ArmorChipKind.AUTO_FEED),
+                "Nano helmet must accept AUTO_FEED chip");
+        h.assertTrue(!com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.installChip(helm, com.sc.equipment.ArmorChipKind.UTILITY),
+                "Helmet must reject CHESTPLATE-only Magnet chip");
+        h.assertTrue(com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.installChip(chest, com.sc.equipment.ArmorChipKind.UTILITY),
+                "Quantum chestplate must accept Magnet (UTILITY) chip");
+        h.assertTrue(!com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.installChip(chest, com.sc.equipment.ArmorChipKind.AUTO_FEED),
+                "Chestplate must reject HELMET-only AUTO_FEED chip");
+        h.succeed();
+    }
 }

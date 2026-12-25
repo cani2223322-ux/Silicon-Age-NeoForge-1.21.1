@@ -26,7 +26,7 @@ public enum ArmorChipKind {
     SENSOR(SlotBind.HELMET, 1, "krypton", null, 30, 1, true,
             "Ночное зрение", "Night Vision Sensor Chip", "Ночное зрение без бликов (Kr)"),
     UTILITY(SlotBind.CHESTPLATE, 2, null, null, 20, 1, true,
-            "Магнит и автопитание", "Magnet & Auto-Feed Chip", "Притягивание лута (8 бл.) и автокормление за EU"),
+            "Магнит", "Magnet Chip", "Притягивание предметов и опыта в радиусе 8 бл."),
 
     // --- Helmet chips ---
     SEARCHLIGHT(SlotBind.HELMET, 2, "krypton", null, 20, 1, true,
@@ -102,7 +102,10 @@ public enum ArmorChipKind {
             "Подсвечивает всех живых существ и игроков сквозь стены в радиусе 32 бл. (Kr)"),
     GRAV_WELL(SlotBind.CHESTPLATE, 4, "singular_matter", null, 20000, 15, true,
             "Грави-сингулярность", "Gravity Well Chip",
-            "По бинду: стягивает врагов в точку перед игроком и наносит гравитационный взрыв (СМ)");
+            "По бинду: стягивает врагов в точку перед игроком и наносит гравитационный взрыв (СМ)"),
+    AUTO_FEED(SlotBind.HELMET, 1, null, null, 750, 1, true,
+            "Автопитание", "Auto-Feed Chip",
+            "Полностью восполняет голод (20/20) и насыщение за EU без еды в инвентаре");
 
     public enum SlotBind {
         ANY("Любая деталь"),

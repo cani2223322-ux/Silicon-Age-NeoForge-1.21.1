@@ -891,6 +891,23 @@ public final class ArmorLogicHandlerSC {
                 }
             }
         }
+        // Auto-Feed: restores full hunger (20/20) and saturation directly via EU (no food items needed)
+        if (everySec && a.canUseChip(head, ArmorChipKind.AUTO_FEED)) {
+            var food = p.getFoodData();
+            int missingFood = 20 - food.getFoodLevel();
+            if (missingFood > 0 || food.getSaturationLevel() < 5.0F) {
+                int restore = missingFood > 0 ? Math.min(4, missingFood) : 0;
+                long feedCost = missingFood > 0 ? 750L * restore : 500L;
+                if (a.getEnergy(head) >= feedCost) {
+                    a.discharge(head, feedCost, a.getSuit().chargeTier(), false);
+                    if (restore > 0) {
+                        food.setFoodLevel(Math.min(20, food.getFoodLevel() + restore));
+                    }
+                    food.setSaturation(Math.max(food.getSaturationLevel(), Math.min(food.getFoodLevel(), 10.0F)));
+                    drainHelium(head, a, 1, tick);
+                }
+            }
+        }
     }
 
     private static boolean tickChestplate(Player p, ItemStack chest, ItemEnergyArmorSC a, long tick, boolean everySec) {
@@ -964,7 +981,7 @@ public final class ArmorLogicHandlerSC {
             }
         }
 
-        // Utility: Magnet (8 blocks) + Auto-Feed
+        // Magnet (UTILITY): pulls items & XP within 8 blocks
         if (a.canUseChip(chest, ArmorChipKind.UTILITY)) {
             if (tick % 4L == 0L) {
                 AABB box = p.getBoundingBox().inflate(8.0);
@@ -985,20 +1002,6 @@ public final class ArmorLogicHandlerSC {
                 }
                 if (pulled && everySec) {
                     a.discharge(chest, ArmorChipKind.UTILITY.euCost(), a.getSuit().chargeTier(), false);
-                }
-            }
-            var food = p.getFoodData();
-            int missingFood = 20 - food.getFoodLevel();
-            if (everySec && (missingFood > 0 || food.getSaturationLevel() < 5.0F)) {
-                int restore = missingFood > 0 ? Math.min(4, missingFood) : 0;
-                long feedCost = missingFood > 0 ? 750L * restore : 500L;
-                if (a.getEnergy(chest) >= feedCost) {
-                    a.discharge(chest, feedCost, a.getSuit().chargeTier(), false);
-                    if (restore > 0) {
-                        food.setFoodLevel(Math.min(20, food.getFoodLevel() + restore));
-                    }
-                    food.setSaturation(Math.max(food.getSaturationLevel(), Math.min(food.getFoodLevel(), 10.0F)));
-                    drainHelium(chest, a, 1, tick);
                 }
             }
         }

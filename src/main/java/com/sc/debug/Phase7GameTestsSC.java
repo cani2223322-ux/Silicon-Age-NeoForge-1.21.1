@@ -77,7 +77,7 @@ public final class Phase7GameTestsSC {
             }
         }
         h.assertTrue(armors == 16, "Expected 16 energy armor pieces");
-        h.assertTrue(ArmorChipKind.values().length == 38, "Expected 38 armor chips, got " + ArmorChipKind.values().length);
+        h.assertTrue(ArmorChipKind.values().length == 39, "Expected 39 armor chips, got " + ArmorChipKind.values().length);
         h.assertTrue(ArmorCoreKind.values().length == 4, "Expected 4 armor cores");
         h.assertTrue(ToolChipKind.values().length == 45, "Expected 45 tool/shield chips, got " + ToolChipKind.values().length);
         for (DrillType d : DrillType.values())
