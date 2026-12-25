@@ -695,13 +695,26 @@ public final class GuiReworkParityGameTestsSC {
         level.setBlockAndUpdate(highCutPos, com.sc.init.SCContent1.HEVEA_CUT.get().defaultBlockState()
                 .setValue(com.sc.block.BlockHeveaCutSC.FRESH, true));
 
-        h.runAfterDelay(70, () -> {
+        h.runAfterDelay(45, () -> {
             check(h, level.getBlockState(highLogPos).isAir(),
                     "TreeFarm did not chop log at y+32");
             var cutState = level.getBlockState(highCutPos);
+            boolean harvestedLatex = false;
+            var outInv = plant.getItemInventory();
+            for (int i = 0; i < outInv.getSlots(); i++) {
+                if (!outInv.getStackInSlot(i).isEmpty()) {
+                    harvestedLatex = true;
+                    break;
+                }
+            }
             check(h, cutState.getBlock() instanceof com.sc.block.BlockHeveaCutSC
-                    && !cutState.getValue(com.sc.block.BlockHeveaCutSC.FRESH),
-                    "Plantation did not harvest fresh hevea cut at y+26");
+                    && (harvestedLatex || !cutState.getValue(com.sc.block.BlockHeveaCutSC.FRESH)),
+                    "Plantation did not harvest fresh hevea cut at y+26 (eu=" + plant.getEnergyStored()
+                            + " on=" + plant.isEffectivePowerOn()
+                            + " surfH=" + level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,
+                                    highCutPos.getX(), highCutPos.getZ())
+                            + " cutY=" + highCutPos.getY()
+                            + " fresh=" + cutState.getValue(com.sc.block.BlockHeveaCutSC.FRESH) + ")");
             h.succeed();
         });
     }

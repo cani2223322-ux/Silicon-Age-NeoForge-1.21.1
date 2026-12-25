@@ -410,4 +410,35 @@ public final class AuditRegressionGameTestsSC {
                 "Chestplate must reject HELMET-only AUTO_FEED chip");
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void auditSubstrateCanonical1710TerrainAndZones(GameTestHelper h) {
+        int canyonY = com.sc.substrate.SubstrateDimensionSC.SubstrateChunkGenerator.surfaceHeight(0, 128);
+        int plateauY = com.sc.substrate.SubstrateDimensionSC.SubstrateChunkGenerator.surfaceHeight(128, 128);
+        int diagY = com.sc.substrate.SubstrateDimensionSC.SubstrateChunkGenerator.surfaceHeight(96, 96);
+
+        h.assertTrue(canyonY >= 24 && canyonY <= 34,
+                "Scribe canyon floor must be Y=24..34, got " + canyonY);
+        h.assertTrue(plateauY >= 64 && plateauY <= 74,
+                "Silicon plateau must be Y=64..74, got " + plateauY);
+        h.assertTrue(plateauY - canyonY >= 30 && plateauY - canyonY <= 50,
+                "Canyon depth below plateau must be 30..50 blocks, got " + (plateauY - canyonY));
+        h.assertTrue(diagY >= 64 && diagY <= 74,
+                "No diagonal wx+wz trench should cut through plateau at (96,96), got Y=" + diagY);
+
+        // Verify all 4 canonical Substrate cell zones occur across the 256-block grid
+        var seen = java.util.EnumSet.noneOf(com.sc.substrate.SubstrateDimensionSC.CellZone.class);
+        for (int cx = -12; cx <= 12; cx++) {
+            for (int cz = -12; cz <= 12; cz++) {
+                seen.add(com.sc.substrate.SubstrateDimensionSC.cellZone(cx, cz));
+            }
+        }
+        h.assertTrue(seen.size() == 4, "Expected all 4 Substrate zones (PLATEAUS/RIDGES/OXIDE/RIFT), saw " + seen);
+
+        var site0 = com.sc.substrate.SubstrateDimensionSC.siteForCell(12345L, 0, 0);
+        h.assertTrue(site0.kind() == com.sc.substrate.SubstrateDimensionSC.StructureKind.SETTLEMENT
+                        && site0.center().getY() >= 64 && site0.center().getY() <= 74,
+                "Origin cell (0,0) settlement must sit on plateau Y=64..74, got " + site0);
+        h.succeed();
+    }
 }
