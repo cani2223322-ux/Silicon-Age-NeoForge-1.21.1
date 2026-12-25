@@ -161,7 +161,7 @@ public final class Phase9GameTestsSC {
         h.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "embassy_locator")
     public static void embassyDeterministicLocatorAndAirfieldBuild(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         long seed = 123456789L;
@@ -239,7 +239,7 @@ public final class Phase9GameTestsSC {
         h.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "embassy_foundation")
     public static void embassyFoundationSkyClearanceForeignBlockSafetyAndIdempotentCrew(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         BlockPos buildCenter = h.absolutePos(new BlockPos(3, 24, 3));
@@ -281,7 +281,7 @@ public final class Phase9GameTestsSC {
         h.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 120)
+    @GameTest(template = "empty", timeoutTicks = 120, batch = "embassy_campus")
     public static void embassyFullIndustrialCampusSingularReactorTrustAndAntiMagic(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         BlockPos center = h.absolutePos(new BlockPos(3, 48, 3));

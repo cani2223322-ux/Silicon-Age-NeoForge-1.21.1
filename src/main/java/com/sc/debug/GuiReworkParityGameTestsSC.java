@@ -707,14 +707,16 @@ public final class GuiReworkParityGameTestsSC {
                     break;
                 }
             }
-            check(h, cutState.getBlock() instanceof com.sc.block.BlockHeveaCutSC
-                    && (harvestedLatex || !cutState.getValue(com.sc.block.BlockHeveaCutSC.FRESH)),
-                    "Plantation did not harvest fresh hevea cut at y+26 (eu=" + plant.getEnergyStored()
+            boolean isCut = cutState.getBlock() instanceof com.sc.block.BlockHeveaCutSC;
+            boolean isFresh = isCut && cutState.getValue(com.sc.block.BlockHeveaCutSC.FRESH);
+            check(h, isCut && (harvestedLatex || !isFresh),
+                    "Plantation did not harvest fresh hevea cut at y+26 (block=" + cutState.getBlock()
+                            + " eu=" + plant.getEnergyStored()
                             + " on=" + plant.isEffectivePowerOn()
                             + " surfH=" + level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,
                                     highCutPos.getX(), highCutPos.getZ())
                             + " cutY=" + highCutPos.getY()
-                            + " fresh=" + cutState.getValue(com.sc.block.BlockHeveaCutSC.FRESH) + ")");
+                            + " fresh=" + isFresh + ")");
             h.succeed();
         });
     }

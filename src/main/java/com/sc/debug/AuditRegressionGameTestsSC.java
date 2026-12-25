@@ -441,4 +441,65 @@ public final class AuditRegressionGameTestsSC {
                 "Origin cell (0,0) settlement must sit on plateau Y=64..74, got " + site0);
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void auditThermalVisionIsClientScopedAndDoesNotLeakServerGlowing(GameTestHelper h) {
+        var viewer = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        var other = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        var base = net.minecraft.world.phys.Vec3.atCenterOf(h.absolutePos(new BlockPos(2, 2, 2)));
+        viewer.setPos(base.x, base.y, base.z);
+        other.setPos(base.x + 5.0, base.y, base.z);
+
+        var zombie = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(4, 2, 2));
+
+        var helmItem = SCContent7.armor(com.sc.equipment.ArmorSuit.EXO, net.minecraft.world.item.ArmorItem.Type.HELMET).get();
+        ItemStack helm = new ItemStack(helmItem);
+        helmItem.chargeInternal(helm, 100_000L);
+        com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.installChip(helm, com.sc.equipment.ArmorChipKind.THERMAL_VISION);
+        helmItem.fillGas(helm, "liquid_helium", 500, false);
+        helmItem.fillGas(helm, "krypton", 500, false);
+        viewer.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, helm);
+
+        // 1. Viewer with Thermal Vision sees BOTH other player and hostile zombie locally
+        var modeOther = com.sc.item.ArmorVisionHelperSC.classifyTarget(viewer, other);
+        var modeZombie = com.sc.item.ArmorVisionHelperSC.classifyTarget(viewer, zombie);
+        h.assertTrue(modeOther == com.sc.item.ArmorVisionHelperSC.VisionMode.THERMAL,
+                "Thermal Vision must classify another player as THERMAL, got " + modeOther);
+        h.assertTrue(modeZombie == com.sc.item.ArmorVisionHelperSC.VisionMode.THERMAL,
+                "Thermal Vision must classify zombie as THERMAL, got " + modeZombie);
+        h.assertTrue(com.sc.item.ArmorVisionHelperSC.outlineColor(modeOther, other)
+                        == com.sc.item.ArmorVisionHelperSC.COLOR_THERMAL_PLAYER,
+                "Player outline must use red thermal color");
+
+        // 2. Another player WITHOUT Thermal Vision sees NOTHING from viewer's helmet
+        h.assertTrue(com.sc.item.ArmorVisionHelperSC.classifyTarget(other, zombie)
+                        == com.sc.item.ArmorVisionHelperSC.VisionMode.NONE,
+                "Player without Thermal Vision must NOT see highlights");
+        h.assertTrue(com.sc.item.ArmorVisionHelperSC.classifyTarget(other, viewer)
+                        == com.sc.item.ArmorVisionHelperSC.VisionMode.NONE,
+                "Player without Thermal Vision must NOT see viewer highlighted");
+
+        // 3. Server helmet tick must NOT apply global MobEffects.GLOWING to mobs or players
+        com.sc.item.ArmorLogicHandlerSC.onPlayerTick(
+                new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(viewer));
+        h.assertTrue(!zombie.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING),
+                "Thermal Vision must NOT apply server MobEffects.GLOWING to zombie");
+        h.assertTrue(!other.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING),
+                "Thermal Vision must NOT apply server MobEffects.GLOWING to other player");
+
+        // 4. Threat Scanner highlights ONLY hostile mobs, not players
+        ItemStack scannerHelm = new ItemStack(helmItem);
+        helmItem.chargeInternal(scannerHelm, 100_000L);
+        com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.installChip(scannerHelm, com.sc.equipment.ArmorChipKind.ORE_SCANNER);
+        helmItem.fillGas(scannerHelm, "liquid_helium", 500, false);
+        helmItem.fillGas(scannerHelm, "krypton", 500, false);
+        viewer.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, scannerHelm);
+        h.assertTrue(com.sc.item.ArmorVisionHelperSC.classifyTarget(viewer, zombie)
+                        == com.sc.item.ArmorVisionHelperSC.VisionMode.THREAT_SCANNER,
+                "Threat Scanner must classify hostile zombie as THREAT_SCANNER");
+        h.assertTrue(com.sc.item.ArmorVisionHelperSC.classifyTarget(viewer, other)
+                        == com.sc.item.ArmorVisionHelperSC.VisionMode.NONE,
+                "Threat Scanner must NOT highlight players");
+        h.succeed();
+    }
 }

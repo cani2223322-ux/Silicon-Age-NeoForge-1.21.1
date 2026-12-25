@@ -857,26 +857,23 @@ public final class ArmorLogicHandlerSC {
                 drainGasWithCryo(head, a, "krypton", 1, tick);
             }
         }
-        // Ore/Threat Scanner (Krypton — glows nearby hostiles)
+        // Ore/Threat Scanner (Krypton — client-only outline on hostiles within 24 blocks; server only consumes EU + Kr)
         if (everySec && tick % 40L == 0L && a.canUseChip(head, ArmorChipKind.ORE_SCANNER)) {
             List<LivingEntity> threats = p.level().getEntitiesOfClass(LivingEntity.class,
-                    p.getBoundingBox().inflate(24.0), e -> e instanceof Enemy && e.isAlive());
+                    p.getBoundingBox().inflate(ArmorVisionHelperSC.THREAT_SCANNER_RANGE),
+                    e -> e instanceof Enemy && e.isAlive());
             if (!threats.isEmpty()) {
-                for (LivingEntity e : threats) {
-                    e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 55, 0, true, false, false));
-                }
                 a.discharge(head, ArmorChipKind.ORE_SCANNER.euCost(), a.getSuit().chargeTier(), false);
                 drainGasWithCryo(head, a, "krypton", 1, tick);
             }
         }
-        // Thermal Vision (Krypton — glows ALL living entities through walls within 32 blocks)
+        // Thermal Vision (Krypton — client-only outline on ALL living entities & players within 32 blocks;
+        // never applies server MobEffects.GLOWING so other players do not see highlights and Force Fields cannot block it)
         if (everySec && tick % 40L == 0L && a.canUseChip(head, ArmorChipKind.THERMAL_VISION)) {
             List<LivingEntity> living = p.level().getEntitiesOfClass(LivingEntity.class,
-                    p.getBoundingBox().inflate(32.0), e -> e != p && e.isAlive());
+                    p.getBoundingBox().inflate(ArmorVisionHelperSC.THERMAL_RANGE),
+                    e -> e != p && e.isAlive() && !e.isSpectator());
             if (!living.isEmpty()) {
-                for (LivingEntity e : living) {
-                    e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 55, 0, true, false, false));
-                }
                 a.discharge(head, ArmorChipKind.THERMAL_VISION.euCost(), a.getSuit().chargeTier(), false);
                 drainGasWithCryo(head, a, "krypton", 1, tick);
             }

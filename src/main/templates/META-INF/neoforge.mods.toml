@@ -9,6 +9,9 @@ displayName = "${mod_name}"
 authors = "${mod_authors}"
 description = '''From mineral ores and Czochralski silicon boules to EUV lithography, multiblock plants, Tokamak XV, Singular Reactor, energy suits, and the Substrate (Si-14) dimension.'''
 
+[[mixins]]
+config = "siliconage.mixins.json"
+
 [[dependencies.${mod_id}]]
 modId = "neoforge"
 type = "required"
