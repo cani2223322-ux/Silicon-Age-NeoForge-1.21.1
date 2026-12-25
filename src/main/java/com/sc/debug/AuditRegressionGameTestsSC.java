@@ -371,4 +371,24 @@ public final class AuditRegressionGameTestsSC {
                 "Chat message must contain clickable OPEN_URL link to the update");
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void auditEmpPointJamsMachineEffectivePower(GameTestHelper h) {
+        BlockPos pos = new BlockPos(2, 2, 2);
+        h.setBlock(pos, SCContent0.CRUSHER.get());
+        var be = (com.sc.blockentity.BlockEntityEnergyBase) h.getBlockEntity(pos);
+        be.setEnergyStoredDirect(10_000L);
+        be.setPowerOn(true);
+        h.assertTrue(be.isEffectivePowerOn(), "Machine must be effectively ON before EMP hit");
+
+        var gunItem = SCContent7.EMP_GUN_M.get();
+        ItemStack gun = new ItemStack(gunItem);
+        gunItem.charge(gun, 500_000L, Tier.EV, false);
+        h.assertTrue(gunItem.fireAtBlock(h.getLevel(), null, gun, h.absolutePos(pos)),
+                "PE-1M POINT hit on machine must succeed");
+        h.assertTrue(be.isEmpJammed(), "Machine must report isEmpJammed() after EMP POINT hit");
+        h.assertTrue(!be.isEffectivePowerOn(), "Jammed machine must disable isEffectivePowerOn() during jam window");
+        h.assertTrue(be.getEnergyStored() == 0L, "EMP POINT must drain machine EU buffer");
+        h.succeed();
+    }
 }

@@ -32,6 +32,7 @@ public abstract class BlockEntityEnergyBase extends BlockEntityBaseSC
 
     private boolean registeredInEnergyNet;
     private boolean loadingState;
+    private long empJamUntilTick;
 
     protected BlockEntityEnergyBase(
             BlockEntityType<?> type,
@@ -264,8 +265,31 @@ public abstract class BlockEntityEnergyBase extends BlockEntityBaseSC
                 : !level.hasNeighborSignal(worldPosition);
     }
 
+    public void applyEmpJam(int ticks) {
+        if (ticks <= 0 || level == null) {
+            return;
+        }
+        long until = level.getGameTime() + ticks;
+        if (until > empJamUntilTick) {
+            empJamUntilTick = until;
+            getPersistentData().putInt("scEmpJam", ticks);
+            markDirtyAndSync();
+        }
+    }
+
+    public boolean isEmpJammed() {
+        return level != null && empJamUntilTick > 0L && level.getGameTime() < empJamUntilTick;
+    }
+
+    public int getEmpJamTicksRemaining() {
+        if (level == null || empJamUntilTick <= 0L) {
+            return 0;
+        }
+        return (int) Math.max(0L, empJamUntilTick - level.getGameTime());
+    }
+
     public boolean isEffectivePowerOn() {
-        return powerOn && redstoneAllows();
+        return powerOn && redstoneAllows() && !isEmpJammed();
     }
 
     @Nullable
