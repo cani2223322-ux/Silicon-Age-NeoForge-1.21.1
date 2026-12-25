@@ -500,4 +500,74 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
     public int getViewDistance() {
         return 128;
     }
+
+    /**
+     * Renders the eternal turquoise Force Field Dome (R=19, H=16, 0x3CD2C8) around each
+     * Substrate Settlement Core using the exact same shader-safe PoseStack + RenderType pipeline.
+     */
+    public static final class SettlementCoreRenderer
+            implements BlockEntityRenderer<com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity> {
+
+        public SettlementCoreRenderer(BlockEntityRendererProvider.Context context) {
+        }
+
+        @Override
+        public void render(
+                com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity core,
+                float partialTick,
+                PoseStack poseStack,
+                MultiBufferSource buffer,
+                int packedLight,
+                int packedOverlay
+        ) {
+            Level level = core.getLevel();
+            if (level == null || !core.hasEternalDome()) return;
+
+            float time = (level.getGameTime() % 100000L) + partialTick;
+            float pulse = 0.105F + 0.04F * (float) Math.sin(time * 0.07F);
+            int rgb = com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.SHELL_RGB;
+            float r = ((rgb >> 16) & 255) / 255.0F;
+            float g = ((rgb >> 8) & 255) / 255.0F;
+            float b = (rgb & 255) / 255.0F;
+
+            BlockPos origin = core.getBlockPos();
+            // Dome sits on the settlement plaza floor (1 block below SettlementCore)
+            List<BlockPos> anchor = List.of(origin.below());
+            int range = com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.DOME_RADIUS;
+            int height = com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.DOME_HEIGHT;
+            int minW = level.getMinBuildHeight();
+            int maxW = level.getMaxBuildHeight();
+
+            poseStack.pushPose();
+            try {
+                poseStack.translate(-origin.getX(), -origin.getY(), -origin.getZ());
+                PoseStack.Pose pose = poseStack.last();
+
+                VertexConsumer quads = buffer.getBuffer(RenderType.lightning());
+                drawShapeFaces(quads, pose, FieldMode.DOME, anchor, range, height, minW, maxW,
+                        r, g, b, pulse, FieldGeneratorBlockEntity.ANIM_PULSE, time);
+
+                VertexConsumer lines = buffer.getBuffer(RenderType.lines());
+                drawShapeLines(lines, pose, FieldMode.DOME, anchor, range, height, minW, maxW,
+                        r, g, b, Math.min(0.65F, pulse * 3.8F), false, time);
+            } finally {
+                poseStack.popPose();
+            }
+        }
+
+        @Override
+        public AABB getRenderBoundingBox(com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity be) {
+            return new AABB(be.getBlockPos()).inflate(48.0D, 32.0D, 48.0D);
+        }
+
+        @Override
+        public boolean shouldRenderOffScreen(com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity be) {
+            return true;
+        }
+
+        @Override
+        public int getViewDistance() {
+            return 128;
+        }
+    }
 }

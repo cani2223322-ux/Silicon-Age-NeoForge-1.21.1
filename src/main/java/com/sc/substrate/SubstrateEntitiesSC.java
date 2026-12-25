@@ -176,12 +176,26 @@ public final class SubstrateEntitiesSC {
         private static final EntityDataAccessor<Integer> RANK_ORD =
                 SynchedEntityData.defineId(SettlementWardenEntitySC.class, EntityDataSerializers.INT);
         private final SubstrateMobKind kind;
+        private @Nullable BlockPos homeCenter;
+        private double patrolRadius = 20.5D;
+        private int patrolDir = 1;
+        private double patrolAngle;
 
         public SettlementWardenEntitySC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
             super(SubstrateEntitiesSC.<PathfinderMob>cast(type), level);
             this.kind = kind;
             setRank(kind == SubstrateMobKind.CARAVAN_GUARD ? NpcProfessionKind.CAPTAIN : NpcProfessionKind.SENTRY);
         }
+
+        public void setPatrolHome(@Nullable BlockPos center, double radius, int dir, double startAngle) {
+            this.homeCenter = center == null ? null : center.immutable();
+            this.patrolRadius = Math.max(8.0D, radius);
+            this.patrolDir = dir >= 0 ? 1 : -1;
+            this.patrolAngle = startAngle;
+        }
+
+        public @Nullable BlockPos getPatrolHome() { return homeCenter; }
+        public double getPatrolRadius() { return patrolRadius; }
 
         @Override public SubstrateMobKind getMobKind() { return kind; }
         @Override protected Component getTypeName() { return Component.translatable(kind.legacyTranslationKey()); }
@@ -203,19 +217,107 @@ public final class SubstrateEntitiesSC {
             if (!level().isClientSide) equipSuit(this, suit, blade(suit));
         }
 
-        @Override public void addAdditionalSaveData(CompoundTag t) { super.addAdditionalSaveData(t); t.putInt("scRank", getRank().ordinal()); }
+        @Override public void addAdditionalSaveData(CompoundTag t) {
+            super.addAdditionalSaveData(t);
+            t.putInt("scRank", getRank().ordinal());
+            if (homeCenter != null) {
+                t.putLong("scHomePos", homeCenter.asLong());
+                t.putDouble("scPatrolR", patrolRadius);
+                t.putInt("scPatrolDir", patrolDir);
+                t.putDouble("scPatrolAng", patrolAngle);
+            }
+        }
+
         @Override public void readAdditionalSaveData(CompoundTag t) {
             super.readAdditionalSaveData(t);
             if (t.contains("scRank")) setRank(NpcProfessionKind.byOrdinal(t.getInt("scRank")));
+            if (t.contains("scHomePos")) {
+                homeCenter = BlockPos.of(t.getLong("scHomePos"));
+                patrolRadius = t.contains("scPatrolR") ? Math.max(8.0D, t.getDouble("scPatrolR")) : 20.5D;
+                patrolDir = t.getInt("scPatrolDir") >= 0 ? 1 : -1;
+                patrolAngle = t.getDouble("scPatrolAng");
+            }
         }
+
         @Override public boolean removeWhenFarAway(double d) { return false; }
+
+        @Override
+        public void aiStep() {
+            super.aiStep();
+            // Auto-bind previously spawned settlement wardens to their nearby Settlement Core dome perimeter
+            if (homeCenter == null && kind == SubstrateMobKind.WARDEN
+                    && level() instanceof ServerLevel sl && (tickCount % 40 == 1)) {
+                BlockPos core = SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity
+                        .nearestCorePos(sl, position(), 32.0D);
+                if (core != null) {
+                    double ang = Math.atan2(getZ() - (core.getZ() + 0.5D), getX() - (core.getX() + 0.5D));
+                    setPatrolHome(core.below(), SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.DOME_RADIUS + 1.5D,
+                            (getId() & 1) == 0 ? 1 : -1, ang);
+                }
+            }
+        }
 
         @Override
         protected void registerGoals() {
             goalSelector.addGoal(0, new FloatGoal(this));
-            goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.15, true));
-            goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.8));
-            targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Monster.class, true));
+            goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.18, true));
+            goalSelector.addGoal(3, new DomePerimeterPatrolGoal(this, 0.92D));
+            goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.75));
+            targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Mob.class, 5, true, false,
+                    e -> e instanceof net.minecraft.world.entity.monster.Enemy && e.isAlive()));
+        }
+
+        private static final class DomePerimeterPatrolGoal extends net.minecraft.world.entity.ai.goal.Goal {
+            private final SettlementWardenEntitySC warden;
+            private final double speed;
+            private int repathCooldown;
+
+            DomePerimeterPatrolGoal(SettlementWardenEntitySC warden, double speed) {
+                this.warden = warden;
+                this.speed = speed;
+                setFlags(java.util.EnumSet.of(Flag.MOVE));
+            }
+
+            @Override
+            public boolean canUse() {
+                if (warden.homeCenter == null || warden.getTarget() != null) return false;
+                if (repathCooldown > 0) {
+                    repathCooldown--;
+                    return false;
+                }
+                return true;
+            }
+
+            @Override
+            public boolean canContinueToUse() {
+                return warden.homeCenter != null && warden.getTarget() == null
+                        && !warden.getNavigation().isDone();
+            }
+
+            @Override
+            public void start() {
+                BlockPos c = warden.homeCenter;
+                if (c == null) return;
+                double cx = c.getX() + 0.5D, cz = c.getZ() + 0.5D;
+                double dist = Math.hypot(warden.getX() - cx, warden.getZ() - cz);
+                if (dist > warden.patrolRadius + 14.0D) {
+                    // Too far away after chasing a mob: head directly back to nearest ring point
+                    warden.patrolAngle = Math.atan2(warden.getZ() - cz, warden.getX() - cx);
+                } else {
+                    warden.patrolAngle += warden.patrolDir * (Math.PI / 7.0D);
+                }
+                double tx = cx + Math.cos(warden.patrolAngle) * warden.patrolRadius;
+                double tz = cz + Math.sin(warden.patrolAngle) * warden.patrolRadius;
+                double ty = c.getY() + 1.0D;
+                if (warden.level() instanceof ServerLevel sl) {
+                    int h = sl.getHeight(
+                            net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                            (int) Math.floor(tx), (int) Math.floor(tz));
+                    if (Math.abs(h - c.getY()) <= 8) ty = h;
+                }
+                warden.getNavigation().moveTo(tx, ty, tz, speed);
+                repathCooldown = 35 + warden.getRandom().nextInt(25);
+            }
         }
     }
 

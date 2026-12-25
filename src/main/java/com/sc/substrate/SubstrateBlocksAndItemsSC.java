@@ -145,6 +145,10 @@ public final class SubstrateBlocksAndItemsSC {
     public static class BlockSettlementCoreSC extends Block implements EntityBlock {
         public BlockSettlementCoreSC(Properties p) { super(p); }
         @Override public BlockEntity newBlockEntity(BlockPos p, BlockState s) { return new SettlementCoreBlockEntity(p, s); }
+        @Override @Nullable
+        public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level l, BlockState s, BlockEntityType<T> t) {
+            return ticker(l, t, SCContent9.SETTLEMENT_CORE_BE.get(), SettlementCoreBlockEntity::serverTick);
+        }
         @Override protected void onPlace(BlockState s, Level l, BlockPos p, BlockState old, boolean moving) {
             super.onPlace(s, l, p, old, moving);
             if (l instanceof ServerLevel && l.getBlockEntity(p) instanceof SettlementCoreBlockEntity be)
@@ -152,11 +156,135 @@ public final class SubstrateBlocksAndItemsSC {
         }
     }
     public static class SettlementCoreBlockEntity extends BlockEntity {
+        public static final int DOME_RADIUS = 19;
+        public static final int DOME_HEIGHT = 16;
+        public static final int SHELL_RGB = 0x3CD2C8;
         private static final Set<SettlementCoreBlockEntity> LOADED = weakSet();
         public SettlementCoreBlockEntity(BlockPos p, BlockState s) { super(SCContent9.SETTLEMENT_CORE_BE.get(), p, s); }
         @Override public void onLoad() { super.onLoad(); if (level instanceof ServerLevel) LOADED.add(this); }
         @Override public void setRemoved() { if (level instanceof ServerLevel) LOADED.remove(this); super.setRemoved(); }
         @Override public void onChunkUnloaded() { if (level instanceof ServerLevel) LOADED.remove(this); super.onChunkUnloaded(); }
+
+        /**
+         * Eternal turquoise force-field dome (1.7.10 canonical TileEntitySettlementCoreSC).
+         * Skips duplicating a smaller dome inside an Overworld Embassy campus that already has its own R=54 FieldGenerator.
+         */
+        public boolean hasEternalDome() {
+            if (level == null) return false;
+            if (SubstrateDimensionSC.isSubstrate(level)) return true;
+            if (level instanceof ServerLevel sl && EmbassyWorldGenSC.isInsideEmbassyCampus(sl, worldPosition)) return false;
+            // Client-side check: skip if an Embassy FieldGenerator sits within 8 blocks
+            for (BlockPos q : BlockPos.betweenClosed(worldPosition.offset(-8, -2, -8), worldPosition.offset(8, 2, 8))) {
+                if (level.hasChunkAt(q) && level.getBlockState(q).is(com.sc.init.SCContent5.FIELD_GENERATOR.get())) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        public boolean containsInDome(double x, double y, double z) {
+            if (!hasEternalDome()) return false;
+            double cx = worldPosition.getX() + 0.5D;
+            double floorY = worldPosition.getY() - 1.0D;
+            double cz = worldPosition.getZ() + 0.5D;
+            if (y < floorY - 2.0D || y > floorY + DOME_HEIGHT) return false;
+            double dx = x - cx, dz = z - cz;
+            double dy = Math.max(0.0D, y - floorY);
+            double hNorm = (dx * dx + dz * dz) / ((double) DOME_RADIUS * DOME_RADIUS);
+            double vNorm = (dy * dy) / ((double) DOME_HEIGHT * DOME_HEIGHT);
+            return hNorm + vNorm <= 1.0D;
+        }
+
+        public static boolean isInsideAnyDome(Level level, double x, double y, double z) {
+            if (!(level instanceof ServerLevel)) return false;
+            synchronized (LOADED) {
+                for (var core : LOADED) {
+                    if (core.level != level || core.isRemoved()) continue;
+                    if (core.containsInDome(x, y, z)) return true;
+                }
+            }
+            return false;
+        }
+
+        public static @Nullable BlockPos nearestCorePos(ServerLevel level, net.minecraft.world.phys.Vec3 pos, double maxRange) {
+            double bestSq = maxRange * maxRange;
+            BlockPos best = null;
+            synchronized (LOADED) {
+                for (var core : LOADED) {
+                    if (core.level != level || core.isRemoved()) continue;
+                    double d2 = core.getBlockPos().distToCenterSqr(pos);
+                    if (d2 < bestSq) {
+                        bestSq = d2;
+                        best = core.getBlockPos();
+                    }
+                }
+            }
+            return best;
+        }
+
+        public static void serverTick(Level level, BlockPos pos, BlockState state, SettlementCoreBlockEntity core) {
+            if (!(level instanceof ServerLevel sl) || !core.hasEternalDome()) return;
+            LOADED.add(core);
+            long tick = sl.getGameTime();
+            if (((tick + pos.getX() * 7L + pos.getZ() * 13L) & 1L) != 0L) return;
+            core.repelHostilesNow(sl, pos, tick);
+        }
+
+        public void repelHostilesNow(ServerLevel sl, BlockPos pos, long tick) {
+            if (!hasEternalDome()) return;
+            LOADED.add(this);
+            double cx = pos.getX() + 0.5D;
+            double floorY = pos.getY() - 1.0D;
+            double cz = pos.getZ() + 0.5D;
+            var box = new net.minecraft.world.phys.AABB(
+                    cx - DOME_RADIUS - 1.5D, floorY - 2.0D, cz - DOME_RADIUS - 1.5D,
+                    cx + DOME_RADIUS + 1.5D, floorY + DOME_HEIGHT + 1.0D, cz + DOME_RADIUS + 1.5D);
+
+            for (var ent : sl.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, box, e -> e.isAlive())) {
+                if (ent instanceof Player || ent instanceof SubstrateEntitiesSC.SettlementTunerEntitySC
+                        || ent instanceof SubstrateEntitiesSC.SettlementWardenEntitySC) continue;
+                if (!containsInDome(ent.getX(), ent.getY() + ent.getBbHeight() * 0.5D, ent.getZ())
+                        && !containsInDome(ent.getX(), ent.getY(), ent.getZ())) continue;
+
+                if (ent instanceof net.minecraft.world.entity.projectile.Projectile proj) {
+                    var owner = proj.getOwner();
+                    if (owner instanceof Player || owner instanceof SubstrateEntitiesSC.SettlementWardenEntitySC) continue;
+                    double dx = proj.getX() - cx, dz = proj.getZ() - cz;
+                    double h = Math.hypot(dx, dz);
+                    double nx = h > 1e-4 ? dx / h : 1.0D, nz = h > 1e-4 ? dz / h : 0.0D;
+                    double spd = Math.max(1.2D, proj.getDeltaMovement().length());
+                    proj.setDeltaMovement(nx * spd, Math.max(0.2D, proj.getDeltaMovement().y), nz * spd);
+                    proj.hurtMarked = true;
+                    continue;
+                }
+
+                if (!com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isFieldBlockedMob(ent)) continue;
+                double dx = ent.getX() - cx, dz = ent.getZ() - cz;
+                double dist = Math.hypot(dx, dz);
+                double nx = dist > 1e-4 ? dx / dist : 1.0D;
+                double nz = dist > 1e-4 ? dz / dist : 0.0D;
+                double targetR = DOME_RADIUS + 1.6D;
+                if (dist < DOME_RADIUS - 1.5D) {
+                    double tx = cx + nx * targetR;
+                    double tz = cz + nz * targetR;
+                    int ty = Math.max((int) floorY, sl.getHeight(
+                            net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                            (int) Math.floor(tx), (int) Math.floor(tz)));
+                    ent.teleportTo(tx, ty + 0.1D, tz);
+                }
+                ent.setDeltaMovement(nx * 1.15D, Math.max(0.32D, ent.getDeltaMovement().y), nz * 1.15D);
+                ent.hurtMarked = true;
+                long lastZap = ent.getPersistentData().getLong("scDomeZap");
+                if (tick - lastZap >= 15L) {
+                    ent.getPersistentData().putLong("scDomeZap", tick);
+                    ent.hurt(sl.damageSources().magic(), 1.5F);
+                    sl.sendParticles(net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK,
+                            ent.getX(), ent.getY() + ent.getBbHeight() * 0.5D, ent.getZ(),
+                            4, 0.25, 0.25, 0.25, 0.05);
+                }
+            }
+        }
+
         public static boolean isProtected(ServerLevel level, BlockPos pos) {
             synchronized (LOADED) {
                 for (var core : LOADED) {

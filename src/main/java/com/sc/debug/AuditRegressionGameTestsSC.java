@@ -547,4 +547,51 @@ public final class AuditRegressionGameTestsSC {
         gen.serverTick();
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void auditSettlementCoreEternalDomeRepelsHostilesAndWardensPatrolPerimeter(GameTestHelper h) {
+        BlockPos coreRel = new BlockPos(3, 2, 3);
+        h.setBlock(coreRel, com.sc.init.SCContent9.SETTLEMENT_CORE.get());
+        BlockPos coreAbs = h.absolutePos(coreRel);
+        var be = h.getBlockEntity(coreRel);
+        h.assertTrue(be instanceof com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity,
+                "Missing SettlementCoreBlockEntity");
+        var core = (com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity) be;
+        h.assertTrue(core.hasEternalDome(), "Settlement Core must have active eternal dome outside Embassy");
+
+        double inX = coreAbs.getX() + 5.5, inY = coreAbs.getY() + 0.5, inZ = coreAbs.getZ() + 0.5;
+        double outX = coreAbs.getX() + 24.5, outY = coreAbs.getY() + 0.5, outZ = coreAbs.getZ() + 0.5;
+        h.assertTrue(com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.isInsideAnyDome(
+                h.getLevel(), inX, inY, inZ), "Point inside R=19 dome must be covered");
+        h.assertFalse(com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.isInsideAnyDome(
+                h.getLevel(), outX, outY, outZ), "Point outside R=19 dome must NOT be covered");
+        h.assertTrue(BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isHostileSpawnBlocked(
+                h.getLevel(), inX, inY, inZ), "Settlement Core dome must block hostile mob spawns");
+        h.assertTrue(BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isBlockProtectedFromExplosion(
+                h.getLevel(), coreAbs.offset(4, 0, 0), 0L), "Settlement Core dome must protect against explosions");
+
+        // Hostile mob inside dome gets repelled outside; player stays untouched
+        var zombie = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, coreRel.offset(3, 0, 0));
+        var player = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setPos(inX, inY, inZ);
+        double playerStartX = player.getX();
+        core.repelHostilesNow(h.getLevel(), coreAbs, h.getLevel().getGameTime());
+        double zDist = Math.hypot(zombie.getX() - (coreAbs.getX() + 0.5), zombie.getZ() - (coreAbs.getZ() + 0.5));
+        h.assertTrue(zDist >= 18.0 || zombie.getDeltaMovement().x > 0.5,
+                "Settlement Core dome must repel hostile mob outward, got dist=" + zDist);
+        h.assertTrue(Math.abs(player.getX() - playerStartX) < 0.01,
+                "Settlement Core dome must NOT push players");
+
+        // Warden supports dome perimeter patrol home binding
+        var warden = (com.sc.substrate.SubstrateEntitiesSC.SettlementWardenEntitySC)
+                com.sc.init.SCContent10.entityType(com.sc.substrate.SubstrateMobEnumsSC.SubstrateMobKind.WARDEN)
+                        .create(h.getLevel());
+        h.assertTrue(warden != null, "Warden create failed");
+        warden.setPatrolHome(coreAbs.below(), 20.5, 1, 0.0);
+        h.assertTrue(coreAbs.below().equals(warden.getPatrolHome()) && warden.getPatrolRadius() >= 20.0,
+                "Warden must keep outer dome patrol home & radius");
+        zombie.discard();
+        h.setBlock(coreRel, net.minecraft.world.level.block.Blocks.AIR);
+        h.succeed();
+    }
 }

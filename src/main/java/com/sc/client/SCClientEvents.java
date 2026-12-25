@@ -196,6 +196,10 @@ public final class SCClientEvents {
                 SCContent8.BRIDGE_VORTEX_BE.get(),
                 BridgeVortexRendererSC::new
         );
+        event.registerBlockEntityRenderer(
+                com.sc.init.SCContent9.SETTLEMENT_CORE_BE.get(),
+                FieldRendererSC.SettlementCoreRenderer::new
+        );
     }
 
     @SubscribeEvent

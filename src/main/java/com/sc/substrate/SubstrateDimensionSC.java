@@ -978,6 +978,7 @@ public final class SubstrateDimensionSC {
 
             if (cp.x == site.chunkX() && cp.z == site.chunkZ()) {
                 spawnSettlementCrew(b.level(), site.center());
+                spawnOuterSettlementPatrol(b.level(), site.center());
             }
         }
 
@@ -1148,9 +1149,35 @@ public final class SubstrateDimensionSC {
                 Mob m = SCContent10.entityType(SubstrateMobKind.WARDEN).create(sl);
                 if (m instanceof SubstrateEntitiesSC.SettlementWardenEntitySC warden) {
                     warden.setRank(ranks[i]);
+                    warden.setPatrolHome(center,
+                            SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.DOME_RADIUS + 1.5D,
+                            i == 0 ? 1 : -1, i * Math.PI);
                     warden.setPersistenceRequired();
                     warden.moveTo(center.getX() + gOff[i][0] + 0.5, center.getY() + 1.0,
                             center.getZ() + gOff[i][1] + 0.5, 0.0F, 0.0F);
+                    level.addFreshEntity(warden);
+                }
+            }
+        }
+
+        /** Spawns 2 additional perimeter wardens patrolling outside the turquoise force-field dome. */
+        private static void spawnOuterSettlementPatrol(WorldGenLevel level, BlockPos center) {
+            ServerLevel sl = level.getLevel();
+            NpcProfessionKind[] ranks = {NpcProfessionKind.SENTRY, NpcProfessionKind.CAPTAIN};
+            int[][] gOff = {{-20, 0}, {20, 0}};
+            double[] angles = {Math.PI, 0.0D};
+            for (int i = 0; i < ranks.length; i++) {
+                Mob m = SCContent10.entityType(SubstrateMobKind.WARDEN).create(sl);
+                if (m instanceof SubstrateEntitiesSC.SettlementWardenEntitySC warden) {
+                    warden.setRank(ranks[i]);
+                    warden.setPatrolHome(center,
+                            SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.DOME_RADIUS + 1.5D,
+                            i == 0 ? 1 : -1, angles[i]);
+                    warden.setPersistenceRequired();
+                    int wx = center.getX() + gOff[i][0];
+                    int wz = center.getZ() + gOff[i][1];
+                    int wy = surfaceHeight(wx, wz) + 1;
+                    warden.moveTo(wx + 0.5, wy, wz + 0.5, 0.0F, 0.0F);
                     level.addFreshEntity(warden);
                 }
             }

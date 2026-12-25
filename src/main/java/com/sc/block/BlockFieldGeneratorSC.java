@@ -528,6 +528,8 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
 
         public static boolean isBlockProtectedFromExplosion(Level l, BlockPos p, long euCost) {
             if (!(l instanceof ServerLevel) || euCost < 0) return false;
+            if (com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity
+                    .isInsideAnyDome(l, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5)) return true;
             for (BlockPos pos : ACTIVE.getOrDefault(l.dimension(), Set.of())) {
                 var g = at(l, pos);
                 if (g != null && g.explosionShield && g.containsPoint(
@@ -551,6 +553,8 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         public static boolean isBlockProtectedFromExplosionCapped(
                 ServerLevel sl, BlockPos p, long perBlockEu, Map<BlockPos, Long> spentPerGen
         ) {
+            if (com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity
+                    .isInsideAnyDome(sl, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5)) return true;
             for (BlockPos pos : ACTIVE.getOrDefault(sl.dimension(), Set.of())) {
                 var g = at(sl, pos);
                 if (g == null || !g.explosionShield) continue;
@@ -567,6 +571,8 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         }
 
         public static boolean isEntityProtectedFromExplosion(ServerLevel sl, Entity e) {
+            if (com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity
+                    .isInsideAnyDome(sl, e.getX(), e.getY(), e.getZ())) return true;
             for (BlockPos pos : ACTIVE.getOrDefault(sl.dimension(), Set.of())) {
                 var g = at(sl, pos);
                 if (g != null && g.explosionShield && g.containsPoint(e.getX(), e.getY(), e.getZ())) {
@@ -759,6 +765,11 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         }
 
         public static boolean isTeleportBlocked(ServerLevel sl, Entity e, double tx, double ty, double tz, boolean enderItem) {
+            if (!(e instanceof Player)
+                    && com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity
+                            .isInsideAnyDome(sl, tx, ty, tz)) {
+                return true;
+            }
             for (BlockPos pos : ACTIVE.getOrDefault(sl.dimension(), Set.of())) {
                 var g = at(sl, pos);
                 if (g == null) continue;
@@ -839,6 +850,8 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
 
         public static boolean isHostileSpawnBlocked(Level l, double x, double y, double z) {
             if (!(l instanceof ServerLevel)) return false;
+            if (com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity
+                    .isInsideAnyDome(l, x, y, z)) return true;
             for (BlockPos pos : ACTIVE.getOrDefault(l.dimension(), Set.of())) {
                 var g = at(l, pos);
                 if (g != null && g.noSpawn && g.containsPoint(x, y, z)) return true;
@@ -850,6 +863,10 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             Level l = player.level();
             if (!(l instanceof ServerLevel) || !Float.isFinite(incomingLevel) || incomingLevel <= 0)
                 return 0;
+            if (com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity
+                    .isInsideAnyDome(l, player.getX(), player.getY(), player.getZ())) {
+                return incomingLevel;
+            }
             double remaining = incomingLevel, shielded = 0;
             for (BlockPos pos : ACTIVE.getOrDefault(l.dimension(), Set.of())) {
                 var g = at(l, pos);
