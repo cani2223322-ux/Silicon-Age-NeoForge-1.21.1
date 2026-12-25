@@ -353,39 +353,50 @@ public final class ArmorLogicHandlerSC {
         var src = event.getSource();
         long gameTick = entity.level().getGameTime();
 
-        // 1. Void Rescue (Boots chip) — intercepts fellOutOfWorld before bypassesInvulnerability return!
+        // 1. Void Rescue (Boots chip) — intercepts fellOutOfWorld; never block /kill (genericKill)
         if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-            if (entity instanceof ServerPlayer sp && sp.getY() < sp.level().getMinBuildHeight() - 8) {
-                ItemStack boots = sp.getItemBySlot(EquipmentSlot.FEET);
-                if (boots.getItem() instanceof ItemEnergyArmorSC ba && ba.canUseChip(boots, ArmorChipKind.VOID_RESCUE)) {
-                    long cost = ArmorChipKind.VOID_RESCUE.euCost();
-                    if (ba.getEnergy(boots) >= cost && ba.drainGas(boots, "singular_matter", 10, false) > 0) {
-                        ba.discharge(boots, cost, ba.getSuit().chargeTier(), false);
-                        drainHelium(boots, ba, 5, gameTick);
-                        SafePos safeRec = LAST_SAFE_POS.get(sp.getUUID());
-                        Vec3 safe = null;
-                        if (safeRec != null && safeRec.dim().equals(sp.level().dimension())) {
-                            BlockPos bp = BlockPos.containing(safeRec.pos());
-                            if (sp.serverLevel().isLoaded(bp)
-                                    && !sp.serverLevel().getBlockState(bp).blocksMotion()
-                                    && !sp.serverLevel().getBlockState(bp.above()).blocksMotion()) {
-                                safe = safeRec.pos();
+            if (src.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)) {
+                return;
+            }
+            if (src.is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD)) {
+                if (entity instanceof ServerPlayer sp && sp.getY() < sp.level().getMinBuildHeight() - 8) {
+                    ItemStack boots = sp.getItemBySlot(EquipmentSlot.FEET);
+                    if (boots.getItem() instanceof ItemEnergyArmorSC ba && ba.canUseChip(boots, ArmorChipKind.VOID_RESCUE)) {
+                        long cost = ArmorChipKind.VOID_RESCUE.euCost();
+                        if (ba.getEnergy(boots) >= cost && ba.drainGas(boots, "singular_matter", 10, false) > 0) {
+                            ba.discharge(boots, cost, ba.getSuit().chargeTier(), false);
+                            drainHelium(boots, ba, 5, gameTick);
+                            SafePos safeRec = LAST_SAFE_POS.get(sp.getUUID());
+                            Vec3 safe = null;
+                            if (safeRec != null && safeRec.dim().equals(sp.level().dimension())) {
+                                BlockPos bp = BlockPos.containing(safeRec.pos());
+                                if (sp.serverLevel().isLoaded(bp)
+                                        && !sp.serverLevel().getBlockState(bp).blocksMotion()
+                                        && !sp.serverLevel().getBlockState(bp.above()).blocksMotion()) {
+                                    safe = safeRec.pos();
+                                }
                             }
+                            if (safe == null) {
+                                BlockPos spawn = sp.serverLevel().getSharedSpawnPos();
+                                safe = Vec3.atBottomCenterOf(spawn.above());
+                            }
+                            sp.teleportTo(safe.x, safe.y + 1.0, safe.z);
+                            sp.setDeltaMovement(Vec3.ZERO);
+                            sp.fallDistance = 0F;
+                            event.setCanceled(true);
+                            sp.level().playSound(null, sp.blockPosition(), SoundEvents.CHORUS_FRUIT_TELEPORT,
+                                    SoundSource.PLAYERS, 1.0F, 1.2F);
                         }
-                        if (safe == null) {
-                            BlockPos spawn = sp.serverLevel().getSharedSpawnPos();
-                            safe = Vec3.atBottomCenterOf(spawn.above());
-                        }
-                        sp.teleportTo(safe.x, safe.y + 1.0, safe.z);
-                        sp.setDeltaMovement(Vec3.ZERO);
-                        sp.fallDistance = 0F;
-                        event.setCanceled(true);
-                        sp.level().playSound(null, sp.blockPosition(), SoundEvents.CHORUS_FRUIT_TELEPORT,
-                                SoundSource.PLAYERS, 1.0F, 1.2F);
                     }
                 }
+                return;
             }
-            return;
+            // Modded super-explosions / nuclear modules (e.g. Oritech Manhattan) with BYPASSES_INVULNERABILITY
+            // are allowed to fall through to Exo/Singular Full Energy Shield & Explosion Shield below!
+            ItemStack ch = entity.getItemBySlot(EquipmentSlot.CHEST);
+            if (!(ch.getItem() instanceof ItemEnergyArmorSC ca) || !ca.getSuit().isExoClass() || !ca.canOperate(ch)) {
+                return;
+            }
         }
 
         ItemStack chest = entity.getItemBySlot(EquipmentSlot.CHEST);
@@ -419,13 +430,18 @@ public final class ArmorLogicHandlerSC {
             }
         }
 
-        // 4. Explosion Shield (Chestplate)
-        if (src.is(DamageTypeTags.IS_EXPLOSION) && chestItem != null && chestItem.canUseChip(chest, ArmorChipKind.EXPLOSION_SHIELD)) {
-            long cost = ArmorChipKind.EXPLOSION_SHIELD.euCost();
-            long paid = chestItem.discharge(chest, cost, chestItem.getSuit().chargeTier(), false);
+        // 4. Explosion Shield (Chestplate — covers vanilla IS_EXPLOSION and modded nuclear blasts like Oritech)
+        if (isExplosionLike(src) && chestItem != null && chestItem.canUseChip(chest, ArmorChipKind.EXPLOSION_SHIELD)) {
+            double eff = dampedExtremeDamage(damage);
+            long cost = Math.min(500_000L, Math.max(ArmorChipKind.EXPLOSION_SHIELD.euCost(),
+                    (long) Math.ceil(eff * 250.0)));
+            long paid = drainArmorPool(entity, chest, chestItem, cost);
             if (paid >= cost) {
                 refundRecuperator(chest, chestItem, paid);
-                drainHelium(chest, chestItem, 2, gameTick);
+                int he = Math.min(20, Math.max(2, (int) Math.ceil(eff * 0.04)));
+                int heat = Math.min(30, Math.max(2, (int) Math.ceil(eff * 0.06)));
+                drainHelium(chest, chestItem, he, gameTick);
+                addHeatWithEmergencyVent(entity, chest, chestItem, heat, gameTick);
                 event.setCanceled(true);
                 return;
             }
@@ -466,7 +482,9 @@ public final class ArmorLogicHandlerSC {
             }
         }
 
-        // 6b. Full Energy Shield (Chestplate T3+ + Full Exo/Singular Set): absorbs 100% of ANY non-void damage for 1000 EU/HP!
+        // 6b. Full Energy Shield (Chestplate T3+ + Full Exo/Singular Set): absorbs 100% of ANY non-void/non-kill damage!
+        // Uses sub-linear damping + safe helium/heat caps on extreme nuclear hits (e.g. Oritech Manhattan module)
+        // so a single mega-blast never drains 100% He or triggers instant overheat shutdown.
         if (chestItem != null && chestItem.getSuit().isExoClass()
                 && chestItem.canUseChip(chest, ArmorChipKind.FULL_ENERGY_SHIELD)) {
             boolean fullExoPlus = true;
@@ -477,17 +495,25 @@ public final class ArmorLogicHandlerSC {
                 }
             }
             if (fullExoPlus) {
+                boolean isSingular = chestItem.getSuit() == ArmorSuit.SINGULAR;
                 int pMode = ItemEnergyArmorSC.getPowerMode(chest);
                 double mul = pMode == EnergyArmorAndPasteSC.POWER_COMBAT ? 1.5
                         : pMode == EnergyArmorAndPasteSC.POWER_ECO ? 0.75 : 1.0;
                 if (ItemEnergyArmorSC.hasChip(chest, ArmorChipKind.DEFENSE)) mul *= 0.75;
-                long cost = Math.max(100L, (long) Math.ceil(damage * ArmorChipKind.FULL_ENERGY_SHIELD.euCost() * mul));
-                if (chestItem.getEnergy(chest) >= cost) {
-                    long paid = chestItem.discharge(chest, cost, chestItem.getSuit().chargeTier(), false);
+                double eff = dampedExtremeDamage(damage);
+                long maxHitEu = chestItem.getMaxEnergy(chest) / (isSingular ? 6L : 4L);
+                long cost = Math.min(maxHitEu,
+                        Math.max(100L, (long) Math.ceil(eff * ArmorChipKind.FULL_ENERGY_SHIELD.euCost() * mul)));
+                if (totalArmorEnergy(entity) >= cost) {
+                    long paid = drainArmorPool(entity, chest, chestItem, cost);
                     if (paid >= cost) {
                         refundRecuperator(chest, chestItem, paid);
-                        drainHelium(chest, chestItem, Math.max(1, (int) Math.ceil(damage * 0.5)), gameTick);
-                        chestItem.addHeat(chest, Math.max(2, (int) Math.ceil(damage * 0.4)));
+                        int heDrain = Math.min(isSingular ? 60 : 90,
+                                Math.max(1, (int) Math.ceil(eff * (isSingular ? 0.12 : 0.20))));
+                        int heatGain = Math.min(isSingular ? 120 : 80,
+                                Math.max(2, (int) Math.ceil(eff * (isSingular ? 0.22 : 0.25))));
+                        drainHelium(chest, chestItem, heDrain, gameTick);
+                        addHeatWithEmergencyVent(entity, chest, chestItem, heatGain, gameTick);
                         event.setCanceled(true);
                         return;
                     }
@@ -498,26 +524,36 @@ public final class ArmorLogicHandlerSC {
         // 7. Standard EU Energy Barrier across all pieces that have BOTH EU > 0 AND Liquid Helium > 0!
         // Pieces with 0 EU or 0 He still give vanilla ArmorMaterial physical protection automatically.
         float absorbed = 0F;
+        double effDamage = dampedExtremeDamage(damage);
         for (ItemStack s : entity.getArmorSlots()) {
             if (!(s.getItem() instanceof ItemEnergyArmorSC a)) continue;
             if (!a.canOperate(s)) continue;
-            float share = damage * 0.25F * switch (a.getSuit()) {
+            float ratio = switch (a.getSuit()) {
                 case NANO -> 0.85F;
                 case QUANTUM -> 0.95F;
                 case EXO -> 0.99F;
                 case SINGULAR -> 1.00F;
             };
+            float share = damage * 0.25F * ratio;
+            double effShare = (a.getSuit() == ArmorSuit.SINGULAR ? effDamage : damage) * 0.25D * ratio;
             double costPerHp = a.getSuit().euPerDamage()
                     * (ItemEnergyArmorSC.hasChip(s, ArmorChipKind.DEFENSE) ? 0.75 : 1.0);
-            long want = (long) Math.ceil(share * costPerHp);
+            long want = (long) Math.ceil(effShare * costPerHp);
+            if (a.getSuit() == ArmorSuit.SINGULAR) {
+                want = Math.min(want, a.getMaxEnergy(s) / 8L);
+            }
             long paid = a.discharge(s, want, a.getSuit().chargeTier(), false);
             if (paid > 0L) {
-                float blocked = Math.min(share, (float) (paid / costPerHp));
+                float blocked = (want > 0L && paid >= want)
+                        ? share
+                        : Math.min(share, (float) (paid / costPerHp));
                 absorbed += blocked;
                 refundRecuperator(s, a, paid);
                 if (blocked >= 0.5F) {
-                    drainHelium(s, a, 1, gameTick);
-                    a.addHeat(s, Math.min(12, Math.max(1, Math.round(blocked * 1.2F))));
+                    int heDrain = Math.min(8, Math.max(1, (int) Math.ceil(effShare * 0.04)));
+                    int heatGain = Math.min(25, Math.max(1, (int) Math.round(Math.min(blocked, 25.0F) * 0.8F)));
+                    drainHelium(s, a, heDrain, gameTick);
+                    addHeatWithEmergencyVent(entity, s, a, heatGain, gameTick);
                 }
             }
         }
@@ -525,6 +561,63 @@ public final class ArmorLogicHandlerSC {
             float left = Math.max(0F, damage - absorbed);
             if (left <= 0.001F) event.setCanceled(true);
             else event.setAmount(left);
+        }
+    }
+
+    private static boolean isExplosionLike(net.minecraft.world.damagesource.DamageSource src) {
+        if (src.is(DamageTypeTags.IS_EXPLOSION)) return true;
+        String id = src.getMsgId().toLowerCase(java.util.Locale.ROOT);
+        return id.contains("explos") || id.contains("blast") || id.contains("nuke")
+                || id.contains("nuclear") || id.contains("bomb") || id.contains("detonat")
+                || id.contains("manhattan");
+    }
+
+    /** Sub-linear damping above 100 HP so mega-nuclear blasts (e.g. 5 000..100 000 HP) stay survivable. */
+    private static double dampedExtremeDamage(double damage) {
+        if (damage <= 100.0D) return damage;
+        return 100.0D + 45.0D * (Math.log(1.0D + (damage - 100.0D) / 50.0D) / Math.log(2.0D));
+    }
+
+    private static long totalArmorEnergy(LivingEntity entity) {
+        long sum = 0L;
+        for (ItemStack piece : entity.getArmorSlots()) {
+            if (piece.getItem() instanceof ItemEnergyArmorSC pa && pa.canOperate(piece)) {
+                sum += pa.getEnergy(piece);
+            }
+        }
+        return sum;
+    }
+
+    /** Discharges {@code cost} from primary piece first, then borrows remaining EU from other worn armor pieces. */
+    private static long drainArmorPool(LivingEntity entity, ItemStack primary, ItemEnergyArmorSC primaryItem, long cost) {
+        long paid = primaryItem.discharge(primary, cost, primaryItem.getSuit().chargeTier(), false);
+        long rem = cost - paid;
+        if (rem <= 0L) return paid;
+        for (ItemStack piece : entity.getArmorSlots()) {
+            if (rem <= 0L) break;
+            if (piece == primary || !(piece.getItem() instanceof ItemEnergyArmorSC pa) || !pa.canOperate(piece)) continue;
+            long p = pa.discharge(piece, rem, pa.getSuit().chargeTier(), false);
+            paid += p;
+            rem -= p;
+        }
+        return paid;
+    }
+
+    /** Adds heat and triggers HEAT_VENT immediately on overheat so the suit stays online for multi-tick blasts. */
+    private static void addHeatWithEmergencyVent(
+            LivingEntity entity, ItemStack piece, ItemEnergyArmorSC armor, int heatGain, long gameTick
+    ) {
+        if (armor.addHeat(piece, heatGain) && armor.canUseChip(piece, ArmorChipKind.HEAT_VENT)) {
+            long cost = ArmorChipKind.HEAT_VENT.euCost();
+            if (armor.getEnergy(piece) >= cost && armor.getGasMb(piece, "liquid_helium") >= 5) {
+                armor.discharge(piece, cost, armor.getSuit().chargeTier(), false);
+                drainHelium(piece, armor, 5, gameTick);
+                armor.setHeat(piece, armor.getMaxHeat(piece) / 2);
+                if (entity instanceof ServerPlayer sp) {
+                    sp.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                            "Аварийный сброс тепла (-50%)!").withStyle(net.minecraft.ChatFormatting.AQUA), true);
+                }
+            }
         }
     }
 

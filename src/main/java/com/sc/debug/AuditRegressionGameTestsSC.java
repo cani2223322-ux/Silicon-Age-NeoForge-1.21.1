@@ -644,4 +644,60 @@ public final class AuditRegressionGameTestsSC {
         h.assertTrue(chestItem.getHeat(chest) >= 12, "EMP storm pulse must add armor heat");
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void auditSingularArmorSurvivesManhattanNuclearBlastWithoutDrainingHeliumOrOverheating(GameTestHelper h) {
+        var player = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        var slots = new net.minecraft.world.entity.EquipmentSlot[]{
+                net.minecraft.world.entity.EquipmentSlot.HEAD,
+                net.minecraft.world.entity.EquipmentSlot.CHEST,
+                net.minecraft.world.entity.EquipmentSlot.LEGS,
+                net.minecraft.world.entity.EquipmentSlot.FEET
+        };
+        var types = new net.minecraft.world.item.ArmorItem.Type[]{
+                net.minecraft.world.item.ArmorItem.Type.HELMET,
+                net.minecraft.world.item.ArmorItem.Type.CHESTPLATE,
+                net.minecraft.world.item.ArmorItem.Type.LEGGINGS,
+                net.minecraft.world.item.ArmorItem.Type.BOOTS
+        };
+        ItemStack chest = ItemStack.EMPTY;
+        com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC chestItem = null;
+        for (int i = 0; i < 4; i++) {
+            var item = SCContent7.armor(com.sc.equipment.ArmorSuit.SINGULAR, types[i]).get();
+            ItemStack st = new ItemStack(item);
+            item.chargeInternal(st, item.getMaxEnergy(st));
+            item.fillGas(st, "liquid_helium", item.getGasCapacityMb(st, "liquid_helium"), false);
+            if (i == 1) {
+                com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.installChip(st, com.sc.equipment.ArmorChipKind.FULL_ENERGY_SHIELD);
+                chest = st;
+                chestItem = item;
+            }
+            player.setItemSlot(slots[i], st);
+        }
+        int startHe = chestItem.getGasMb(chest, "liquid_helium");
+
+        // 3 consecutive Manhattan-scale nuclear blasts (10 000 HP each — generic & explosion)
+        var blastSrc1 = h.getLevel().damageSources().explosion(null);
+        var blastSrc2 = h.getLevel().damageSources().magic();
+        for (int i = 0; i < 3; i++) {
+            var ev = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                    player, new net.neoforged.neoforge.common.damagesource.DamageContainer(i == 0 ? blastSrc1 : blastSrc2, 10_000.0F));
+            com.sc.item.ArmorLogicHandlerSC.onDamage(ev);
+            h.assertTrue(ev.isCanceled(), "Singular armor must completely absorb 10 000 HP nuclear hit #" + (i + 1));
+        }
+
+        int afterHe = chestItem.getGasMb(chest, "liquid_helium");
+        h.assertTrue(afterHe >= startHe * 80 / 100,
+                "Singular chestplate must retain >= 80% helium after 3 nuclear blasts, got " + afterHe + "/" + startHe);
+        h.assertFalse(com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.isOverheated(chest),
+                "Singular chestplate must NOT overheat from 3 nuclear blasts, heat=" + chestItem.getHeat(chest));
+        h.assertTrue(chestItem.canOperate(chest), "Singular chestplate must stay operational after nuclear blasts");
+
+        // /kill (genericKill) must still bypass armor
+        var killEv = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                player, new net.neoforged.neoforge.common.damagesource.DamageContainer(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
+        com.sc.item.ArmorLogicHandlerSC.onDamage(killEv);
+        h.assertFalse(killEv.isCanceled(), "/kill (genericKill) must not be blocked by armor");
+        h.succeed();
+    }
 }
