@@ -79,6 +79,12 @@ public final class SCNetwork {
                 ShieldFieldConfigPayload.STREAM_CODEC,
                 SCNetwork::handleShieldFieldConfig
         );
+
+        registrar.playToClient(
+                StormStatePayload.TYPE,
+                StormStatePayload.STREAM_CODEC,
+                SCNetwork::handleStormState
+        );
     }
 
     public record MenuStateSyncPayload(
@@ -805,5 +811,42 @@ public final class SCNetwork {
                 default -> {}
             }
         });
+    }
+
+    // ---- Substrate EMP Storm S2C Payload ----
+
+    public record StormStatePayload(int phase, int remainingTicks, boolean pulse, boolean covered)
+            implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<StormStatePayload> TYPE =
+                new CustomPacketPayload.Type<>(SiliconAgeMod.id("emp_storm_state"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, StormStatePayload> STREAM_CODEC =
+                StreamCodec.composite(
+                        ByteBufCodecs.VAR_INT, StormStatePayload::phase,
+                        ByteBufCodecs.VAR_INT, StormStatePayload::remainingTicks,
+                        ByteBufCodecs.BOOL, StormStatePayload::pulse,
+                        ByteBufCodecs.BOOL, StormStatePayload::covered,
+                        StormStatePayload::new
+                );
+
+        @Override
+        public CustomPacketPayload.Type<StormStatePayload> type() {
+            return TYPE;
+        }
+    }
+
+    private static volatile java.util.function.Consumer<StormStatePayload> clientStormHandler = p -> {};
+
+    public static void setClientStormHandler(java.util.function.Consumer<StormStatePayload> handler) {
+        clientStormHandler = handler != null ? handler : p -> {};
+    }
+
+    public static void sendStormState(ServerPlayer player, int phase, int remainingTicks, boolean pulse, boolean covered) {
+        if (player == null) return;
+        PacketDistributor.sendToPlayer(player, new StormStatePayload(phase, remainingTicks, pulse, covered));
+    }
+
+    private static void handleStormState(StormStatePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> clientStormHandler.accept(payload));
     }
 }

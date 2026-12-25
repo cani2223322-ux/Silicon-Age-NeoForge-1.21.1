@@ -594,4 +594,54 @@ public final class AuditRegressionGameTestsSC {
         h.setBlock(coreRel, net.minecraft.world.level.block.Blocks.AIR);
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void auditSubstrateEmpStormScheduleCoverAndPulseSuppression(GameTestHelper h) {
+        // 1. Deterministic 1.7.10 schedule rolls storms across days
+        int stormDays = 0;
+        for (long d = 0; d < 40; d++) {
+            if (com.sc.substrate.SubstrateEmpStormSC.rollsForDay(12345L, d)) {
+                stormDays++;
+                long s = com.sc.substrate.SubstrateEmpStormSC.startOf(12345L, d);
+                h.assertTrue(com.sc.substrate.SubstrateEmpStormSC.scheduledPhaseAt(12345L, s - 100)
+                                == com.sc.substrate.SubstrateEmpStormSC.PHASE_WARNING,
+                        "Expected WARNING phase 100 ticks before storm start");
+                h.assertTrue(com.sc.substrate.SubstrateEmpStormSC.scheduledPhaseAt(12345L, s + 100)
+                                == com.sc.substrate.SubstrateEmpStormSC.PHASE_STORM,
+                        "Expected STORM phase 100 ticks after storm start");
+            }
+        }
+        h.assertTrue(stormDays >= 3 && stormDays <= 20, "Expected ~25% storm days out of 40, got " + stormDays);
+
+        // 2. Overhead solid cover check (0 blocks = exposed, 3 stone blocks = covered)
+        BlockPos feetRel = new BlockPos(2, 2, 2);
+        BlockPos feetAbs = h.absolutePos(feetRel);
+        h.assertTrue(com.sc.substrate.SubstrateEmpStormSC.countSolidCoverAbove(h.getLevel(), feetAbs) < 3,
+                "Open sky must not count as 3-block storm cover");
+        for (int dy = 3; dy <= 5; dy++) {
+            h.setBlock(feetRel.above(dy), net.minecraft.world.level.block.Blocks.STONE);
+        }
+        h.assertTrue(com.sc.substrate.SubstrateEmpStormSC.countSolidCoverAbove(h.getLevel(), feetAbs) >= 3,
+                "3 solid stone blocks overhead must provide storm cover");
+        for (int dy = 3; dy <= 5; dy++) {
+            h.setBlock(feetRel.above(dy), net.minecraft.world.level.block.Blocks.AIR);
+        }
+
+        // 3. Exposed player in Quantum armor gets 1 piece EMP-jammed by storm pulse
+        var player = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setPos(feetAbs.getX() + 0.5, feetAbs.getY(), feetAbs.getZ() + 0.5);
+        var chestItem = SCContent7.armor(com.sc.equipment.ArmorSuit.QUANTUM, net.minecraft.world.item.ArmorItem.Type.CHESTPLATE).get();
+        ItemStack chest = new ItemStack(chestItem);
+        chestItem.chargeInternal(chest, 100_000L);
+        chestItem.fillGas(chest, "liquid_helium", 500, false);
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, chest);
+
+        boolean hit = com.sc.substrate.SubstrateEmpStormSC.applyPulseToPlayer(h.getLevel(), player);
+        h.assertTrue(hit, "Exposed survival player must be hit by EMP storm pulse");
+        h.assertTrue(com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.getJamTicks(chest)
+                        >= com.sc.substrate.SubstrateEmpStormSC.SUPPRESS_MIN,
+                "Quantum chestplate must be EMP-jammed >= 60 ticks after storm pulse");
+        h.assertTrue(chestItem.getHeat(chest) >= 12, "EMP storm pulse must add armor heat");
+        h.succeed();
+    }
 }

@@ -404,7 +404,7 @@ public final class SubstrateDimensionSC {
     }
 
     public static boolean isEmpStormActive(ServerLevel level) {
-        return isSubstrate(level) && level.getGameTime() % 12000L >= 10800L;
+        return SubstrateEmpStormSC.isStormActive(level);
     }
 
     @SubscribeEvent
@@ -427,21 +427,6 @@ public final class SubstrateDimensionSC {
         if (!(player.level() instanceof ServerLevel sl) || !isSubstrate(sl)) return;
         if (sl.getGameTime() % 20L == 0 && !player.isCreative()) {
             player.setPortalCooldown(Math.max(player.getPortalCooldown(), 40));
-        }
-        if (sl.getGameTime() % 40L != 0
-                || !isEmpStormActive(sl) || !sl.canSeeSky(player.blockPosition().above())
-                || SubstrateBlocksAndItemsSC.RelayBlockEntity.hasActiveRelayNear(
-                        sl, player.blockPosition(), 32)
-                || com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isProtectedByEmpScreen(
-                        sl, player.getX(), player.getY(), player.getZ())) return;
-        ItemStack chest = player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
-        if (chest.getItem() instanceof com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC armor
-                && armor.getSuit() == com.sc.equipment.ArmorSuit.SINGULAR
-                && armor.getEnergy(chest) > 0) return;
-        ItemStack stack = player.getMainHandItem();
-        if (stack.getItem() instanceof com.sc.energy.IEnergyItemSC eu
-                && eu.getTier(stack) != com.sc.energy.Tier.SV) {
-            eu.discharge(stack, 50L, eu.getTier(stack), false);
         }
     }
 
