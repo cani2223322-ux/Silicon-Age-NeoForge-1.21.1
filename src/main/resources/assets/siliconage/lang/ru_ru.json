@@ -10851,5 +10851,6 @@
   "item.siliconage.tool_chip_bow_homing": "Чип лука: Самонаведение",
   "item.siliconage.tool_chip_bow_railgun": "Чип лука: Рельсотронный импульс",
   "item.siliconage.tool_chip_bow_grav_vortex": "Чип лука: Гравитационная воронка",
-  "item.siliconage.tool_chip_bow_phase_teleport": "Чип лука: Фазовый перенос"
+  "item.siliconage.tool_chip_bow_phase_teleport": "Чип лука: Фазовый перенос",
+  "item.siliconage.tool_chip_bow_trajectory": "Чип лука: Баллистический вычислитель"
 }

@@ -85,7 +85,7 @@ public final class Phase7GameTestsSC {
         h.assertTrue(armors == 16, "Expected 16 energy armor pieces");
         h.assertTrue(ArmorChipKind.values().length == 39, "Expected 39 armor chips, got " + ArmorChipKind.values().length);
         h.assertTrue(ArmorCoreKind.values().length == 4, "Expected 4 armor cores");
-        h.assertTrue(ToolChipKind.values().length == 56, "Expected 56 tool/shield/bow chips, got " + ToolChipKind.values().length);
+        h.assertTrue(ToolChipKind.values().length == 57, "Expected 57 tool/shield/bow chips, got " + ToolChipKind.values().length);
         for (DrillType d : DrillType.values())
             h.assertTrue(new ItemStack(SCContent7.drill(d).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Drill EU_ITEM");
         for (SawType sw : SawType.values())
@@ -536,6 +536,19 @@ public final class Phase7GameTestsSC {
         h.assertTrue(ToolModulesSC.installChip(nano, ToolChipKind.BOW_QUICK_DRAW), "BOW_QUICK_DRAW failed on Nano bow");
         h.assertTrue(nanoItem.effectiveDrawTicks(nano) < BowType.NANO.drawTicks(),
                 "BOW_QUICK_DRAW must reduce effective draw ticks");
+        h.assertTrue(ToolModulesSC.installChip(nano, ToolChipKind.BOW_TRAJECTORY),
+                "BOW_TRAJECTORY failed on T1 Nano bow");
+        h.assertTrue(ToolModulesSC.isChipActive(nano, ToolChipKind.BOW_TRAJECTORY),
+                "BOW_TRAJECTORY must be active by default");
+        ToolModulesSC.setChipDisabled(nano, ToolChipKind.BOW_TRAJECTORY, true);
+        h.assertTrue(!ToolModulesSC.isChipActive(nano, ToolChipKind.BOW_TRAJECTORY),
+                "BOW_TRAJECTORY must toggle OFF");
+        ToolModulesSC.setChipDisabled(nano, ToolChipKind.BOW_TRAJECTORY, false);
+        h.assertTrue(ToolModulesSC.isChipActive(nano, ToolChipKind.BOW_TRAJECTORY),
+                "BOW_TRAJECTORY must toggle ON");
+        ItemStack testDrill = new ItemStack(SCContent7.drill(DrillType.NANO).get());
+        h.assertTrue(!ToolModulesSC.installChip(testDrill, ToolChipKind.BOW_TRAJECTORY),
+                "BOW_TRAJECTORY must be rejected on a Drill");
 
         // 2. Service Station MV accepts Nano/Quantum in SLOT_COMBAT, rejects Exo; Singular Station converts Exo -> Singular keeping chips
         BlockPos mvPos = new BlockPos(2, 1, 2);

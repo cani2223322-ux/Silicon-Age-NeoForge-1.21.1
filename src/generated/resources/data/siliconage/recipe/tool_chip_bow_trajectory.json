@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:ceramic_package"
+    },
+    {
+      "item": "siliconage:silicon_material_die"
+    },
+    {
+      "item": "minecraft:bow"
+    },
+    {
+      "item": "siliconage:sensor"
+    },
+    {
+      "item": "minecraft:compass"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tool_chip_bow_trajectory"
+  }
+}

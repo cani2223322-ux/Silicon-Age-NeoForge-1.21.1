@@ -10851,5 +10851,6 @@
   "item.siliconage.tool_chip_bow_homing": "Bow Chip: Homing Guidance",
   "item.siliconage.tool_chip_bow_railgun": "Bow Chip: Railgun Pulse",
   "item.siliconage.tool_chip_bow_grav_vortex": "Bow Chip: Gravity Vortex",
-  "item.siliconage.tool_chip_bow_phase_teleport": "Bow Chip: Phase Teleport"
+  "item.siliconage.tool_chip_bow_phase_teleport": "Bow Chip: Phase Teleport",
+  "item.siliconage.tool_chip_bow_trajectory": "Bow Chip: Ballistic Trajectory"
 }
