@@ -706,7 +706,7 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
         AABB area = cachedPlantArea;
 
         if (progress == 0) {
-            if (cachedPlantWorkTick == Long.MIN_VALUE || (now - cachedPlantWorkTick) >= 20L || cachedPlantHasWork) {
+            if (cachedPlantWorkTick == Long.MIN_VALUE || (now - cachedPlantWorkTick) >= 20L) {
                 cachedPlantHasWork = hasPlantationWork(level, center, area);
                 cachedPlantWorkTick = now;
             }

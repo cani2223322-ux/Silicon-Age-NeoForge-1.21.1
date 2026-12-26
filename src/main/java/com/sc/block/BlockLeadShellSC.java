@@ -188,6 +188,22 @@ public class BlockLeadShellSC extends Block {
         return openBigReactorIfPresent(level, pos, player);
     }
 
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide && !state.is(oldState.getBlock())) {
+            com.sc.blockentity.MultiblockReactorsSC.invalidateWallCache();
+        }
+    }
+
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean moving) {
+        if (!level.isClientSide && !state.is(next.getBlock())) {
+            com.sc.blockentity.MultiblockReactorsSC.invalidateWallCache();
+        }
+        super.onRemove(state, level, pos, next, moving);
+    }
+
     public static @Nullable BlockEntityGeneratorSC findFormedTokamakXvRoof(BlockGetter level, BlockPos roofPos) {
         for (int dx = -2; dx <= 2; dx++) {
             for (int dz = -2; dz <= 2; dz++) {
@@ -256,6 +272,22 @@ public class BlockLeadShellSC extends Block {
         protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                                     Player player, BlockHitResult hit) {
             return openBigReactorIfPresent(level, pos, player);
+        }
+
+        @Override
+        protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+            super.onPlace(state, level, pos, oldState, movedByPiston);
+            if (!level.isClientSide && !state.is(oldState.getBlock())) {
+                com.sc.blockentity.MultiblockReactorsSC.invalidateWallCache();
+            }
+        }
+
+        @Override
+        protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean moving) {
+            if (!level.isClientSide && !state.is(next.getBlock())) {
+                com.sc.blockentity.MultiblockReactorsSC.invalidateWallCache();
+            }
+            super.onRemove(state, level, pos, next, moving);
         }
     }
 }

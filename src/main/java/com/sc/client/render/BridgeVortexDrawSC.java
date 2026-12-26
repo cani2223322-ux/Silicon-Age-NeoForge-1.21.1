@@ -82,10 +82,9 @@ public final class BridgeVortexDrawSC {
         float colG = space ? 0.98F : 1.00F;
         float colB = space ? 0.66F : 0.48F;
 
+        // Strict sequential MultiBufferSource passes (Sodium/EMI safe: never interleave buffers!)
+        // 1. Deep dark-emerald circular backing disc
         VertexConsumer glowVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_GLOW));
-        VertexConsumer spiralVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_SPIRAL));
-
-        // 1. Deep dark-emerald circular backing disc (makes the swirling spiral vivid against bright sky, 0 square corners!)
         drawSolidCircularDisc(pose, glowVc, rad, -side * DEPTH * 4.4F,
                 colR * 0.14F, colG * 0.24F, colB * 0.18F, 0.84F, t, seed);
 
@@ -96,26 +95,34 @@ public final class BridgeVortexDrawSC {
                     t * 0.14D, 1.10F, 0.72F, 1.00F, 0.85F, 0.88F * br, t, seed);
         }
 
-        // 3. 4 Depth-stacked counter-turning spiral layers + abyssal dark core between deep & front layers!
-        for (int i = ALPHA.length - 1; i >= 0; i--) {
-            if (i == 1) {
-                // Dark central funnel core between deep layers (2,3) and front layers (0,1)
-                drawCenteredGlowQuad(pose, glowVc, rad * 0.58D, -side * DEPTH * 1.55F,
-                        0.01F, 0.06F, 0.03F, space ? 0.76F : 0.70F);
-            }
+        // 3. Deep spiral layers (3, 2)
+        VertexConsumer spiralDeepVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_SPIRAL));
+        for (int i = ALPHA.length - 1; i >= 2; i--) {
             float k = (1.0F - 0.14F * i) * br;
-            drawTexturedCircularDisc(pose, spiralVc, rad * (1.0D - 0.075D * i), -side * DEPTH * i,
+            drawTexturedCircularDisc(pose, spiralDeepVc, rad * (1.0D - 0.075D * i), -side * DEPTH * i,
                     -t * SPEED[i], ZOOM[i], colR * k, colG * k, colB * k, ALPHA[i], t, seed);
         }
 
-        // 4. Soft circular halo glow around the disc
-        drawCenteredGlowQuad(pose, glowVc, rad * (ringless ? 1.55D : 1.22D), side * 0.008F,
+        // 4. Dark central funnel core between deep & front spiral layers
+        VertexConsumer coreGlowVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_GLOW));
+        drawCenteredGlowQuad(pose, coreGlowVc, rad * 0.58D, -side * DEPTH * 1.55F,
+                0.01F, 0.06F, 0.03F, space ? 0.76F : 0.70F);
+
+        // 5. Front spiral layers (1, 0)
+        VertexConsumer spiralFrontVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_SPIRAL));
+        for (int i = 1; i >= 0; i--) {
+            float k = (1.0F - 0.14F * i) * br;
+            drawTexturedCircularDisc(pose, spiralFrontVc, rad * (1.0D - 0.075D * i), -side * DEPTH * i,
+                    -t * SPEED[i], ZOOM[i], colR * k, colG * k, colB * k, ALPHA[i], t, seed);
+        }
+
+        // 6. Soft circular halo glow + glowing circular wavy rim band
+        VertexConsumer rimGlowVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_GLOW));
+        drawCenteredGlowQuad(pose, rimGlowVc, rad * (ringless ? 1.55D : 1.22D), side * 0.008F,
                 colR, colG, colB, (ringless ? 0.34F : 0.22F) * br);
+        drawRimBand(pose, rimGlowVc, rad, side, colR, colG, colB, ringless, br, t, seed);
 
-        // 5. Glowing circular wavy rim band (zero corners!)
-        drawRimBand(pose, glowVc, rad, side, colR, colG, colB, ringless, br, t, seed);
-
-        // 6. Live crackling emerald lightning arcs running along the circular rim!
+        // 7. Live crackling emerald lightning arcs running along the circular rim
         VertexConsumer linesVc = buffers.getBuffer(RenderType.lines());
         drawRimArcs(pose, linesVc, rad, side, colR, colG, colB, ringless, br, t, ms, seed);
     }

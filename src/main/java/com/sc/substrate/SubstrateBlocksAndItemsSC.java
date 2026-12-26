@@ -211,7 +211,7 @@ public final class SubstrateBlocksAndItemsSC {
             BlockPos best = null;
             synchronized (LOADED) {
                 for (var core : LOADED) {
-                    if (core.level != level || core.isRemoved()) continue;
+                    if (core.level != level || core.isRemoved() || !core.hasEternalDome()) continue;
                     double d2 = core.getBlockPos().distToCenterSqr(pos);
                     if (d2 < bestSq) {
                         bestSq = d2;

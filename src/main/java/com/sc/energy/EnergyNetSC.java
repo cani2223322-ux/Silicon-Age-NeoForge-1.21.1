@@ -372,7 +372,7 @@ public final class EnergyNetSC {
         }
 
         int voltage = output.getVoltage();
-        long amount = Math.min((long) voltage, Math.min(offered, demanded));
+        long amount = Math.min(offered, demanded);
 
         long simExtract = src.extractEnergy(amount, true);
 

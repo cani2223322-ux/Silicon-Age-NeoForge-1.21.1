@@ -83,133 +83,101 @@ public final class SingularReactorRendererSC {
         // Origin at center of core block (0.5, 0.0, 0.5); shell spans x,z in [-3.5..+3.5], y in [-2.0..+3.0]
         pose.translate(0.5D, 0.0D, 0.5D);
 
-        VertexConsumer cage = buffers.getBuffer(RenderType.entitySolid(TEX_CAGE));
-        VertexConsumer metal = buffers.getBuffer(RenderType.entitySolid(TEX_METAL));
-        VertexConsumer roof = buffers.getBuffer(RenderType.entitySolid(TEX_ROOF));
-        VertexConsumer cryoFin = buffers.getBuffer(RenderType.entitySolid(TEX_CRYO_FIN));
-        VertexConsumer cryoPipe = buffers.getBuffer(RenderType.entitySolid(TEX_CRYO_PIPE));
-        VertexConsumer lens = buffers.getBuffer(RenderType.entitySolid(active ? TEX_LENS_ON : TEX_LENS_OFF));
-        int lensLight = active ? LightTexture.FULL_BRIGHT : roofLight;
-
-        // =====================================================================
-        // 1. EXTERNAL CRIMSON GRAVITY CAGE (wrapping all 12 outer edges of 7x5x7)
-        // =====================================================================
+        // Strict sequential MultiBufferSource passes (Sodium/EMI safe: never interleave buffers!)
         float cOff = 3.60F;
         float yBot = -1.96F;
         float yTop = 2.96F;
-
         float[] cSigns = {-cOff, cOff};
+        float[] yRings = {yBot + 0.02F, yTop};
+        float[] cryoSigns = {-2.0F, 2.0F};
+        float[] stabY = {-0.86F, 1.86F};
+        int ringSegs = 16;
+        float ringStep = 360.0F / ringSegs;
+        float stabR = 1.62F;
+        float stabLen = (float) (2.0 * Math.PI * stabR / ringSegs) * 0.56F;
+        int lensLight = active ? LightTexture.FULL_BRIGHT : roofLight;
+
+        // PASS 1: TEX_CAGE (outer cage posts/rings, roof lens cap, active stabilizer cage shrouds)
+        VertexConsumer cage = buffers.getBuffer(RenderType.entitySolid(TEX_CAGE));
         for (float sx : cSigns) {
             for (float sz : cSigns) {
                 drawBox(pose, cage, sx - 0.11F, yBot, sz - 0.11F, sx + 0.11F, yTop, sz + 0.11F, cageLight, 255);
                 drawBox(pose, cage, sx - 0.16F, yTop - 0.16F, sz - 0.16F, sx + 0.16F, yTop + 0.16F, sz + 0.16F, cageLight, 255);
                 drawBox(pose, cage, sx - 0.16F, yBot - 0.12F, sz - 0.16F, sx + 0.16F, yBot + 0.18F, sz + 0.16F, cageLight, 255);
-                drawBox(pose, metal, sx - 0.14F, 0.36F, sz - 0.14F, sx + 0.14F, 0.64F, sz + 0.14F, cageLight, 255);
             }
         }
-
-        float[] yRings = {yBot + 0.02F, yTop};
         for (float ry : yRings) {
             drawBox(pose, cage, -cOff, ry - 0.10F, -cOff - 0.10F, cOff, ry + 0.10F, -cOff + 0.10F, cageLight, 255);
             drawBox(pose, cage, -cOff, ry - 0.10F,  cOff - 0.10F, cOff, ry + 0.10F,  cOff + 0.10F, cageLight, 255);
             drawBox(pose, cage, -cOff - 0.10F, ry - 0.10F, -cOff, -cOff + 0.10F, ry + 0.10F, cOff, cageLight, 255);
             drawBox(pose, cage,  cOff - 0.10F, ry - 0.10F, -cOff,  cOff + 0.10F, ry + 0.10F, cOff, cageLight, 255);
+        }
+        pose.pushPose();
+        pose.translate(0.0D, 3.0D, 0.0D);
+        for (int i = 0; i < 8; i++) {
+            pose.pushPose();
+            pose.mulPose(Axis.YP.rotationDegrees(i * 45.0F));
+            drawBox(pose, cage, -0.49F, 0.70F, -1.30F, 0.49F, 0.80F, -0.92F, roofLight, 255);
+            pose.popPose();
+        }
+        pose.popPose();
+        if (active) {
+            for (int rIdx = 0; rIdx < 2; rIdx++) {
+                pose.pushPose();
+                pose.translate(0.0D, stabY[rIdx], 0.0D);
+                for (int s = 0; s < ringSegs; s++) {
+                    pose.pushPose();
+                    pose.mulPose(Axis.YP.rotationDegrees(s * ringStep));
+                    drawBox(pose, cage, stabR - 0.22F, -0.11F, -stabLen * 0.88F, stabR + 0.18F, 0.11F, stabLen * 0.88F,
+                            LightTexture.FULL_BRIGHT, 255);
+                    pose.popPose();
+                }
+                pose.popPose();
+            }
+        }
 
+        // PASS 2: TEX_METAL (outer cage mid-nodes, roof corner bases & clamps, active stabilizer outer rings & pylons)
+        VertexConsumer metal = buffers.getBuffer(RenderType.entitySolid(TEX_METAL));
+        for (float sx : cSigns) {
+            for (float sz : cSigns) {
+                drawBox(pose, metal, sx - 0.14F, 0.36F, sz - 0.14F, sx + 0.14F, 0.64F, sz + 0.14F, cageLight, 255);
+            }
+        }
+        for (float ry : yRings) {
             drawBox(pose, metal, -0.26F, ry - 0.16F, -cOff - 0.15F, 0.26F, ry + 0.16F, -cOff + 0.15F, cageLight, 255);
             drawBox(pose, metal, -0.26F, ry - 0.16F,  cOff - 0.15F, 0.26F, ry + 0.16F,  cOff + 0.15F, cageLight, 255);
             drawBox(pose, metal, -cOff - 0.15F, ry - 0.16F, -0.26F, -cOff + 0.15F, ry + 0.16F, 0.26F, cageLight, 255);
             drawBox(pose, metal,  cOff - 0.15F, ry - 0.16F, -0.26F,  cOff + 0.15F, ry + 0.16F, 0.26F, cageLight, 255);
         }
-
-        // =====================================================================
-        // 2. ROOF SUPERSTRUCTURE (resting flush on y = +2 roof -> y = 3.0)
-        // =====================================================================
         pose.pushPose();
         pose.translate(0.0D, 3.0D, 0.0D);
-
-        float[] cryoSigns = {-2.0F, 2.0F};
         for (float sx : cryoSigns) {
             for (float sz : cryoSigns) {
                 pose.pushPose();
                 pose.translate(sx, 0.0D, sz);
                 drawBox(pose, metal, -0.44F, 0.00F, -0.44F, 0.44F, 0.14F, 0.44F, roofLight, 255);
-                drawBox(pose, cryoFin, -0.38F, 0.14F, -0.38F, 0.38F, 0.90F, 0.38F, roofLight, 255);
-                drawBox(pose, cryoPipe, -0.32F, 0.90F, -0.32F, 0.32F, 0.98F, 0.32F, roofLight, 255);
-                float ex = sx > 0 ? 0.48F : -0.48F;
-                float ez = sz > 0 ? 0.48F : -0.48F;
-                drawBox(pose, cryoPipe, Math.min(0, ex) * 0.75F, 0.38F, -0.10F, Math.max(0, ex) * 1.05F, 0.56F, 0.10F, roofLight, 255);
-                drawBox(pose, cryoPipe, ex - 0.09F, 0.00F, -0.09F, ex + 0.09F, 0.56F, 0.09F, roofLight, 255);
-                drawBox(pose, cryoPipe, -0.10F, 0.38F, Math.min(0, ez) * 0.75F, 0.10F, 0.56F, Math.max(0, ez) * 1.05F, roofLight, 255);
-                drawBox(pose, cryoPipe, -0.09F, 0.00F, ez - 0.09F, 0.09F, 0.56F, ez + 0.09F, roofLight, 255);
                 pose.popPose();
             }
         }
-
         for (int i = 0; i < 4; i++) {
             pose.pushPose();
             pose.mulPose(Axis.YP.rotationDegrees(45.0F + i * 90.0F));
-            drawBox(pose, cryoPipe, -0.13F, 0.36F, 1.18F, 0.13F, 0.62F, 2.52F, roofLight, 255);
             drawBox(pose, metal, -0.17F, 0.32F, 1.76F, 0.17F, 0.66F, 1.94F, roofLight, 255);
             pose.popPose();
         }
-
-        for (int i = 0; i < 8; i++) {
-            pose.pushPose();
-            pose.mulPose(Axis.YP.rotationDegrees(i * 45.0F));
-            drawBox(pose, roof, -0.50F, 0.00F, -1.32F, 0.50F, 0.18F, -0.92F, roofLight, 255);
-            drawBox(pose, lens, -0.47F, 0.18F, -1.28F, 0.47F, 0.70F, -0.94F, lensLight, 255);
-            drawBox(pose, cage, -0.49F, 0.70F, -1.30F, 0.49F, 0.80F, -0.92F, roofLight, 255);
-            pose.popPose();
-        }
-
+        pose.popPose();
         if (active) {
-            VertexConsumer halo = buffers.getBuffer(RenderType.entityTranslucent(TEX_HALO));
-            float portalPulse = 0.05F * (float) Math.sin(time * 0.35F);
-            drawBox(pose, halo, -0.84F, 0.28F + portalPulse, -0.84F, 0.84F, 0.50F + portalPulse, 0.84F,
-                    LightTexture.FULL_BRIGHT, hasHole ? 215 : 145);
-        }
-        pose.popPose(); // end roof superstructure
-
-        // =====================================================================
-        // 3. ACTIVE INTERIOR: 3D GRAVITY FIELD STABILIZERS + LARGE BLACK HOLE!
-        //    (Blocky coils & central block are hidden by CTM whenever active!)
-        // =====================================================================
-        if (active) {
-            VertexConsumer haloVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_HALO));
-
-            // 3A. Upper (y = +1.76) & Lower (y = -0.76) 16-Segment Circular Gravity Stabilizer Rings
-            //     framing the black hole from above and below (matches singular_ctm_v2.jpg!)
-            float[] stabY = {-0.86F, 1.86F};
-            int ringSegs = 16;
-            float ringStep = 360.0F / ringSegs;
-            float stabR = 1.62F;
-            float stabLen = (float) (2.0 * Math.PI * stabR / ringSegs) * 0.56F;
-
             for (int rIdx = 0; rIdx < 2; rIdx++) {
-                float ry = stabY[rIdx];
                 boolean isTop = (rIdx == 1);
                 pose.pushPose();
-                pose.translate(0.0D, ry, 0.0D);
-
-                // 16 industrial crimson-titanium stabilizer ring segments with glowing inward emitters
+                pose.translate(0.0D, stabY[rIdx], 0.0D);
                 for (int s = 0; s < ringSegs; s++) {
                     pose.pushPose();
                     pose.mulPose(Axis.YP.rotationDegrees(s * ringStep));
-                    // Outer heavy titanium structural base ring
                     drawBox(pose, metal, stabR - 0.12F, -0.14F, -stabLen, stabR + 0.26F, 0.14F, stabLen,
-                            LightTexture.FULL_BRIGHT, 255);
-                    // Crimson gravity-coil armor shroud
-                    drawBox(pose, cage, stabR - 0.22F, -0.11F, -stabLen * 0.88F, stabR + 0.18F, 0.11F, stabLen * 0.88F,
-                            LightTexture.FULL_BRIGHT, 255);
-                    // Glowing crimson-violet inner emitter tooth aimed toward the black hole
-                    float emY0 = isTop ? -0.17F : 0.04F;
-                    float emY1 = isTop ? -0.04F : 0.17F;
-                    drawBox(pose, lens, stabR - 0.34F, emY0, -stabLen * 0.58F, stabR - 0.16F, emY1, stabLen * 0.58F,
                             LightTexture.FULL_BRIGHT, 255);
                     pose.popPose();
                 }
-
-                // 4 diagonal anchor pylons securing the stabilizer ring to the floor/ceiling of the chamber
                 for (int p = 0; p < 4; p++) {
                     pose.pushPose();
                     pose.mulPose(Axis.YP.rotationDegrees(45.0F + p * 90.0F));
@@ -220,82 +188,175 @@ public final class SingularReactorRendererSC {
                 }
                 pose.popPose();
             }
+        }
 
-            // 3B. Central Singularity / Black Hole suspended INSIDE a Spherical Containment Energy Shield
-            //     + Rotating Cylindrical Containment Field spanning between the upper & lower stabilizer rings!
-            VertexConsumer fieldVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_FIELD));
+        // PASS 3: TEX_ROOF (roof lens base collar)
+        VertexConsumer roof = buffers.getBuffer(RenderType.entitySolid(TEX_ROOF));
+        pose.pushPose();
+        pose.translate(0.0D, 3.0D, 0.0D);
+        for (int i = 0; i < 8; i++) {
             pose.pushPose();
-            pose.translate(0.0D, 0.50D, 0.0D);
+            pose.mulPose(Axis.YP.rotationDegrees(i * 45.0F));
+            drawBox(pose, roof, -0.50F, 0.00F, -1.32F, 0.50F, 0.18F, -0.92F, roofLight, 255);
+            pose.popPose();
+        }
+        pose.popPose();
 
-            if (st.phase == SingularReactorStateSC.PHASE_CHARGE) {
-                // Charging ignition (0..700M EU): forming energy shield + faint rotating cylinder field
+        // PASS 4: TEX_CRYO_FIN (4 roof cryo cooler fin blocks)
+        VertexConsumer cryoFin = buffers.getBuffer(RenderType.entitySolid(TEX_CRYO_FIN));
+        pose.pushPose();
+        pose.translate(0.0D, 3.0D, 0.0D);
+        for (float sx : cryoSigns) {
+            for (float sz : cryoSigns) {
+                pose.pushPose();
+                pose.translate(sx, 0.0D, sz);
+                drawBox(pose, cryoFin, -0.38F, 0.14F, -0.38F, 0.38F, 0.90F, 0.38F, roofLight, 255);
+                pose.popPose();
+            }
+        }
+        pose.popPose();
+
+        // PASS 5: TEX_CRYO_PIPE (4 roof cryo cooler pipes + 4 diagonal roof pipes)
+        VertexConsumer cryoPipe = buffers.getBuffer(RenderType.entitySolid(TEX_CRYO_PIPE));
+        pose.pushPose();
+        pose.translate(0.0D, 3.0D, 0.0D);
+        for (float sx : cryoSigns) {
+            for (float sz : cryoSigns) {
+                pose.pushPose();
+                pose.translate(sx, 0.0D, sz);
+                drawBox(pose, cryoPipe, -0.32F, 0.90F, -0.32F, 0.32F, 0.98F, 0.32F, roofLight, 255);
+                float ex = sx > 0 ? 0.48F : -0.48F;
+                float ez = sz > 0 ? 0.48F : -0.48F;
+                drawBox(pose, cryoPipe, Math.min(0, ex) * 0.75F, 0.38F, -0.10F, Math.max(0, ex) * 1.05F, 0.56F, 0.10F, roofLight, 255);
+                drawBox(pose, cryoPipe, ex - 0.09F, 0.00F, -0.09F, ex + 0.09F, 0.56F, 0.09F, roofLight, 255);
+                drawBox(pose, cryoPipe, -0.10F, 0.38F, Math.min(0, ez) * 0.75F, 0.10F, 0.56F, Math.max(0, ez) * 1.05F, roofLight, 255);
+                drawBox(pose, cryoPipe, -0.09F, 0.00F, ez - 0.09F, 0.09F, 0.56F, ez + 0.09F, roofLight, 255);
+                pose.popPose();
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            pose.pushPose();
+            pose.mulPose(Axis.YP.rotationDegrees(45.0F + i * 90.0F));
+            drawBox(pose, cryoPipe, -0.13F, 0.36F, 1.18F, 0.13F, 0.62F, 2.52F, roofLight, 255);
+            pose.popPose();
+        }
+        pose.popPose();
+
+        // PASS 6: TEX_LENS (roof octagonal lens ring + active stabilizer emitter teeth)
+        VertexConsumer lens = buffers.getBuffer(RenderType.entitySolid(active ? TEX_LENS_ON : TEX_LENS_OFF));
+        pose.pushPose();
+        pose.translate(0.0D, 3.0D, 0.0D);
+        for (int i = 0; i < 8; i++) {
+            pose.pushPose();
+            pose.mulPose(Axis.YP.rotationDegrees(i * 45.0F));
+            drawBox(pose, lens, -0.47F, 0.18F, -1.28F, 0.47F, 0.70F, -0.94F, lensLight, 255);
+            pose.popPose();
+        }
+        pose.popPose();
+        if (active) {
+            for (int rIdx = 0; rIdx < 2; rIdx++) {
+                boolean isTop = (rIdx == 1);
+                pose.pushPose();
+                pose.translate(0.0D, stabY[rIdx], 0.0D);
+                for (int s = 0; s < ringSegs; s++) {
+                    pose.pushPose();
+                    pose.mulPose(Axis.YP.rotationDegrees(s * ringStep));
+                    float emY0 = isTop ? -0.17F : 0.04F;
+                    float emY1 = isTop ? -0.04F : 0.17F;
+                    drawBox(pose, lens, stabR - 0.34F, emY0, -stabLen * 0.58F, stabR - 0.16F, emY1, stabLen * 0.58F,
+                            LightTexture.FULL_BRIGHT, 255);
+                    pose.popPose();
+                }
+                pose.popPose();
+            }
+
+            // PASS 7..10: ACTIVE BLACK HOLE, GYRO ORBIT RINGS, HALO/SHIELD/BEAMS, CYLINDER FIELD
+            boolean isCharge = st.phase == SingularReactorStateSC.PHASE_CHARGE;
+            float rHole, rRing1 = 0F, rRing2 = 0F, rShield, coreIntensity, spinMul = 1.0F;
+            int shieldAlpha, arcAlpha, beamAlpha;
+
+            if (isCharge) {
                 float chargeFrac = Math.clamp((float) ((double) be.getIgnitionEu()
                         / SingularReactorStateSC.IGNITION_EU), 0.05F, 1.0F);
-                float rCore = (0.14F + 0.22F * chargeFrac) * (1.0F + 0.04F * (float) Math.sin(time * 0.45F));
-                float rShield = rCore + 0.24F;
-                float coreIntensity = Math.clamp(chargeFrac * 0.35F, 0.08F, 0.35F);
-
-                VertexConsumer holeVc = buffers.getBuffer(RenderType.entitySolid(TEX_HOLE));
-                drawSmoothSphere(pose, holeVc, rCore, 10, 18, LightTexture.FULL_BRIGHT, 255);
-                renderContainmentShield(pose, haloVc, rShield, time, 64, 115);
-                renderStabilizerBeamsToShield(pose, haloVc, time, rShield, 160);
-                renderStabilizerCylinderField(pose, fieldVc, time, coreIntensity);
+                rHole = (0.14F + 0.22F * chargeFrac) * (1.0F + 0.04F * (float) Math.sin(time * 0.45F));
+                rShield = rHole + 0.24F;
+                coreIntensity = Math.clamp(chargeFrac * 0.35F, 0.08F, 0.35F);
+                shieldAlpha = 64;
+                arcAlpha = 115;
+                beamAlpha = 160;
             } else {
-                // PHASE_COMPRESS / PHASE_RUN / PHASE_DRAIN / PHASE_PULL:
-                // Smooth pure-black Singularity Core + 2 Dyson gyro-orbit rings strictly INSIDE the Energy Shield!
                 float massF = (float) Math.clamp(st.mass, 0.0D, 1.0D);
                 float compressFrac = st.phase == SingularReactorStateSC.PHASE_COMPRESS
                         ? Math.clamp(1.0F - (float) st.phaseTicks / SingularReactorStateSC.COMPRESS_TICKS, 0.05F, 1.0F)
                         : 1.0F;
-                float rHole;
                 if (hasHole) {
-                    // Scales smoothly from 0.06 (end of drain) -> 0.48 (55% auto) -> 0.68 (100% mass)
-                    rHole = massF <= 0.001F
-                            ? 0.05F
-                            : (0.06F + 0.62F * (float) Math.pow(massF, 0.80D));
+                    rHole = massF <= 0.001F ? 0.05F : (0.06F + 0.62F * (float) Math.pow(massF, 0.80D));
                 } else {
                     rHole = 0.10F + 0.36F * compressFrac;
                 }
                 float pulse = 1.0F + 0.022F * (float) Math.sin(time * (hasHole ? 0.50F : 0.30F));
-                float coreIntensity = Math.clamp((rHole - 0.06F) / 0.62F, 0.05F, 1.0F);
-
-                // Two nested gyroscopic Dyson orbit rings strictly inside the spherical shield, scaling with core!
+                coreIntensity = Math.clamp((rHole - 0.06F) / 0.62F, 0.05F, 1.0F);
                 float gap = 0.055F + 0.055F * coreIntensity;
-                float rRing1 = rHole + gap;
-                float rRing2 = rRing1 + gap;
-                float rShield = Math.min(1.08F, rRing2 + 0.075F + 0.055F * coreIntensity);
-
-                // 1) Pure pitch-black smooth Event Horizon sphere at the center
-                VertexConsumer holeVc = buffers.getBuffer(RenderType.entitySolid(TEX_HOLE));
-                pose.pushPose();
-                pose.mulPose(Axis.YP.rotationDegrees((time * 1.4F) % 360.0F));
-                drawSmoothSphere(pose, holeVc, rHole * pulse, 14, 24, LightTexture.FULL_BRIGHT, 255);
-                pose.popPose();
-
-                // 2) Two counter-rotating Dyson gyro-orbit rings with textured relief teeth inside the shield!
-                VertexConsumer orbitVc = buffers.getBuffer(RenderType.entitySolid(TEX_ORBIT));
-                float spinMul = st.phase == SingularReactorStateSC.PHASE_PULL ? 2.6F
+                rRing1 = rHole + gap;
+                rRing2 = rRing1 + gap;
+                rShield = Math.min(1.08F, rRing2 + 0.075F + 0.055F * coreIntensity);
+                rHole *= pulse;
+                spinMul = st.phase == SingularReactorStateSC.PHASE_PULL ? 2.6F
                         : st.phase == SingularReactorStateSC.PHASE_DRAIN ? (0.28F + 0.72F * massF)
                         : (hasHole && massF < SingularReactorStateSC.LIGHT ? 1.85F : 1.0F);
-                renderDysonOrbitRings(pose, orbitVc, rRing1, rRing2, coreIntensity, time, spinMul);
-
-                // 3) Translucent spherical Containment Energy Shield enclosing both the black hole and the 2 rings
-                int shieldAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 105
+                shieldAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 105
                         : Math.round(48 + 46 * coreIntensity);
-                int arcAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 180
+                arcAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 180
                         : Math.round(90 + 70 * coreIntensity);
-                renderContainmentShield(pose, haloVc, rShield, time, shieldAlpha, arcAlpha);
-
-                // 4) 16 Confinement Beams (8 upper + 8 lower) terminating cleanly ON the Energy Shield surface!
-                renderStabilizerBeamsToShield(pose, haloVc, time, rShield,
-                        st.phase == SingularReactorStateSC.PHASE_PULL ? 225 : Math.round(135 + 70 * coreIntensity));
-
-                // 5) Rotating translucent Cylindrical Energy Field spanning between the upper & lower stabilizer rings!
-                renderStabilizerCylinderField(pose, fieldVc, time,
-                        st.phase == SingularReactorStateSC.PHASE_PULL ? 1.0F : coreIntensity);
+                beamAlpha = st.phase == SingularReactorStateSC.PHASE_PULL ? 225
+                        : Math.round(135 + 70 * coreIntensity);
             }
 
-            pose.popPose(); // end chamber center
+            // PASS 7: TEX_HOLE (entitySolid)
+            pose.pushPose();
+            pose.translate(0.0D, 0.50D, 0.0D);
+            VertexConsumer holeVc = buffers.getBuffer(RenderType.entitySolid(TEX_HOLE));
+            if (isCharge) {
+                drawSmoothSphere(pose, holeVc, rHole, 10, 18, LightTexture.FULL_BRIGHT, 255);
+            } else {
+                pose.pushPose();
+                pose.mulPose(Axis.YP.rotationDegrees((time * 1.4F) % 360.0F));
+                drawSmoothSphere(pose, holeVc, rHole, 14, 24, LightTexture.FULL_BRIGHT, 255);
+                pose.popPose();
+            }
+            pose.popPose();
+
+            // PASS 8: TEX_ORBIT (entitySolid)
+            if (!isCharge) {
+                pose.pushPose();
+                pose.translate(0.0D, 0.50D, 0.0D);
+                VertexConsumer orbitVc = buffers.getBuffer(RenderType.entitySolid(TEX_ORBIT));
+                renderDysonOrbitRings(pose, orbitVc, rRing1, rRing2, coreIntensity, time, spinMul);
+                pose.popPose();
+            }
+
+            // PASS 9: TEX_HALO (entityTranslucent — roof portal halo + containment shield + stabilizer beams)
+            VertexConsumer haloVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_HALO));
+            pose.pushPose();
+            pose.translate(0.0D, 3.0D, 0.0D);
+            float portalPulse = 0.05F * (float) Math.sin(time * 0.35F);
+            drawBox(pose, haloVc, -0.84F, 0.28F + portalPulse, -0.84F, 0.84F, 0.50F + portalPulse, 0.84F,
+                    LightTexture.FULL_BRIGHT, hasHole ? 215 : 145);
+            pose.popPose();
+
+            pose.pushPose();
+            pose.translate(0.0D, 0.50D, 0.0D);
+            renderContainmentShield(pose, haloVc, rShield, time, shieldAlpha, arcAlpha);
+            renderStabilizerBeamsToShield(pose, haloVc, time, rShield, beamAlpha);
+            pose.popPose();
+
+            // PASS 10: TEX_FIELD (entityTranslucent — rotating cylindrical energy field)
+            pose.pushPose();
+            pose.translate(0.0D, 0.50D, 0.0D);
+            VertexConsumer fieldVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_FIELD));
+            renderStabilizerCylinderField(pose, fieldVc, time,
+                    (!isCharge && st.phase == SingularReactorStateSC.PHASE_PULL) ? 1.0F : coreIntensity);
+            pose.popPose();
         }
 
         pose.popPose();
@@ -586,15 +647,15 @@ public final class SingularReactorRendererSC {
         Matrix4f m = last.pose();
         int ov = OverlayTexture.NO_OVERLAY;
 
-        // 4 sides of the beam prism
-        quad(m, last, vc, x0 + px + qx, y0 + py + qy, z0 + pz + qz, x1 + px + qx, y1 + py + qy, z1 + pz + qz,
-                x1 - px + qx, y1 - py + qy, z1 - pz + qz, x0 - px + qx, y0 - py + qy, z0 - pz + qz, 0, 1, 0, 1.0F, light, ov, alpha);
-        quad(m, last, vc, x0 - px - qx, y0 - py - qy, z0 - pz - qz, x1 - px - qx, y1 - py - qy, z1 - pz - qz,
-                x1 + px - qx, y1 + py - qy, z1 + pz - qz, x0 + px - qx, y0 + py - qy, z0 + pz - qz, 0, -1, 0, 0.85F, light, ov, alpha);
-        quad(m, last, vc, x0 + px - qx, y0 + py - qy, z0 + pz - qz, x1 + px - qx, y1 + py - qy, z1 + pz - qz,
-                x1 + px + qx, y1 + py + qy, z1 + pz + qz, x0 + px + qx, y0 + py + qy, z0 + pz + qz, 1, 0, 0, 0.92F, light, ov, alpha);
-        quad(m, last, vc, x0 - px + qx, y0 - py + qy, z0 - pz + qz, x1 - px + qx, y1 - py + qy, z1 - pz + qz,
-                x1 - px - qx, y1 - py - qy, z1 - pz - qz, x0 - px - qx, y0 - py - qy, z0 - pz - qz, -1, 0, 0, 0.92F, light, ov, alpha);
+        // 4 sides of the beam prism (CCW outward)
+        quad(m, last, vc, x0 + px + qx, y0 + py + qy, z0 + pz + qz, x0 - px + qx, y0 - py + qy, z0 - pz + qz,
+                x1 - px + qx, y1 - py + qy, z1 - pz + qz, x1 + px + qx, y1 + py + qy, z1 + pz + qz, 0, 1, 0, 1.0F, light, ov, alpha);
+        quad(m, last, vc, x0 - px - qx, y0 - py - qy, z0 - pz - qz, x0 + px - qx, y0 + py - qy, z0 + pz - qz,
+                x1 + px - qx, y1 + py - qy, z1 + pz - qz, x1 - px - qx, y1 - py - qy, z1 - pz - qz, 0, -1, 0, 0.85F, light, ov, alpha);
+        quad(m, last, vc, x0 + px - qx, y0 + py - qy, z0 + pz - qz, x0 + px + qx, y0 + py + qy, z0 + pz + qz,
+                x1 + px + qx, y1 + py + qy, z1 + pz + qz, x1 + px - qx, y1 + py - qy, z1 + pz - qz, 1, 0, 0, 0.92F, light, ov, alpha);
+        quad(m, last, vc, x0 - px + qx, y0 - py + qy, z0 - pz + qz, x0 - px - qx, y0 - py - qy, z0 - pz - qz,
+                x1 - px - qx, y1 - py - qy, z1 - pz - qz, x1 - px + qx, y1 - py + qy, z1 - pz + qz, -1, 0, 0, 0.92F, light, ov, alpha);
     }
 
     private static void drawBox(

@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -58,6 +59,7 @@ import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.entity.npc.Npc;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ArmorItem;
@@ -143,9 +145,34 @@ public final class SubstrateEntitiesSC {
      * Toggles the mob's mainhand Energy Blade activation state (glowing blade_active = 1.0F)
      * and replaces the EquipmentSlot stack via a copy so ClientboundSetEquipmentPacket syncs immediately.
      */
+    private static void tickStackEmpJam(ItemStack s) {
+        if (s.isEmpty() || !s.has(DataComponents.CUSTOM_DATA)) return;
+        int jam = s.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getInt("scEmpJam");
+        if (jam > 0) {
+            CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt("scEmpJam", jam - 1));
+        }
+    }
+
+    public static void tickMobEmpJam(Mob mob) {
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            tickStackEmpJam(mob.getItemBySlot(slot));
+        }
+    }
+
     public static void syncCombatBladeState(Mob mob, boolean active) {
         ItemStack main = mob.getMainHandItem();
         if (!(main.getItem() instanceof ItemBladeSC blade)) return;
+        var tag = main.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        boolean rawOn = tag.getBoolean("scBladeOn");
+        boolean jammed = tag.getInt("scEmpJam") > 0;
+        if (jammed) {
+            if (rawOn) {
+                ItemStack off = main.copy();
+                ItemBladeSC.setActive(off, false);
+                mob.setItemSlot(EquipmentSlot.MAINHAND, off);
+            }
+            return;
+        }
         if (blade.getEnergy(main) <= 0L) {
             ItemStack recharged = main.copy();
             blade.charge(recharged, blade.getMaxEnergy(recharged), blade.getTier(recharged), false);
@@ -157,7 +184,7 @@ public final class SubstrateEntitiesSC {
             }
             return;
         }
-        if (ItemBladeSC.isActive(main) != active) {
+        if (rawOn != active) {
             ItemStack updated = main.copy();
             ItemBladeSC.setActive(updated, active);
             mob.setItemSlot(EquipmentSlot.MAINHAND, updated);
@@ -335,6 +362,7 @@ public final class SubstrateEntitiesSC {
         public void aiStep() {
             super.aiStep();
             if (!level().isClientSide) {
+                tickMobEmpJam(this);
                 LivingEntity cur = getTarget();
                 if (cur != null && cur.isAlive()) {
                     bladeSheatheTicks = 60;
@@ -573,6 +601,7 @@ public final class SubstrateEntitiesSC {
         public void tick() {
             if (!level().isClientSide) {
                 if (!loadoutEquipped) ensureEquipped();
+                tickMobEmpJam(this);
                 LivingEntity cur = getTarget();
                 if (cur != null && cur.isAlive()) {
                     bladeSheatheTicks = 60;

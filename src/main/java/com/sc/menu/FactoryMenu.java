@@ -693,7 +693,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
         }
 
         Slot slot = slots.get(index);
-        if (!slot.hasItem() || !slot.mayPickup(player)) return ItemStack.EMPTY;
+        if (!slot.isActive() || !slot.hasItem() || !slot.mayPickup(player)) return ItemStack.EMPTY;
 
         ItemStack stack = slot.getItem();
         ItemStack original = stack.copy();
@@ -742,6 +742,7 @@ public final class FactoryMenu extends AbstractContainerMenu implements ISyncedM
 
         if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
         else slot.setChanged();
+        if (controller != null) controller.setChanged();
 
         slot.onTake(player, stack);
         return original;

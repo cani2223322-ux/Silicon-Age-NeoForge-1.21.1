@@ -154,20 +154,30 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
-        if (kind == PartKind.TOKAMAK_COIL && !state.is(oldState.getBlock())) {
-            level.invalidateCapabilities(pos);
+        if (!state.is(oldState.getBlock())) {
             if (!level.isClientSide) {
-                EnergyNetSC.instance().invalidate(level);
+                com.sc.blockentity.MultiblockReactorsSC.invalidateWallCache();
+            }
+            if (kind == PartKind.TOKAMAK_COIL) {
+                level.invalidateCapabilities(pos);
+                if (!level.isClientSide) {
+                    EnergyNetSC.instance().invalidate(level);
+                }
             }
         }
     }
 
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (kind == PartKind.TOKAMAK_COIL && !state.is(newState.getBlock())) {
-            level.invalidateCapabilities(pos);
+        if (!state.is(newState.getBlock())) {
             if (!level.isClientSide) {
-                EnergyNetSC.instance().invalidate(level);
+                com.sc.blockentity.MultiblockReactorsSC.invalidateWallCache();
+            }
+            if (kind == PartKind.TOKAMAK_COIL) {
+                level.invalidateCapabilities(pos);
+                if (!level.isClientSide) {
+                    EnergyNetSC.instance().invalidate(level);
+                }
             }
         }
         super.onRemove(state, level, pos, newState, movedByPiston);

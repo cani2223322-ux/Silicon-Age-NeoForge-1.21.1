@@ -359,9 +359,9 @@ public final class QuarryRendererSC implements BlockEntityRenderer<QuarryBlockEn
             for (int i = 0; i < 4; i++) {
                 float[] p = ring[i];
                 float[] n = ring[(i + 1) % 4];
-                emitQuad(quads, pose, 0.0F, h, 0.0F, p[0], 0.0F, p[1], n[0], 0.0F, n[1], 0.0F, h, 0.0F,
+                emitQuad(quads, pose, 0.0F, h, 0.0F, n[0], 0.0F, n[1], p[0], 0.0F, p[1], 0.0F, h, 0.0F,
                         r, g, b, fa);
-                emitQuad(quads, pose, 0.0F, -h, 0.0F, n[0], 0.0F, n[1], p[0], 0.0F, p[1], 0.0F, -h, 0.0F,
+                emitQuad(quads, pose, 0.0F, -h, 0.0F, p[0], 0.0F, p[1], n[0], 0.0F, n[1], 0.0F, -h, 0.0F,
                         r, g, b, fa);
             }
 

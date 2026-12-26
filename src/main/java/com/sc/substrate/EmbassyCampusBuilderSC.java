@@ -179,14 +179,28 @@ public final class EmbassyCampusBuilderSC {
         return isInside(d, w, d0, d1, w0, w1) && (d == d0 || d == d1 || w == w0 || w == w1);
     }
 
-    private static boolean isOwnCampusBlock(BlockState st) {
+    static boolean isOwnCampusBlock(BlockState st) {
         if (st.isAir()) return false;
         return SiliconAgeMod.MODID.equals(BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace());
     }
 
-    private static void clearSkyAir(ServerLevel level, BlockPos p) {
+    static boolean isProtectedInteriorBlock(BlockState st) {
+        return st.is(Blocks.LADDER) || st.is(Blocks.ANVIL) || st.is(Blocks.CRAFTING_TABLE)
+                || st.is(Blocks.BARREL) || st.is(Blocks.IRON_BARS) || st.is(Blocks.BOOKSHELF)
+                || st.is(Blocks.LANTERN) || st.is(Blocks.WATER) || st.is(Blocks.CHEST)
+                || st.is(Blocks.TRAPPED_CHEST) || st.is(Blocks.ENCHANTING_TABLE)
+                || st.is(Blocks.BREWING_STAND) || st.is(Blocks.CAULDRON)
+                || st.is(Blocks.WATER_CAULDRON) || st.is(Blocks.FURNACE)
+                || st.is(Blocks.BLAST_FURNACE) || st.is(Blocks.SMOKER)
+                || st.is(Blocks.STONECUTTER) || st.is(Blocks.SMITHING_TABLE)
+                || st.is(Blocks.CARTOGRAPHY_TABLE) || st.is(Blocks.LOOM)
+                || st.is(Blocks.GRINDSTONE) || st.is(Blocks.LECTERN);
+    }
+
+    private static void clearSkyAir(ServerLevel level, BlockPos p, boolean preserveInterior) {
         var existing = level.getBlockState(p);
-        if (existing.isAir() || existing.hasBlockEntity() || isOwnCampusBlock(existing)) return;
+        if (existing.isAir() || existing.hasBlockEntity() || isOwnCampusBlock(existing)
+                || (preserveInterior && isProtectedInteriorBlock(existing))) return;
         level.setBlock(p, Blocks.AIR.defaultBlockState(), SHELL_FLAGS);
     }
 
@@ -348,7 +362,7 @@ public final class EmbassyCampusBuilderSC {
 
                 int clearH = inInnerCity ? SKY_CLEAR_INNER : SKY_CLEAR_OUTER;
                 for (int y = 0; y < clearH; y++) {
-                    clearSkyAir(level, p.above(y));
+                    clearSkyAir(level, p.above(y), inInnerCity);
                 }
 
                 // Floor (never overwrite runway asphalt strip |w| <= 5 — runway slice places it cleanly)
@@ -402,7 +416,9 @@ public final class EmbassyCampusBuilderSC {
                             floorBlock = Blocks.GRASS_BLOCK;
                         }
                     }
-                    n += put(level, p.below(), floorBlock);
+                    if (!(inInnerCity && level.getBlockState(p.below()).is(Blocks.WATER))) {
+                        n += put(level, p.below(), floorBlock);
+                    }
                 }
 
                 if (withFoundation && !onRunway) {
@@ -616,7 +632,7 @@ public final class EmbassyCampusBuilderSC {
         // 8. Link Wireless TX -> RX visible energy beams!
         BlockPos txHvPos = toWorld(c, axis, 18 + D_MID_E, 17 + W_ROW1, 17);
         BlockPos txMvPos = toWorld(c, axis, 56 + D_MID_E, 17 + W_ROW1, 17);
-        BlockPos rxHvPos = toWorld(c, axis, -75 + D_FAR_W, 21 + W_ROW1, 23);
+        BlockPos rxHvPos = toWorld(c, axis, -74 + D_FAR_W, 21 + W_ROW1, 22);
         BlockPos rxMvPos = toWorld(c, axis, 71 + D_FAR_E, 27 + W_ROW1, 14);
         if (level.getBlockEntity(txHvPos) instanceof BlockEntityWirelessSC txHv
                 && level.getBlockEntity(rxHvPos) instanceof BlockEntityWirelessSC rxHv) {
@@ -1706,12 +1722,12 @@ public final class EmbassyCampusBuilderSC {
         Block lamp = SCContent9.ruin(RuinBlockKind.VAULT_LAMP).get();
         Block node = SCContent9.rock(SubstrateRockKind.TRACE_NODE).get();
 
-        // ATC Tower Relay + Mast + Wireless RX (HV) + internal ladder & flight deck consoles
+        // ATC Tower Relay + Mast + Wireless RX (HV) beside relay + internal ladder & flight deck consoles
         BlockPos towerCenter = toWorld(c, axis, -75 + od, 21 + ow, 0);
         n += put(level, towerCenter.above(22), SCContent9.RELAY.get());
         n += put(level, towerCenter.above(23), SCContent9.RELAY_MAST.get());
         n += put(level, towerCenter.above(24), SCContent9.RELAY_MAST.get());
-        placeFacing(level, toWorld(c, axis, -75 + od, 21 + ow, 23), SCContent2.WIRELESS_RX.get(Tier.HV).get(), dirPlusD(axis));
+        placeFacing(level, toWorld(c, axis, -74 + od, 21 + ow, 22), SCContent2.WIRELESS_RX.get(Tier.HV).get(), dirPlusD(axis));
         for (int y = 0; y <= 15; y++) {
             putState(level, toWorld(c, axis, -78 + od, 21 + ow, y),
                     Blocks.LADDER.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, dirPlusD(axis)));

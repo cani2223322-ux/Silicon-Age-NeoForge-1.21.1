@@ -309,7 +309,14 @@ public final class EmbassyWorldGenSC {
             int maxW = (!withFullCampus && Math.abs(d) <= 14) ? RUNWAY_HALF_WIDTH + 14 : RUNWAY_HALF_WIDTH;
             for (int w = Math.max(-RUNWAY_HALF_WIDTH, w0); w <= Math.min(maxW, w0 + 15); w++) {
                 BlockPos p = pos(c, axis, d, w, 0);
-                for (int y = 0; y < SKY_CLEAR_HEIGHT; y++) put(level, p.above(y), Blocks.AIR);
+                for (int y = 0; y < SKY_CLEAR_HEIGHT; y++) {
+                    BlockPos up = p.above(y);
+                    if (withFullCampus) {
+                        var ex = level.getBlockState(up);
+                        if (ex.hasBlockEntity() || EmbassyCampusBuilderSC.isOwnCampusBlock(ex)) continue;
+                    }
+                    put(level, up, Blocks.AIR);
+                }
                 n += put(level, p.below(), SCContent9.airfield(pavement(d, w, length)).get());
                 if (withFoundation) {
                     n += buildFoundationColumn(level, p, d, w);
@@ -534,10 +541,10 @@ public final class EmbassyWorldGenSC {
         boolean x = axis == Direction.Axis.X;
         int d0 = x ? cp.getMinBlockX() - c.getX() : cp.getMinBlockZ() - c.getZ();
         int w0 = x ? cp.getMinBlockZ() - c.getZ() : cp.getMinBlockX() - c.getX();
-        return d0 + 15 >= EmbassyCampusBuilderSC.CAMPUS_MIN_D
-                && d0 <= EmbassyCampusBuilderSC.CAMPUS_MAX_D
-                && w0 + 15 >= EmbassyCampusBuilderSC.CAMPUS_MIN_W
-                && w0 <= EmbassyCampusBuilderSC.CAMPUS_MAX_W;
+        return d0 + 15 >= EmbassyCampusBuilderSC.CAMPUS_MIN_D - 4
+                && d0 <= EmbassyCampusBuilderSC.CAMPUS_MAX_D + 4
+                && w0 + 15 >= EmbassyCampusBuilderSC.CAMPUS_MIN_W - 4
+                && w0 <= EmbassyCampusBuilderSC.CAMPUS_MAX_W + 4;
     }
 
     @SubscribeEvent

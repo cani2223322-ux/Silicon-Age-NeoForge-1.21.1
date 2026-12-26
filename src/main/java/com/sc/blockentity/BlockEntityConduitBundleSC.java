@@ -522,6 +522,8 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
         if (!(level instanceof ServerLevel server)
                 || removeCable() == null) return;
 
+        server.invalidateCapabilities(worldPosition);
+        server.updateNeighborsAt(worldPosition, getBlockState().getBlock());
         if (isEmpty()) server.removeBlock(worldPosition, false);
     }
 
@@ -696,6 +698,8 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
 
         removePipe();
 
+        server.invalidateCapabilities(worldPosition);
+        server.updateNeighborsAt(worldPosition, getBlockState().getBlock());
         server.playSound(null, worldPosition, SoundEvents.FIRE_EXTINGUISH,
                 SoundSource.BLOCKS, 0.8F, 1.4F);
 
@@ -716,9 +720,9 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
 
         return switch (kind) {
             case CABLE -> neighbor instanceof BlockEntityConduitBundleSC b
-                    ? b.hasChannel(CABLE) && b.getMode(CABLE, face).isConnected()
+                    ? b.getCableType() == cable && b.getMode(CABLE, face).isConnected()
                     : (neighbor instanceof ICableNodeSC node
-                            ? node.canCableConnect(face)
+                            ? node.getCableType() == cable && node.canCableConnect(face)
                             : level.getCapability(
                                     com.sc.capability.SCCapabilities.EU_BLOCK,
                                     next, face) != null);
@@ -1088,6 +1092,10 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
             lastSyncedFluid = pipeTank.getFluid().copy();
         } finally {
             loading = false;
+        }
+        if (level != null && level.isClientSide) {
+            level.invalidateCapabilities(worldPosition);
+            requestModelDataUpdate();
         }
     }
 

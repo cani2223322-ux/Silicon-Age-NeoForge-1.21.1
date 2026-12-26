@@ -174,7 +174,8 @@ public class TransformerMenu extends AbstractContainerMenu implements ISyncedMen
 
     @Override
     public void handleClientButton(ServerPlayer player, BlockPos clickPos, int buttonId, int arg) {
-        if (be == null || !Objects.equals(pos, clickPos) || !stillValid(player)) {
+        if (be == null || !Objects.equals(pos, clickPos) || player.containerMenu != this
+                || !player.mayBuild() || player.isSpectator() || !stillValid(player)) {
             return;
         }
         switch (buttonId) {
@@ -214,8 +215,10 @@ public class TransformerMenu extends AbstractContainerMenu implements ISyncedMen
                 SCSounds.playPowerClick(player.serverLevel(), pos, true);
             }
             default -> {
+                return;
             }
         }
+        be.setChanged();
         broadcastChanges();
     }
 

@@ -19,8 +19,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.*;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 
+@EventBusSubscriber(modid = SiliconAgeMod.MODID)
 public final class FactoryProcessEngineSC {
     private static final String WORK = "scPlantWork";
     private static final String JOBS = "scPlantJobs";
@@ -34,6 +40,28 @@ public final class FactoryProcessEngineSC {
     private static volatile List<RecipeHolder<MachineRecipe>> cachedMachineRecipes = List.of();
     private static volatile Map<MachineType, List<RecipeHolder<MachineRecipe>>> cachedByMachine = Map.of();
     private static volatile List<RecipeHolder<CrusherRecipe>> cachedCrusherRecipes = List.of();
+
+    private static void clearRecipeCache() {
+        cachedManager = null;
+        cachedMachineRecipes = List.of();
+        cachedByMachine = Map.of();
+        cachedCrusherRecipes = List.of();
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent ev) {
+        clearRecipeCache();
+    }
+
+    @SubscribeEvent
+    public static void onTagsUpdated(TagsUpdatedEvent ev) {
+        clearRecipeCache();
+    }
+
+    @SubscribeEvent
+    public static void onDatapackSync(OnDatapackSyncEvent ev) {
+        clearRecipeCache();
+    }
 
     private static void ensureRecipeCache(RecipeManager rm) {
         if (cachedManager == rm) return;
@@ -784,6 +812,16 @@ public final class FactoryProcessEngineSC {
                     }
                 }
             }
+            if (chemAdv && job.type == MachineType.REFINERY) {
+                for (ItemStack consumed : job.consumedInputs) {
+                    String cp = id(consumed);
+                    if (cp.equals("dust_platinum") || cp.equals("dust_palladium")) {
+                        ctl.setChemAdvCatalyst(ctl.getChemAdvCatalyst()
+                                + BlockEntityFactoryControllerSC.CA_CATALYST_RUNS - 1);
+                        break;
+                    }
+                }
+            }
             ctl.addProcessed(1L);
             ctl.setChanged();
             return true;
@@ -1012,9 +1050,9 @@ public final class FactoryProcessEngineSC {
                             if (st.getDamageValue() >= st.getMaxDamage()) st.shrink(1);
                         } else if (chemAdv && t == MachineType.REFINERY
                                 && (id(st).equals("dust_platinum") || id(st).equals("dust_palladium"))) {
+                            // Catalyst bonus runs are credited on clean job completion (tryDeliverJob), not pre-granted at start.
                             consumedInputs.add(st.copyWithCount(takeCount));
                             st.shrink(takeCount);
-                            ctl.setChemAdvCatalyst(ctl.getChemAdvCatalyst() + BlockEntityFactoryControllerSC.CA_CATALYST_RUNS - 1);
                         } else if (t == MachineType.REFINERY
                                 && (id(st).equals("dust_platinum") || id(st).equals("dust_palladium"))) {
                             catalyst = (catalyst + 1) % 4;
@@ -1153,12 +1191,13 @@ public final class FactoryProcessEngineSC {
 
         private boolean tryStartCrush(int index) {
             var station = ctl.getStations().get(index);
-            for (int i = 0; i < invSlots; i++) {
-                if (i >= 12 && i < BlockEntityFactoryControllerSC.REAGENT_START) continue;
+            for (int i = 0; i < stock.size(); i++) {
+                int k = slot(i);
+                if (k >= 12 && k < BlockEntityFactoryControllerSC.REAGENT_START) continue;
                 // Only coal/charcoal reagent slots (REAGENT_START + 0..1) may be crushed; never touch halite/magnesium slots!
-                if (i >= BlockEntityFactoryControllerSC.REAGENT_START
-                        && (!oresAdv || i >= BlockEntityFactoryControllerSC.REAGENT_START + 2)) continue;
-                ItemStack st = stock.get(i);
+                if (k >= BlockEntityFactoryControllerSC.REAGENT_START && k < invSlots
+                        && (!oresAdv || k >= BlockEntityFactoryControllerSC.REAGENT_START + 2)) continue;
+                ItemStack st = stock.get(k);
                 if (st.isEmpty()) continue;
                 String path = id(st);
                 if (isFinishedIngot(path)) continue;
@@ -1201,7 +1240,8 @@ public final class FactoryProcessEngineSC {
                 ItemStack sample = st.copyWithCount(1);
                 List<ItemStack> consumed = List.of(st.copyWithCount(r.inputCount()));
                 st.shrink(r.inputCount());
-                syncInventorySlot(i);
+                if (k < invSlots) syncInventorySlot(k);
+                else workDirty = true;
 
                 RandomSource random = nextRandom(index, found.id().toString());
                 List<ItemStack> outs = new ArrayList<>();

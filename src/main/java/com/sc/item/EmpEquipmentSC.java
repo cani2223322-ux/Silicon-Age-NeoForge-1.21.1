@@ -360,7 +360,7 @@ public final class EmpEquipmentSC {
             if (own > 0) discharge(gun, own, getTier(gun), false);
             if (heatGain > 0) {
                 int heat = ToolModulesSC.applyHeatGain(gun, heatGain);
-                write(gun, HEAT, Math.max(0, read(gun, HEAT)) + heat);
+                write(gun, HEAT, Math.min(heatCap, Math.max(0, read(gun, HEAT)) + heat));
             }
             return true;
         }
@@ -439,24 +439,28 @@ public final class EmpEquipmentSC {
             BlockPos pos = (target == null && block.getType() == HitResult.Type.BLOCK) ? block.getBlockPos() : null;
             Vec3 hitPos = entHit != null ? entHit.getLocation() : end;
 
-            // Check if blocked by Force Field EMP Screen or Shield EMP Screen
-            boolean blockedByScreen = false;
+            // Check if blocked by Force Field EMP Screen or Shield EMP Screen (do NOT drain target shield before shooter pays!)
+            boolean blockedByField = false;
+            boolean blockedByShield = false;
             if (target != null) {
-                blockedByScreen = com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
-                        .isProtectedByEmpScreen(level, target.getX(), target.getY(), target.getZ())
-                        || EnergyShieldSC.isProtectedByShieldEmpScreen(target);
+                blockedByField = com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                        .isProtectedByEmpScreen(level, target.getX(), target.getY(), target.getZ());
+                blockedByShield = !blockedByField && EnergyShieldSC.canShieldBlockEmp(target);
             } else if (pos != null) {
-                blockedByScreen = com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                blockedByField = com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
                         .isProtectedByEmpScreen(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
             }
 
-            if (blockedByScreen) {
+            if (blockedByField || blockedByShield) {
                 long qCost = Math.max(1_000L, mode.cost / 4);
                 if (!spendAmount(gun, shooter, qCost, 10)) {
                     level.playSound(null, shooter.blockPosition(), SCSounds.POWER_OFF.get(), SoundSource.PLAYERS, 0.7F, 0.9F);
                     shooter.displayClientMessage(Component.literal("ПЭ-1: недостаточно энергии EU!")
                             .withStyle(ChatFormatting.RED), true);
                     return 10;
+                }
+                if (blockedByShield && target != null) {
+                    EnergyShieldSC.isProtectedByShieldEmpScreen(target);
                 }
                 spawnEmpBeam(level, shooter, hitPos, mode, false, true, false);
                 level.playSound(null, shooter.blockPosition(), modeShotSound(mode), SoundSource.PLAYERS, 0.75F, 1.0F);
@@ -525,26 +529,38 @@ public final class EmpEquipmentSC {
             IEnergyHandlerSC handler = machine != null ? machine : pos == null ? null
                     : level.getCapability(SCCapabilities.EU_BLOCK, pos, null);
             var targets = new ArrayList<LivingEntity>();
+            var shieldBlockers = new ArrayList<LivingEntity>();
             if (target != null && !com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
-                    .isProtectedByEmpScreen(level, target.getX(), target.getY(), target.getZ())
-                    && !EnergyShieldSC.isProtectedByShieldEmpScreen(target)) {
-                targets.add(target);
+                    .isProtectedByEmpScreen(level, target.getX(), target.getY(), target.getZ())) {
+                if (EnergyShieldSC.canShieldBlockEmp(target)) {
+                    shieldBlockers.add(target);
+                } else {
+                    targets.add(target);
+                }
             }
             boolean wide = hasModule(gun, EmpModuleKind.WIDE);
             if (wide) {
-                targets.addAll(level.getEntitiesOfClass(LivingEntity.class,
+                for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
                         new AABB(hit, hit).inflate(3.5), e -> e != shooter && e != target
                                 && e.isAlive() && !e.isSpectator() && e.distanceToSqr(hit) <= 12.25
                                 && !com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
                                         .isProtectedByEmpScreen(level, e.getX(), e.getY(), e.getZ())
-                                && !EnergyShieldSC.isProtectedByShieldEmpScreen(e)
-                                && (!(shooter != null && e instanceof Player ep) || shooter.canHarmPlayer(ep))));
+                                && (!(shooter != null && e instanceof Player ep) || shooter.canHarmPlayer(ep)))) {
+                    if (EnergyShieldSC.canShieldBlockEmp(e)) {
+                        shieldBlockers.add(e);
+                    } else {
+                        targets.add(e);
+                    }
+                }
             }
             if (handler == null && targets.isEmpty()) {
                 return new FireOutcome(false, false);
             }
             if (!spend(gun, shooter, mode)) {
                 return new FireOutcome(false, true);
+            }
+            for (LivingEntity sb : shieldBlockers) {
+                EnergyShieldSC.isProtectedByShieldEmpScreen(sb);
             }
 
             long drained = 0, max = limit(mode);

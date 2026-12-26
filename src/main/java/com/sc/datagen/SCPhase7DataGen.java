@@ -224,7 +224,7 @@ public final class SCPhase7DataGen {
         int index = 0;
         for (var holder : SCContent7.ARMOR_CHIPS.values()) {
             shaped(out, holder.get(), "ABA/CDC/ABA", polymer,
-                    chip(SiliconMaterial.TRANSISTOR), memory, chipCores[index++]);
+                    chip(SiliconMaterial.TRANSISTOR), memory, chipCores[index++ % chipCores.length]);
         }
 
         Item[] metals = {steel, titanium, tungsten};

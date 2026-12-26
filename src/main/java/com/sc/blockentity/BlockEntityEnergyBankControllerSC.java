@@ -20,12 +20,33 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 
+@EventBusSubscriber(modid = com.sc.SiliconAgeMod.MODID)
 public final class BlockEntityEnergyBankControllerSC extends BlockEntityBaseSC {
 
     private static final Map<ServerLevel, Set<BlockEntityEnergyBankControllerSC>> LOADED =
             new IdentityHashMap<>();
+
+    @SubscribeEvent
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel sl) {
+            synchronized (LOADED) {
+                LOADED.remove(sl);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        synchronized (LOADED) {
+            LOADED.clear();
+        }
+    }
 
     private static volatile java.util.function.BiConsumer<BlockEntityEnergyBankControllerSC, Boolean>
             clientMultiblockHook = (b, r) -> {};

@@ -69,13 +69,18 @@ public final class MultiblockReactorsSC {
     }
 
     private record CachedWalls(long tick, Walls walls) {}
+    private static final long WALL_CACHE_TICKS = 10L;
     private static final java.util.WeakHashMap<BlockEntityGeneratorSC, CachedWalls> SAME_TICK_WALLS =
             new java.util.WeakHashMap<>();
+
+    public static void invalidateWallCache() {
+        SAME_TICK_WALLS.clear();
+    }
 
     private static Walls getOrScanXvWalls(Level level, BlockPos c, BlockEntityGeneratorSC gen) {
         long now = level.getGameTime();
         CachedWalls cw = SAME_TICK_WALLS.get(gen);
-        if (cw != null && cw.tick() == now) return cw.walls();
+        if (cw != null && now >= cw.tick() && (now - cw.tick()) < WALL_CACHE_TICKS) return cw.walls();
         Walls w = scanTokamakXvWalls(level, c, gen);
         SAME_TICK_WALLS.put(gen, new CachedWalls(now, w));
         return w;
@@ -84,7 +89,7 @@ public final class MultiblockReactorsSC {
     private static Walls getOrScanSingularWalls(Level level, BlockPos c, BlockEntityGeneratorSC gen) {
         long now = level.getGameTime();
         CachedWalls cw = SAME_TICK_WALLS.get(gen);
-        if (cw != null && cw.tick() == now) return cw.walls();
+        if (cw != null && now >= cw.tick() && (now - cw.tick()) < WALL_CACHE_TICKS) return cw.walls();
         Walls w = scanSingularWalls(level, c, gen);
         SAME_TICK_WALLS.put(gen, new CachedWalls(now, w));
         return w;

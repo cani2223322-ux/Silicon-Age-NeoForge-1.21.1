@@ -92,6 +92,16 @@ public final class Phase7MenusSC {
         public boolean isActive() {
             return activeCond.getAsBoolean();
         }
+
+        @Override
+        public boolean mayPlace(ItemStack stack) {
+            return activeCond.getAsBoolean() && super.mayPlace(stack);
+        }
+
+        @Override
+        public boolean mayPickup(Player player) {
+            return activeCond.getAsBoolean() && super.mayPickup(player);
+        }
     }
 
     public abstract static class Base<T extends BlockEntityEnergyBase>
@@ -313,7 +323,7 @@ public final class Phase7MenusSC {
                 return ItemStack.EMPTY;
             }
             Slot slot = slots.get(index);
-            if (!slot.hasItem() || !slot.mayPickup(player)) return ItemStack.EMPTY;
+            if (!slot.isActive() || !slot.hasItem() || !slot.mayPickup(player)) return ItemStack.EMPTY;
             ItemStack stack = slot.getItem(), original = stack.copy();
             int end = slots.size(), hotbar = machineSlots + 27;
             boolean moved;
@@ -331,6 +341,7 @@ public final class Phase7MenusSC {
             if (!moved || stack.getCount() == original.getCount()) return ItemStack.EMPTY;
             if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
             else slot.setChanged();
+            be.setChanged();
             slot.onTake(player, stack);
             return original;
         }

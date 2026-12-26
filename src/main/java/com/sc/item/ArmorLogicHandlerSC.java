@@ -73,6 +73,7 @@ public final class ArmorLogicHandlerSC {
     private static final Map<UUID, Long> TIME_SLOW_UNTIL = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> GRAV_DOME_UNTIL = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> ACTIVE_SKILL_CD = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> CRYO_STEP_BY_PLAYER = new ConcurrentHashMap<>();
 
     @SubscribeEvent
     public static void onPlayerLogout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent ev) {
@@ -85,6 +86,7 @@ public final class ArmorLogicHandlerSC {
         TIME_SLOW_UNTIL.remove(id);
         GRAV_DOME_UNTIL.remove(id);
         ACTIVE_SKILL_CD.remove(id);
+        CRYO_STEP_BY_PLAYER.remove(id);
     }
 
     @SubscribeEvent
@@ -104,6 +106,7 @@ public final class ArmorLogicHandlerSC {
         TIME_SLOW_UNTIL.clear();
         GRAV_DOME_UNTIL.clear();
         ACTIVE_SKILL_CD.clear();
+        CRYO_STEP_BY_PLAYER.clear();
     }
 
     private static boolean radiationInstalled;
@@ -150,14 +153,18 @@ public final class ArmorLogicHandlerSC {
 
     // ---- Cryo-adjusted gas & mandatory helium helpers ----
 
-    private static final java.util.concurrent.atomic.AtomicInteger CRYO_STEP =
-            new java.util.concurrent.atomic.AtomicInteger();
-
     private static boolean cryoShouldSkip(ItemStack s, long tick) {
         if (!ItemEnergyArmorSC.hasChip(s, ArmorChipKind.CRYO_LOOP)) return false;
-        // -35% consumption -> skip exactly 7 out of every 20 drain calls (independent of tick % 20!)
-        return Math.floorMod(CRYO_STEP.incrementAndGet(), 20) < 7;
+        // Per-player deterministic-ratio skip: -35% consumption (7 out of every 20 drain calls)
+        UUID ownerId = CURRENT_PLAYER_ID.get();
+        if (ownerId == null) {
+            return Math.floorMod(tick + System.identityHashCode(s), 20) < 7;
+        }
+        int step = CRYO_STEP_BY_PLAYER.merge(ownerId, 1, Integer::sum);
+        return Math.floorMod(step, 20) < 7;
     }
+
+    private static final ThreadLocal<UUID> CURRENT_PLAYER_ID = new ThreadLocal<>();
 
     public static void drainGasWithCryo(ItemStack s, ItemEnergyArmorSC a, String gas, int mb, long tick) {
         if (mb <= 0 || cryoShouldSkip(s, tick)) return;
@@ -435,15 +442,17 @@ public final class ArmorLogicHandlerSC {
             double eff = dampedExtremeDamage(damage);
             long cost = Math.min(500_000L, Math.max(ArmorChipKind.EXPLOSION_SHIELD.euCost(),
                     (long) Math.ceil(eff * 250.0)));
-            long paid = drainArmorPool(entity, chest, chestItem, cost);
-            if (paid >= cost) {
-                refundRecuperator(chest, chestItem, paid);
-                int he = Math.min(20, Math.max(2, (int) Math.ceil(eff * 0.04)));
-                int heat = Math.min(30, Math.max(2, (int) Math.ceil(eff * 0.06)));
-                drainHelium(chest, chestItem, he, gameTick);
-                addHeatWithEmergencyVent(entity, chest, chestItem, heat, gameTick);
-                event.setCanceled(true);
-                return;
+            if (totalArmorEnergy(entity) >= cost) {
+                long paid = drainArmorPool(entity, chest, chestItem, cost);
+                if (paid >= cost) {
+                    refundRecuperator(chest, chestItem, paid);
+                    int he = Math.min(20, Math.max(2, (int) Math.ceil(eff * 0.04)));
+                    int heat = Math.min(30, Math.max(2, (int) Math.ceil(eff * 0.06)));
+                    drainHelium(chest, chestItem, he, gameTick);
+                    addHeatWithEmergencyVent(entity, chest, chestItem, heat, gameTick);
+                    event.setCanceled(true);
+                    return;
+                }
             }
         }
 
@@ -535,18 +544,18 @@ public final class ArmorLogicHandlerSC {
                 case SINGULAR -> 1.00F;
             };
             float share = damage * 0.25F * ratio;
-            double effShare = (a.getSuit() == ArmorSuit.SINGULAR ? effDamage : damage) * 0.25D * ratio;
+            double effShare = (a.getSuit().isExoClass() ? effDamage : damage) * 0.25D * ratio;
             double costPerHp = a.getSuit().euPerDamage()
                     * (ItemEnergyArmorSC.hasChip(s, ArmorChipKind.DEFENSE) ? 0.75 : 1.0);
             long want = (long) Math.ceil(effShare * costPerHp);
-            if (a.getSuit() == ArmorSuit.SINGULAR) {
-                want = Math.min(want, a.getMaxEnergy(s) / 8L);
+            if (a.getSuit().isExoClass()) {
+                want = Math.min(want, a.getMaxEnergy(s) / (a.getSuit() == ArmorSuit.SINGULAR ? 8L : 4L));
             }
             long paid = a.discharge(s, want, a.getSuit().chargeTier(), false);
             if (paid > 0L) {
                 float blocked = (want > 0L && paid >= want)
                         ? share
-                        : Math.min(share, (float) (paid / costPerHp));
+                        : (want > 0L ? Math.min(share, share * ((float) paid / (float) want)) : 0F);
                 absorbed += blocked;
                 refundRecuperator(s, a, paid);
                 if (blocked >= 0.5F) {
@@ -644,7 +653,10 @@ public final class ArmorLogicHandlerSC {
         long tick = p.level().getGameTime();
         boolean everySec = (tick % 20L) == 0L;
 
-        // 1. Migrate & tick EMP jam counters on all worn armor
+        UUID prev = CURRENT_PLAYER_ID.get();
+        CURRENT_PLAYER_ID.set(p.getUUID());
+        try {
+            // 1. Migrate & tick EMP jam counters on all worn armor
         for (ItemStack s : p.getArmorSlots()) {
             if (!(s.getItem() instanceof ItemEnergyArmorSC)) continue;
             ItemEnergyArmorSC.ensureMigrated(s);
@@ -757,6 +769,10 @@ public final class ArmorLogicHandlerSC {
             tickBoots(p, feet, feetItem, tick, everySec);
         } else {
             FALL_TRACK.remove(p.getUUID());
+        }
+        } finally {
+            if (prev == null) CURRENT_PLAYER_ID.remove();
+            else CURRENT_PLAYER_ID.set(prev);
         }
     }
 
@@ -874,8 +890,10 @@ public final class ArmorLogicHandlerSC {
                 if (a.getSlotType() == ArmorItem.Type.CHESTPLATE
                         && ItemEnergyArmorSC.hasChip(s, ArmorChipKind.HEAT_VENT)
                         && !ItemEnergyArmorSC.isChipDisabled(s, ArmorChipKind.HEAT_VENT)
-                        && a.getEnergy(s) >= ArmorChipKind.HEAT_VENT.euCost()) {
+                        && a.getEnergy(s) >= ArmorChipKind.HEAT_VENT.euCost()
+                        && a.getGasMb(s, "liquid_helium") >= 5) {
                     a.discharge(s, ArmorChipKind.HEAT_VENT.euCost(), a.getSuit().chargeTier(), false);
+                    drainHelium(s, a, 5, tick);
                     a.setHeat(s, a.getMaxHeat(s) * 45 / 100);
                     for (LivingEntity mob : p.level().getEntitiesOfClass(LivingEntity.class,
                             p.getBoundingBox().inflate(5.0), e -> e != p && e instanceof Enemy && e.isAlive())) {
@@ -939,7 +957,11 @@ public final class ArmorLogicHandlerSC {
         // Searchlight (Krypton + BlockLightSC)
         boolean lightOn = a.canUseChip(head, ArmorChipKind.SEARCHLIGHT);
         if (everySec && p.level() instanceof ServerLevel sl) {
-            CustomData.update(DataComponents.CUSTOM_DATA, head, t -> t.putBoolean("scSearchlight", lightOn));
+            boolean prevLight = head.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
+                    .copyTag().getBoolean("scSearchlight");
+            if (prevLight != lightOn) {
+                CustomData.update(DataComponents.CUSTOM_DATA, head, t -> t.putBoolean("scSearchlight", lightOn));
+            }
             if (lightOn) {
                 Vec3 eye = p.getEyePosition();
                 Vec3 end = eye.add(p.getLookAngle().scale(12.0));

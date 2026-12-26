@@ -136,9 +136,10 @@ public final class EnergyBowSC {
 
     private static void tickVortex(ServerLevel sl, ActiveVortex v) {
         LivingEntity owner = v.ownerId != null && sl.getEntity(v.ownerId) instanceof LivingEntity le ? le : null;
+        boolean ownerMissing = v.ownerId != null && owner == null;
         AABB box = new AABB(v.center, v.center).inflate(5.2);
         List<LivingEntity> targets = sl.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e.isAlive() && canHurtTarget(owner, e));
+                e -> e.isAlive() && (ownerMissing ? (e instanceof Enemy) : canHurtTarget(owner, e)));
         for (LivingEntity target : targets) {
             Vec3 toCenter = v.center.subtract(target.position().add(0.0, target.getBbHeight() * 0.4, 0.0));
             double dist = toCenter.length();
@@ -301,18 +302,54 @@ public final class EnergyBowSC {
         double tx = targetPos.x;
         double ty = targetPos.y;
         double tz = targetPos.z;
-        BlockPos bp = BlockPos.containing(tx, ty, tz);
-        if (!sl.getBlockState(bp).getCollisionShape(sl, bp).isEmpty()) {
-            ty += 1.0;
+        if (!sl.getWorldBorder().isWithinBounds(tx, tz)
+                || ty < sl.getMinBuildHeight() + 1.0
+                || ty >= sl.getMaxBuildHeight() - 1.0) {
+            if (shooter instanceof ServerPlayer sp) {
+                sp.displayClientMessage(Component.literal("Небезопасная точка фазового переноса!"), true);
+            }
+            return;
         }
-        if (!sl.getWorldBorder().isWithinBounds(tx, tz)) return;
+        if (com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                .isTeleportBlocked(sl, shooter, tx, ty, tz, true)) {
+            if (shooter instanceof ServerPlayer sp) {
+                sp.displayClientMessage(Component.literal("Перенос заблокирован силовым полем!"), true);
+            }
+            return;
+        }
+        Vec3 curPos = shooter.position();
+        AABB baseBox = shooter.getBoundingBox().move(tx - curPos.x, ty - curPos.y, tz - curPos.z);
+        double chosenY = Double.NaN;
+        if (sl.noCollision(shooter, baseBox) && !sl.containsAnyLiquid(baseBox)) {
+            chosenY = ty;
+        } else {
+            AABB upBox = baseBox.move(0.0, 1.0, 0.0);
+            if (ty + 1.0 < sl.getMaxBuildHeight() - 1.0
+                    && sl.noCollision(shooter, upBox) && !sl.containsAnyLiquid(upBox)) {
+                chosenY = ty + 1.0;
+            }
+        }
+        if (Double.isNaN(chosenY)
+                || sl.getFluidState(BlockPos.containing(tx, chosenY - 0.5, tz)).is(net.minecraft.tags.FluidTags.LAVA)) {
+            if (shooter instanceof ServerPlayer sp) {
+                sp.displayClientMessage(Component.literal("Точка фазового переноса перекрыта или в лаве!"), true);
+            }
+            return;
+        }
+        if (com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                .isTeleportBlocked(sl, shooter, tx, chosenY, tz, true)) {
+            if (shooter instanceof ServerPlayer sp) {
+                sp.displayClientMessage(Component.literal("Перенос заблокирован силовым полем!"), true);
+            }
+            return;
+        }
         sl.sendParticles(ParticleTypes.PORTAL, shooter.getX(), shooter.getY() + 1.0, shooter.getZ(),
                 18, 0.4, 0.8, 0.4, 0.25);
-        shooter.teleportTo(tx, ty, tz);
+        shooter.teleportTo(tx, chosenY, tz);
         shooter.resetFallDistance();
         shooter.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 40, 1));
-        sl.sendParticles(ParticleTypes.REVERSE_PORTAL, tx, ty + 1.0, tz, 24, 0.5, 0.9, 0.5, 0.2);
-        sl.playSound(null, tx, ty, tz, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.9F, 1.15F);
+        sl.sendParticles(ParticleTypes.REVERSE_PORTAL, tx, chosenY + 1.0, tz, 24, 0.5, 0.9, 0.5, 0.2);
+        sl.playSound(null, tx, chosenY, tz, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.9F, 1.15F);
     }
 
     private static void emitBeamParticles(ServerLevel sl, Vec3 a, Vec3 b,
@@ -396,10 +433,14 @@ public final class EnergyBowSC {
         }
 
         public static float getDrawProgress(ItemStack s, @Nullable LivingEntity entity, float partialTick) {
-            if (entity == null || !entity.isUsingItem() || entity.getUseItem() != s) return 0.0F;
-            if (!(s.getItem() instanceof ItemEnergyBowSC bow)) return 0.0F;
-            float used = (s.getUseDuration(entity) - entity.getUseItemRemainingTicks()) + partialTick;
-            return Math.clamp(used / Math.max(1.0F, bow.effectiveDrawTicks(s)), 0.0F, 1.0F);
+            if (entity == null || !entity.isUsingItem()) return 0.0F;
+            ItemStack active = entity.getUseItem();
+            if (active != s && !(ItemStack.isSameItem(active, s) && active.getItem() instanceof ItemEnergyBowSC)) {
+                return 0.0F;
+            }
+            if (!(active.getItem() instanceof ItemEnergyBowSC bow)) return 0.0F;
+            float used = (active.getUseDuration(entity) - entity.getUseItemRemainingTicks()) + partialTick;
+            return Math.clamp(used / Math.max(1.0F, bow.effectiveDrawTicks(active)), 0.0F, 1.0F);
         }
 
         public boolean pay(ItemStack s, @Nullable LivingEntity owner, long cost, boolean simulate) {
@@ -418,17 +459,18 @@ public final class EnergyBowSC {
         }
 
         public long computeShotEuCost(ItemStack s, float pull) {
+            boolean railgunShot = ToolModulesSC.isChipActive(s, ToolChipKind.BOW_RAILGUN) && pull >= 0.95F;
             long cost = type.euPerShot();
             if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_QUICK_DRAW)) {
                 cost = (cost * 115L + 50L) / 100L;
             }
             if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_IGNITE)) cost += ToolChipKind.BOW_IGNITE.euCost();
             if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_PIERCE)) cost += ToolChipKind.BOW_PIERCE.euCost();
-            if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_MULTISHOT)) cost += ToolChipKind.BOW_MULTISHOT.euCost();
+            if (!railgunShot && ToolModulesSC.isChipActive(s, ToolChipKind.BOW_MULTISHOT)) cost += ToolChipKind.BOW_MULTISHOT.euCost();
             if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_SHOCK)) cost += ToolChipKind.BOW_SHOCK.euCost();
             if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_EXPLOSIVE)) cost += ToolChipKind.BOW_EXPLOSIVE.euCost();
             if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_HOMING)) cost += ToolChipKind.BOW_HOMING.euCost();
-            if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_RAILGUN) && pull >= 0.95F) {
+            if (railgunShot) {
                 cost += ToolChipKind.BOW_RAILGUN.euCost();
             }
             if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_GRAV_VORTEX)) cost += ToolChipKind.BOW_GRAV_VORTEX.euCost();
@@ -437,10 +479,11 @@ public final class EnergyBowSC {
         }
 
         public int computeShotHeat(ItemStack s, float pull) {
+            boolean railgunShot = ToolModulesSC.isChipActive(s, ToolChipKind.BOW_RAILGUN) && pull >= 0.95F;
             int raw = type.heatPerShot();
-            if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_MULTISHOT)) raw += 8;
+            if (!railgunShot && ToolModulesSC.isChipActive(s, ToolChipKind.BOW_MULTISHOT)) raw += 8;
             if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_EXPLOSIVE)) raw += 10;
-            if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_RAILGUN) && pull >= 0.95F) raw += 24;
+            if (railgunShot) raw += 24;
             if (ToolModulesSC.isChipActive(s, ToolChipKind.BOW_GRAV_VORTEX)) raw += 12;
             return ToolModulesSC.applyHeatGain(s, raw);
         }

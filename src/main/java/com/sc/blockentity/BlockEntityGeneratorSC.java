@@ -649,6 +649,14 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
                 * (100 + 25 * upgradeCount(UpgradeType.OVERDRIVE)) / 100;
     }
 
+    @Override
+    protected int packetsPerTick() {
+        if (generatorType == null) return 1;
+        long rated = getRatedOutputEu();
+        long v = Math.max(1L, outputTier().getVoltage());
+        return (int) Math.max(1L, (rated + v - 1L) / v);
+    }
+
     public static int combustionEuPerMb(FluidStack stack) {
         if (stack == null || stack.isEmpty()) {
             return 0;

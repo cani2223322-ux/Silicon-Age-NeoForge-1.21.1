@@ -135,7 +135,9 @@ public class CreativeFluidGeneratorMenu extends AbstractContainerMenu implements
 
     @Override
     public void handleClientButton(ServerPlayer player, BlockPos clickedPos, int buttonId, int arg) {
-        if (be == null || !pos.equals(clickedPos) || !stillValid(player)) return;
+        if (be == null || !pos.equals(clickedPos) || player.containerMenu != this
+                || !player.isCreative() || player.isSpectator() || !player.mayBuild()
+                || !stillValid(player)) return;
         switch (buttonId) {
             case BTN_POWER -> be.setPowerOn(!be.isPowerOn());
             case BTN_MODE -> be.setMode(be.getMode() == BlockEntityCreativeFluidGeneratorSC.MODE_SINGLE
@@ -147,8 +149,9 @@ public class CreativeFluidGeneratorMenu extends AbstractContainerMenu implements
                     be.selectPreset(arg);
                 }
             }
-            default -> {}
+            default -> { return; }
         }
+        be.setChanged();
         broadcastChanges();
     }
 

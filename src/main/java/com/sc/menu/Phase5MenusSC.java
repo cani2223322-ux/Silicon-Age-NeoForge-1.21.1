@@ -123,6 +123,10 @@ public final class Phase5MenusSC {
         @Override public boolean mayPlace(ItemStack stack) {
             return visible && !outputOnly && super.mayPlace(stack);
         }
+
+        @Override public boolean mayPickup(Player player) {
+            return visible && super.mayPickup(player);
+        }
     }
 
     public static class PlayerTabSlot extends Slot {
@@ -230,10 +234,13 @@ public final class Phase5MenusSC {
 
         @Override public final BlockPos getMenuBlockPos() { return pos; }
 
+        protected boolean hasMenuAccess(Player player) { return true; }
+
         @Override public final boolean stillValid(Player player) {
             return player == owner && !be.isRemoved() && be.getLevel() == player.level()
                     && player.level().isLoaded(pos)
                     && player.level().getBlockEntity(pos) == be
+                    && hasMenuAccess(player)
                     && player.distanceToSqr(pos.getX() + .5, pos.getY() + .5,
                                            pos.getZ() + .5) <= 64.0;
         }
@@ -299,7 +306,7 @@ public final class Phase5MenusSC {
         @Override public final void handleClientButton(ServerPlayer sp, BlockPos target,
                                                         int button, int arg) {
             if (sp.containerMenu != this || !pos.equals(target) || !sp.mayBuild()
-                    || sp.isSpectator() || !stillValid(sp)) return;
+                    || sp.isSpectator() || !stillValid(sp) || !hasMenuAccess(sp)) return;
             if (click(sp, button, arg)) {
                 be.setChanged();
                 broadcastChanges();
@@ -309,7 +316,7 @@ public final class Phase5MenusSC {
         @Override public final void handleExtraAction(ServerPlayer sp, BlockPos target,
                                                       int action, int slot, String text, ItemStack sample) {
             if (sp.containerMenu != this || !pos.equals(target) || !sp.mayBuild()
-                    || sp.isSpectator() || !stillValid(sp)) return;
+                    || sp.isSpectator() || !stillValid(sp) || !hasMenuAccess(sp)) return;
             if (extraAction(sp, action, slot, text, sample)) {
                 be.setChanged();
                 broadcastChanges();
@@ -317,7 +324,7 @@ public final class Phase5MenusSC {
         }
 
         @Override public final ItemStack quickMoveStack(Player player, int index) {
-            if (index < 0 || index >= slots.size() || !stillValid(player))
+            if (index < 0 || index >= slots.size() || !stillValid(player) || !hasMenuAccess(player))
                 return ItemStack.EMPTY;
             Slot slot = slots.get(index);
             if (!slot.isActive() || !slot.hasItem() || !slot.mayPickup(player)) return ItemStack.EMPTY;
@@ -332,6 +339,7 @@ public final class Phase5MenusSC {
             if (!moved || stack.getCount() == original.getCount()) return ItemStack.EMPTY;
             if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
             else slot.setChanged();
+            be.setChanged();
             slot.onTake(player, stack);
             return original;
         }
@@ -368,11 +376,22 @@ public final class Phase5MenusSC {
                                   FieldGeneratorBlockEntity be) {
             super(type, id, inv, be);
             // Slot 0: battery always visible under right gauge column (316x264 layout)
-            addSlot(new SlotItemHandler(be.getBatteryInventory(), 0, Q_BATTERY_X, Q_BATTERY_Y));
+            addSlot(new SlotItemHandler(be.getBatteryInventory(), 0, Q_BATTERY_X, Q_BATTERY_Y) {
+                @Override public boolean mayPlace(ItemStack stack) {
+                    return super.mayPlace(stack);
+                }
+                @Override public boolean mayPickup(Player player) {
+                    return be.access(player) && super.mayPickup(player);
+                }
+            });
             // Slots 1..4: 4 upgrades visible on TAB_UPGRADES (like 1.7.10)
             IItemHandler upgs = be.getUpgradeInventory();
             for (int i = 0; i < 4; i++) {
-                TabSlot s = new TabSlot(upgs, i, FG_UPG_X + i * 18, FG_UPG_Y, false);
+                TabSlot s = new TabSlot(upgs, i, FG_UPG_X + i * 18, FG_UPG_Y, false) {
+                    @Override public boolean mayPickup(Player player) {
+                        return be.access(player) && super.mayPickup(player);
+                    }
+                };
                 upgradeSlots.add(s);
                 addSlot(s);
             }
@@ -392,6 +411,10 @@ public final class Phase5MenusSC {
                 addSlot(ps);
             }
             setActiveTab(TAB_FIELD);
+        }
+
+        @Override protected boolean hasMenuAccess(Player player) {
+            return be.access(player);
         }
 
         public int getActiveTab() { return activeTab; }
@@ -781,6 +804,10 @@ public final class Phase5MenusSC {
 
         public boolean isExo() { return be.isExo(); }
         public Tier getBaseTier() { return be.getBaseTier(); }
+        @Override protected boolean hasMenuAccess(Player player) {
+            return be.hasAccess(player);
+        }
+
         public int getActiveTab() { return activeTab; }
 
         public boolean showsInventoryOnTab(int tab) {
@@ -918,6 +945,11 @@ public final class Phase5MenusSC {
         }
 
         @Override protected boolean click(ServerPlayer sp, int button, int arg) {
+            if (button == BTN_Q_TAB) {
+                setActiveTab(arg);
+                return false;
+            }
+            if (!be.hasAccess(sp)) return false;
             switch (button) {
                 case BTN_POWER -> be.setPowerOn(!be.isPowerOn());
                 case BTN_REDSTONE -> {
@@ -927,10 +959,6 @@ public final class Phase5MenusSC {
                 case BTN_RUN -> {
                     if (be.isDone()) return false;
                     be.setRunning(!be.isRunning());
-                }
-                case BTN_Q_TAB -> {
-                    setActiveTab(arg);
-                    return false;
                 }
                 case BTN_Q_RESET -> be.resetQuarry();
                 case BTN_Q_TAKE_XP -> {

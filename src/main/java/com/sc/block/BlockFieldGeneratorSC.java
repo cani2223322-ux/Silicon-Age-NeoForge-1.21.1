@@ -109,8 +109,12 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
     @Override protected InteractionResult useWithoutItem(BlockState s, Level l, BlockPos p,
                                                          Player player, BlockHitResult hit) {
         if (player instanceof ServerPlayer sp && l.getBlockEntity(p) instanceof FieldGeneratorBlockEntity g) {
+            if (!g.access(sp)) {
+                sp.displayClientMessage(Component.literal("Нет доступа к чужому генератору силового поля")
+                        .withStyle(ChatFormatting.RED), true);
+                return InteractionResult.FAIL;
+            }
             if (sp.isShiftKeyDown() && sp.getMainHandItem().isEmpty()) {
-                if (!g.access(sp)) return InteractionResult.FAIL;
                 g.setFieldMode(g.fieldMode.next());
             } else if (menuOpener != null) {
                 menuOpener.accept(sp, g);

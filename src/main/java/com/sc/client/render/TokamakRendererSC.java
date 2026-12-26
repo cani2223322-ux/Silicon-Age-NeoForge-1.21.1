@@ -107,48 +107,53 @@ public final class TokamakRendererSC implements BlockEntityRenderer<BlockEntityG
         // Origin at center of the 3x1x3 deck top surface (0.5, 1.0, 0.5)
         pose.translate(0.5D, 1.0D, 0.5D);
 
-        // 1. Central Vertical Titanium Solenoid Column
-        VertexConsumer sol = buffers.getBuffer(RenderType.entitySolid(TEX_SOLENOID));
+        // Strict sequential MultiBufferSource passes (Sodium/EMI safe)
+        // 1. TEX_METAL: solenoid plinth & cap, 8 yoke base feet/shoes/struts, unlit core cap
         VertexConsumer metal = buffers.getBuffer(RenderType.entitySolid(TEX_METAL));
-        VertexConsumer yoke = buffers.getBuffer(RenderType.entitySolid(TEX_YOKE));
-
-        // Base plinth of solenoid
         drawBox(pose, metal, -0.34F, 0.00F, -0.34F, 0.34F, 0.14F, 0.34F, topLight, 255);
-        // Main solenoid shaft
-        drawBox(pose, sol, -0.25F, 0.14F, -0.25F, 0.25F, 1.18F, 0.25F, topLight, 255);
-        // 3 copper induction collars around solenoid
-        drawBox(pose, yoke, -0.29F, 0.28F, -0.29F, 0.29F, 0.36F, 0.29F, topLight, 255);
-        drawBox(pose, yoke, -0.29F, 0.62F, -0.29F, 0.29F, 0.70F, 0.29F, topLight, 255);
-        drawBox(pose, yoke, -0.29F, 0.96F, -0.29F, 0.29F, 1.04F, 0.29F, topLight, 255);
-        // Riveted cap on top of solenoid
         drawBox(pose, metal, -0.31F, 1.18F, -0.31F, 0.31F, 1.30F, 0.31F, topLight, 255);
-
-        // 2. 8 Angled Copper-Steel Magnetic Yoke Arches (one per coil around the 3x3 ring)
+        if (!active && !charging) {
+            drawBox(pose, metal, -0.15F, 1.30F, -0.15F, 0.15F, 1.36F, 0.15F, topLight, 255);
+        }
         for (int i = 0; i < 8; i++) {
             pose.pushPose();
             pose.mulPose(Axis.YP.rotationDegrees(i * 45.0F));
             boolean diag = (i % 2) == 1;
             float rBase = diag ? 1.34F : 1.24F;
-
-            // Heavy base clamp foot bolted to coil top
             drawBox(pose, metal, rBase - 0.18F, 0.00F, -0.14F, rBase + 0.12F, 0.14F, 0.14F, topLight, 255);
-            // Outer rising copper yoke pillar
+            drawBox(pose, metal, rBase - 0.42F, 0.00F, -0.07F, rBase - 0.18F, 0.12F, 0.07F, topLight, 255);
+            pose.pushPose();
+            pose.translate(rBase - 0.02F, 0.60F, 0.0F);
+            pose.mulPose(Axis.ZP.rotationDegrees(34.0F));
+            drawBox(pose, metal, -0.10F, 0.44F, -0.10F, 0.10F, 0.56F, 0.10F, topLight, 255);
+            pose.popPose();
+            pose.popPose();
+        }
+
+        // 2. TEX_SOLENOID: central shaft
+        VertexConsumer sol = buffers.getBuffer(RenderType.entitySolid(TEX_SOLENOID));
+        drawBox(pose, sol, -0.25F, 0.14F, -0.25F, 0.25F, 1.18F, 0.25F, topLight, 255);
+
+        // 3. TEX_YOKE: 3 copper collars + 8 outer pillars + 8 angled arms
+        VertexConsumer yoke = buffers.getBuffer(RenderType.entitySolid(TEX_YOKE));
+        drawBox(pose, yoke, -0.29F, 0.28F, -0.29F, 0.29F, 0.36F, 0.29F, topLight, 255);
+        drawBox(pose, yoke, -0.29F, 0.62F, -0.29F, 0.29F, 0.70F, 0.29F, topLight, 255);
+        drawBox(pose, yoke, -0.29F, 0.96F, -0.29F, 0.29F, 1.04F, 0.29F, topLight, 255);
+        for (int i = 0; i < 8; i++) {
+            pose.pushPose();
+            pose.mulPose(Axis.YP.rotationDegrees(i * 45.0F));
+            boolean diag = (i % 2) == 1;
+            float rBase = diag ? 1.34F : 1.24F;
             drawBox(pose, yoke, rBase - 0.10F, 0.14F, -0.09F, rBase + 0.08F, 0.62F, 0.09F, topLight, 255);
-            // Upper angled inward magnetic arm embracing the plasma ring
             pose.pushPose();
             pose.translate(rBase - 0.02F, 0.60F, 0.0F);
             pose.mulPose(Axis.ZP.rotationDegrees(34.0F));
             drawBox(pose, yoke, -0.08F, 0.00F, -0.08F, 0.08F, 0.50F, 0.08F, topLight, 255);
-            // Top tip inductor shoe
-            drawBox(pose, metal, -0.10F, 0.44F, -0.10F, 0.10F, 0.56F, 0.10F, topLight, 255);
             pose.popPose();
-
-            // Lower inner stabilizer strut from coil toward plasma lower cradle
-            drawBox(pose, metal, rBase - 0.42F, 0.00F, -0.07F, rBase - 0.18F, 0.12F, 0.07F, topLight, 255);
             pose.popPose();
         }
 
-        // 3. Dense Monotone Dark-Violet Rotating Plasma Torus Ring (only when active or charging; completely dark when OFF)
+        // 4. Dense Monotone Dark-Violet Rotating Plasma Torus Ring (only when active or charging; completely dark when OFF)
         if (active || charging) {
             ResourceLocation plasmaTex = active ? TEX_PLASMA_ON : TEX_PLASMA_CHARGE;
             float pulse = 1.0F + 0.035F * (float) Math.sin(time * (active ? 0.45F : 0.22F));
@@ -194,9 +199,6 @@ public final class TokamakRendererSC implements BlockEntityRenderer<BlockEntityG
                 pose.popPose();
             }
             pose.popPose();
-        } else {
-            // Cold unlit core cap on solenoid when OFF/idle
-            drawBox(pose, metal, -0.15F, 1.30F, -0.15F, 0.15F, 1.36F, 0.15F, topLight, 255);
         }
 
         pose.popPose();

@@ -596,16 +596,27 @@ public final class BridgeBlocksAndEntitiesSC {
                 for (int y = 32; y < 118; y++) {
                     BlockPos p = new BlockPos(x, y, z);
                     if (dest.getBlockState(p.below()).blocksMotion()
+                            && !dest.getFluidState(p.below()).is(net.minecraft.tags.FluidTags.LAVA)
                             && !dest.getBlockState(p).blocksMotion()
+                            && dest.getFluidState(p).isEmpty()
                             && !dest.getBlockState(p.above()).blocksMotion()
-                            && !dest.getBlockState(p.above(2)).blocksMotion()) {
+                            && dest.getFluidState(p.above()).isEmpty()
+                            && !dest.getBlockState(p.above(2)).blocksMotion()
+                            && dest.getFluidState(p.above(2)).isEmpty()) {
                         return y;
                     }
                 }
                 return 64;
             }
             int surf = dest.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-            return Math.clamp(surf, dest.getMinBuildHeight() + 4, dest.getMaxBuildHeight() - 6);
+            int y = Math.clamp(surf, dest.getMinBuildHeight() + 4, dest.getMaxBuildHeight() - 6);
+            BlockPos cand = new BlockPos(x, y, z);
+            if (dest.getFluidState(cand.below()).is(net.minecraft.tags.FluidTags.LAVA)
+                    || !dest.getFluidState(cand).isEmpty()) {
+                BlockPos safe = findNearbySafe(dest, cand, 3);
+                if (safe != null) return safe.getY();
+            }
+            return y;
         }
 
         public boolean probeCurrentTarget() {
@@ -884,7 +895,7 @@ public final class BridgeBlocksAndEntitiesSC {
         public boolean calibrate() {
             if (!(level instanceof ServerLevel sl)) return false;
             rescan(sl);
-            if (!lastScan.valid() || isCalibrated() || energyStored < CALIB_EU || getGasAmount("krypton") < CALIB_KR) return false;
+            if (lastScan == null || !lastScan.valid() || isCalibrated() || energyStored < CALIB_EU || getGasAmount("krypton") < CALIB_KR) return false;
             energyStored -= CALIB_EU;
             gases[index("krypton")] -= CALIB_KR;
             calibratedSig = lastScan.signature();
@@ -928,14 +939,17 @@ public final class BridgeBlocksAndEntitiesSC {
             forcedBCz = destPos.getZ() >> 4;
             forcedBOwnerPos = destPos.immutable();
             destLevel.getChunk(forcedBCx, forcedBCz);
-            if (destLevel != ctrlLevel || Math.abs(forcedBCx - forcedACx) > 1 || Math.abs(forcedBCz - forcedACz) > 1) {
-                for (int dx = -1; dx <= 1; dx++) {
-                    for (int dz = -1; dz <= 1; dz++) {
-                        BRIDGE_TICKETS.forceChunk(destLevel, forcedBOwnerPos, forcedBCx + dx, forcedBCz + dz, true, true);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    int cx = forcedBCx + dx, cz = forcedBCz + dz;
+                    if (destLevel == ctrlLevel
+                            && Math.abs(cx - forcedACx) <= 1 && Math.abs(cz - forcedACz) <= 1) {
+                        continue;
                     }
+                    BRIDGE_TICKETS.forceChunk(destLevel, forcedBOwnerPos, cx, cz, true, true);
                 }
-                forcedB = true;
             }
+            forcedB = true;
         }
 
         private void releaseForcedChunks(ServerLevel ctrlLevel) {
@@ -953,7 +967,12 @@ public final class BridgeBlocksAndEntitiesSC {
                 if (dl != null) {
                     for (int dx = -1; dx <= 1; dx++) {
                         for (int dz = -1; dz <= 1; dz++) {
-                            BRIDGE_TICKETS.forceChunk(dl, owner, forcedBCx + dx, forcedBCz + dz, false, true);
+                            int cx = forcedBCx + dx, cz = forcedBCz + dz;
+                            if (dl == ctrlLevel
+                                    && Math.abs(cx - forcedACx) <= 1 && Math.abs(cz - forcedACz) <= 1) {
+                                continue;
+                            }
+                            BRIDGE_TICKETS.forceChunk(dl, owner, cx, cz, false, true);
                         }
                     }
                 }
@@ -1009,7 +1028,7 @@ public final class BridgeBlocksAndEntitiesSC {
         public boolean openBridge() {
             if (!(level instanceof ServerLevel sl)) return false;
             rescan(sl);
-            if (vortexOpen || coolTicks > 0 || !isCalibrated()) return false;
+            if (lastScan == null || vortexOpen || coolTicks > 0 || !isCalibrated()) return false;
             GlobalPos t = getEffectiveTarget();
             if (t == null || (lastScan.kind() == GROUND && !t.dimension().equals(sl.dimension()))) return false;
             ServerLevel dest = sl.getServer().getLevel(t.dimension());
@@ -1019,6 +1038,21 @@ public final class BridgeBlocksAndEntitiesSC {
             int by = targetAutoY ? resolveAutoY(dest, bx, bz) : t.pos().getY();
             BlockPos destOrigin = new BlockPos(bx, by, bz);
             GlobalPos resolvedTarget = GlobalPos.of(dest.dimension(), destOrigin);
+
+            // Load destination chunk and verify safe exit (no lava / void / solid wall) BEFORE spending EU & gases!
+            if (!dest.getWorldBorder().isWithinBounds(destOrigin)
+                    || dest.isOutsideBuildHeight(destOrigin)
+                    || destOrigin.getY() <= dest.getMinBuildHeight()) {
+                logEvent("Ошибка: цель вне границ мира");
+                return false;
+            }
+            dest.getChunk(bx >> 4, bz >> 4);
+            Direction.Axis preAx = lastScan.ringAxis();
+            Direction preOut = (preAx == Direction.Axis.X) ? Direction.SOUTH : Direction.EAST;
+            if (!isSpaceSafe(dest, destOrigin, 1) && !isExitCellFree(dest, pickClearExit(dest, destOrigin, preOut))) {
+                logEvent("Ошибка: небезопасная точка выхода");
+                return false;
+            }
 
             OpeningCost c = computeCost(sl, worldPosition, lastScan.kind(), lastScan.stabiliserCount(), dest, destOrigin);
             if (energyStored < c.eu() || getGasAmount("singular_matter") < c.sm() || getGasAmount("deuterium") < c.d()
@@ -1220,18 +1254,26 @@ public final class BridgeBlocksAndEntitiesSC {
         }
 
         private static boolean isExitCellFree(ServerLevel lvl, BlockPos p) {
-            if (!lvl.getWorldBorder().isWithinBounds(p) || lvl.isOutsideBuildHeight(p) || lvl.isOutsideBuildHeight(p.above())) {
+            if (!lvl.getWorldBorder().isWithinBounds(p) || lvl.isOutsideBuildHeight(p)
+                    || lvl.isOutsideBuildHeight(p.above()) || p.getY() <= lvl.getMinBuildHeight()) {
                 return false;
             }
             BlockState s0 = lvl.getBlockState(p);
             BlockState s1 = lvl.getBlockState(p.above());
-            return !s0.blocksMotion() && !s0.is(SCContent8.BRIDGE_VORTEX.get())
-                    && !s1.blocksMotion() && !s1.is(SCContent8.BRIDGE_VORTEX.get());
+            return !s0.blocksMotion() && s0.getFluidState().isEmpty() && !s0.is(SCContent8.BRIDGE_VORTEX.get())
+                    && !s1.blocksMotion() && s1.getFluidState().isEmpty() && !s1.is(SCContent8.BRIDGE_VORTEX.get())
+                    && !lvl.getFluidState(p.below()).is(net.minecraft.tags.FluidTags.LAVA);
         }
 
         public static void serverTick(Level l, BlockPos p, BlockState s, BridgeControllerBlockEntity c) {
             if (!(l instanceof ServerLevel sl)) return;
             if (c.lastScan == null || sl.getGameTime() % 40 == 0) c.rescan(sl);
+            if (c.vortexOpen && c.endBDim != null && c.endBPos != null && (!c.forcedA || !c.forcedB)
+                    && sl.getServer() != null) {
+                ServerLevel dest = sl.getServer().getLevel(c.endBDim);
+                if (dest != null) c.forcePortalChunks(sl, dest, c.endBPos);
+            }
+            if (c.lastScan == null) return;
             for (BlockPos q : c.lastScan.energyPorts()) if (sl.hasChunkAt(q) && sl.getBlockEntity(q) instanceof BridgeEnergyPortBlockEntity port)
                 c.addEnergyInternal(port.drainForController(c.getMaxEnergyStored() - c.energyStored));
             if (c.coolTicks > 0) {

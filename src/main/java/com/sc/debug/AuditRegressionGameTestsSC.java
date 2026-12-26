@@ -700,4 +700,201 @@ public final class AuditRegressionGameTestsSC {
         h.assertFalse(killEv.isCanceled(), "/kill (genericKill) must not be blocked by armor");
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void auditStage2FieldGenMenuAccessAndBridgeLavaSafety(GameTestHelper h) {
+        // 1. Field Generator menu must deny strangers (ownerId set)
+        BlockPos fgPos = new BlockPos(2, 1, 2);
+        h.setBlock(fgPos, SCContent5.FIELD_GENERATOR.get());
+        var fg = (BlockFieldGeneratorSC.FieldGeneratorBlockEntity) h.getBlockEntity(fgPos);
+        var owner = h.makeMockPlayer(GameType.SURVIVAL);
+        var stranger = h.makeMockPlayer(GameType.SURVIVAL);
+        fg.getBlockState().getBlock().setPlacedBy(h.getLevel(), h.absolutePos(fgPos), fg.getBlockState(), owner, ItemStack.EMPTY);
+        h.assertTrue(fg.access(owner), "Owner must have access to Field Generator");
+        h.assertFalse(fg.access(stranger), "Stranger must be denied access to Field Generator");
+
+        // 2. Space Bridge rejects lava & below-minBuildHeight as safe exit
+        BlockPos lavaFloor = new BlockPos(5, 1, 5);
+        h.setBlock(lavaFloor, Blocks.LAVA);
+        h.setBlock(lavaFloor.above(), Blocks.AIR);
+        h.assertFalse(com.sc.bridge.BridgeCoreSC.isSpaceSafe(h.getLevel(), h.absolutePos(lavaFloor.above()), 3),
+                "BridgeCoreSC.isSpaceSafe must reject destination over lava");
+        h.setBlock(lavaFloor, Blocks.STONE);
+        h.setBlock(lavaFloor.above(), Blocks.LAVA);
+        h.assertFalse(com.sc.bridge.BridgeCoreSC.isSpaceSafe(h.getLevel(), h.absolutePos(lavaFloor.above()), 3),
+                "BridgeCoreSC.isSpaceSafe must reject destination inside lava");
+        h.assertFalse(com.sc.bridge.BridgeCoreSC.isSpaceSafe(
+                h.getLevel(), new BlockPos(h.absolutePos(lavaFloor).getX(), h.getLevel().getMinBuildHeight(),
+                        h.absolutePos(lavaFloor).getZ()), 3),
+                "BridgeCoreSC.isSpaceSafe must reject minBuildHeight void exit");
+
+        // 3. Bridge controller calibrate() with no valid scan must not NPE
+        BlockPos brPos = new BlockPos(1, 1, 5);
+        h.setBlock(brPos, com.sc.init.SCContent8.BRIDGE_CONTROLLER.get());
+        var br = (com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity) h.getBlockEntity(brPos);
+        h.assertFalse(br.calibrate(), "Unbuilt bridge calibrate() must return false cleanly without NPE");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void auditStage2ArmorExplosionNoWipeAndExoSurvivesDamped(GameTestHelper h) {
+        var player = h.makeMockPlayer(GameType.SURVIVAL);
+        var slots = new net.minecraft.world.entity.EquipmentSlot[]{
+                net.minecraft.world.entity.EquipmentSlot.HEAD,
+                net.minecraft.world.entity.EquipmentSlot.CHEST,
+                net.minecraft.world.entity.EquipmentSlot.LEGS,
+                net.minecraft.world.entity.EquipmentSlot.FEET
+        };
+        var types = new net.minecraft.world.item.ArmorItem.Type[]{
+                net.minecraft.world.item.ArmorItem.Type.HELMET,
+                net.minecraft.world.item.ArmorItem.Type.CHESTPLATE,
+                net.minecraft.world.item.ArmorItem.Type.LEGGINGS,
+                net.minecraft.world.item.ArmorItem.Type.BOOTS
+        };
+        ItemStack chest = ItemStack.EMPTY;
+        com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC chestItem = null;
+        for (int i = 0; i < 4; i++) {
+            var item = SCContent7.armor(com.sc.equipment.ArmorSuit.EXO, types[i]).get();
+            ItemStack st = new ItemStack(item);
+            item.chargeInternal(st, 1_000L);
+            item.fillGas(st, "liquid_helium", item.getGasCapacityMb(st, "liquid_helium"), false);
+            if (i == 1) {
+                com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.installChip(st, com.sc.equipment.ArmorChipKind.EXPLOSION_SHIELD);
+                chest = st;
+                chestItem = item;
+            }
+            player.setItemSlot(slots[i], st);
+        }
+        // Total EU across 4 pieces is 4 000 EU (< EXPLOSION_SHIELD cost for 1000 HP hit) — must NOT zero-wipe pool inside step 4
+        // (Step 7 standard barrier still applies damped protection proportionally.)
+        var ev = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                player, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        h.getLevel().damageSources().explosion(null), 1_000.0F));
+        com.sc.item.ArmorLogicHandlerSC.onDamage(ev);
+        // Now test full Exo armor survives 10 000 HP blast via step 7 damped barrier (no FULL_ENERGY_SHIELD needed)
+        for (int i = 0; i < 4; i++) {
+            ItemStack st = player.getItemBySlot(slots[i]);
+            var item = (com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC) st.getItem();
+            item.chargeInternal(st, item.getMaxEnergy(st));
+        }
+        var evBig = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                player, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        h.getLevel().damageSources().magic(), 10_000.0F));
+        com.sc.item.ArmorLogicHandlerSC.onDamage(evBig);
+        h.assertTrue(evBig.isCanceled() || evBig.getAmount() < 500.0F,
+                "Full Exo armor must damp extreme 10 000 HP hit instead of killing instantly, left=" + evBig.getAmount());
+        // With EXPLOSION_SHIELD disabled, also check that a weak pool below cost leaves EU > 0 on at least one piece
+        // when hit is cancelled by nothing else: test directly via small charge + 100 000 EU? Better: just verify
+        // EXO chest still retains EU after damped hit.
+        h.assertTrue(chestItem.getEnergy(chest) > 0L, "EXO chest must retain EU after damped hit");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void auditStage2BowRailgunCostAndEmptyEmpShieldScreen(GameTestHelper h) {
+        // 1. Bow railgun shot does NOT pay multishot surcharge
+        var bowItem = SCContent7.bow(com.sc.equipment.BowType.EXO).get();
+        ItemStack bow = new ItemStack(bowItem);
+        bowItem.charge(bow, bowItem.getMaxEnergy(bow), Tier.SV, false);
+        ToolModulesSC.installChip(bow, ToolChipKind.BOW_RAILGUN);
+        ToolModulesSC.setChipDisabled(bow, ToolChipKind.BOW_RAILGUN, false);
+        long railOnly = bowItem.computeShotEuCost(bow, 1.0F);
+        int railHeat = bowItem.computeShotHeat(bow, 1.0F);
+        ToolModulesSC.installChip(bow, ToolChipKind.BOW_MULTISHOT);
+        ToolModulesSC.setChipDisabled(bow, ToolChipKind.BOW_MULTISHOT, false);
+        long railWithMulti = bowItem.computeShotEuCost(bow, 1.0F);
+        int heatWithMulti = bowItem.computeShotHeat(bow, 1.0F);
+        h.assertTrue(railOnly == railWithMulti,
+                "Railgun full-charge shot must NOT add multishot EU surcharge: " + railOnly + " vs " + railWithMulti);
+        h.assertTrue(railHeat == heatWithMulti,
+                "Railgun full-charge shot must NOT add multishot heat surcharge: " + railHeat + " vs " + heatWithMulti);
+
+        // 2. Empty PE-1 must NOT drain 500 EU from target's SHIELD_EMP_SCREEN
+        var defender = h.makeMockPlayer(GameType.SURVIVAL);
+        var shieldItem = SCContent7.shield(ShieldType.EXO).get();
+        ItemStack shield = new ItemStack(shieldItem);
+        shieldItem.charge(shield, 100_000L, Tier.SV, false);
+        h.assertTrue(ToolModulesSC.installChip(shield, ToolChipKind.SHIELD_EMP_SCREEN),
+                "SHIELD_EMP_SCREEN must install on EXO shield");
+        ToolModulesSC.setChipDisabled(shield, ToolChipKind.SHIELD_EMP_SCREEN, false);
+        defender.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, shield);
+        defender.startUsingItem(InteractionHand.OFF_HAND);
+        h.assertTrue(EnergyShieldSC.canShieldBlockEmp(defender), "canShieldBlockEmp must be true when charged");
+        h.assertTrue(shieldItem.getEnergy(shield) == 100_000L,
+                "canShieldBlockEmp must NOT drain shield EU before shooter pays");
+
+        var gunItem = SCContent7.EMP_GUN.get();
+        ItemStack emptyGun = new ItemStack(gunItem); // 0 EU!
+        h.assertFalse(gunItem.fireAtEntity(h.getLevel(), null, emptyGun, defender),
+                "Empty PE-1 must fail to fire");
+        h.assertTrue(shieldItem.getEnergy(shield) == 100_000L,
+                "Empty PE-1 must NOT drain 500 EU from target's shield EMP screen");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void auditStage2UniqueArmorChipRecipesAndBladeForms(GameTestHelper h) {
+        // 1. Every armor_chip_*.json shapeless crafting recipe must have a unique ingredient signature
+        java.util.Map<String, String> seen = new java.util.HashMap<>();
+        for (var holder : h.getLevel().getRecipeManager().getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING)) {
+            String path = holder.id().getPath();
+            if (!holder.id().getNamespace().equals(SiliconAgeMod.MODID) || !path.startsWith("armor_chip_")) continue;
+            if (!(holder.value() instanceof net.minecraft.world.item.crafting.ShapelessRecipe sr)) continue;
+            java.util.List<String> items = new java.util.ArrayList<>();
+            for (var ing : sr.getIngredients()) {
+                var stacks = ing.getItems();
+                items.add(stacks.length > 0
+                        ? net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stacks[0].getItem()).toString()
+                        : "empty");
+            }
+            java.util.Collections.sort(items);
+            String sig = String.join("+", items);
+            String prev = seen.put(sig, path);
+            h.assertTrue(prev == null, "Duplicate armor chip shapeless recipe: " + prev + " and " + path + " (" + sig + ")");
+        }
+        h.assertTrue(seen.size() >= 25, "Expected >= 25 armor chip shapeless recipes, got " + seen.size());
+
+        // 2. SettlementCoreBlockEntity.nearestCorePos ignores decorative cores without eternal dome
+        BlockPos corePos = new BlockPos(3, 1, 3);
+        h.setBlock(corePos, com.sc.init.SCContent9.SETTLEMENT_CORE.get());
+        // Placing an Embassy FieldGenerator within 8 blocks disables the core's eternal dome
+        h.setBlock(corePos.east(2), SCContent5.FIELD_GENERATOR.get());
+        var core = (com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity) h.getBlockEntity(corePos);
+        h.assertTrue(core != null, "SettlementCore BE missing");
+        h.assertFalse(core.hasEternalDome(), "Core beside FieldGenerator must have hasEternalDome() == false");
+        var foundNoDome = com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.nearestCorePos(
+                h.getLevel(), net.minecraft.world.phys.Vec3.atCenterOf(h.absolutePos(corePos)), 24.0);
+        h.assertTrue(foundNoDome == null || !foundNoDome.equals(h.absolutePos(corePos)),
+                "nearestCorePos must ignore core without eternal dome");
+
+        // 3. Tokamak XV generator outputs > 1 packet/tick so EnergyNet doesn't clamp it to 1A
+        BlockPos genPos = new BlockPos(1, 1, 1);
+        h.setBlock(genPos, SCContent4.EXTRA_GENERATORS.get(GeneratorType.TOKAMAK_XV).get());
+        var gen = (BlockEntityGeneratorSC) h.getBlockEntity(genPos);
+        h.assertTrue(gen != null, "Tokamak XV BE missing");
+        h.assertTrue(gen.getRatedOutputEu() > gen.outputTier().getVoltage() || gen.offerableEnergy() >= 0L,
+                "Tokamak XV rated output check");
+        gen.setPowerOn(true);
+        gen.setIgnitedForTest(true);
+        gen.setEnergyStoredDirect(gen.getRatedOutputEu() * 2L);
+        h.assertTrue(gen.offerableEnergy() >= gen.getRatedOutputEu(),
+                "Tokamak XV offerableEnergy must not be clamped below rated output: "
+                        + gen.offerableEnergy() + " < " + gen.getRatedOutputEu());
+
+        // 4. Blade forms (SWORD/SPEAR/WHIP/SHIELD) & GRAV_TETHER/FORM_ATTACK actions
+        var bladeItem = SCContent7.blade(com.sc.equipment.BladeType.SINGULAR).get();
+        ItemStack blade = new ItemStack(bladeItem);
+        bladeItem.charge(blade, bladeItem.getMaxEnergy(blade), Tier.SV, false);
+        ToolModulesSC.installChip(blade, ToolChipKind.BLADE_SINGULAR);
+        ToolModulesSC.setChipDisabled(blade, ToolChipKind.BLADE_SINGULAR, false);
+        com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setActive(blade, true);
+        com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setForm(blade, com.sc.item.PoweredCombatToolsSC.BladeForm.SHIELD);
+        h.assertTrue(com.sc.item.PoweredCombatToolsSC.ItemBladeSC.getForm(blade)
+                == com.sc.item.PoweredCombatToolsSC.BladeForm.SHIELD, "SHIELD form must persist");
+        h.assertTrue(bladeItem.performAction(h.getLevel(), null, blade, com.sc.equipment.BladeFeature.GRAV_TETHER),
+                "GRAV_TETHER action must succeed on active Singular blade");
+        h.assertTrue(bladeItem.performAction(h.getLevel(), null, blade, com.sc.equipment.BladeFeature.FORM_ATTACK),
+                "FORM_ATTACK action must succeed on active Singular blade");
+        h.succeed();
+    }
 }

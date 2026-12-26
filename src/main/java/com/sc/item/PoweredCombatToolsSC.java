@@ -37,6 +37,7 @@ import net.minecraft.world.phys.*;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
@@ -166,6 +167,10 @@ public final class PoweredCombatToolsSC {
         public int getBarColor(ItemStack s) { return 0x36D9FF; }
         private static BladeType type(ItemStack s) { return ((ItemBladeSC) s.getItem()).type; }
 
+        public static boolean isOverheated(ItemStack s) {
+            return s.getItem() instanceof ItemBladeSC b && data(s).getInt(HEAT) >= b.type.heatCapacity();
+        }
+
         public static boolean isActive(ItemStack s) {
             return s.getItem() instanceof ItemBladeSC b && data(s).getBoolean(ON)
                 && !jammed(s) && b.getEnergy(s) > 0;
@@ -282,7 +287,8 @@ public final class PoweredCombatToolsSC {
         }
 
         public boolean performAction(ServerLevel l, @Nullable Player p, ItemStack s, @Nullable BladeFeature f) {
-            if (s.getItem() != this || !isActive(s) || f == null || !f.isAction() || !isFeatureEnabled(s, f)
+            if (s.getItem() != this || !isActive(s) || isOverheated(s) || f == null || !f.isAction()
+                || !isFeatureEnabled(s, f)
                 || p != null && p.getCooldowns().isOnCooldown(this)) return false;
             long cost = (long) type.euPerHit() * switch (f) { case SWEEP -> 2; case WAVE -> 3; default -> 2; };
             Vec3 dest = null;
@@ -291,9 +297,12 @@ public final class PoweredCombatToolsSC {
                 for (double d = delta.length() - 0.35; d >= 0.5; d -= 0.25) {
                     Vec3 v = delta.normalize().scale(d);
                     AABB box = p.getBoundingBox().move(v);
+                    Vec3 cand = p.position().add(v);
                     if (l.getWorldBorder().isWithinBounds(box) && l.noCollision(p, box)
-                        && !l.containsAnyLiquid(box) && !l.noCollision(p, box.move(0, -0.5, 0))) {
-                        dest = p.position().add(v); break;
+                        && !l.containsAnyLiquid(box) && !l.noCollision(p, box.move(0, -0.5, 0))
+                        && !com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                                .isTeleportBlocked(l, p, cand.x, cand.y, cand.z, true)) {
+                        dest = cand; break;
                     }
                 }
                 if (dest == null) return false;
@@ -302,27 +311,123 @@ public final class PoweredCombatToolsSC {
             heat(s, f.heat());
             if (p == null) return true;
             p.getCooldowns().addCooldown(this, 15);
+            float parryMul = EnergyShieldSC.peekParryMultiplier(p);
+            float riposteAdd = EnergyShieldSC.peekRiposteDamage(p);
+            boolean landedHit = false;
             switch (f) {
                 case LUNGE -> {
                     Vec3 dash = p.getLookAngle().normalize();
                     p.setDeltaMovement(dash.scale(1.5));
                     p.hurtMarked = true;
                     Vec3 a = p.getEyePosition(), b = a.add(dash.scale(6.0));
+                    float dmg = (type.onDamage() + riposteAdd) * parryMul;
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(1.2))) {
-                        if (e != p && e.isAlive() && !p.isAlliedTo(e)) hit(l, p, e, type.onDamage());
+                        if (e != p && e.isAlive() && !p.isAlliedTo(e) && hit(l, p, e, dmg)) {
+                            landedHit = true;
+                        }
                     }
                 }
-                case RIFT_STEP -> p.teleportTo(dest.x, dest.y, dest.z);
+                case RIFT_STEP -> {
+                    p.teleportTo(dest.x, dest.y, dest.z);
+                    p.resetFallDistance();
+                }
                 case WAVE -> {
                     Vec3 a = p.getEyePosition(), b = endpoint(l, p, 12);
                     beam(l, a, b);
-                    float waveDmg = type.onDamage() * EnergyShieldSC.consumeHorizonWaveMultiplier(p);
+                    float waveDmg = (type.onDamage() + riposteAdd) * parryMul
+                            * EnergyShieldSC.consumeHorizonWaveMultiplier(p);
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(0.75)))
-                        if (e != p && e.isAlive() && !p.isAlliedTo(e) && e.getBoundingBox().inflate(0.75).clip(a, b).isPresent())
-                            hit(l, p, e, waveDmg);
+                        if (e != p && e.isAlive() && !p.isAlliedTo(e)
+                                && e.getBoundingBox().inflate(0.75).clip(a, b).isPresent()
+                                && hit(l, p, e, waveDmg)) {
+                            landedHit = true;
+                        }
+                }
+                case GRAV_TETHER -> {
+                    Vec3 anchor = p.position().add(0.0, 1.0, 0.0);
+                    float tetherDmg = (type.onDamage() * 0.5F + riposteAdd) * parryMul;
+                    for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(8.0))) {
+                        if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > 64.0) continue;
+                        if (!(e instanceof Enemy) && !(e instanceof Player)) continue;
+                        Vec3 pull = anchor.subtract(e.position());
+                        if (pull.lengthSqr() > 0.25) {
+                            e.setDeltaMovement(pull.normalize().scale(0.85));
+                            e.hurtMarked = true;
+                        }
+                        e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 2));
+                        beam(l, anchor, e.position().add(0.0, e.getBbHeight() * 0.5, 0.0));
+                        if (hit(l, p, e, tetherDmg)) landedHit = true;
+                    }
+                }
+                case FORM_ATTACK -> {
+                    BladeForm form = getForm(s);
+                    float base = (type.onDamage() + riposteAdd) * parryMul;
+                    switch (form) {
+                        case SPEAR -> {
+                            Vec3 a = p.getEyePosition(), b = endpoint(l, p, 6.5);
+                            beam(l, a, b);
+                            for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(0.8))) {
+                                if (e == p || !e.isAlive() || p.isAlliedTo(e)
+                                        || !e.getBoundingBox().inflate(0.8).clip(a, b).isPresent()) continue;
+                                float spearDmg = base * 1.25F + (e.getArmorValue() > 0 ? 6.0F : 0.0F);
+                                if (hit(l, p, e, spearDmg)) landedHit = true;
+                            }
+                        }
+                        case WHIP -> {
+                            Vec3 look = p.getLookAngle().normalize();
+                            for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(5.0))) {
+                                if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > 25.0) continue;
+                                Vec3 dir = e.position().subtract(p.position());
+                                if (dir.lengthSqr() > 1e-4 && look.dot(dir.normalize()) > 0.25) {
+                                    if (hit(l, p, e, base * 0.85F)) {
+                                        e.setDeltaMovement(dir.normalize().scale(0.6).add(0.0, 0.22, 0.0));
+                                        e.hurtMarked = true;
+                                        landedHit = true;
+                                    }
+                                }
+                            }
+                        }
+                        case SHIELD -> {
+                            p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 80, 1));
+                            for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(3.5))) {
+                                if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > 12.25) continue;
+                                Vec3 away = e.position().subtract(p.position());
+                                if (away.lengthSqr() > 1e-4) {
+                                    e.setDeltaMovement(away.normalize().scale(1.0).add(0.0, 0.3, 0.0));
+                                    e.hurtMarked = true;
+                                }
+                                if (hit(l, p, e, base * 0.75F)) landedHit = true;
+                            }
+                        }
+                        case SCYTHE -> {
+                            for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4.5))) {
+                                if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > 20.25) continue;
+                                if (hit(l, p, e, base * 1.25F)) landedHit = true;
+                            }
+                        }
+                        case SINGULAR -> {
+                            Vec3 center = p.position().add(p.getLookAngle().normalize().scale(3.0));
+                            for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(center, center).inflate(5.0))) {
+                                if (e == p || !e.isAlive() || p.isAlliedTo(e)) continue;
+                                Vec3 pull = center.subtract(e.position());
+                                if (pull.lengthSqr() > 0.2) {
+                                    e.setDeltaMovement(pull.normalize().scale(0.65));
+                                    e.hurtMarked = true;
+                                }
+                                if (hit(l, p, e, base * 1.25F)) landedHit = true;
+                            }
+                        }
+                        default -> {
+                            for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(3.5))) {
+                                if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > 12.25) continue;
+                                if (hit(l, p, e, base)) landedHit = true;
+                            }
+                        }
+                    }
                 }
                 default -> {
                     double r = f == BladeFeature.GRAV_PULL ? 10.0 : 3.5;
+                    float dmg = (type.onDamage() + riposteAdd) * parryMul;
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(r))) {
                         if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > r * r) continue;
                         if (f == BladeFeature.GRAV_PULL) {
@@ -332,17 +437,33 @@ public final class PoweredCombatToolsSC {
                             }
                         } else {
                             if (f != BladeFeature.SWEEP) e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 2));
-                            hit(l, p, e, type.onDamage());
+                            if (hit(l, p, e, dmg)) landedHit = true;
                         }
                     }
                 }
+            }
+            if (landedHit) {
+                EnergyShieldSC.consumeParryMultiplier(p);
+                EnergyShieldSC.consumeRiposteDamage(p);
             }
             return true;
         }
 
         @Override public boolean hurtEnemy(ItemStack s, LivingEntity target, LivingEntity attacker) {
-            if (!attacker.level().isClientSide && isActive(s) && pay(s, attacker, type.euPerHit(), false)) {
+            if (!attacker.level().isClientSide && isActive(s) && !isOverheated(s)
+                    && pay(s, attacker, type.euPerHit(), false)) {
                 heat(s, BladeFeature.BLADE.heat());
+                if (getForm(s) == BladeForm.SHIELD) {
+                    attacker.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 60, 0));
+                } else if (getForm(s) == BladeForm.WHIP && attacker instanceof Player p
+                        && attacker.level() instanceof ServerLevel sl) {
+                    float cleave = type.onDamage() * 0.65F;
+                    for (LivingEntity extra : sl.getEntitiesOfClass(LivingEntity.class,
+                            target.getBoundingBox().inflate(2.5),
+                            e -> e != p && e != target && e.isAlive() && !p.isAlliedTo(e) && e instanceof Enemy)) {
+                        hit(sl, p, extra, cleave);
+                    }
+                }
             }
             return true;
         }
@@ -361,27 +482,54 @@ public final class PoweredCombatToolsSC {
         }
     }
 
+    private static final ThreadLocal<java.util.UUID> SYNERGY_APPLIED_ATTACKER = new ThreadLocal<>();
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void damage(LivingIncomingDamageEvent ev) {
         LivingEntity v = ev.getEntity();
         if (v.level().isClientSide) return;
+        SYNERGY_APPLIED_ATTACKER.remove();
         // Blocking & projectile deflection now live exclusively on offhand Energy Shields (ItemEnergyShieldSC)!
         if (!SPECIAL.get() && ev.getSource().getEntity() instanceof LivingEntity a && ev.getSource().getDirectEntity() == a) {
             ItemStack s = a.getMainHandItem();
             if (s.getItem() instanceof ItemBladeSC b) {
                 float d = b.type.offDamage();
-                if (ItemBladeSC.isActive(s) && pay(s, a, b.type.euPerHit(), true)) {
+                if (ItemBladeSC.isActive(s) && !ItemBladeSC.isOverheated(s) && pay(s, a, b.type.euPerHit(), true)) {
                     d = b.type.onDamage();
                     BladeForm form = ItemBladeSC.getForm(s);
-                    if (form == BladeForm.SCYTHE || form == BladeForm.SINGULAR) d *= 1.25F;
+                    d *= switch (form) {
+                        case SCYTHE, SINGULAR -> 1.25F;
+                        case SPEAR -> v.getArmorValue() > 0 ? 1.25F : 1.05F;
+                        case SHIELD -> 0.85F;
+                        default -> 1.0F;
+                    };
                     if (ItemBladeSC.isFeatureEnabled(s, BladeFeature.CUTTING_EDGE)) d += 4;
                     if (ItemBladeSC.isFeatureEnabled(s, BladeFeature.EXECUTE) && v.getHealth() <= v.getMaxHealth() * 0.3F) d *= 1.5F;
                     if (ItemBladeSC.isFeatureEnabled(s, BladeFeature.ARMOR_PIERCE) && v.getArmorValue() > 0) d += 4;
-                    // Synergy with Energy Shield in offhand: Perfect Parry (x2) + Riposte (+50% blocked dmg)!
-                    d = (d + EnergyShieldSC.consumeRiposteDamage(a)) * EnergyShieldSC.consumeParryMultiplier(a);
+                    // Synergy with Energy Shield in offhand: peek only — consume in LivingDamageEvent.Post when hit actually lands!
+                    float riposte = EnergyShieldSC.peekRiposteDamage(a);
+                    float parry = EnergyShieldSC.peekParryMultiplier(a);
+                    if (riposte > 0.0F || parry > 1.0F) {
+                        SYNERGY_APPLIED_ATTACKER.set(a.getUUID());
+                    }
+                    d = (d + riposte) * parry;
                 }
                 ev.setAmount(d);
             }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onDamagePost(LivingDamageEvent.Post ev) {
+        if (ev.getEntity().level().isClientSide || SPECIAL.get()) return;
+        java.util.UUID appliedFor = SYNERGY_APPLIED_ATTACKER.get();
+        SYNERGY_APPLIED_ATTACKER.remove();
+        if (appliedFor == null || ev.getNewDamage() <= 0.0F) return;
+        if (ev.getSource().getEntity() instanceof LivingEntity a && ev.getSource().getDirectEntity() == a
+                && appliedFor.equals(a.getUUID())
+                && a.getMainHandItem().getItem() instanceof ItemBladeSC) {
+            EnergyShieldSC.consumeParryMultiplier(a);
+            EnergyShieldSC.consumeRiposteDamage(a);
         }
     }
 

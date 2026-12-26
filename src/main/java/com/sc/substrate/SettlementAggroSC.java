@@ -230,7 +230,11 @@ public final class SettlementAggroSC {
 
     @SubscribeEvent
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent e) {
-        GRUDGES.remove(e.getEntity().getUUID());
+        UUID id = e.getEntity().getUUID();
+        Grudge g = GRUDGES.get(id);
+        if (g != null && e.getEntity().level().getGameTime() >= g.attackUntil) {
+            GRUDGES.remove(id);
+        }
     }
 
     @SubscribeEvent

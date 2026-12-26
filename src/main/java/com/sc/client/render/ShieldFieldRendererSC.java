@@ -48,38 +48,50 @@ public final class ShieldFieldRendererSC {
             poseStack.translate(-cam.x, -cam.y, -cam.z);
             PoseStack.Pose pose = poseStack.last();
 
+            java.util.List<Player> activePlayers = new java.util.ArrayList<>();
             for (Player player : mc.level.players()) {
                 if (!player.isAlive() || player.isSpectator()) continue;
-                ItemStack shield = findLiveFieldShield(player);
-                if (shield.isEmpty()) continue;
-
+                if (!findLiveFieldShield(player).isEmpty()) {
+                    activePlayers.add(player);
+                }
+            }
+            if (!activePlayers.isEmpty()) {
                 drewAny = true;
-                ItemEnergyShieldSC sh = (ItemEnergyShieldSC) shield.getItem();
-                double rad = EnergyShieldSC.getFieldRadius(shield);
-                boolean priv = EnergyShieldSC.isFieldPrivate(shield);
-                boolean singular = sh.getShieldType() == ShieldType.SINGULAR;
-
-                Vec3 center = player.getPosition(partialTick).add(0.0, 1.0, 0.0);
-
-                // Shell & grid palette: Private = Crimson/Amber, Singular = Violet/Magenta, Exo = Emerald-Cyan/Gold
-                int shellRgb = priv ? 0xFF4F64 : (singular ? 0xB86BFF : 0x48F0C4);
-                int lineRgb = priv ? 0xFFB84D : (singular ? 0xE6A8FF : 0x7CF8FF);
-
-                float sr = ((shellRgb >> 16) & 0xFF) / 255.0F;
-                float sg = ((shellRgb >> 8) & 0xFF) / 255.0F;
-                float sb = (shellRgb & 0xFF) / 255.0F;
-                float baseAlpha = 0.105F + 0.035F * (float) Math.sin(time * 0.11F);
-
+                // Pass 1: translucent force-field spheres
                 VertexConsumer quads = buffers.getBuffer(RenderType.lightning());
-                drawSphereFaces(quads, pose, center.x, center.y, center.z, rad, sr, sg, sb, baseAlpha, time);
+                for (Player player : activePlayers) {
+                    ItemStack shield = findLiveFieldShield(player);
+                    if (shield.isEmpty()) continue;
+                    ItemEnergyShieldSC sh = (ItemEnergyShieldSC) shield.getItem();
+                    double rad = EnergyShieldSC.getFieldRadius(shield);
+                    boolean priv = EnergyShieldSC.isFieldPrivate(shield);
+                    boolean singular = sh.getShieldType() == ShieldType.SINGULAR;
+                    Vec3 center = player.getPosition(partialTick).add(0.0, 1.0, 0.0);
+                    int shellRgb = priv ? 0xFF4F64 : (singular ? 0xB86BFF : 0x48F0C4);
+                    float sr = ((shellRgb >> 16) & 0xFF) / 255.0F;
+                    float sg = ((shellRgb >> 8) & 0xFF) / 255.0F;
+                    float sb = (shellRgb & 0xFF) / 255.0F;
+                    float baseAlpha = 0.105F + 0.035F * (float) Math.sin(time * 0.11F);
+                    drawSphereFaces(quads, pose, center.x, center.y, center.z, rad, sr, sg, sb, baseAlpha, time);
+                }
 
-                float lr = ((lineRgb >> 16) & 0xFF) / 255.0F;
-                float lg = ((lineRgb >> 8) & 0xFF) / 255.0F;
-                float lb = (lineRgb & 0xFF) / 255.0F;
-                float lineAlpha = 0.55F + 0.18F * (float) Math.sin(time * 0.14F);
-
+                // Pass 2: meridian/parallel energy lines
                 VertexConsumer lines = buffers.getBuffer(RenderType.lines());
-                drawSphereGrid(lines, pose, center.x, center.y, center.z, rad, lr, lg, lb, lineAlpha, time);
+                for (Player player : activePlayers) {
+                    ItemStack shield = findLiveFieldShield(player);
+                    if (shield.isEmpty()) continue;
+                    ItemEnergyShieldSC sh = (ItemEnergyShieldSC) shield.getItem();
+                    double rad = EnergyShieldSC.getFieldRadius(shield);
+                    boolean priv = EnergyShieldSC.isFieldPrivate(shield);
+                    boolean singular = sh.getShieldType() == ShieldType.SINGULAR;
+                    Vec3 center = player.getPosition(partialTick).add(0.0, 1.0, 0.0);
+                    int lineRgb = priv ? 0xFFB84D : (singular ? 0xE6A8FF : 0x7CF8FF);
+                    float lr = ((lineRgb >> 16) & 0xFF) / 255.0F;
+                    float lg = ((lineRgb >> 8) & 0xFF) / 255.0F;
+                    float lb = (lineRgb & 0xFF) / 255.0F;
+                    float lineAlpha = 0.55F + 0.18F * (float) Math.sin(time * 0.14F);
+                    drawSphereGrid(lines, pose, center.x, center.y, center.z, rad, lr, lg, lb, lineAlpha, time);
+                }
             }
         } finally {
             poseStack.popPose();
@@ -112,9 +124,9 @@ public final class ShieldFieldRendererSC {
                 double b0 = 2.0D * Math.PI * j / lon;
                 double b1 = 2.0D * Math.PI * (j + 1) / lon;
                 emitSphereVertex(vc, pose, cx, cy, cz, rad, a0, b0, r, g, b, baseA, time);
-                emitSphereVertex(vc, pose, cx, cy, cz, rad, a0, b1, r, g, b, baseA, time);
-                emitSphereVertex(vc, pose, cx, cy, cz, rad, a1, b1, r, g, b, baseA, time);
                 emitSphereVertex(vc, pose, cx, cy, cz, rad, a1, b0, r, g, b, baseA, time);
+                emitSphereVertex(vc, pose, cx, cy, cz, rad, a1, b1, r, g, b, baseA, time);
+                emitSphereVertex(vc, pose, cx, cy, cz, rad, a0, b1, r, g, b, baseA, time);
             }
         }
     }

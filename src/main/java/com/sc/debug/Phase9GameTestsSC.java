@@ -420,7 +420,7 @@ public final class Phase9GameTestsSC {
 
         // 7. Verify Wireless TX -> RX beams linked + live power flow over 25 server ticks!
         var txHv = level.getBlockEntity(center.offset(18 + dME, 17, 17 + wR1));
-        var rxHv = level.getBlockEntity(center.offset(-75 + dFW, 23, 21 + wR1));
+        var rxHv = level.getBlockEntity(center.offset(-74 + dFW, 22, 21 + wR1));
         var txMv = level.getBlockEntity(center.offset(56 + dME, 17, 17 + wR1));
         var rxMv = level.getBlockEntity(center.offset(71 + dFE, 14, 27 + wR1));
         h.assertTrue(txHv instanceof com.sc.blockentity.BlockEntityWirelessSC w1

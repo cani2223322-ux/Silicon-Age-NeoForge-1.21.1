@@ -99,21 +99,20 @@ public final class BridgeRendererSC implements BlockEntityRenderer<BridgeControl
         }
 
         // 1. Variant 2 protruding dark-green armor clamps around the ring perimeter
-        VertexConsumer clampVc = buffers.getBuffer(RenderType.entitySolid(TEX_CLAMP));
+        //    (strict sequential MultiBufferSource passes: never hold 2 VertexConsumers simultaneously!)
         int[] sideOffsets = (n == BridgeCoreSC.SPACE_RING) ? new int[]{-2, 0, 2} : new int[]{-1, 1};
+        int[] pillarOffsets = (n == BridgeCoreSC.SPACE_RING) ? new int[]{2, 4, 6} : new int[]{2, 4};
+        float[] cornerV = {0.5F, n + 1.5F};
 
+        VertexConsumer clampVc = buffers.getBuffer(RenderType.entitySolid(TEX_CLAMP));
         // Top & bottom clamps
         for (int u : sideOffsets) {
-            // Bottom ring clamp (v = 1..2, center 1.5)
             drawBox(pose, clampVc, u - 0.36F, 0.94F, -0.64F, u + 0.36F, 2.04F, 0.64F,
                     235, 245, 240, 255, packedLight);
-            // Top ring clamp (v = n..n+1)
             drawBox(pose, clampVc, u - 0.36F, n - 0.04F, -0.64F, u + 0.36F, n + 1.08F, 0.64F,
                     235, 245, 240, 255, packedLight);
         }
-
         // Left & right pillar clamps
-        int[] pillarOffsets = (n == BridgeCoreSC.SPACE_RING) ? new int[]{2, 4, 6} : new int[]{2, 4};
         for (int v : pillarOffsets) {
             float vc = v + 0.5F;
             drawBox(pose, clampVc, -r - 0.58F, vc - 0.36F, -0.64F, -r + 0.54F, vc + 0.36F, 0.64F,
@@ -121,7 +120,6 @@ public final class BridgeRendererSC implements BlockEntityRenderer<BridgeControl
             drawBox(pose, clampVc, r - 0.54F, vc - 0.36F, -0.64F, r + 0.58F, vc + 0.36F, 0.64F,
                     235, 245, 240, 255, packedLight);
         }
-
         // 4 Heavy dark-green corner shoulder brackets
         for (int su : new int[]{-1, 1}) {
             float ux = su * r;
@@ -129,6 +127,25 @@ public final class BridgeRendererSC implements BlockEntityRenderer<BridgeControl
                     240, 250, 244, 255, packedLight);
             drawBox(pose, clampVc, ux - 0.60F, n - 0.08F, -0.68F, ux + 0.60F, n + 1.10F, 0.68F,
                     240, 250, 244, 255, packedLight);
+        }
+        // Space Bridge focuser collars & tapering barrels (same TEX_CLAMP pass)
+        if (space) {
+            for (int su : new int[]{-1, 1}) {
+                for (int vi = 0; vi < 2; vi++) {
+                    int sv = vi == 0 ? -1 : 1;
+                    float fx = su * (r + 1);
+                    float fy = cornerV[vi];
+                    pose.pushPose();
+                    pose.translate(fx, fy, 0.0D);
+                    float angleDeg = (su < 0 ? -1.0F : 1.0F) * (sv < 0 ? 45.0F : 135.0F);
+                    pose.mulPose(Axis.ZP.rotationDegrees(angleDeg));
+                    drawBox(pose, clampVc, -0.34F, 0.15F, -0.34F, 0.34F, 0.72F, 0.34F,
+                            235, 245, 240, 255, packedLight);
+                    drawBox(pose, clampVc, -0.22F, 0.72F, -0.22F, 0.22F, 1.08F, 0.22F,
+                            215, 232, 224, 255, packedLight);
+                    pose.popPose();
+                }
+            }
         }
 
         // 2. Emerald-green glowing clamp strips (dimmed standby dark-emerald, bright glowing emerald when open)
@@ -148,32 +165,18 @@ public final class BridgeRendererSC implements BlockEntityRenderer<BridgeControl
             drawBox(pose, stripVc, r - 0.56F, vc - 0.16F, -0.66F, r + 0.60F, vc + 0.16F, 0.66F, er, eg, eb, 255, eLight);
         }
 
-        // 3. Space Bridge (7x7): 4 angled corner focuser pylons + rotating emerald crystals + 4 emerald beams
+        // 3. Space Bridge (7x7): rotating emerald crystals pass
         if (space) {
-            float[] cornerV = {0.5F, n + 1.5F};
             VertexConsumer crystalVc = buffers.getBuffer(RenderType.entitySolid(TEX_CRYSTAL));
-            VertexConsumer beamVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_BEAM));
-
             for (int su : new int[]{-1, 1}) {
                 for (int vi = 0; vi < 2; vi++) {
                     int sv = vi == 0 ? -1 : 1;
                     float fx = su * (r + 1);
                     float fy = cornerV[vi];
-
-                    // Tilted dark-green focuser arm aiming 45 deg inward toward ring center
                     pose.pushPose();
                     pose.translate(fx, fy, 0.0D);
                     float angleDeg = (su < 0 ? -1.0F : 1.0F) * (sv < 0 ? 45.0F : 135.0F);
                     pose.mulPose(Axis.ZP.rotationDegrees(angleDeg));
-
-                    // Collar & tapering barrel
-                    drawBox(pose, clampVc, -0.34F, 0.15F, -0.34F, 0.34F, 0.72F, 0.34F,
-                            235, 245, 240, 255, packedLight);
-                    drawBox(pose, clampVc, -0.22F, 0.72F, -0.22F, 0.22F, 1.08F, 0.22F,
-                            215, 232, 224, 255, packedLight);
-
-                    // Rotating emerald crystal at the emitter tip
-                    pose.pushPose();
                     pose.translate(0.0D, 1.24D, 0.0D);
                     pose.mulPose(Axis.YP.rotationDegrees((time * (open ? 4.5F : 1.2F)) % 360.0F));
                     pose.mulPose(Axis.XP.rotationDegrees(35.0F));
@@ -182,16 +185,27 @@ public final class BridgeRendererSC implements BlockEntityRenderer<BridgeControl
                             open ? 120 : 48, open ? 255 : 170, open ? 175 : 102, 255,
                             open ? LightTexture.FULL_BRIGHT : packedLight);
                     pose.popPose();
+                }
+            }
+        }
 
-                    // Pulsing emerald focus beam shooting from crystal into the portal aperture when open
-                    if (open) {
-                        float bw = 0.075F + 0.025F * (float) Math.sin(time * 0.28F + su + sv);
-                        drawBox(pose, beamVc, -bw, 1.24F, -bw, bw, 2.35F, bw,
-                                68, 255, 148, 178, LightTexture.FULL_BRIGHT);
-                        drawBox(pose, beamVc, -bw * 0.45F, 1.24F, -bw * 0.45F, bw * 0.45F, 2.35F, bw * 0.45F,
-                                195, 255, 218, 235, LightTexture.FULL_BRIGHT);
-                    }
-
+        // 4. Space Bridge (7x7): pulsing emerald focus beams pass
+        if (space && open) {
+            VertexConsumer beamVc = buffers.getBuffer(RenderType.entityTranslucent(TEX_BEAM));
+            for (int su : new int[]{-1, 1}) {
+                for (int vi = 0; vi < 2; vi++) {
+                    int sv = vi == 0 ? -1 : 1;
+                    float fx = su * (r + 1);
+                    float fy = cornerV[vi];
+                    pose.pushPose();
+                    pose.translate(fx, fy, 0.0D);
+                    float angleDeg = (su < 0 ? -1.0F : 1.0F) * (sv < 0 ? 45.0F : 135.0F);
+                    pose.mulPose(Axis.ZP.rotationDegrees(angleDeg));
+                    float bw = 0.075F + 0.025F * (float) Math.sin(time * 0.28F + su + sv);
+                    drawBox(pose, beamVc, -bw, 1.24F, -bw, bw, 2.35F, bw,
+                            68, 255, 148, 178, LightTexture.FULL_BRIGHT);
+                    drawBox(pose, beamVc, -bw * 0.45F, 1.24F, -bw * 0.45F, bw * 0.45F, 2.35F, bw * 0.45F,
+                            195, 255, 218, 235, LightTexture.FULL_BRIGHT);
                     pose.popPose();
                 }
             }

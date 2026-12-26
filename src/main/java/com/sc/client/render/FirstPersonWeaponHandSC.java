@@ -56,9 +56,9 @@ public final class FirstPersonWeaponHandSC {
             renderFirstPersonBlade(stack, pose, buffer, packedLight, right, side,
                     event.getEquipProgress(), event.getSwingProgress());
         } else {
-            renderFirstPersonBow(player, stack, (ItemEnergyBowSC) stack.getItem(),
+            renderFirstPersonBow(player, stack, (ItemEnergyBowSC) stack.getItem(), event.getHand(),
                     pose, buffer, packedLight, right, side,
-                    event.getEquipProgress(), event.getPartialTick());
+                    event.getEquipProgress(), event.getSwingProgress(), event.getPartialTick());
         }
     }
 
@@ -98,12 +98,13 @@ public final class FirstPersonWeaponHandSC {
     }
 
     private static void renderFirstPersonBow(
-            AbstractClientPlayer player, ItemStack stack, ItemEnergyBowSC bow,
+            AbstractClientPlayer player, ItemStack stack, ItemEnergyBowSC bow, InteractionHand hand,
             PoseStack pose, MultiBufferSource buffer, int packedLight,
-            boolean right, float side, float equipProgress, float partialTick
+            boolean right, float side, float equipProgress, float swing, float partialTick
     ) {
-        float pull = (player.isUsingItem() && player.getUseItem() == stack)
-                ? ItemEnergyBowSC.getDrawProgress(stack, player, partialTick)
+        boolean drawing = player.isUsingItem() && player.getUsedItemHand() == hand;
+        float pull = drawing
+                ? ItemEnergyBowSC.getDrawProgress(player.getUseItem(), player, partialTick)
                 : 0.0F;
         float time = (Util.getMillis() % 100_000L) * 0.001F;
         float jitterX = pull >= 0.94F ? (float) Math.sin(time * 54.0F) * 0.0022F : 0.0F;
@@ -117,12 +118,20 @@ public final class FirstPersonWeaponHandSC {
                     -0.22F + 0.12F * pull - 0.60F * equipProgress + jitterY,
                     -0.74F + 0.06F * pull
             );
+            // Light vanilla left-click swing arc when idle
+            if (!drawing && swing > 0.0F) {
+                float f = Mth.sin(swing * swing * (float) Math.PI);
+                float f1 = Mth.sin(Mth.sqrt(swing) * (float) Math.PI);
+                pose.translate(side * (-0.20F * f1), 0.10F * f1, -0.10F * f);
+                pose.mulPose(Axis.YP.rotationDegrees(side * (-12.0F * f + 24.0F * f1)));
+                pose.mulPose(Axis.XP.rotationDegrees(-32.0F * f1));
+            }
             pose.mulPose(Axis.ZP.rotationDegrees(side * (-8.0F + 6.0F * pull)));
             pose.mulPose(Axis.YP.rotationDegrees(right ? (104.0F - 12.0F * pull) : (76.0F + 12.0F * pull)));
             pose.mulPose(Axis.XP.rotationDegrees(-4.0F + 4.0F * pull));
 
             float s = 0.042F;
-            pose.scale(s, s, s * (1.0F + 0.08F * pull));
+            pose.scale(s, s, s);
             pose.translate(-EnergyBowRendererSC.gripOffsetX(bow.getBowType()) * 0.45F, 0.0F, 0.0F);
             EnergyBowRendererSC.renderDirect(stack, pull, pose, buffer, packedLight, OverlayTexture.NO_OVERLAY);
         } finally {

@@ -62,7 +62,8 @@ public final class BridgeCoreSC {
     }
 
     private static boolean clear(BlockState s) {
-        return s.isAir() || !s.blocksMotion() || s.is(SCContent8.BRIDGE_VORTEX.get());
+        return s.isAir() || s.is(SCContent8.BRIDGE_VORTEX.get())
+                || (!s.blocksMotion() && s.getFluidState().isEmpty());
     }
 
     private static boolean part(BlockState s) {
@@ -182,12 +183,16 @@ public final class BridgeCoreSC {
 
     public static boolean isSpaceSafe(ServerLevel level, BlockPos dest, int vortexSize) {
         if (!level.getWorldBorder().isWithinBounds(dest) || level.isOutsideBuildHeight(dest)
-                || level.isOutsideBuildHeight(dest.above())) return false;
+                || level.isOutsideBuildHeight(dest.above())
+                || dest.getY() <= level.getMinBuildHeight()) return false;
         int r = vortexSize >= 5 ? 1 : 0;
         for (int dx = -r; dx <= r; dx++)
             for (int dz = -r; dz <= r; dz++) {
                 BlockPos p = dest.offset(dx, 0, dz);
-                if (!level.hasChunkAt(p) || !clear(level.getBlockState(p)) || !clear(level.getBlockState(p.above())))
+                if (!level.hasChunkAt(p)
+                        || level.getFluidState(p.below()).is(net.minecraft.tags.FluidTags.LAVA)
+                        || !clear(level.getBlockState(p))
+                        || !clear(level.getBlockState(p.above())))
                     return false;
             }
         return true;

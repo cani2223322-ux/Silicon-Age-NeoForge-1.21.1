@@ -89,7 +89,9 @@ public final class EmpGunRendererSC extends BlockEntityWithoutLevelRenderer {
         long ms = Util.getMillis();
 
         Minecraft mc = Minecraft.getInstance();
-        boolean streaming = mc.player != null && EmpFxRendererSC.isStreamingFor(mc.player.getId());
+        boolean firstPerson = ctx == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
+                || ctx == ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
+        boolean streaming = firstPerson && mc.player != null && EmpFxRendererSC.isStreamingFor(mc.player.getId());
         boolean overheating = gun.getHeatPercent(stack) >= 65;
 
         poseStack.pushPose();
@@ -331,9 +333,9 @@ public final class EmpGunRendererSC extends BlockEntityWithoutLevelRenderer {
             float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
             float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
             vtx(vc, pose, x0, cy + r0 * c0, cz + r0 * s0, r, g, b, 0F, c0, s0, light, overlay);
-            vtx(vc, pose, x1, cy + r1 * c0, cz + r1 * s0, r, g, b, 0F, c0, s0, light, overlay);
-            vtx(vc, pose, x1, cy + r1 * c1, cz + r1 * s1, r, g, b, 0F, c1, s1, light, overlay);
             vtx(vc, pose, x0, cy + r0 * c1, cz + r0 * s1, r, g, b, 0F, c1, s1, light, overlay);
+            vtx(vc, pose, x1, cy + r1 * c1, cz + r1 * s1, r, g, b, 0F, c1, s1, light, overlay);
+            vtx(vc, pose, x1, cy + r1 * c0, cz + r1 * s0, r, g, b, 0F, c0, s0, light, overlay);
             if (caps) {
                 vtx(vc, pose, x0, cy, cz, r, g, b, -1F, 0F, 0F, light, overlay);
                 vtx(vc, pose, x0, cy + r0 * c1, cz + r0 * s1, r, g, b, -1F, 0F, 0F, light, overlay);

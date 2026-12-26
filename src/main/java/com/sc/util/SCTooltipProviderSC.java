@@ -466,7 +466,7 @@ public final class SCTooltipProviderSC {
             TooltipSC.add(out, "\u00a77" + TooltipSC.tr("sc.replicator.tooltip.tier"));
             pickaxeOnly(out);
             TooltipSC.more(out, shift, ctrl,
-                    "Сканирует предметы в память (до 64 шаблонов) и синтезирует их копии из жидкой Сингулярной материи и энергии XV (32768 EU/t).",
+                    "Сканирует предметы в память (до " + BlockReplicatorSC.ReplicatorBlockEntity.MAX_PATTERNS + " шаблонов) и синтезирует их копии из жидкой Сингулярной материи и энергии XV (32768 EU/t).",
                     "Подведите энергию XV и жидкую Сингулярную материю, положите образец в слот сканирования и нажмите Сканировать. Чип памяти переносит шаблоны между репликаторами.");
             return;
         }
@@ -774,7 +774,9 @@ public final class SCTooltipProviderSC {
         if (item instanceof EnergyArmorAndPasteSC.ItemNanitePasteSC) {
             TooltipSC.wrap(out, TooltipSC.tr("sc.tooltip.nanitePaste"), "\u00a77");
             TooltipSC.more(out, shift, ctrl,
-                    TooltipSC.tr("sc.tooltip.nanitePaste.details", 50, EnergyArmorAndPasteSC.PasteRepairRecipe.MAX_REPAIRS),
+                    TooltipSC.tr("sc.tooltip.nanitePaste.details",
+                            Math.round(EnergyArmorAndPasteSC.PasteRepairRecipe.REPAIR_SHARE * 100.0F),
+                            EnergyArmorAndPasteSC.PasteRepairRecipe.MAX_REPAIRS),
                     TooltipSC.tr("sc.tooltip.nanitePaste.howto"));
             return;
         }
@@ -1023,9 +1025,9 @@ public final class SCTooltipProviderSC {
             return;
         }
         if (item instanceof RadiationItemsSC.RadioprotectorItem) {
-            TooltipSC.add(out, "\u00a7a" + TooltipSC.tr("sc.radioprotector.tooltip", 40));
+            TooltipSC.add(out, "\u00a7a" + TooltipSC.tr("sc.radioprotector.tooltip", 30));
             TooltipSC.more(out, shift, ctrl,
-                    "Мгновенно снижает накопленную дозу радиации на 40% при употреблении.",
+                    "Мгновенно снижает накопленную дозу радиации на 30 ед. при употреблении.",
                     "Удерживайте ПКМ, чтобы принять препарат. Если дозы нет, предмет не тратится.");
             return;
         }

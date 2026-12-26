@@ -108,6 +108,11 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
     }
 
     @Override
+    public boolean shouldRenderOffScreen(BlockEntityFactoryControllerSC be) {
+        return be.isFormed();
+    }
+
+    @Override
     public void render(
             BlockEntityFactoryControllerSC be,
             float partialTick,
@@ -263,55 +268,42 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
      * copper overhead pipe bridge, horizontal condenser/chiller drum, and tall distillation tower.
      */
     private static void renderChemRoof(PoseStack pose, MultiBufferSource buffers, int roofLight) {
-        VertexConsumer vessel = buffers.getBuffer(RenderType.entitySolid(TEX_CHEM_VESSEL));
-        VertexConsumer copper = buffers.getBuffer(RenderType.entitySolid(TEX_CHEM_COPPER));
-        VertexConsumer vent = buffers.getBuffer(RenderType.entitySolid(TEX_CHEM_VENT));
+        // Strict sequential MultiBufferSource passes (Sodium/EMI safe)
         VertexConsumer dark = buffers.getBuffer(RenderType.entitySolid(TEX_CHEM_DARK));
-
-        // 1. Left-rear Spherical Gas Holder (3-tier chamfered sphere silhouette, -1.55..-0.45 X, -1.25..-0.15 Z)
-        // 4 dark steel support legs
         drawBox(pose, dark, -1.42F, 0.00F, -1.12F, -1.26F, 0.42F, -0.96F, roofLight);
         drawBox(pose, dark, -0.74F, 0.00F, -1.12F, -0.58F, 0.42F, -0.96F, roofLight);
         drawBox(pose, dark, -1.42F, 0.00F, -0.44F, -1.26F, 0.42F, -0.28F, roofLight);
         drawBox(pose, dark, -0.74F, 0.00F, -0.44F, -0.58F, 0.42F, -0.28F, roofLight);
-        // Chamfered mint-steel gas sphere
+        drawBox(pose, dark, -0.06F, 0.00F, -0.86F,  0.10F, 0.90F, -0.40F, roofLight);
+        drawBox(pose, dark,  0.44F, 0.00F, -0.86F,  0.60F, 0.90F, -0.40F, roofLight);
+        drawBox(pose, dark, -0.46F, 0.00F,  0.34F,  0.64F, 0.16F,  1.06F, roofLight);
+        drawBox(pose, dark, -1.45F, 0.00F,  0.35F, -0.75F, 0.42F,  1.15F, roofLight);
+        drawBox(pose, dark,  0.88F, 0.00F, -1.20F,  1.68F, 0.24F, -0.40F, roofLight);
+        drawBox(pose, dark,  1.12F, 1.76F, -0.96F,  1.44F, 1.82F, -0.64F, roofLight);
+        drawBox(pose, dark,  1.60F, 0.24F, -0.88F,  1.70F, 1.56F, -0.72F, roofLight);
+
+        VertexConsumer vessel = buffers.getBuffer(RenderType.entitySolid(TEX_CHEM_VESSEL));
         drawBox(pose, vessel, -1.36F, 0.24F, -1.06F, -0.64F, 1.24F, -0.34F, roofLight);
         drawBox(pose, vessel, -1.52F, 0.40F, -1.22F, -0.48F, 1.08F, -0.18F, roofLight);
         drawBox(pose, vessel, -1.24F, 1.24F, -0.94F, -0.76F, 1.38F, -0.46F, roofLight);
-        // Copper equatorial pressure band + top pressure relief dome
+        drawBox(pose, vessel, -0.42F, 0.16F,  0.40F,  0.60F, 0.62F,  1.00F, roofLight);
+        drawBox(pose, vessel,  0.96F, 0.24F, -1.12F,  1.60F, 1.62F, -0.48F, roofLight);
+        drawBox(pose, vessel,  1.04F, 1.62F, -1.04F,  1.52F, 1.78F, -0.56F, roofLight);
+
+        VertexConsumer copper = buffers.getBuffer(RenderType.entitySolid(TEX_CHEM_COPPER));
         drawBox(pose, copper, -1.56F, 0.68F, -1.26F, -0.44F, 0.80F, -0.14F, roofLight);
         drawBox(pose, copper, -1.10F, 1.38F, -0.80F, -0.90F, 1.54F, -0.60F, roofLight);
-
-        // 2. Central Copper Overhead Pipe Bridge (gas holder -> condenser -> distillation tower)
         drawBox(pose, copper, -0.48F, 0.72F, -0.82F,  0.98F, 0.88F, -0.66F, roofLight);
         drawBox(pose, copper, -0.48F, 0.48F, -0.56F,  0.98F, 0.60F, -0.44F, roofLight);
-        // Vertical riser legs supporting the pipe bridge
-        drawBox(pose, dark,   -0.06F, 0.00F, -0.86F,  0.10F, 0.90F, -0.40F, roofLight);
-        drawBox(pose, dark,    0.44F, 0.00F, -0.86F,  0.60F, 0.90F, -0.40F, roofLight);
-
-        // 3. Front-center Horizontal Condenser / Heat-Exchanger Drum + Chiller Box
-        drawBox(pose, dark,   -0.46F, 0.00F,  0.34F,  0.64F, 0.16F,  1.06F, roofLight);
-        drawBox(pose, vessel, -0.42F, 0.16F,  0.40F,  0.60F, 0.62F,  1.00F, roofLight);
         drawBox(pose, copper, -0.26F, 0.14F,  0.38F, -0.16F, 0.64F,  1.02F, roofLight);
         drawBox(pose, copper,  0.34F, 0.14F,  0.38F,  0.44F, 0.64F,  1.02F, roofLight);
-        // Copper feed pipe from condenser back to overhead manifold
         drawBox(pose, copper,  0.04F, 0.62F, -0.50F,  0.18F, 0.74F,  0.66F, roofLight);
-        // Front-left compact louver vent unit
-        drawBox(pose, dark,   -1.45F, 0.00F,  0.35F, -0.75F, 0.42F,  1.15F, roofLight);
-        drawBox(pose, vent,   -1.47F, 0.06F,  0.42F, -0.73F, 0.36F,  1.08F, roofLight);
-
-        // 4. Right-rear Tall Distillation Column / Rectification Tower (+1.28 X, -0.80 Z)
-        drawBox(pose, dark,    0.88F, 0.00F, -1.20F,  1.68F, 0.24F, -0.40F, roofLight);
-        drawBox(pose, vessel,  0.96F, 0.24F, -1.12F,  1.60F, 1.62F, -0.48F, roofLight);
-        // 3 Copper rectification flange rings
         drawBox(pose, copper,  0.92F, 0.56F, -1.16F,  1.64F, 0.66F, -0.44F, roofLight);
         drawBox(pose, copper,  0.92F, 1.02F, -1.16F,  1.64F, 1.12F, -0.44F, roofLight);
         drawBox(pose, copper,  0.92F, 1.48F, -1.16F,  1.64F, 1.60F, -0.44F, roofLight);
-        // Top vapor cap & dark flue bore (matches animateTick steam coordinates +1.28 X, -0.80 Z!)
-        drawBox(pose, vessel,  1.04F, 1.62F, -1.04F,  1.52F, 1.78F, -0.56F, roofLight);
-        drawBox(pose, dark,    1.12F, 1.76F, -0.96F,  1.44F, 1.82F, -0.64F, roofLight);
-        // Side maintenance service rail
-        drawBox(pose, dark,    1.60F, 0.24F, -0.88F,  1.70F, 1.56F, -0.72F, roofLight);
+
+        VertexConsumer vent = buffers.getBuffer(RenderType.entitySolid(TEX_CHEM_VENT));
+        drawBox(pose, vent,   -1.47F, 0.06F,  0.42F, -0.73F, 0.36F,  1.08F, roofLight);
     }
 
     /**
@@ -320,34 +312,33 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
      * overhead intake/exhaust ducts, and a finned chilled-water radiator cooling rack.
      */
     private static void renderElecRoof(PoseStack pose, MultiBufferSource buffers, int roofLight) {
-        VertexConsumer hepa = buffers.getBuffer(RenderType.entitySolid(TEX_ELEC_HEPA));
-        VertexConsumer duct = buffers.getBuffer(RenderType.entitySolid(TEX_ELEC_DUCT));
-        VertexConsumer rad = buffers.getBuffer(RenderType.entitySolid(TEX_ELEC_RAD));
+        // Strict sequential MultiBufferSource passes (Sodium/EMI safe)
         VertexConsumer dark = buffers.getBuffer(RenderType.entitySolid(TEX_ELEC_DARK));
-
-        // 1. Twin Pearl-White HEPA Air-Handler Units (left-rear & right-rear)
         for (float hx : new float[]{-1.08F, 1.08F}) {
             drawBox(pose, dark, hx - 0.56F, 0.00F, -1.24F, hx + 0.56F, 0.14F, -0.26F, roofLight);
-            drawBox(pose, hepa, hx - 0.52F, 0.14F, -1.20F, hx + 0.52F, 0.82F, -0.30F, roofLight);
             drawBox(pose, dark, hx - 0.56F, 0.82F, -1.24F, hx + 0.56F, 0.90F, -0.26F, roofLight);
-            // Louver intake face
-            drawBox(pose, rad,  hx - 0.40F, 0.24F, -1.22F, hx + 0.40F, 0.72F, -0.28F, roofLight);
         }
-
-        // 2. Central Brushed-Aluminum Cleanroom Air Duct Bridge & Plenums
-        drawBox(pose, duct, -0.56F, 0.36F, -0.92F,  0.56F, 0.72F, -0.58F, roofLight);
         drawBox(pose, dark, -0.18F, 0.00F, -0.96F,  0.18F, 0.76F, -0.54F, roofLight);
-        // Forward supply duct branching to central chilled-water unit
-        drawBox(pose, duct, -0.24F, 0.24F, -0.58F,  0.24F, 0.56F,  0.48F, roofLight);
         drawBox(pose, dark, -0.28F, 0.22F, -0.12F,  0.28F, 0.58F, -0.02F, roofLight);
-
-        // 3. Front-center Finned Chilled-Water Cooling Rack / Radiator Manifold
         drawBox(pose, dark, -1.16F, 0.00F,  0.42F,  1.16F, 0.14F,  1.24F, roofLight);
-        drawBox(pose, hepa, -1.10F, 0.14F,  0.48F,  1.10F, 0.54F,  1.18F, roofLight);
-        drawBox(pose, rad,  -1.02F, 0.18F,  0.45F,  1.02F, 0.48F,  1.21F, roofLight);
-        // Twin circular-style fan shrouds on top of chiller rack
         drawBox(pose, dark, -0.78F, 0.54F,  0.56F, -0.22F, 0.68F,  1.10F, roofLight);
         drawBox(pose, dark,  0.22F, 0.54F,  0.56F,  0.78F, 0.68F,  1.10F, roofLight);
+
+        VertexConsumer hepa = buffers.getBuffer(RenderType.entitySolid(TEX_ELEC_HEPA));
+        for (float hx : new float[]{-1.08F, 1.08F}) {
+            drawBox(pose, hepa, hx - 0.52F, 0.14F, -1.20F, hx + 0.52F, 0.82F, -0.30F, roofLight);
+        }
+        drawBox(pose, hepa, -1.10F, 0.14F,  0.48F,  1.10F, 0.54F,  1.18F, roofLight);
+
+        VertexConsumer rad = buffers.getBuffer(RenderType.entitySolid(TEX_ELEC_RAD));
+        for (float hx : new float[]{-1.08F, 1.08F}) {
+            drawBox(pose, rad,  hx - 0.40F, 0.24F, -1.22F, hx + 0.40F, 0.72F, -0.28F, roofLight);
+        }
+        drawBox(pose, rad,  -1.02F, 0.18F,  0.45F,  1.02F, 0.48F,  1.21F, roofLight);
+
+        VertexConsumer duct = buffers.getBuffer(RenderType.entitySolid(TEX_ELEC_DUCT));
+        drawBox(pose, duct, -0.56F, 0.36F, -0.92F,  0.56F, 0.72F, -0.58F, roofLight);
+        drawBox(pose, duct, -0.24F, 0.24F, -0.58F,  0.24F, 0.56F,  0.48F, roofLight);
         drawBox(pose, duct, -0.68F, 0.66F,  0.66F, -0.32F, 0.72F,  1.00F, roofLight);
         drawBox(pose, duct,  0.32F, 0.66F,  0.66F,  0.68F, 0.72F,  1.00F, roofLight);
     }
@@ -359,64 +350,71 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
      * and glowing sapphire-cyan manifold indicator when running.
      */
     private static void renderElecAdvRoof(PoseStack pose, MultiBufferSource buffers, int roofLight, boolean active) {
-        VertexConsumer cryo = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_CRYO));
-        VertexConsumer duct = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_DUCT));
-        VertexConsumer rad = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_RAD));
-        VertexConsumer vent = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_VENT));
-        VertexConsumer dark = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_DARK));
-
-        // 1. 4 Raised Heavy Dark-Graphite Corner Pillar Caps (signature silhouette of Variant 2!)
-        for (float cx : new float[]{-3.00F, 3.00F}) {
-            for (float cz : new float[]{-3.00F, 3.00F}) {
-                drawBox(pose, dark, cx - 0.48F, 0.00F, cz - 0.48F, cx + 0.48F, 0.28F, cz + 0.48F, roofLight);
-                drawBox(pose, duct, cx - 0.36F, 0.28F, cz - 0.36F, cx + 0.36F, 0.36F, cz + 0.36F, roofLight);
-            }
-        }
-
-        // 2. Twin Sculpted 3D Finned Cryo-Radiator Banks (left-rear & front-right of 7x7 roof)
+        // Strict sequential MultiBufferSource passes (Sodium/EMI safe)
         float[][] bankCoords = {
                 {-2.15F, -1.95F, -0.35F, 0.35F},
                 { 0.35F, -0.35F,  2.15F, 1.95F}
         };
+        int fins = 7;
+
+        VertexConsumer dark = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_DARK));
+        for (float cx : new float[]{-3.00F, 3.00F}) {
+            for (float cz : new float[]{-3.00F, 3.00F}) {
+                drawBox(pose, dark, cx - 0.48F, 0.00F, cz - 0.48F, cx + 0.48F, 0.28F, cz + 0.48F, roofLight);
+            }
+        }
         for (float[] b : bankCoords) {
             float x0 = b[0], z0 = b[1], x1 = b[2], z1 = b[3];
-            // Heavy dark foundation plinth + silver cryo housing
             drawBox(pose, dark, x0 - 0.08F, 0.00F, z0 - 0.08F, x1 + 0.08F, 0.16F, z1 + 0.08F, roofLight);
-            drawBox(pose, cryo, x0, 0.16F, z0, x1, 0.68F, z1, roofLight);
-            // 7 individual 3D sculpted radiator cooling fins on top of the bank
-            int fins = 7;
+            for (float dz : new float[]{z0 + 0.42F, (z0 + z1) * 0.5F, z1 - 0.42F}) {
+                float sideX = x0 < 0 ? x0 - 0.36F : x1;
+                drawBox(pose, dark, sideX - 0.02F, 0.44F, dz - 0.18F, sideX + 0.38F, 0.52F, dz + 0.18F, roofLight);
+            }
+        }
+        drawBox(pose, dark, -0.82F, 0.00F, -1.65F,  0.82F, 0.18F,  1.65F, roofLight);
+        drawBox(pose, dark, -2.35F, 0.00F,  1.25F, -1.65F, 0.24F,  1.95F, roofLight);
+        drawBox(pose, dark, -2.18F, 0.94F,  1.42F, -1.82F, 1.00F,  1.78F, roofLight);
+        drawBox(pose, dark,  1.65F, 0.00F, -1.95F,  2.35F, 0.24F, -1.25F, roofLight);
+        drawBox(pose, dark,  1.82F, 0.94F, -1.78F,  2.18F, 1.00F, -1.42F, roofLight);
+
+        VertexConsumer duct = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_DUCT));
+        for (float cx : new float[]{-3.00F, 3.00F}) {
+            for (float cz : new float[]{-3.00F, 3.00F}) {
+                drawBox(pose, duct, cx - 0.36F, 0.28F, cz - 0.36F, cx + 0.36F, 0.36F, cz + 0.36F, roofLight);
+            }
+        }
+        for (float[] b : bankCoords) {
+            float x0 = b[0], z0 = b[1], x1 = b[2], z1 = b[3];
+            for (float dz : new float[]{z0 + 0.42F, (z0 + z1) * 0.5F, z1 - 0.42F}) {
+                float sideX = x0 < 0 ? x0 - 0.36F : x1;
+                drawBox(pose, duct, sideX, 0.00F, dz - 0.16F, sideX + 0.36F, 0.48F, dz + 0.16F, roofLight);
+            }
+        }
+        drawBox(pose, duct, -1.30F, 0.32F, -0.26F,  1.30F, 0.64F,  0.26F, roofLight);
+        drawBox(pose, duct, -2.26F, 0.24F,  1.34F, -1.74F, 0.96F,  1.86F, roofLight);
+        drawBox(pose, duct,  1.74F, 0.24F, -1.86F,  2.26F, 0.96F, -1.34F, roofLight);
+
+        VertexConsumer cryo = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_CRYO));
+        for (float[] b : bankCoords) {
+            drawBox(pose, cryo, b[0], 0.16F, b[1], b[2], 0.68F, b[3], roofLight);
+        }
+        drawBox(pose, cryo, -0.72F, 0.18F, -1.45F,  0.72F, 0.78F,  1.45F, roofLight);
+
+        VertexConsumer rad = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_RAD));
+        for (float[] b : bankCoords) {
+            float x0 = b[0], z0 = b[1], x1 = b[2], z1 = b[3];
             float spanZ = (z1 - z0) - 0.24F;
             for (int f = 0; f < fins; f++) {
                 float fz0 = z0 + 0.12F + (spanZ * f / fins);
                 float fz1 = fz0 + (spanZ / fins) * 0.52F;
                 drawBox(pose, rad, x0 + 0.10F, 0.68F, fz0, x1 - 0.10F, 1.04F, fz1, roofLight);
             }
-            // Curved silver elbow intake/exhaust ducts flanking the bank
-            for (float dz : new float[]{z0 + 0.42F, (z0 + z1) * 0.5F, z1 - 0.42F}) {
-                float sideX = x0 < 0 ? x0 - 0.36F : x1;
-                drawBox(pose, duct, sideX, 0.00F, dz - 0.16F, sideX + 0.36F, 0.48F, dz + 0.16F, roofLight);
-                drawBox(pose, dark, sideX - 0.02F, 0.44F, dz - 0.18F, sideX + 0.38F, 0.52F, dz + 0.18F, roofLight);
-            }
         }
 
-        // 3. Central HEPA Cleanroom Air-Scrubber Unit linking both cryo banks
-        drawBox(pose, dark, -0.82F, 0.00F, -1.65F,  0.82F, 0.18F,  1.65F, roofLight);
-        drawBox(pose, cryo, -0.72F, 0.18F, -1.45F,  0.72F, 0.78F,  1.45F, roofLight);
+        VertexConsumer vent = buffers.getBuffer(RenderType.entitySolid(TEX_EADV_VENT));
         drawBox(pose, vent, -0.62F, 0.26F, -1.48F,  0.62F, 0.70F,  1.48F, roofLight);
         drawBox(pose, vent, -0.58F, 0.78F, -1.25F,  0.58F, 0.84F,  1.25F, roofLight);
-        // Overhead transverse cleanroom plenum duct bridge
-        drawBox(pose, duct, -1.30F, 0.32F, -0.26F,  1.30F, 0.64F,  0.26F, roofLight);
 
-        // 4. Dual Cleanroom Exhaust Stacks on far left-front & right-rear corners
-        drawBox(pose, dark, -2.35F, 0.00F,  1.25F, -1.65F, 0.24F,  1.95F, roofLight);
-        drawBox(pose, duct, -2.26F, 0.24F,  1.34F, -1.74F, 0.96F,  1.86F, roofLight);
-        drawBox(pose, dark, -2.18F, 0.94F,  1.42F, -1.82F, 1.00F,  1.78F, roofLight);
-
-        drawBox(pose, dark,  1.65F, 0.00F, -1.95F,  2.35F, 0.24F, -1.25F, roofLight);
-        drawBox(pose, duct,  1.74F, 0.24F, -1.86F,  2.26F, 0.96F, -1.34F, roofLight);
-        drawBox(pose, dark,  1.82F, 0.94F, -1.78F,  2.18F, 1.00F, -1.42F, roofLight);
-
-        // 5. Glowing Sapphire-Cyan Roof Telemetry Strip (fullbright when active!)
         int ledLight = active ? 0x00F000F0 : roofLight;
         VertexConsumer led = buffers.getBuffer(RenderType.entitySolid(active ? TEX_EADV_LED : TEX_EADV_DARK));
         drawBox(pose, led, -0.56F, 0.56F,  1.45F,  0.56F, 0.68F,  1.50F, ledLight);
@@ -429,21 +427,24 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
      * and twin metallic chemical exhaust scrubbers with cyan-emerald status bands. Adapts automatically to H=3/4/5.
      */
     private static void renderChemAdvRoof(PoseStack pose, MultiBufferSource buffers, int roofLight, boolean active) {
+        // Strict sequential MultiBufferSource passes (Sodium/EMI safe)
         int glowLight = active ? 0x00F000F0 : roofLight;
-        VertexConsumer pipe = buffers.getBuffer(RenderType.entitySolid(active ? TEX_CADV_PIPE_ON : TEX_CADV_PIPE_OFF));
-        VertexConsumer cond = buffers.getBuffer(RenderType.entitySolid(TEX_CADV_CONDENSER));
-        VertexConsumer scrub = buffers.getBuffer(RenderType.entitySolid(active ? TEX_CADV_SCRUBBER_ON : TEX_CADV_SCRUBBER_OFF));
-        VertexConsumer truss = buffers.getBuffer(RenderType.entitySolid(TEX_CADV_TRUSS));
-        VertexConsumer silver = buffers.getBuffer(RenderType.entitySolid(TEX_CADV_SILVER));
-
-        // 1. Perimeter Glowing Lime-Emerald Reagent Pipe Ring around the 7x7 roof edge + cobalt support stanchions
         float rOut = 2.68F, rIn = 2.34F;
-        drawBox(pose, pipe, -rOut, 0.24F, -rOut,  rOut, 0.54F, -rIn, glowLight); // Rear (-Z)
-        drawBox(pose, pipe, -rOut, 0.24F,  rIn,   rOut, 0.54F,  rOut, glowLight); // Front (+Z)
-        drawBox(pose, pipe, -rOut, 0.24F, -rIn,  -rIn,  0.54F,  rIn,  glowLight); // Left (-X)
-        drawBox(pose, pipe,  rIn,  0.24F, -rIn,   rOut, 0.54F,  rIn,  glowLight); // Right (+X)
+        float[][] towers = {
+                {0.62F, 0.26F, 1.48F, 1.12F, 1.72F},
+                {1.42F, -0.74F, 2.22F, 0.06F, 1.98F}
+        };
 
-        // Cobalt mounting stanchions & elbows around the pipe ring
+        VertexConsumer pipe = buffers.getBuffer(RenderType.entitySolid(active ? TEX_CADV_PIPE_ON : TEX_CADV_PIPE_OFF));
+        drawBox(pose, pipe, -rOut, 0.24F, -rOut,  rOut, 0.54F, -rIn, glowLight);
+        drawBox(pose, pipe, -rOut, 0.24F,  rIn,   rOut, 0.54F,  rOut, glowLight);
+        drawBox(pose, pipe, -rOut, 0.24F, -rIn,  -rIn,  0.54F,  rIn,  glowLight);
+        drawBox(pose, pipe,  rIn,  0.24F, -rIn,   rOut, 0.54F,  rIn,  glowLight);
+        drawBox(pose, pipe, -2.36F, 0.30F, -0.68F, -1.98F, 0.52F, -0.44F, glowLight);
+        drawBox(pose, pipe, -0.68F, 0.30F,  0.04F, -0.44F, 0.52F,  2.36F, glowLight);
+        drawBox(pose, pipe,  0.92F, 0.30F,  1.12F,  1.16F, 0.52F,  2.36F, glowLight);
+
+        VertexConsumer truss = buffers.getBuffer(RenderType.entitySolid(TEX_CADV_TRUSS));
         for (float p : new float[]{-2.51F, -1.25F, 0.0F, 1.25F, 2.51F}) {
             drawBox(pose, truss, p - 0.14F, 0.00F, -2.64F, p + 0.14F, 0.26F, -2.38F, roofLight);
             drawBox(pose, truss, p - 0.14F, 0.00F,  2.38F, p + 0.14F, 0.26F,  2.64F, roofLight);
@@ -452,40 +453,33 @@ public final class FactoryStructureRendererSC implements BlockEntityRenderer<Blo
             drawBox(pose, truss, -2.64F, 0.00F, p - 0.14F, -2.38F, 0.26F, p + 0.14F, roofLight);
             drawBox(pose, truss,  2.38F, 0.00F, p - 0.14F,  2.64F, 0.26F, p + 0.14F, roofLight);
         }
-
-        // 2. Heavy Industrial Condenser / Heat-Exchanger Bank (left-rear half of roof, matching Variant 3)
-        drawBox(pose, truss,  -2.08F, 0.00F, -1.96F,  0.34F, 0.16F,  0.14F, roofLight);
-        drawBox(pose, silver, -1.98F, 0.16F, -1.86F,  0.24F, 0.88F,  0.04F, roofLight);
-        // 4 top condenser fan/louver modules (2x2 grid)
-        drawBox(pose, cond,   -1.88F, 0.88F, -1.76F, -0.94F, 0.96F, -0.94F, roofLight);
-        drawBox(pose, cond,   -0.80F, 0.88F, -1.76F,  0.14F, 0.96F, -0.94F, roofLight);
-        drawBox(pose, cond,   -1.88F, 0.88F, -0.82F, -0.94F, 0.96F, -0.04F, roofLight);
-        drawBox(pose, cond,   -0.80F, 0.88F, -0.82F,  0.14F, 0.96F, -0.04F, roofLight);
-        // Side louvered heat-sink plates
-        drawBox(pose, cond,   -2.02F, 0.26F, -1.70F, -1.98F, 0.78F, -0.10F, roofLight);
-        drawBox(pose, cond,   -1.84F, 0.26F,  0.04F,  0.10F, 0.78F,  0.08F, roofLight);
-        // Glowing lime feeder pipe from perimeter ring into condenser bank
-        drawBox(pose, pipe,   -2.36F, 0.30F, -0.68F, -1.98F, 0.52F, -0.44F, glowLight);
-        drawBox(pose, pipe,   -0.68F, 0.30F,  0.04F, -0.44F, 0.52F,  2.36F, glowLight);
-
-        // 3. Twin Tall Metallic Exhaust Scrubber Towers (right-front quadrant, matching Variant 3)
-        float[][] towers = {
-                {0.62F, 0.26F, 1.48F, 1.12F, 1.72F},
-                {1.42F, -0.74F, 2.22F, 0.06F, 1.98F}
-        };
+        drawBox(pose, truss, -2.08F, 0.00F, -1.96F,  0.34F, 0.16F,  0.14F, roofLight);
         for (float[] tw : towers) {
             float x0 = tw[0], z0 = tw[1], x1 = tw[2], z1 = tw[3], topY = tw[4];
-            // Heavy base plinth
-            drawBox(pose, truss,  x0 - 0.08F, 0.00F, z0 - 0.08F, x1 + 0.08F, 0.52F, z1 + 0.08F, roofLight);
-            drawBox(pose, silver, x0,         0.52F, z0,         x1,         0.72F, z1,         roofLight);
-            // Mid glowing scrubber column shaft
-            drawBox(pose, scrub,  x0 + 0.08F, 0.72F, z0 + 0.08F, x1 - 0.08F, topY - 0.24F, z1 - 0.08F, glowLight);
-            // Upper exhaust crown lip
-            drawBox(pose, truss,  x0 + 0.04F, topY - 0.24F, z0 + 0.04F, x1 - 0.04F, topY, z1 - 0.04F, roofLight);
+            drawBox(pose, truss, x0 - 0.08F, 0.00F, z0 - 0.08F, x1 + 0.08F, 0.52F, z1 + 0.08F, roofLight);
+            drawBox(pose, truss, x0 + 0.04F, topY - 0.24F, z0 + 0.04F, x1 - 0.04F, topY, z1 - 0.04F, roofLight);
         }
-        // Horizontal manifold duct joining both scrubbers to the condenser
+
+        VertexConsumer silver = buffers.getBuffer(RenderType.entitySolid(TEX_CADV_SILVER));
+        drawBox(pose, silver, -1.98F, 0.16F, -1.86F,  0.24F, 0.88F,  0.04F, roofLight);
+        for (float[] tw : towers) {
+            drawBox(pose, silver, tw[0], 0.52F, tw[1], tw[2], 0.72F, tw[3], roofLight);
+        }
         drawBox(pose, silver, 0.24F, 0.28F, -0.50F, 1.42F, 0.58F, -0.16F, roofLight);
-        drawBox(pose, pipe,   0.92F, 0.30F,  1.12F, 1.16F, 0.52F,  2.36F, glowLight);
+
+        VertexConsumer cond = buffers.getBuffer(RenderType.entitySolid(TEX_CADV_CONDENSER));
+        drawBox(pose, cond, -1.88F, 0.88F, -1.76F, -0.94F, 0.96F, -0.94F, roofLight);
+        drawBox(pose, cond, -0.80F, 0.88F, -1.76F,  0.14F, 0.96F, -0.94F, roofLight);
+        drawBox(pose, cond, -1.88F, 0.88F, -0.82F, -0.94F, 0.96F, -0.04F, roofLight);
+        drawBox(pose, cond, -0.80F, 0.88F, -0.82F,  0.14F, 0.96F, -0.04F, roofLight);
+        drawBox(pose, cond, -2.02F, 0.26F, -1.70F, -1.98F, 0.78F, -0.10F, roofLight);
+        drawBox(pose, cond, -1.84F, 0.26F,  0.04F,  0.10F, 0.78F,  0.08F, roofLight);
+
+        VertexConsumer scrub = buffers.getBuffer(RenderType.entitySolid(active ? TEX_CADV_SCRUBBER_ON : TEX_CADV_SCRUBBER_OFF));
+        for (float[] tw : towers) {
+            float x0 = tw[0], z0 = tw[1], x1 = tw[2], z1 = tw[3], topY = tw[4];
+            drawBox(pose, scrub, x0 + 0.08F, 0.72F, z0 + 0.08F, x1 - 0.08F, topY - 0.24F, z1 - 0.08F, glowLight);
+        }
     }
 
     private static void drawBox(

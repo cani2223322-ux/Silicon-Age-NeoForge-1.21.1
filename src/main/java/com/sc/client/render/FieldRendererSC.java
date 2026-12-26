@@ -256,16 +256,21 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
             VertexConsumer vc, PoseStack.Pose pose, AABB b,
             float r, float g, float bl, float a, int anim, float time
     ) {
-        for (double yy : new double[]{b.minY, b.maxY}) {
-            faceVertex(vc, pose, b.minX, yy, b.minZ, r, g, bl, a, anim, time);
-            faceVertex(vc, pose, b.maxX, yy, b.minZ, r, g, bl, a, anim, time);
-            faceVertex(vc, pose, b.maxX, yy, b.maxZ, r, g, bl, a, anim, time);
-            faceVertex(vc, pose, b.minX, yy, b.maxZ, r, g, bl, a, anim, time);
-        }
-        drawWall(vc, pose, b.minX, b.minZ, b.maxX, b.minZ, b.minY, b.maxY, r, g, bl, a, anim, time);
-        drawWall(vc, pose, b.maxX, b.minZ, b.maxX, b.maxZ, b.minY, b.maxY, r, g, bl, a, anim, time);
-        drawWall(vc, pose, b.maxX, b.maxZ, b.minX, b.maxZ, b.minY, b.maxY, r, g, bl, a, anim, time);
-        drawWall(vc, pose, b.minX, b.maxZ, b.minX, b.minZ, b.minY, b.maxY, r, g, bl, a, anim, time);
+        // Bottom (-Y)
+        faceVertex(vc, pose, b.minX, b.minY, b.minZ, r, g, bl, a, anim, time);
+        faceVertex(vc, pose, b.maxX, b.minY, b.minZ, r, g, bl, a, anim, time);
+        faceVertex(vc, pose, b.maxX, b.minY, b.maxZ, r, g, bl, a, anim, time);
+        faceVertex(vc, pose, b.minX, b.minY, b.maxZ, r, g, bl, a, anim, time);
+        // Top (+Y)
+        faceVertex(vc, pose, b.minX, b.maxY, b.maxZ, r, g, bl, a, anim, time);
+        faceVertex(vc, pose, b.maxX, b.maxY, b.maxZ, r, g, bl, a, anim, time);
+        faceVertex(vc, pose, b.maxX, b.maxY, b.minZ, r, g, bl, a, anim, time);
+        faceVertex(vc, pose, b.minX, b.maxY, b.minZ, r, g, bl, a, anim, time);
+        // 4 outer CCW walls
+        drawWall(vc, pose, b.maxX, b.minZ, b.minX, b.minZ, b.minY, b.maxY, r, g, bl, a, anim, time);
+        drawWall(vc, pose, b.maxX, b.maxZ, b.maxX, b.minZ, b.minY, b.maxY, r, g, bl, a, anim, time);
+        drawWall(vc, pose, b.minX, b.maxZ, b.maxX, b.maxZ, b.minY, b.maxY, r, g, bl, a, anim, time);
+        drawWall(vc, pose, b.minX, b.minZ, b.minX, b.maxZ, b.minY, b.maxY, r, g, bl, a, anim, time);
     }
 
     private static void drawBoxLines(
@@ -297,9 +302,9 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
                 double b0 = 2.0D * Math.PI * j / lon;
                 double b1 = 2.0D * Math.PI * (j + 1) / lon;
                 sphereVertex(vc, pose, cx, cy, cz, rad, h, a0, b0, r, g, b, a, anim, time);
-                sphereVertex(vc, pose, cx, cy, cz, rad, h, a0, b1, r, g, b, a, anim, time);
-                sphereVertex(vc, pose, cx, cy, cz, rad, h, a1, b1, r, g, b, a, anim, time);
                 sphereVertex(vc, pose, cx, cy, cz, rad, h, a1, b0, r, g, b, a, anim, time);
+                sphereVertex(vc, pose, cx, cy, cz, rad, h, a1, b1, r, g, b, a, anim, time);
+                sphereVertex(vc, pose, cx, cy, cz, rad, h, a0, b1, r, g, b, a, anim, time);
             }
         }
     }
@@ -319,9 +324,9 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
                 double b0 = 2.0D * Math.PI * j / lon;
                 double b1 = 2.0D * Math.PI * (j + 1) / lon;
                 sphereVertex(vc, pose, cx, cy, cz, rx, rz, h, a0, b0, r, g, b, a, anim, time);
-                sphereVertex(vc, pose, cx, cy, cz, rx, rz, h, a0, b1, r, g, b, a, anim, time);
-                sphereVertex(vc, pose, cx, cy, cz, rx, rz, h, a1, b1, r, g, b, a, anim, time);
                 sphereVertex(vc, pose, cx, cy, cz, rx, rz, h, a1, b0, r, g, b, a, anim, time);
+                sphereVertex(vc, pose, cx, cy, cz, rx, rz, h, a1, b1, r, g, b, a, anim, time);
+                sphereVertex(vc, pose, cx, cy, cz, rx, rz, h, a0, b1, r, g, b, a, anim, time);
             }
         }
     }
@@ -357,8 +362,8 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
             double b0 = 2.0D * Math.PI * j / lon;
             double b1 = 2.0D * Math.PI * (j + 1) / lon;
             drawWall(vc, pose,
-                    cx + rad * Math.cos(b0), cz + rad * Math.sin(b0),
                     cx + rad * Math.cos(b1), cz + rad * Math.sin(b1),
+                    cx + rad * Math.cos(b0), cz + rad * Math.sin(b0),
                     cy - h, cy + h, r, g, b, a, anim, time);
         }
     }
@@ -439,7 +444,7 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
         for (int i = 0; i < grown.length; i++) {
             double[] p0 = grown[i];
             double[] p1 = grown[(i + 1) % grown.length];
-            drawWall(vc, pose, p0[0], p0[1], p1[0], p1[1], bounds.minY, bounds.maxY, r, g, b, a, anim, time);
+            drawWall(vc, pose, p1[0], p1[1], p0[0], p0[1], bounds.minY, bounds.maxY, r, g, b, a, anim, time);
         }
     }
 

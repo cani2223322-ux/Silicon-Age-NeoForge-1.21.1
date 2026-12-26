@@ -306,7 +306,17 @@ public final class EnergyShieldSC {
         }
     }
 
-    /** Synergy helper consumed by ItemBladeSC on melee strike (Perfect Parry -> x2 damage). */
+    /** Non-consuming peek for melee hit preview (Parry x2 damage). */
+    public static float peekParryMultiplier(LivingEntity attacker) {
+        if (!(attacker instanceof Player p)) return 1.0F;
+        ParryBonus b = PARRY_BONUS.get(p.getUUID());
+        if (b != null && p.level().getGameTime() <= b.expiresTick()) {
+            return b.mul();
+        }
+        return 1.0F;
+    }
+
+    /** Synergy helper consumed by ItemBladeSC on confirmed melee strike (Perfect Parry -> x2 damage). */
     public static float consumeParryMultiplier(LivingEntity attacker) {
         if (!(attacker instanceof Player p)) return 1.0F;
         ParryBonus b = PARRY_BONUS.remove(p.getUUID());
@@ -316,7 +326,17 @@ public final class EnergyShieldSC {
         return 1.0F;
     }
 
-    /** Synergy helper consumed by ItemBladeSC on melee strike (Riposte -> +50% blocked damage up to +20). */
+    /** Non-consuming peek for melee hit preview (Riposte -> +50% blocked damage up to +20). */
+    public static float peekRiposteDamage(LivingEntity attacker) {
+        if (!(attacker instanceof Player p)) return 0.0F;
+        RiposteBonus b = RIPOSTE_BONUS.get(p.getUUID());
+        if (b != null && p.level().getGameTime() <= b.expiresTick()) {
+            return b.extraDamage();
+        }
+        return 0.0F;
+    }
+
+    /** Synergy helper consumed by ItemBladeSC on confirmed melee strike (Riposte -> +50% blocked damage up to +20). */
     public static float consumeRiposteDamage(LivingEntity attacker) {
         if (!(attacker instanceof Player p)) return 0.0F;
         RiposteBonus b = RIPOSTE_BONUS.remove(p.getUUID());
@@ -336,13 +356,21 @@ public final class EnergyShieldSC {
         return 1.0F;
     }
 
-    /** Used by EmpEquipmentSC: a raised shield with SHIELD_EMP_SCREEN blocks EMP gun shots! */
-    public static boolean isProtectedByShieldEmpScreen(LivingEntity target) {
+    /** Pure check (0 EU drained): true if target is holding an active EMP-screen shield with enough EU. */
+    public static boolean canShieldBlockEmp(LivingEntity target) {
         if (target == null || !target.isUsingItem()) return false;
         ItemStack active = target.getUseItem();
         if (!(active.getItem() instanceof ItemEnergyShieldSC sh)) return false;
         if (!ToolModulesSC.isChipActive(active, ToolChipKind.SHIELD_EMP_SCREEN)) return false;
         if (isJammed(active) || sh.getHeat(active) >= sh.getShieldType().heatCapacity()) return false;
+        return sh.pay(active, target, ToolChipKind.SHIELD_EMP_SCREEN.euCost(), true);
+    }
+
+    /** Used by EmpEquipmentSC: a raised shield with SHIELD_EMP_SCREEN blocks EMP gun shots and pays 500 EU! */
+    public static boolean isProtectedByShieldEmpScreen(LivingEntity target) {
+        if (!canShieldBlockEmp(target)) return false;
+        ItemStack active = target.getUseItem();
+        if (!(active.getItem() instanceof ItemEnergyShieldSC sh)) return false;
         return sh.pay(active, target, ToolChipKind.SHIELD_EMP_SCREEN.euCost(), false);
     }
 
