@@ -329,7 +329,7 @@ public final class EmbassyWorldGenSC {
                 result.add(new ChunkPos(pos(c, axis, d, RUNWAY_HALF_WIDTH + 14, 0)));
         }
         if (withFullCampus) {
-            int dLimit = length < 100 ? 98 : EmbassyCampusBuilderSC.OUTER_MAX_D;
+            int dLimit = length < 100 ? 114 : EmbassyCampusBuilderSC.OUTER_MAX_D;
             boolean x = axis == Direction.Axis.X;
             int minD = -dLimit, maxD = dLimit;
             int minW = EmbassyCampusBuilderSC.OUTER_MIN_W, maxW = EmbassyCampusBuilderSC.OUTER_MAX_W;
@@ -360,7 +360,7 @@ public final class EmbassyWorldGenSC {
     }
 
     public static BoundingBox computeCampusBounds(BlockPos c, Direction.Axis axis, int halfLength) {
-        int dLimit = halfLength < 100 ? Math.max(halfLength, 98) : EmbassyCampusBuilderSC.OUTER_MAX_D;
+        int dLimit = halfLength < 100 ? Math.max(halfLength, 114) : EmbassyCampusBuilderSC.OUTER_MAX_D;
         int dMin = Math.min(-halfLength, -dLimit) - 2;
         int dMax = Math.max(halfLength, dLimit) + 2;
         int wMin = Math.min(-RUNWAY_HALF_WIDTH, EmbassyCampusBuilderSC.OUTER_MIN_W) - 2;
@@ -558,8 +558,8 @@ public final class EmbassyWorldGenSC {
                                     ? Direction.Axis.X : Direction.Axis.Z;
                             // Offset so player stands right on Central Plaza in front of the Elliptical Dome Core & Space Bridge!
                             BlockPos hereCenter = ax == Direction.Axis.X
-                                    ? from.offset(0, 0, -48)
-                                    : from.offset(-48, 0, 0);
+                                    ? from.offset(0, 0, -EmbassyCampusBuilderSC.DOME_CENTER_W)
+                                    : from.offset(-EmbassyCampusBuilderSC.DOME_CENTER_W, 0, 0);
                             int n = buildEmbassyCampus(level, hereCenter, ax, RUNWAY_HALF_LENGTH, true);
                             String msg = "Мега-Посольство построено прямо здесь [" + hereCenter.toShortString()
                                     + "], ось " + ax + ", ВПП 301 бл., блоков: " + n;
@@ -580,7 +580,7 @@ public final class EmbassyWorldGenSC {
                             saved.setDirty();
                             message = s.codeName() + " кампус построен (Y=" + floorY + "), блоков: " + n;
                         } else if (action.equals("tp")) {
-                            BlockPos dest = pos(c, s.runwayAxis(), 0, 44, 0);
+                            BlockPos dest = pos(c, s.runwayAxis(), 0, EmbassyCampusBuilderSC.DOME_CENTER_W - 6, 0);
                             ChunkPos cp = new ChunkPos(dest);
                             EmbassyData saved = data(level);
                             registerEmbassyCampusBox(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH);

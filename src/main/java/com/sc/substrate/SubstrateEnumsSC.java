@@ -70,7 +70,7 @@ public final class SubstrateEnumsSC {
         MACHINE_HUSK("ruin_machine_husk", 0),
         TANK_HUSK("ruin_tank_husk", 0),
         VAULT_PLATING("ruin_vault_plating", 0),
-        VAULT_LAMP("ruin_vault_lamp", 12),
+        VAULT_LAMP("ruin_vault_lamp", 15),
         CAMP_TARP("ruin_camp_tarp", 0);
 
         private final String id;
