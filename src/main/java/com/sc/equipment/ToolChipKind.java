@@ -156,7 +156,42 @@ public enum ToolChipKind {
             "Круговая защита 360 при поднятом щите + поле отталкивания врагов в 3.5 бл."),
     SHIELD_ENERGY_FIELD(Category.SHIELD, 3, true, false, false, 3000,
             "Энергетическое поле", "Energy Field Chip",
-            "Создаёт видимый купол поля вокруг игрока: защищает всех внутри от враждебных мобов и снарядов; опция Приватной зоны выталкивает чужих игроков (высокий расход EU и нагрев)");
+            "Создаёт видимый купол поля вокруг игрока: защищает всех внутри от враждебных мобов и снарядов; опция Приватной зоны выталкивает чужих игроков (высокий расход EU и нагрев)"),
+
+    // --- Energy Bow-specific (Variant A: Tactical Rail-Bows) ---
+    BOW_QUICK_DRAW(Category.BOW, 1, true, true, false, 50,
+            "Ускоренный натяг", "Quick Draw Chip",
+            "Ускоряет заряд тетивы на 35% (+15% к расходу EU на выстрел)"),
+    BOW_IGNITE(Category.BOW, 1, true, true, false, 60,
+            "Плазменный поджог", "Plasma Ignite Chip",
+            "Поджигает поражённую цель на 6 секунд и оставляет плазменный след"),
+    BOW_OPTIC_ZOOM(Category.BOW, 1, true, true, false, 0,
+            "Оптический прицел", "Optical Scope Chip",
+            "Плавное снайперское приближение камеры (зум x1.8) при натяжении тетивы"),
+    BOW_PIERCE(Category.BOW, 2, true, true, false, 140,
+            "Бронебойное пробитие", "Armor Piercing Chip",
+            "Энергострела пробивает до 3 врагов насквозь и добавляет чистый урон по броне"),
+    BOW_MULTISHOT(Category.BOW, 2, true, false, false, 350,
+            "Веерный залп", "Fan Multishot Chip",
+            "Выпускает веер из 3 энергострел за один выстрел (переключается в [K])"),
+    BOW_SHOCK(Category.BOW, 2, true, true, false, 220,
+            "Шоковая дуга", "Shock Arc Chip",
+            "Замедляет цель на 3 с, бьёт цепной молнией по соседним врагам и сбивает щит"),
+    BOW_EXPLOSIVE(Category.BOW, 3, true, false, false, 600,
+            "Разрывная плазма", "Explosive Plasma Chip",
+            "Плазменный взрыв в радиусе 3.5 бл. без разрушения блоков (переключается в [K])"),
+    BOW_HOMING(Category.BOW, 3, true, true, false, 300,
+            "Самонаведение", "Homing Guidance Chip",
+            "Энергострела плавно доворачивает к ближайшему врагу в конусе прицела"),
+    BOW_RAILGUN(Category.BOW, 3, true, false, false, 1200,
+            "Рельсотронный импульс", "Railgun Pulse Chip",
+            "На полном натяге мгновенный прямой луч с x1.4 уроном без падения траектории (высокий нагрев)"),
+    BOW_GRAV_VORTEX(Category.BOW, 4, true, true, false, 1500,
+            "Гравитационная воронка", "Gravity Vortex Chip",
+            "В точке попадания на 2.5 с открывается мини-сингулярность, стягивающая врагов в радиусе 5 бл."),
+    BOW_PHASE_TELEPORT(Category.BOW, 4, true, false, false, 2500,
+            "Фазовый перенос", "Phase Teleport Chip",
+            "Режим телепорт-стрелы: переносит игрока в точку попадания с короткой защитой (переключается в [K])");
 
     public enum Category {
         ANY("Любой инструмент / оружие"),
@@ -165,6 +200,7 @@ public enum ToolChipKind {
         SAW("Пила"),
         BLADE("Клинок / Сабля"),
         SHIELD("Энергощит"),
+        BOW("Энерголук"),
         WEAPON("Энергооружие"),
         EMP("Подавитель ПЭ-1");
 

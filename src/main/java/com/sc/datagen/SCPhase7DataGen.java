@@ -147,6 +147,8 @@ public final class SCPhase7DataGen {
                     .model(on).end();
         }
         SCContent7.WEAPONS.keySet().forEach(w -> handheld(p, w.id(), w.textureName()));
+        SCContent7.BOWS.keySet().forEach(b ->
+                p.getBuilder(b.id()).parent(new ModelFile.UncheckedModelFile("builtin/entity")));
         p.getBuilder("emp_gun").parent(new ModelFile.UncheckedModelFile("builtin/entity"));
         p.getBuilder("emp_gun_m").parent(new ModelFile.UncheckedModelFile("builtin/entity"));
         SCContent7.EMP_MODULES.keySet().forEach(m -> generated(p, m.id(), m.textureName()));

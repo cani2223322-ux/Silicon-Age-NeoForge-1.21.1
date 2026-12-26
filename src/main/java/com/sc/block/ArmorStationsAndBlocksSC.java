@@ -8,6 +8,7 @@ import com.sc.equipment.ArmorChipKind;
 import com.sc.equipment.ArmorCoreKind;
 import com.sc.equipment.ArmorSuit;
 import com.sc.equipment.BladeType;
+import com.sc.equipment.BowType;
 import com.sc.equipment.DrillType;
 import com.sc.equipment.EmpModuleKind;
 import com.sc.equipment.SawType;
@@ -20,6 +21,8 @@ import com.sc.item.EmpEquipmentSC.ItemEmpModuleSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemArmorChipSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemArmorCoreSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.item.EnergyBowSC;
+import com.sc.item.EnergyBowSC.ItemEnergyBowSC;
 import com.sc.item.EnergyShieldSC;
 import com.sc.item.EnergyShieldSC.ItemEnergyShieldSC;
 import com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
@@ -817,6 +820,9 @@ public final class ArmorStationsAndBlocksSC {
                 } else if (s.getItem() instanceof ItemEnergyShieldSC sh && sh.getShieldType() == ShieldType.SINGULAR) {
                     EnergyShieldSC.setScheme(s, scheme);
                     changed = true;
+                } else if (s.getItem() instanceof ItemEnergyBowSC bw && bw.getBowType() == BowType.SINGULAR) {
+                    EnergyBowSC.setScheme(s, scheme);
+                    changed = true;
                 }
             }
             if (!changed) {
@@ -827,6 +833,9 @@ public final class ArmorStationsAndBlocksSC {
                         changed = true;
                     } else if (s.getItem() instanceof ItemEnergyShieldSC sh && sh.getShieldType() == ShieldType.SINGULAR) {
                         EnergyShieldSC.setScheme(s, scheme);
+                        changed = true;
+                    } else if (s.getItem() instanceof ItemEnergyBowSC bw && bw.getBowType() == BowType.SINGULAR) {
+                        EnergyBowSC.setScheme(s, scheme);
                         changed = true;
                     }
                 }
@@ -890,6 +899,7 @@ public final class ArmorStationsAndBlocksSC {
                 case "saw_exo" -> SCContent7.saw(SawType.SINGULAR).get();
                 case "blade_exo" -> SCContent7.blade(BladeType.SINGULAR).get();
                 case "shield_exo" -> SCContent7.shield(ShieldType.SINGULAR).get();
+                case "bow_exo" -> SCContent7.bow(BowType.SINGULAR).get();
                 default -> null;
             };
         }

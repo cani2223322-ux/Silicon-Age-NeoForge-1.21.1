@@ -742,6 +742,10 @@ public final class SCNetwork {
                         com.sc.item.ToolModulesSC.setChipDisabled(held, com.sc.equipment.ToolChipKind.SHIELD_ENERGY_FIELD, !curOff);
                         sp.displayClientMessage(net.minecraft.network.chat.Component.literal(
                                 "Энергетическое поле: " + (curOff ? "ВКЛ" : "ВЫКЛ")), true);
+                    } else if (held.getItem() instanceof com.sc.item.EnergyBowSC.ItemEnergyBowSC) {
+                        String nextMode = com.sc.item.EnergyBowSC.ItemEnergyBowSC.cycleFireMode(held);
+                        sp.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                                "Энерголук: " + nextMode), true);
                     }
                 }
                 default -> {}

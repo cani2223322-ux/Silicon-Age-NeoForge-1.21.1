@@ -10835,5 +10835,21 @@
   "item.siliconage.tool_chip_shield_emp_screen": "Чип щита: ЭМИ-экран щита",
   "item.siliconage.tool_chip_shield_horizon": "Чип щита: Горизонт поглощения",
   "item.siliconage.tool_chip_shield_grav_barrier": "Чип щита: Гравитационный барьер 360",
-  "item.siliconage.tool_chip_shield_energy_field": "Чип щита: Энергетическое поле"
+  "item.siliconage.tool_chip_shield_energy_field": "Чип щита: Энергетическое поле",
+  "item.siliconage.bow_nano": "Нано-лук",
+  "item.siliconage.bow_quantum": "Квантовый лук",
+  "item.siliconage.bow_exo": "Экзо-лук",
+  "item.siliconage.bow_singular": "Сингулярный лук",
+  "entity.siliconage.energy_arrow": "Энергострела",
+  "item.siliconage.tool_chip_bow_quick_draw": "Чип лука: Ускоренный натяг",
+  "item.siliconage.tool_chip_bow_ignite": "Чип лука: Плазменный поджог",
+  "item.siliconage.tool_chip_bow_optic_zoom": "Чип лука: Оптический прицел",
+  "item.siliconage.tool_chip_bow_pierce": "Чип лука: Бронебойное пробитие",
+  "item.siliconage.tool_chip_bow_multishot": "Чип лука: Веерный залп",
+  "item.siliconage.tool_chip_bow_shock": "Чип лука: Шоковая дуга",
+  "item.siliconage.tool_chip_bow_explosive": "Чип лука: Разрывная плазма",
+  "item.siliconage.tool_chip_bow_homing": "Чип лука: Самонаведение",
+  "item.siliconage.tool_chip_bow_railgun": "Чип лука: Рельсотронный импульс",
+  "item.siliconage.tool_chip_bow_grav_vortex": "Чип лука: Гравитационная воронка",
+  "item.siliconage.tool_chip_bow_phase_teleport": "Чип лука: Фазовый перенос"
 }

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " PI",
+    "P B",
+    " PC"
+  ],
+  "key": {
+    "P": {
+      "item": "siliconage:w_ti_plate"
+    },
+    "I": {
+      "item": "siliconage:focus_lens"
+    },
+    "B": {
+      "item": "siliconage:bow_nano"
+    },
+    "C": {
+      "item": "siliconage:energy_cell_hv"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:bow_quantum"
+  }
+}

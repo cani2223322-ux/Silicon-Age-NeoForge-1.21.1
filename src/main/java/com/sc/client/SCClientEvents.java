@@ -16,6 +16,8 @@ import com.sc.client.render.ArmorModelAndRendererSC;
 import com.sc.client.render.ConduitBundleRendererSC;
 import com.sc.client.render.EmpFxRendererSC;
 import com.sc.client.render.EmpGunRendererSC;
+import com.sc.client.render.EnergyArrowRendererSC;
+import com.sc.client.render.EnergyBowRendererSC;
 import com.sc.client.render.FactoryCtmModelSC;
 import com.sc.client.render.FactoryStructureRendererSC;
 import com.sc.client.render.FieldRendererSC;
@@ -202,6 +204,10 @@ public final class SCClientEvents {
                 com.sc.init.SCContent9.SETTLEMENT_CORE_BE.get(),
                 FieldRendererSC.SettlementCoreRenderer::new
         );
+        event.registerEntityRenderer(
+                com.sc.init.SCContent7.ENERGY_ARROW.get(),
+                EnergyArrowRendererSC::new
+        );
     }
 
     @SubscribeEvent
@@ -220,6 +226,17 @@ public final class SCClientEvents {
                     }
                 };
         event.registerItem(empExt, com.sc.init.SCContent7.EMP_GUN.get(), com.sc.init.SCContent7.EMP_GUN_M.get());
+
+        net.neoforged.neoforge.client.extensions.common.IClientItemExtensions bowExt =
+                new net.neoforged.neoforge.client.extensions.common.IClientItemExtensions() {
+                    @Override
+                    public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                        return EnergyBowRendererSC.getInstance();
+                    }
+                };
+        for (var bow : com.sc.init.SCContent7.BOWS.values()) {
+            event.registerItem(bowExt, bow.get());
+        }
     }
 
     @SubscribeEvent

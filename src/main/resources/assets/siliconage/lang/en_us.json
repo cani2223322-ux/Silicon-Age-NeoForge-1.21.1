@@ -10835,5 +10835,21 @@
   "item.siliconage.tool_chip_shield_emp_screen": "Shield Chip: Shield EMP Screen",
   "item.siliconage.tool_chip_shield_horizon": "Shield Chip: Absorption Horizon",
   "item.siliconage.tool_chip_shield_grav_barrier": "Shield Chip: Gravitational Barrier 360",
-  "item.siliconage.tool_chip_shield_energy_field": "Shield Chip: Energy Field"
+  "item.siliconage.tool_chip_shield_energy_field": "Shield Chip: Energy Field",
+  "item.siliconage.bow_nano": "Nano Energy Bow",
+  "item.siliconage.bow_quantum": "Quantum Energy Bow",
+  "item.siliconage.bow_exo": "Exo Energy Bow",
+  "item.siliconage.bow_singular": "Singular Energy Bow",
+  "entity.siliconage.energy_arrow": "Energy Arrow",
+  "item.siliconage.tool_chip_bow_quick_draw": "Bow Chip: Quick Draw",
+  "item.siliconage.tool_chip_bow_ignite": "Bow Chip: Plasma Ignite",
+  "item.siliconage.tool_chip_bow_optic_zoom": "Bow Chip: Optical Scope",
+  "item.siliconage.tool_chip_bow_pierce": "Bow Chip: Armor Piercing",
+  "item.siliconage.tool_chip_bow_multishot": "Bow Chip: Fan Multishot",
+  "item.siliconage.tool_chip_bow_shock": "Bow Chip: Shock Arc",
+  "item.siliconage.tool_chip_bow_explosive": "Bow Chip: Explosive Plasma",
+  "item.siliconage.tool_chip_bow_homing": "Bow Chip: Homing Guidance",
+  "item.siliconage.tool_chip_bow_railgun": "Bow Chip: Railgun Pulse",
+  "item.siliconage.tool_chip_bow_grav_vortex": "Bow Chip: Gravity Vortex",
+  "item.siliconage.tool_chip_bow_phase_teleport": "Bow Chip: Phase Teleport"
 }

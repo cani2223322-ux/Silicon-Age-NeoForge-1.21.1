@@ -52,6 +52,7 @@ import com.sc.init.SCContent1;
 import com.sc.init.SCContent9;
 import com.sc.item.EmpEquipmentSC;
 import com.sc.item.EnergyArmorAndPasteSC;
+import com.sc.item.EnergyBowSC;
 import com.sc.item.EnergyShieldSC;
 import com.sc.item.ItemBatterySC;
 import com.sc.item.ItemConverterModuleSC;
@@ -788,7 +789,7 @@ public final class SCTooltipProviderSC {
                     + " | Требуется снаряжение тира T" + k.tier() + "+"
                     + (k.euCost() > 0 ? (" | Расход: " + k.euCost() + " EU") : " | Пассивный / режимный модуль");
             String howto = k.tier() >= 3
-                    ? "Устанавливается на Сингулярной станции обслуживания (SV) в слоты Меча/Бура/Пилы. Управление и бинд: [K]."
+                    ? "Устанавливается на Сингулярной станции обслуживания (SV) в слоты Оружия/Щита/Бура/Пилы. Управление и бинд: [K]."
                     : "Устанавливается на Станции обслуживания (MV) или Сингулярной станции (SV). Управление и бинд: [K].";
             TooltipSC.more(out, shift, ctrl, details, howto);
             return;
@@ -840,6 +841,36 @@ public final class SCTooltipProviderSC {
                 }
             }
             String howto = "Держите в левой руке (offhand) и зажимайте ПКМ для блока. Чипы (Рикошет, Парирование x2, Рипост, Таран, ЭМИ-экран, Барьер 360) ставятся в слот Щита Станции обслуживания; консоль и бинды: [K].";
+            TooltipSC.moreCtrl(out, shift, ctrl, details.toString(), howto);
+            return;
+        }
+        if (item instanceof EnergyBowSC.ItemEnergyBowSC bow) {
+            var bt = bow.getBowType();
+            int tier = ToolModulesSC.getEquipmentTier(stack);
+            TooltipSC.add(out, ToolModulesSC.getTierColorCode(tier) + "Тир лука: T" + tier
+                    + " (" + bt.suit().ruName() + ", " + bt.chargeTier().name() + ") - чипы до T" + tier);
+            TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.charge",
+                    bow.getEnergy(stack), bow.getMaxEnergy(stack)));
+            var tChips = ToolModulesSC.getInstalledChips(stack);
+            String drawSec = String.format(Locale.ROOT, "%.2f", bow.effectiveDrawTicks(stack) / 20.0);
+            TooltipSC.add(out, "\u00a77Урон: " + Math.round(bt.baseDamage())
+                    + " | Натяг: " + drawSec + " с | Нагрев: " + ToolModulesSC.getHeatPercent(stack)
+                    + "% | Чипы: " + tChips.size() + " / " + ToolModulesSC.getMaxSlots(stack));
+            StringBuilder details = new StringBuilder();
+            details.append("Энерголук тира T").append(tier).append(" (").append(bt.chargeTier().name())
+                    .append("): стреляет чистыми энергострелами за EU (обычные стрелы не требуются). ")
+                    .append("Базовый выстрел: ").append(bt.euPerShot()).append(" EU, скорость ")
+                    .append(String.format(Locale.ROOT, "%.1f", bt.arrowVelocity()))
+                    .append(", режим: ").append(EnergyBowSC.ItemEnergyBowSC.activeModeShortRu(stack))
+                    .append(". Подпитывается от нагрудника при разряде.");
+            if (!tChips.isEmpty()) {
+                details.append("\nУстановлено: ");
+                for (int i = 0; i < tChips.size(); i++) {
+                    if (i > 0) details.append(", ");
+                    details.append(tChips.get(i).ruName());
+                }
+            }
+            String howto = "Зажмите ПКМ для натяжения и отпустите для выстрела энергострелой. Чипы лука (Ускоренный натяг, Прицел, Пробитие, Веерный залп, Шоковая дуга, Плазма, Самонаведение, Рельсотрон, Воронка, Перенос) ставятся в боевой слот Станции обслуживания; консоль и бинды: [K].";
             TooltipSC.moreCtrl(out, shift, ctrl, details.toString(), howto);
             return;
         }

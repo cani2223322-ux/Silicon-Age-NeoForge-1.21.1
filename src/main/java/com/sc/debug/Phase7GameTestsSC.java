@@ -12,6 +12,7 @@ import com.sc.equipment.ArmorCoreKind;
 import com.sc.equipment.ArmorSuit;
 import com.sc.equipment.BladeFeature;
 import com.sc.equipment.BladeType;
+import com.sc.equipment.BowType;
 import com.sc.equipment.DrillType;
 import com.sc.equipment.EmpModuleKind;
 import com.sc.equipment.SawType;
@@ -28,6 +29,9 @@ import com.sc.init.SCContent7;
 import com.sc.item.EmpEquipmentSC.EmpMode;
 import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.item.EnergyBowSC;
+import com.sc.item.EnergyBowSC.EnergyArrowEntitySC;
+import com.sc.item.EnergyBowSC.ItemEnergyBowSC;
 import com.sc.item.PoweredCombatToolsSC.BladeForm;
 import com.sc.item.PoweredCombatToolsSC.ItemBladeSC;
 import com.sc.item.PoweredCombatToolsSC.ItemWeaponSC;
@@ -54,6 +58,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -79,7 +85,7 @@ public final class Phase7GameTestsSC {
         h.assertTrue(armors == 16, "Expected 16 energy armor pieces");
         h.assertTrue(ArmorChipKind.values().length == 39, "Expected 39 armor chips, got " + ArmorChipKind.values().length);
         h.assertTrue(ArmorCoreKind.values().length == 4, "Expected 4 armor cores");
-        h.assertTrue(ToolChipKind.values().length == 45, "Expected 45 tool/shield chips, got " + ToolChipKind.values().length);
+        h.assertTrue(ToolChipKind.values().length == 56, "Expected 56 tool/shield/bow chips, got " + ToolChipKind.values().length);
         for (DrillType d : DrillType.values())
             h.assertTrue(new ItemStack(SCContent7.drill(d).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Drill EU_ITEM");
         for (SawType sw : SawType.values())
@@ -88,6 +94,8 @@ public final class Phase7GameTestsSC {
             h.assertTrue(new ItemStack(SCContent7.blade(b).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Blade EU_ITEM");
         for (ShieldType sh : ShieldType.values())
             h.assertTrue(new ItemStack(SCContent7.shield(sh).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Shield EU_ITEM");
+        for (BowType bw : BowType.values())
+            h.assertTrue(new ItemStack(SCContent7.bow(bw).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Bow EU_ITEM");
         for (WeaponType w : WeaponType.values())
             h.assertTrue(new ItemStack(SCContent7.weapon(w).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Weapon EU_ITEM");
         h.assertTrue(new ItemStack(SCContent7.EMP_GUN.get()).getCapability(SCCapabilities.EU_ITEM) != null, "EMP gun EU_ITEM");
@@ -491,6 +499,137 @@ public final class Phase7GameTestsSC {
         ArmorLogicHandlerSC.tickArmorThermal(player, false, 20L);
         h.assertTrue(sChestItem.getHeat(upgraded) < heatBefore, "Armor thermal cooling did not reduce heat");
         h.assertTrue(sChestItem.getGasMb(upgraded, "liquid_helium") < heBefore, "Liquid Helium cryo-cooling did not consume He");
+
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void energyBowsModularChipsAndCombat(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+
+        // 1. All 4 tiers: slot caps 3/5/7/9, base EU capacities, universal Capacitor & Cryo-Cooler
+        ItemEnergyBowSC nanoItem = SCContent7.bow(BowType.NANO).get();
+        ItemEnergyBowSC quantItem = SCContent7.bow(BowType.QUANTUM).get();
+        ItemEnergyBowSC exoItem = SCContent7.bow(BowType.EXO).get();
+        ItemEnergyBowSC singItem = SCContent7.bow(BowType.SINGULAR).get();
+
+        ItemStack nano = new ItemStack(nanoItem);
+        ItemStack quant = new ItemStack(quantItem);
+        ItemStack exo = new ItemStack(exoItem);
+        ItemStack sing = new ItemStack(singItem);
+
+        h.assertTrue(ToolModulesSC.getMaxSlots(nano) == 3, "Nano bow must have 3 slots");
+        h.assertTrue(ToolModulesSC.getMaxSlots(quant) == 5, "Quantum bow must have 5 slots");
+        h.assertTrue(ToolModulesSC.getMaxSlots(exo) == 7, "Exo bow must have 7 slots");
+        h.assertTrue(ToolModulesSC.getMaxSlots(sing) == 9, "Singular bow must have 9 slots");
+        h.assertTrue(ToolModulesSC.isCombatSlotItem(nano) && ToolModulesSC.isCombatSlotItem(sing),
+                "Energy bows must fit in Service Station SLOT_COMBAT");
+        h.assertTrue(!ToolModulesSC.requiresSingularStation(quant) && ToolModulesSC.requiresSingularStation(exo),
+                "Nano/Quantum bows use MV station; Exo/Singular use SV station");
+
+        // Tier gating & cross-category rejection
+        h.assertTrue(!ToolModulesSC.installChip(nano, ToolChipKind.DRILL_3X3), "Drill chip must be rejected on bow");
+        h.assertTrue(!ToolModulesSC.installChip(nano, ToolChipKind.BOW_PIERCE), "T2 bow chip must be rejected on T1 Nano bow");
+        h.assertTrue(ToolModulesSC.installChip(nano, ToolChipKind.CAPACITOR), "Universal CAPACITOR failed on Nano bow");
+        h.assertTrue(nanoItem.getMaxEnergy(nano) == 200_000L, "CAPACITOR must double Nano bow max EU to 200k");
+        h.assertTrue(ToolModulesSC.installChip(nano, ToolChipKind.BOW_QUICK_DRAW), "BOW_QUICK_DRAW failed on Nano bow");
+        h.assertTrue(nanoItem.effectiveDrawTicks(nano) < BowType.NANO.drawTicks(),
+                "BOW_QUICK_DRAW must reduce effective draw ticks");
+
+        // 2. Service Station MV accepts Nano/Quantum in SLOT_COMBAT, rejects Exo; Singular Station converts Exo -> Singular keeping chips
+        BlockPos mvPos = new BlockPos(2, 1, 2);
+        h.setBlock(mvPos, SCContent7.ARMOR_STATION.get());
+        ArmorStationBlockEntity mvSt = (ArmorStationBlockEntity) level.getBlockEntity(h.absolutePos(mvPos));
+        h.assertTrue(mvSt != null, "MV station missing");
+        h.assertTrue(mvSt.getItemInventory().isItemValid(ArmorStationsAndBlocksSC.SLOT_COMBAT, quant),
+                "MV station SLOT_COMBAT must accept Quantum bow");
+        h.assertTrue(!mvSt.getItemInventory().isItemValid(ArmorStationsAndBlocksSC.SLOT_COMBAT, exo),
+                "MV station SLOT_COMBAT must reject Exo bow");
+
+        mvSt.getItemInventory().setStackInSlot(ArmorStationsAndBlocksSC.SLOT_COMBAT, quant);
+        mvSt.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.toolChip(ToolChipKind.BOW_MULTISHOT).get()));
+        h.assertTrue(mvSt.installModuleIntoSlot(ArmorStationsAndBlocksSC.SLOT_COMBAT),
+                "Station BOW_MULTISHOT install in SLOT_COMBAT failed");
+        h.assertTrue(ToolModulesSC.hasChip(mvSt.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_COMBAT),
+                ToolChipKind.BOW_MULTISHOT), "BOW_MULTISHOT missing after station install");
+
+        BlockPos svPos = new BlockPos(4, 1, 2);
+        h.setBlock(svPos, SCContent7.SINGULAR_STATION.get());
+        SingularStationBlockEntity svSt = (SingularStationBlockEntity) level.getBlockEntity(h.absolutePos(svPos));
+        h.assertTrue(svSt != null, "SV station missing");
+        svSt.setPowerOn(true);
+        svSt.setEnergyStoredDirect(100_000_000L);
+        svSt.fillGas("singular_matter", 2000, false);
+        svSt.fillGas("liquid_helium", 10000, false);
+        h.assertTrue(ToolModulesSC.installChip(exo, ToolChipKind.BOW_HOMING), "BOW_HOMING install on Exo bow failed");
+        svSt.getItemInventory().setStackInSlot(ArmorStationsAndBlocksSC.SLOT_COMBAT, exo);
+        h.assertTrue(svSt.startConversion(), "Singular station failed to start Exo Bow -> Singular Bow conversion");
+        for (int t = 0; t < 205; t++) {
+            SingularStationBlockEntity.serverTick(level, h.absolutePos(svPos),
+                    level.getBlockState(h.absolutePos(svPos)), svSt);
+        }
+        ItemStack convertedBow = svSt.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_COMBAT);
+        h.assertTrue(convertedBow.getItem() == singItem, "Exo Bow was not converted to Singular Bow");
+        h.assertTrue(ToolModulesSC.hasChip(convertedBow, ToolChipKind.BOW_HOMING),
+                "Installed bow chips must be preserved across Exo -> Singular conversion");
+        h.assertTrue(svSt.applyScheme(SingularScheme.I, ArmorStationsAndBlocksSC.SLOT_COMBAT),
+                "Singular scheme apply failed on Singular Bow");
+        h.assertTrue(EnergyBowSC.getScheme(convertedBow) == SingularScheme.I,
+                "Singular Bow scheme I not persisted");
+
+        // 3. Pure EU firing (0 vanilla arrows in inventory!), Multishot spawns 3 EnergyArrowEntitySC (pickup disallowed!)
+        ItemStack qLive = mvSt.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_COMBAT).copy();
+        quantItem.charge(qLive, 500_000L, Tier.HV, false);
+        ToolModulesSC.setChipDisabled(qLive, ToolChipKind.BOW_MULTISHOT, false);
+        Vec3 shootPos = Vec3.atCenterOf(h.absolutePos(new BlockPos(3, 2, 1)));
+        player.setPos(shootPos.x, shootPos.y, shootPos.z);
+        player.setYRot(0.0F);
+        player.setYHeadRot(0.0F);
+        player.setXRot(0.0F);
+        long euBefore = quantItem.getEnergy(qLive);
+        int spawned = quantItem.fireBowShot(level, player, qLive, 1.0F);
+        h.assertTrue(spawned == 3, "Multishot must spawn 3 energy arrows, got " + spawned);
+        h.assertTrue(quantItem.getEnergy(qLive) < euBefore, "Firing bow did not consume EU");
+        h.assertTrue(ToolModulesSC.getHeat(qLive) > 0, "Firing bow did not add heat");
+
+        List<EnergyArrowEntitySC> arrows = level.getEntitiesOfClass(EnergyArrowEntitySC.class,
+                new AABB(shootPos, shootPos).inflate(10.0));
+        h.assertTrue(arrows.size() == 3, "Expected 3 EnergyArrowEntitySC entities in world, got " + arrows.size());
+        for (EnergyArrowEntitySC arr : arrows) {
+            h.assertTrue(arr.pickup == net.minecraft.world.entity.projectile.AbstractArrow.Pickup.DISALLOWED,
+                    "Energy arrows must never be pickable");
+            arr.discard();
+        }
+
+        // 4. EMP Jam blocks firing cleanly
+        EnergyBowSC.setJammed(qLive, 40);
+        h.assertTrue(quantItem.fireBowShot(level, player, qLive, 1.0F) == 0,
+                "EMP-jammed bow must not fire");
+
+        // 5. Singular Bow Railgun + Ignite + Shock + Grav Vortex instant hit test
+        singItem.charge(sing, 5_000_000L, Tier.SV, false);
+        h.assertTrue(ToolModulesSC.installChip(sing, ToolChipKind.BOW_RAILGUN), "BOW_RAILGUN install failed");
+        h.assertTrue(ToolModulesSC.installChip(sing, ToolChipKind.BOW_IGNITE), "BOW_IGNITE install failed");
+        h.assertTrue(ToolModulesSC.installChip(sing, ToolChipKind.BOW_SHOCK), "BOW_SHOCK install failed");
+        h.assertTrue(ToolModulesSC.installChip(sing, ToolChipKind.BOW_GRAV_VORTEX), "BOW_GRAV_VORTEX install failed");
+        ToolModulesSC.setChipDisabled(sing, ToolChipKind.BOW_RAILGUN, false);
+
+        for (int y = 1; y <= 4; y++)
+            for (int z = 1; z <= 4; z++)
+                h.setBlock(new BlockPos(3, y, z), Blocks.AIR);
+        Zombie target = h.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(3, 1, 4));
+        float hpBefore = target.getHealth();
+        Vec3 shooterFloor = Vec3.atBottomCenterOf(h.absolutePos(new BlockPos(3, 1, 1)));
+        player.setPos(shooterFloor.x, shooterFloor.y, shooterFloor.z);
+        player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, target.getEyePosition());
+        player.setYHeadRot(player.getYRot());
+        int railFired = singItem.fireBowShot(level, player, sing, 1.0F);
+        h.assertTrue(railFired == 1, "Railgun beam shot failed");
+        h.assertTrue(!target.isAlive() || target.getHealth() < hpBefore,
+                "Railgun beam did not damage target zombie");
+        h.assertTrue(EnergyBowSC.activeVortexCount(level) >= 1,
+                "BOW_GRAV_VORTEX must spawn an active server vortex");
 
         h.succeed();
     }

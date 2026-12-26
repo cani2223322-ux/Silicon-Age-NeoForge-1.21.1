@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " PI",
+    "P B",
+    " PC"
+  ],
+  "key": {
+    "P": {
+      "item": "siliconage:nb3_sn_plate"
+    },
+    "I": {
+      "item": "siliconage:sensor"
+    },
+    "B": {
+      "item": "siliconage:bow_quantum"
+    },
+    "C": {
+      "item": "siliconage:silicon_material_processor"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "siliconage:bow_exo"
+  }
+}

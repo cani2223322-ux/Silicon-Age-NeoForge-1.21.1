@@ -11,12 +11,15 @@ import com.sc.equipment.ArmorChipKind;
 import com.sc.equipment.ArmorCoreKind;
 import com.sc.equipment.ArmorSuit;
 import com.sc.equipment.BladeType;
+import com.sc.equipment.BowType;
 import com.sc.equipment.DrillType;
 import com.sc.equipment.EmpModuleKind;
 import com.sc.equipment.SawType;
 import com.sc.equipment.ShieldType;
 import com.sc.equipment.ToolChipKind;
 import com.sc.equipment.WeaponType;
+import com.sc.item.EnergyBowSC.EnergyArrowEntitySC;
+import com.sc.item.EnergyBowSC.ItemEnergyBowSC;
 import com.sc.item.EnergyShieldSC.ItemEnergyShieldSC;
 import com.sc.item.ToolModulesSC.ItemToolChipSC;
 import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
@@ -97,6 +100,22 @@ public final class SCContent7 {
 
     public static final Map<ShieldType, DeferredItem<ItemEnergyShieldSC>>
             SHIELDS = new EnumMap<>(ShieldType.class);
+
+    public static final Map<BowType, DeferredItem<ItemEnergyBowSC>>
+            BOWS = new EnumMap<>(BowType.class);
+
+    public static final DeferredHolder<net.minecraft.world.entity.EntityType<?>,
+            net.minecraft.world.entity.EntityType<EnergyArrowEntitySC>> ENERGY_ARROW =
+            SCRegistries.ENTITIES.register(
+                    "energy_arrow",
+                    () -> net.minecraft.world.entity.EntityType.Builder
+                            .<EnergyArrowEntitySC>of(EnergyArrowEntitySC::new,
+                                    net.minecraft.world.entity.MobCategory.MISC)
+                            .sized(0.5F, 0.5F)
+                            .clientTrackingRange(6)
+                            .updateInterval(10)
+                            .build("energy_arrow")
+            );
 
     public static final Map<WeaponType, DeferredItem<ItemWeaponSC>>
             WEAPONS = new EnumMap<>(WeaponType.class);
@@ -199,6 +218,14 @@ public final class SCContent7 {
                     shield.id(),
                     () -> new ItemEnergyShieldSC(shield, new Item.Properties()),
                     "equipment.blades"
+            ));
+        }
+
+        for (BowType bow : BowType.values()) {
+            BOWS.put(bow, registerItem(
+                    bow.id(),
+                    () -> new ItemEnergyBowSC(bow, new Item.Properties()),
+                    "equipment.weapons"
             ));
         }
 
@@ -357,6 +384,10 @@ public final class SCContent7 {
 
     public static DeferredItem<ItemEnergyShieldSC> shield(ShieldType type) {
         return SHIELDS.get(type);
+    }
+
+    public static DeferredItem<ItemEnergyBowSC> bow(BowType type) {
+        return BOWS.get(type);
     }
 
     public static DeferredItem<ItemWeaponSC> weapon(WeaponType type) {

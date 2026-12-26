@@ -10,6 +10,7 @@ import com.sc.equipment.ArmorCoreKind;
 import com.sc.init.SCContent7;
 import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.item.EnergyBowSC;
 import com.sc.item.EnergyShieldSC;
 import com.sc.item.PoweredCombatToolsSC.ItemBladeSC;
 import com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
@@ -104,6 +105,18 @@ public final class ArmorHudAndKeysSC {
                 }
             }
             ArmorKeyBindsSC.tick(mc);
+        }
+
+        @SubscribeEvent
+        public static void onComputeFov(net.neoforged.neoforge.client.event.ComputeFovModifierEvent event) {
+            Player p = event.getPlayer();
+            if (p == null || !p.isUsingItem()) return;
+            ItemStack use = p.getUseItem();
+            if (!(use.getItem() instanceof EnergyBowSC.ItemEnergyBowSC)) return;
+            float pull = EnergyBowSC.ItemEnergyBowSC.getDrawProgress(use, p, 0.0F);
+            boolean scope = ToolModulesSC.isChipActive(use, com.sc.equipment.ToolChipKind.BOW_OPTIC_ZOOM);
+            float zoomFactor = scope ? (1.0F - 0.44F * pull) : (1.0F - 0.15F * pull);
+            event.setNewFovModifier(event.getNewFovModifier() * zoomFactor);
         }
     }
 
@@ -542,6 +555,9 @@ public final class ArmorHudAndKeysSC {
                 return (priv ? "Приват R" : "Поле R") + EnergyShieldSC.getFieldRadius(ht);
             }
             return Math.round(sh.getShieldType().blockArcDeg()) + "°";
+        }
+        if (ht.getItem() instanceof EnergyBowSC.ItemEnergyBowSC) {
+            return EnergyBowSC.ItemEnergyBowSC.activeModeShortRu(ht);
         }
         return "";
     }
