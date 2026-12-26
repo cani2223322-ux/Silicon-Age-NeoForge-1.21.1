@@ -664,6 +664,11 @@ public final class Phase9GameTestsSC {
         h.assertTrue(offhand.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC sh
                         && sh.getEnergy(offhand) >= sh.getMaxEnergy(offhand),
                 "Warden must carry a fully charged Energy Shield in OFFHAND");
+        var mainhandBefore = testWarden.getMainHandItem();
+        h.assertTrue(mainhandBefore.getItem() instanceof com.sc.item.PoweredCombatToolsSC.ItemBladeSC bladeBefore
+                        && bladeBefore.getEnergy(mainhandBefore) > 0L
+                        && !com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isActive(mainhandBefore),
+                "Warden must carry a charged, sheathed Energy Blade while calm");
 
         // Verify temporary hostility & trust penalty when hitting a Tuner in Survival (real non-FakePlayer)
         var sp = new net.minecraft.server.level.ServerPlayer(
@@ -686,6 +691,8 @@ public final class Phase9GameTestsSC {
         h.assertTrue(testWarden.getTarget() == sp,
                 "Nearby Warden must immediately target the offending player (target=" + testWarden.getTarget()
                         + ", dist=" + Math.round(testWarden.distanceTo(targetTuner)) + ")");
+        h.assertTrue(com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isActive(testWarden.getMainHandItem()),
+                "Warden Energy Blade must be visibly activated (blade_active=1.0F) during combat!");
         // Clean up transient grudge & restore test trust
         com.sc.substrate.SettlementAggroSC.clearGrudge(sp.getUUID());
         eco.setTrust(sp.getUUID(), trustBefore);

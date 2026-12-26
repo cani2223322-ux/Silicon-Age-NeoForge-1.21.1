@@ -11,6 +11,7 @@ import com.sc.init.SCContent7;
 import com.sc.init.SCContent9;
 import com.sc.init.SCContent10;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.item.PoweredCombatToolsSC.ItemBladeSC;
 import com.sc.substrate.SettlementEconomyAndSquadsSC.SettlementEconomySavedData;
 import com.sc.substrate.SubstrateEnumsSC.BreachProtocolKind;
 import com.sc.substrate.SubstrateEnumsSC.RelicKind;
@@ -33,6 +34,8 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -114,14 +117,54 @@ public final class SubstrateEntitiesSC {
 
     private static void equipSuit(Mob mob, ArmorSuit suit, Item hand, boolean withShield) {
         for (ArmorItem.Type slot : SLOTS) {
-            mob.setItemSlot(slot.getSlot(), new ItemStack(SCContent7.armor(suit, slot).get()));
+            ItemStack armorStack = new ItemStack(SCContent7.armor(suit, slot).get());
+            if (armorStack.getItem() instanceof IEnergyItemSC eu) {
+                eu.charge(armorStack, eu.getMaxEnergy(armorStack), eu.getTier(armorStack), false);
+            }
+            mob.setItemSlot(slot.getSlot(), armorStack);
             mob.setDropChance(slot.getSlot(), 0.0F);
         }
-        mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(hand));
+        ItemStack handStack = new ItemStack(hand);
+        if (handStack.getItem() instanceof IEnergyItemSC eu) {
+            eu.charge(handStack, eu.getMaxEnergy(handStack), eu.getTier(handStack), false);
+        }
+        if (handStack.getItem() instanceof ItemBladeSC) {
+            ItemBladeSC.setActive(handStack, false);
+        }
+        mob.setItemSlot(EquipmentSlot.MAINHAND, handStack);
         mob.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
         if (withShield) {
             mob.setItemSlot(EquipmentSlot.OFFHAND, chargedShield(suit));
             mob.setDropChance(EquipmentSlot.OFFHAND, 0.0F);
+        }
+    }
+
+    /**
+     * Toggles the mob's mainhand Energy Blade activation state (glowing blade_active = 1.0F)
+     * and replaces the EquipmentSlot stack via a copy so ClientboundSetEquipmentPacket syncs immediately.
+     */
+    public static void syncCombatBladeState(Mob mob, boolean active) {
+        ItemStack main = mob.getMainHandItem();
+        if (!(main.getItem() instanceof ItemBladeSC blade)) return;
+        if (blade.getEnergy(main) <= 0L) {
+            ItemStack recharged = main.copy();
+            blade.charge(recharged, blade.getMaxEnergy(recharged), blade.getTier(recharged), false);
+            ItemBladeSC.setActive(recharged, active);
+            mob.setItemSlot(EquipmentSlot.MAINHAND, recharged);
+            if (active && !mob.level().isClientSide) {
+                mob.level().playSound(null, mob.blockPosition(), SoundEvents.BEACON_ACTIVATE,
+                        SoundSource.HOSTILE, 0.35F, 1.8F);
+            }
+            return;
+        }
+        if (ItemBladeSC.isActive(main) != active) {
+            ItemStack updated = main.copy();
+            ItemBladeSC.setActive(updated, active);
+            mob.setItemSlot(EquipmentSlot.MAINHAND, updated);
+            if (active && !mob.level().isClientSide) {
+                mob.level().playSound(null, mob.blockPosition(), SoundEvents.BEACON_ACTIVATE,
+                        SoundSource.HOSTILE, 0.35F, 1.8F);
+            }
         }
     }
 
@@ -210,6 +253,7 @@ public final class SubstrateEntitiesSC {
         private double patrolRadius = 20.5D;
         private int patrolDir = 1;
         private double patrolAngle;
+        private int bladeSheatheTicks;
 
         public SettlementWardenEntitySC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
             super(SubstrateEntitiesSC.<PathfinderMob>cast(type), level);
@@ -281,11 +325,29 @@ public final class SubstrateEntitiesSC {
                 return;
             }
             super.setTarget(target);
+            if (!level().isClientSide && getTarget() != null && getTarget().isAlive()) {
+                bladeSheatheTicks = 60;
+                syncCombatBladeState(this, true);
+            }
         }
 
         @Override
         public void aiStep() {
             super.aiStep();
+            if (!level().isClientSide) {
+                LivingEntity cur = getTarget();
+                if (cur != null && cur.isAlive()) {
+                    bladeSheatheTicks = 60;
+                    syncCombatBladeState(this, true);
+                } else if (bladeSheatheTicks > 0) {
+                    bladeSheatheTicks--;
+                    if (bladeSheatheTicks == 0) {
+                        syncCombatBladeState(this, false);
+                    }
+                } else if (tickCount % 40 == 0) {
+                    syncCombatBladeState(this, false);
+                }
+            }
             // Disengage hostile players when hostility expires or player escapes past leash radius
             if (!level().isClientSide && (tickCount % 10 == 0) && getTarget() instanceof ServerPlayer sp) {
                 boolean expired = !SettlementAggroSC.isHostileTo(sp, this);
@@ -468,6 +530,7 @@ public final class SubstrateEntitiesSC {
 
     public static class RenegadeArmoredMobSC extends SubstrateHostileMobSC {
         private boolean loadoutEquipped;
+        private int bladeSheatheTicks;
 
         public RenegadeArmoredMobSC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
             super(type, level, kind);
@@ -498,8 +561,31 @@ public final class SubstrateEntitiesSC {
         }
 
         @Override
+        public void setTarget(@Nullable LivingEntity target) {
+            super.setTarget(target);
+            if (!level().isClientSide && getTarget() != null && getTarget().isAlive()) {
+                bladeSheatheTicks = 60;
+                syncCombatBladeState(this, true);
+            }
+        }
+
+        @Override
         public void tick() {
-            if (!level().isClientSide && !loadoutEquipped) ensureEquipped();
+            if (!level().isClientSide) {
+                if (!loadoutEquipped) ensureEquipped();
+                LivingEntity cur = getTarget();
+                if (cur != null && cur.isAlive()) {
+                    bladeSheatheTicks = 60;
+                    syncCombatBladeState(this, true);
+                } else if (bladeSheatheTicks > 0) {
+                    bladeSheatheTicks--;
+                    if (bladeSheatheTicks == 0) {
+                        syncCombatBladeState(this, false);
+                    }
+                } else if (tickCount % 40 == 0) {
+                    syncCombatBladeState(this, false);
+                }
+            }
             super.tick();
         }
 
