@@ -139,12 +139,7 @@ public final class SCPhase7DataGen {
         SCContent7.DRILLS.keySet().forEach(d -> handheld(p, d.id(), d.textureName()));
         SCContent7.SAWS.keySet().forEach(s -> handheld(p, s.id(), s.textureName()));
         for (BladeType blade : BladeType.values()) {
-            var on = p.withExistingParent(blade.id() + "_on", p.mcLoc("item/handheld"))
-                    .texture("layer0", p.modLoc("item/" + blade.onTexture()));
-            p.withExistingParent(blade.id(), p.mcLoc("item/handheld"))
-                    .texture("layer0", p.modLoc("item/" + blade.offTexture()))
-                    .override().predicate(SiliconAgeMod.id("blade_active"), 1.0F)
-                    .model(on).end();
+            p.getBuilder(blade.id()).parent(new ModelFile.UncheckedModelFile("builtin/entity"));
         }
         SCContent7.WEAPONS.keySet().forEach(w -> handheld(p, w.id(), w.textureName()));
         SCContent7.BOWS.keySet().forEach(b ->

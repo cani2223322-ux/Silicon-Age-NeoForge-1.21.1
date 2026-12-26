@@ -823,6 +823,10 @@ public final class ArmorStationsAndBlocksSC {
                 } else if (s.getItem() instanceof ItemEnergyBowSC bw && bw.getBowType() == BowType.SINGULAR) {
                     EnergyBowSC.setScheme(s, scheme);
                     changed = true;
+                } else if (s.getItem() instanceof com.sc.item.PoweredCombatToolsSC.ItemBladeSC bl
+                        && bl.getBladeType() == BladeType.SINGULAR) {
+                    com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setScheme(s, scheme);
+                    changed = true;
                 }
             }
             if (!changed) {
@@ -836,6 +840,10 @@ public final class ArmorStationsAndBlocksSC {
                         changed = true;
                     } else if (s.getItem() instanceof ItemEnergyBowSC bw && bw.getBowType() == BowType.SINGULAR) {
                         EnergyBowSC.setScheme(s, scheme);
+                        changed = true;
+                    } else if (s.getItem() instanceof com.sc.item.PoweredCombatToolsSC.ItemBladeSC bl
+                            && bl.getBladeType() == BladeType.SINGULAR) {
+                        com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setScheme(s, scheme);
                         changed = true;
                     }
                 }

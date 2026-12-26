@@ -17,6 +17,7 @@ import com.sc.client.render.ConduitBundleRendererSC;
 import com.sc.client.render.EmpFxRendererSC;
 import com.sc.client.render.EmpGunRendererSC;
 import com.sc.client.render.EnergyArrowRendererSC;
+import com.sc.client.render.EnergyBladeRendererSC;
 import com.sc.client.render.EnergyBowRendererSC;
 import com.sc.client.render.FactoryCtmModelSC;
 import com.sc.client.render.FactoryStructureRendererSC;
@@ -236,6 +237,17 @@ public final class SCClientEvents {
                 };
         for (var bow : com.sc.init.SCContent7.BOWS.values()) {
             event.registerItem(bowExt, bow.get());
+        }
+
+        net.neoforged.neoforge.client.extensions.common.IClientItemExtensions bladeExt =
+                new net.neoforged.neoforge.client.extensions.common.IClientItemExtensions() {
+                    @Override
+                    public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                        return EnergyBladeRendererSC.getInstance();
+                    }
+                };
+        for (var blade : com.sc.init.SCContent7.BLADES.values()) {
+            event.registerItem(bladeExt, blade.get());
         }
     }
 

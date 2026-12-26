@@ -6,6 +6,7 @@ import com.sc.energy.IEnergyItemSC;
 import com.sc.energy.Tier;
 import com.sc.equipment.BladeFeature;
 import com.sc.equipment.BladeType;
+import com.sc.equipment.SingularScheme;
 import com.sc.equipment.ToolChipKind;
 import com.sc.equipment.WeaponType;
 import java.util.*;
@@ -43,7 +44,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 public final class PoweredCombatToolsSC {
     private PoweredCombatToolsSC() {}
     private static final String JAM = "scEmpJam", HEAT = "scHeat", ON = "scBladeOn";
-    private static final String ACT = "scBladeAct", FORM = "SingForm";
+    private static final String ACT = "scBladeAct", FORM = "SingForm", SCHEME = "scSingScheme";
     private static final ThreadLocal<Boolean> SPECIAL = ThreadLocal.withInitial(() -> false);
 
     public enum BladeForm {
@@ -223,6 +224,19 @@ public final class PoweredCombatToolsSC {
             }
             setForm(s, BladeForm.values()[(getForm(s).ordinal() + 1) % BladeForm.values().length]);
             return getForm(s);
+        }
+
+        public static SingularScheme getScheme(ItemStack s) {
+            if (!(s.getItem() instanceof ItemBladeSC) || type(s) != BladeType.SINGULAR) {
+                return SingularScheme.A;
+            }
+            return SingularScheme.byOrdinal(data(s).getInt(SCHEME));
+        }
+
+        public static void setScheme(ItemStack s, SingularScheme scheme) {
+            if (s.getItem() instanceof ItemBladeSC && type(s) == BladeType.SINGULAR && scheme != null) {
+                put(s, SCHEME, scheme.ordinal());
+            }
         }
 
         private void heat(ItemStack s, int n) {
