@@ -85,6 +85,46 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
         return instance;
     }
 
+    public static float gripOffsetY(BladeType type) {
+        return switch (type) {
+            case NANO -> -3.30F;
+            case QUANTUM -> -3.50F;
+            case EXO -> -3.60F;
+            case SINGULAR -> -3.70F;
+        };
+    }
+
+    /**
+     * Renders the 3D Energy Blade directly in the caller's PoseStack (no applyPose transform).
+     * Used by FirstPersonWeaponHandSC so the player's armored hand and blade share one rigid fist pivot.
+     * Strict sequential 3-pass rendering (SOLID -> GLOW -> TRANS).
+     */
+    public static void renderDirect(
+            ItemStack stack, PoseStack poseStack, MultiBufferSource buffer,
+            int packedLight, int packedOverlay
+    ) {
+        if (!(stack.getItem() instanceof ItemBladeSC blade)) return;
+        BladeType type = blade.getBladeType();
+        SingularScheme scheme = ItemBladeSC.getScheme(stack);
+        BladeForm form = ItemBladeSC.getForm(stack);
+        boolean powered = ItemBladeSC.isActive(stack);
+
+        long ms = Util.getMillis();
+        float time = (ms % 100_000L) * 0.001F;
+        int glowRgb = resolveGlowRgb(type, scheme, time);
+        int coreRgb = mix(glowRgb, 0xFFFFFF, 0.80F);
+
+        PoseStack.Pose pose = poseStack.last();
+        renderTier(type, Pass.SOLID, buffer.getBuffer(RenderType.entitySolid(WHITE_TEX)),
+                pose, powered, form, glowRgb, coreRgb, time, packedLight, packedOverlay);
+        if (powered) {
+            renderTier(type, Pass.GLOW, buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX)),
+                    pose, true, form, glowRgb, coreRgb, time, packedLight, packedOverlay);
+            renderTier(type, Pass.TRANS, buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX)),
+                    pose, true, form, glowRgb, coreRgb, time, packedLight, packedOverlay);
+        }
+    }
+
     @Override
     public void renderByItem(
             ItemStack stack,

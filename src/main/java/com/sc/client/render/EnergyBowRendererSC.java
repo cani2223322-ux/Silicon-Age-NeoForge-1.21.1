@@ -84,6 +84,53 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
         return instance;
     }
 
+    public static float gripOffsetX(BowType type) {
+        return switch (type) {
+            case NANO -> 0.55F;
+            case QUANTUM -> 0.60F;
+            case EXO -> -0.96F;
+            case SINGULAR -> -1.68F;
+        };
+    }
+
+    public static float tipX(BowType type) {
+        return switch (type) {
+            case NANO -> -2.20F;
+            case QUANTUM -> -2.30F;
+            case EXO -> -2.40F;
+            case SINGULAR -> -2.50F;
+        };
+    }
+
+    /**
+     * Renders the 3D Energy Bow directly in the caller's PoseStack (no applyPose transform).
+     * Used by FirstPersonWeaponHandSC so the player's armored hand and bow share one rigid fist pivot.
+     * Strict sequential 3-pass rendering (SOLID -> GLOW -> TRANS).
+     */
+    public static void renderDirect(
+            ItemStack stack, float pull, PoseStack poseStack, MultiBufferSource buffer,
+            int packedLight, int packedOverlay
+    ) {
+        if (!(stack.getItem() instanceof ItemEnergyBowSC bow)) return;
+        BowType type = bow.getBowType();
+        SingularScheme scheme = EnergyBowSC.getScheme(stack);
+        long ms = Util.getMillis();
+        float time = (ms % 100_000L) * 0.001F;
+        boolean charged = bow.getEnergy(stack) > 0L && !EnergyBowSC.isJammed(stack);
+        int glowRgb = resolveGlowRgb(type, scheme, time);
+        int coreRgb = mix(glowRgb, 0xFFFFFF, 0.78F);
+
+        PoseStack.Pose pose = poseStack.last();
+        renderTier(type, Pass.SOLID, buffer.getBuffer(RenderType.entitySolid(WHITE_TEX)),
+                pose, pull, charged, charged, glowRgb, coreRgb, time, packedLight, packedOverlay);
+        if (charged) {
+            renderTier(type, Pass.GLOW, buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX)),
+                    pose, pull, true, true, glowRgb, coreRgb, time, packedLight, packedOverlay);
+            renderTier(type, Pass.TRANS, buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX)),
+                    pose, pull, true, true, glowRgb, coreRgb, time, packedLight, packedOverlay);
+        }
+    }
+
     @Override
     public void renderByItem(
             ItemStack stack,
@@ -504,6 +551,10 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
             boxTrans(pass, vc, pose, cx - 1.65F, -1.65F, -0.14F, cx + 1.65F, 1.65F, 0.14F, deepViolet, 105, overlay);
             boxTrans(pass, vc, pose, cx - 1.20F, -1.20F, -0.20F, cx + 1.20F, 1.20F, 0.20F, glowRgb, 85, overlay);
         }
+
+        // Ergonomic obsidian rear grip directly behind the 16-toothed gear ring
+        box(pass, vc, pose, -1.96F, -1.25F, -0.44F, -1.42F, 1.25F, 0.44F, SING_DARK, light, overlay);
+        box(pass, vc, pose, -1.90F, -1.10F, -0.48F, -1.52F, 1.10F, 0.48F, SING_EDGE, light, overlay);
 
         // 2. Chunky stepped obsidian split limbs (tipX = -2.5, tipY = 9.0) + inlaid rune nodes
         for (int s : new int[]{1, -1}) {

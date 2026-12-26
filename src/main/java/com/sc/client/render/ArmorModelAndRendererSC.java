@@ -21,6 +21,7 @@ import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -35,6 +36,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.ItemStack;
@@ -295,6 +297,133 @@ public final class ArmorModelAndRendererSC {
         }
     }
 
+    private record GlowSpec(ResourceLocation tex, boolean fullBright, int argb) {}
+
+    private static GlowSpec resolveGlowSpec(
+            ItemStack stack, ItemEnergyArmorSC armor, EquipmentSlot slot,
+            LivingEntity entity, long time, boolean isMannequin
+    ) {
+        int layerNum = slot == EquipmentSlot.LEGS ? 2 : 1;
+        String base = textureBase(stack);
+        long maxEu = Math.max(1L, armor.getMaxEnergy(stack));
+        float charge = (float) armor.getEnergy(stack) / (float) maxEu;
+        boolean hasHe = armor.getGasMb(stack, "liquid_helium") > 0;
+        boolean jammed = ItemEnergyArmorSC.isJammed(stack);
+        int customRgb = ItemEnergyArmorSC.getGlowColorRgb(stack);
+
+        String glowName;
+        float r = 1.0F, g = 1.0F, b = 1.0F, alpha = 1.0F;
+        boolean fullBright = true;
+
+        if (jammed) {
+            int n = (int) ((time * 7919L + entity.getId() * 131L + slot.ordinal() * 17L) % 23L);
+            if (n == 0 || n == 7) {
+                glowName = base + "_gloww_" + layerNum;
+                r = 0.43F; g = 0.84F; b = 1.0F;
+                alpha = n == 0 ? 1.0F : 0.55F;
+            } else {
+                glowName = base + "_glow_" + layerNum + "_0";
+                r = g = b = 0.18F;
+                fullBright = false;
+            }
+        } else if (!isMannequin && (charge <= 0.0F || !hasHe)) {
+            // Empty EU or missing mandatory Liquid Helium -> slow warning red pulse
+            glowName = base + "_glowred_" + layerNum;
+            alpha = 0.35F + 0.35F * (float) Math.sin(time * 0.14);
+        } else if (customRgb != 0) {
+            glowName = base + "_gloww_" + layerNum;
+            float breath = 0.85F + 0.15F * (float) Math.sin(time * 0.15);
+            r = ((customRgb >> 16) & 0xFF) / 255.0F * breath;
+            g = ((customRgb >> 8) & 0xFF) / 255.0F * breath;
+            b = (customRgb & 0xFF) / 255.0F * breath;
+        } else {
+            int frame = (int) ((time / 3L) % GLOW_FRAMES);
+            glowName = base + "_glow_" + layerNum + "_" + frame;
+            float k = isMannequin ? 0.95F
+                    : (charge < 0.15F
+                    ? (((time * 7919L + entity.getId() * 31L) % 10L) < 4 ? 0.30F : 0.78F)
+                    : (0.65F + 0.35F * charge));
+            r = g = b = k;
+        }
+
+        if (!isMannequin && !jammed && hasHe && charge > 0F && allToggleableChipsOff(stack)) {
+            fullBright = false;
+            r *= 0.25F; g *= 0.25F; b *= 0.25F;
+        }
+
+        int argb = FastColor.ARGB32.color(
+                Math.clamp(Math.round(alpha * 255.0F), 10, 255),
+                Math.clamp(Math.round(r * 255.0F), 0, 255),
+                Math.clamp(Math.round(g * 255.0F), 0, 255),
+                Math.clamp(Math.round(b * 255.0F), 0, 255));
+        return new GlowSpec(armorTex(glowName), fullBright, argb);
+    }
+
+    private static boolean allToggleableChipsOff(ItemStack stack) {
+        List<ArmorChipKind> chips = ItemEnergyArmorSC.getInstalledChips(stack);
+        boolean anyToggleable = false;
+        for (ArmorChipKind c : chips) {
+            if (c.toggleable()) {
+                anyToggleable = true;
+                if (!ItemEnergyArmorSC.isChipDisabled(stack, c)) return false;
+            }
+        }
+        return anyToggleable;
+    }
+
+    /**
+     * Renders the worn Silicon Age armor sleeve & glove over a first-person player arm anchored at the fist.
+     * Hides bulky shoulder pauldrons/orbs in first person to keep sightlines clean.
+     * Uses strict sequential MultiBufferSource passes (base -> emissive glow).
+     */
+    public static void renderFirstPersonArmorArm(
+            PoseStack poseStack, MultiBufferSource buffer, int packedLight,
+            AbstractClientPlayer player, HumanoidArm arm, boolean slim
+    ) {
+        ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+        if (chest.isEmpty() || !(chest.getItem() instanceof ItemEnergyArmorSC armor)) return;
+
+        TechArmorModel model = modelFor(false);
+        ModelPart armPart = (arm == HumanoidArm.RIGHT) ? model.rightArm : model.leftArm;
+        PartPose saved = armPart.storePose();
+
+        model.configureFor(armor.getSuit(), EquipmentSlot.CHEST);
+        // Hide shoulder bulk in first-person view so only the armored forearm & glove render
+        for (String child : new String[]{"nano_pad_r", "nano_pad_l", "q_pauldron_r", "q_pauldron_l", "exo_orb_r", "exo_orb_l"}) {
+            if (armPart.hasChild(child)) {
+                armPart.getChild(child).visible = false;
+            }
+        }
+
+        poseStack.pushPose();
+        try {
+            if (slim) {
+                poseStack.translate((arm == HumanoidArm.RIGHT ? 0.5F : -0.5F) / 16.0F, 0.0F, 0.0F);
+            }
+            armPart.loadPose(PartPose.ZERO);
+            armPart.visible = true;
+
+            // Pass 1: base armor sleeve texture
+            VertexConsumer baseVc = buffer.getBuffer(RenderType.armorCutoutNoCull(baseLayerTexture(chest, false)));
+            armPart.render(poseStack, baseVc, packedLight, OverlayTexture.NO_OVERLAY);
+
+            // Pass 2: live animated glow layer
+            long time = player.level() != null ? player.level().getGameTime() : 0L;
+            GlowSpec spec = resolveGlowSpec(chest, armor, EquipmentSlot.CHEST, player, time, false);
+            RenderType glowRt = spec.fullBright()
+                    ? RenderType.entityTranslucentEmissive(spec.tex())
+                    : RenderType.armorCutoutNoCull(spec.tex());
+            VertexConsumer glowVc = buffer.getBuffer(glowRt);
+            armPart.render(poseStack, glowVc,
+                    spec.fullBright() ? LightTexture.FULL_BRIGHT : packedLight,
+                    OverlayTexture.NO_OVERLAY, spec.argb());
+        } finally {
+            armPart.loadPose(saved);
+            model.configureFor(armor.getSuit(), EquipmentSlot.CHEST);
+            poseStack.popPose();
+        }
+    }
+
     // ---- Shader-Safe Full-Bright Animated Glow RenderLayer ----
 
     public static final class ArmorGlowLayerSC<T extends LivingEntity, M extends HumanoidModel<T>>
@@ -320,88 +449,21 @@ public final class ArmorModelAndRendererSC {
                 if (stack.isEmpty() || !(stack.getItem() instanceof ItemEnergyArmorSC armor)) continue;
 
                 boolean inner = slot == EquipmentSlot.LEGS;
-                int layerNum = inner ? 2 : 1;
                 TechArmorModel model = modelFor(inner);
 
                 // Copy live pose from parent humanoid model
                 this.getParentModel().copyPropertiesTo((HumanoidModel) model);
                 model.configureFor(armor.getSuit(), slot);
 
-                String base = textureBase(stack);
-                long maxEu = Math.max(1L, armor.getMaxEnergy(stack));
-                float charge = (float) armor.getEnergy(stack) / (float) maxEu;
-                boolean hasHe = armor.getGasMb(stack, "liquid_helium") > 0;
-                boolean jammed = ItemEnergyArmorSC.isJammed(stack);
-                int customRgb = ItemEnergyArmorSC.getGlowColorRgb(stack);
-
-                String glowName;
-                float r = 1.0F, g = 1.0F, b = 1.0F, alpha = 1.0F;
-                boolean fullBright = true;
-
-                if (jammed) {
-                    int n = (int) ((time * 7919L + entity.getId() * 131L + slot.ordinal() * 17L) % 23L);
-                    if (n == 0 || n == 7) {
-                        glowName = base + "_gloww_" + layerNum;
-                        r = 0.43F; g = 0.84F; b = 1.0F;
-                        alpha = n == 0 ? 1.0F : 0.55F;
-                    } else {
-                        glowName = base + "_glow_" + layerNum + "_0";
-                        r = g = b = 0.18F;
-                        fullBright = false;
-                    }
-                } else if (!isMannequin && (charge <= 0.0F || !hasHe)) {
-                    // Empty EU or missing mandatory Liquid Helium -> slow warning red pulse
-                    glowName = base + "_glowred_" + layerNum;
-                    alpha = 0.35F + 0.35F * (float) Math.sin(time * 0.14);
-                } else if (customRgb != 0) {
-                    glowName = base + "_gloww_" + layerNum;
-                    float breath = 0.85F + 0.15F * (float) Math.sin(time * 0.15);
-                    r = ((customRgb >> 16) & 0xFF) / 255.0F * breath;
-                    g = ((customRgb >> 8) & 0xFF) / 255.0F * breath;
-                    b = (customRgb & 0xFF) / 255.0F * breath;
-                } else {
-                    int frame = (int) ((time / 3L) % GLOW_FRAMES);
-                    glowName = base + "_glow_" + layerNum + "_" + frame;
-                    float k = isMannequin ? 0.95F
-                            : (charge < 0.15F
-                            ? (((time * 7919L + entity.getId() * 31L) % 10L) < 4 ? 0.30F : 0.78F)
-                            : (0.65F + 0.35F * charge));
-                    r = g = b = k;
-                }
-
-                // Dim if all toggleable chips on this piece are explicitly turned off by player
-                if (!isMannequin && !jammed && hasHe && charge > 0F && allToggleableChipsOff(stack)) {
-                    fullBright = false;
-                    r *= 0.25F; g *= 0.25F; b *= 0.25F;
-                }
-
-                int argb = FastColor.ARGB32.color(
-                        Math.clamp(Math.round(alpha * 255.0F), 10, 255),
-                        Math.clamp(Math.round(r * 255.0F), 0, 255),
-                        Math.clamp(Math.round(g * 255.0F), 0, 255),
-                        Math.clamp(Math.round(b * 255.0F), 0, 255));
-
-                ResourceLocation glowTex = armorTex(glowName);
-                RenderType rt = fullBright
-                        ? RenderType.entityTranslucentEmissive(glowTex)
-                        : RenderType.armorCutoutNoCull(glowTex);
+                GlowSpec spec = resolveGlowSpec(stack, armor, slot, entity, time, isMannequin);
+                RenderType rt = spec.fullBright()
+                        ? RenderType.entityTranslucentEmissive(spec.tex())
+                        : RenderType.armorCutoutNoCull(spec.tex());
                 VertexConsumer vc = bufferSource.getBuffer(rt);
                 model.renderToBuffer(poseStack, vc,
-                        fullBright ? LightTexture.FULL_BRIGHT : packedLight,
-                        OverlayTexture.NO_OVERLAY, argb);
+                        spec.fullBright() ? LightTexture.FULL_BRIGHT : packedLight,
+                        OverlayTexture.NO_OVERLAY, spec.argb());
             }
-        }
-
-        private static boolean allToggleableChipsOff(ItemStack stack) {
-            List<ArmorChipKind> chips = ItemEnergyArmorSC.getInstalledChips(stack);
-            boolean anyToggleable = false;
-            for (ArmorChipKind c : chips) {
-                if (c.toggleable()) {
-                    anyToggleable = true;
-                    if (!ItemEnergyArmorSC.isChipDisabled(stack, c)) return false;
-                }
-            }
-            return anyToggleable;
         }
     }
 }
