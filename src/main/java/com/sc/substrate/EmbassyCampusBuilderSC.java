@@ -39,6 +39,8 @@ import com.sc.init.SCContent7;
 import com.sc.init.SCContent8;
 import com.sc.init.SCContent9;
 import com.sc.init.SCContent10;
+import com.sc.logistics.ConduitKind;
+import com.sc.logistics.ConduitMode;
 import com.sc.logistics.PipeType;
 import com.sc.machine.MachineType;
 import com.sc.machine.PlantKind;
@@ -61,32 +63,29 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 
 /**
- * Chunk-sliced fortified Silicon Age Mega-Embassy Tech-City builder (173x107 city + 301-block runway):
- * - Single monolithic elliptical Force Field Dome (Variant A: R_D=188, R_W=108, H=62) covering the
- *   ENTIRE 301-block runway AND the ENTIRE fortified tech-city with varied heights & arched glass roofs.
- * - 100% BlockConduitBundleSC ("Conduit Bundle") multi-channel wiring (zero raw BlockCableSC,
- *   zero floating dead-end stubs!) laid under transparent glass boulevard trenches and wall trays.
- * - Full industrial showcase:
- *   1. Central Plaza & Monolithic Elliptical Dome Core (Field Generator, Settlement Core, Embassy Ring, 4 Charge Pads)
- *   2. Grand Vaulted Space Bridge Terminal (7x7 Space Bridge + Quantum Translator)
- *   3. 2-Level Panoramic Power Center (Singular Reactor SV 7x5x7 + Tokamak XV 7x3x7 + Energy Bank 5x5x5
- *      + 7-stage Transformer cascade SV..LV + EU/FE Converter + Rooftop Solar Array Si..Exo + 2 Wireless TX)
- *   4. Ore Enrichment Complex (ORES_ADV 7x3x7 + 4 workshop machines + Water Intake + Ore Barrel)
- *   5. Chemical & Cryogenics Complex (CHEMISTRY_ADV 7x3x7 + 6 Tungsten/Singular tanks + PTFE pipes + Disposal)
- *   6. Electronics Cleanroom & Armory (ELECTRONICS_ADV 7x3x7 + Replicator XV + Armor & Singular Stations)
- *   7. Hevea Botanical Bio-Dome (glass hemisphere + TreeFarm + AutoFarm + 5 live Hevea trees)
- *   8. Aviation Zone (3-tier glass ATC Control Tower with Relay & Wireless RX + West & East Arched Hangars)
- *   9. Trade Promenade (6 Tuner merchants), Medical/Decontamination Wing (Shower), Living Quarters & Depots
- *  10. 10 Armored Embassy Wardens patrolling gates, plaza, hangars, and perimeter.
+ * Chunk-sliced fortified Silicon Age Mega-Embassy Tech-City builder:
+ * - Sweeping elliptical fortified perimeter wall (WALL_RD=180, WALL_RW=98) matching the approved aerial mockup,
+ *   with 8 bastion watchtowers, front/rear gates, and West/East aviation portals enclosing the entire 301-block runway.
+ * - Single monolithic elliptical Force Field Dome (Variant A: R_D=188, R_W=108, H=62) covering BOTH runway and fortress.
+ * - 100% axis-safe campus-coordinate placement (both Direction.Axis.X AND Direction.Axis.Z!):
+ *   Space Bridge 7x7 ALWAYS faces straight down the avenue; all 3 Advanced 7x3x7 Factories orient their hatches
+ *   to the front exterior corridor (w=57/92) and sockets to the back wall (w=64/99) with zero conduit collisions!
+ * - Cable-safe Transformer cascade amp limits (LV/MV/HV = AMP_2, EV..XV = AMP_4, NEVER AMP_MAX) and explicit side roles.
+ * - Solid ground-reaching retaining walls & deep piers (no 24-block floating stilts over rivers/valleys).
+ * - Sealed arched barrel-vault roofs (zero sky gaps), bright ceiling lamp grids, and richly furnished Silicon Age interiors.
  */
 public final class EmbassyCampusBuilderSC {
 
@@ -101,8 +100,35 @@ public final class EmbassyCampusBuilderSC {
     public static final int DOME_RADIUS_W = 108;
     public static final int DOME_HEIGHT = 62;
 
-    private static final int SKY_CLEAR = 26;
+    public static final double WALL_RD = 180.0D;
+    public static final double WALL_RW = 98.0D;
+    public static final int OUTER_MIN_D = -184;
+    public static final int OUTER_MAX_D = 184;
+    public static final int OUTER_MIN_W = -54;
+    public static final int OUTER_MAX_W = 150;
+
+    private static final int SKY_CLEAR_INNER = 26;
+    private static final int SKY_CLEAR_OUTER = 20;
     private static final int SHELL_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+
+    // 8 elliptical bastion watchtower centers (d, w) evenly spaced along the fortress arc
+    private static final int[][] BASTION_TOWERS = computeBastionCenters();
+
+    private static int[][] computeBastionCenters() {
+        int[][] towers = new int[8][2];
+        for (int k = 0; k < 8; k++) {
+            double ang = Math.toRadians(22.5D + k * 45.0D);
+            towers[k][0] = (int) Math.round(WALL_RD * Math.cos(ang));
+            towers[k][1] = (int) Math.round(DOME_CENTER_W + WALL_RW * Math.sin(ang));
+        }
+        return towers;
+    }
+
+    public static double wallEllipseNorm(int d, int w) {
+        double nd = d / WALL_RD;
+        double nw = (w - DOME_CENTER_W) / WALL_RW;
+        return nd * nd + nw * nw;
+    }
 
     private EmbassyCampusBuilderSC() {}
 
@@ -185,43 +211,91 @@ public final class EmbassyCampusBuilderSC {
         return 1;
     }
 
-    /** Lays a continuous BlockConduitBundleSC line from A to B in X -> Z -> Y order. */
-    private static int layConduitLine(
+    private static void setConduitSideMode(
+            ServerLevel level, BlockPos p, Direction side, ConduitKind kind, ConduitMode mode
+    ) {
+        if (level.getBlockEntity(p) instanceof BlockEntityConduitBundleSC be && be.hasChannel(kind)) {
+            be.setMode(kind, side, mode);
+        }
+    }
+
+    /** Lays a continuous BlockConduitBundleSC line strictly in campus (d, w, y) space! */
+    private static int layCampusConduit(
             ServerLevel level,
-            BlockPos from,
-            BlockPos to,
+            BlockPos c,
+            Direction.Axis axis,
+            int d0, int w0, int y0,
+            int d1, int w1, int y1,
+            boolean wFirst,
             @Nullable CableType cable,
             @Nullable PipeType pipe,
             boolean tube
     ) {
         int n = 0;
-        int x = from.getX(), y = from.getY(), z = from.getZ();
-        n += placeConduit(level, new BlockPos(x, y, z), cable, pipe, tube);
-        while (x != to.getX()) {
-            x += Integer.compare(to.getX(), x);
-            n += placeConduit(level, new BlockPos(x, y, z), cable, pipe, tube);
+        int d = d0, w = w0, y = y0;
+        n += placeConduit(level, toWorld(c, axis, d, w, y), cable, pipe, tube);
+        if (wFirst) {
+            while (w != w1) {
+                w += Integer.compare(w1, w);
+                n += placeConduit(level, toWorld(c, axis, d, w, y), cable, pipe, tube);
+            }
+            while (d != d1) {
+                d += Integer.compare(d1, d);
+                n += placeConduit(level, toWorld(c, axis, d, w, y), cable, pipe, tube);
+            }
+        } else {
+            while (d != d1) {
+                d += Integer.compare(d1, d);
+                n += placeConduit(level, toWorld(c, axis, d, w, y), cable, pipe, tube);
+            }
+            while (w != w1) {
+                w += Integer.compare(w1, w);
+                n += placeConduit(level, toWorld(c, axis, d, w, y), cable, pipe, tube);
+            }
         }
-        while (z != to.getZ()) {
-            z += Integer.compare(to.getZ(), z);
-            n += placeConduit(level, new BlockPos(x, y, z), cable, pipe, tube);
-        }
-        while (y != to.getY()) {
-            y += Integer.compare(to.getY(), y);
-            n += placeConduit(level, new BlockPos(x, y, z), cable, pipe, tube);
+        while (y != y1) {
+            y += Integer.compare(y1, y);
+            n += placeConduit(level, toWorld(c, axis, d, w, y), cable, pipe, tube);
         }
         return n;
     }
 
-    /** Sets transparent glass trench cover directly over underground conduits on boulevards & Power Center. */
-    private static void placeGlassTrenchAbove(ServerLevel level, BlockPos c, BlockPos conduitPos) {
-        BlockPos floorPos = new BlockPos(conduitPos.getX(), c.getY() - 1, conduitPos.getZ());
+    /** Connects an underground bus trunk (dTrunk, wTrunk, busY) directly to a target block (td, tw, ty) in campus space. */
+    private static int connectCampusBranch(
+            ServerLevel level,
+            BlockPos c,
+            Direction.Axis axis,
+            int dTrunk, int wTrunk, int busY,
+            int td, int tw, int ty,
+            @Nullable CableType cable,
+            @Nullable PipeType pipe,
+            boolean tube
+    ) {
+        int n = layCampusConduit(level, c, axis, dTrunk, wTrunk, busY, td, tw, busY, false, cable, pipe, tube);
+        n += layCampusConduit(level, c, axis, td, tw, busY, td, tw, ty, false, cable, pipe, tube);
+        return n;
+    }
+
+    /** Sets transparent glass trench cover directly over underground conduits on boulevards. */
+    private static void placeGlassTrenchAbove(ServerLevel level, BlockPos c, Direction.Axis axis, int d, int w) {
+        BlockPos floorPos = toWorld(c, axis, d, w, -1);
         var existing = level.getBlockState(floorPos);
         if (!existing.hasBlockEntity()) {
             level.setBlock(floorPos, SCContent9.SETTLEMENT_GLASS.get().defaultBlockState(), SHELL_FLAGS);
         }
     }
 
-    /** Builds one chunk's slice of the Mega-Embassy Campus shell, walls, towers, roads, and varied buildings. */
+    @Nullable
+    private static int[] bastionTowerFor(int d, int w) {
+        for (int[] t : BASTION_TOWERS) {
+            if (Math.abs(d - t[0]) <= 3 && Math.abs(w - t[1]) <= 3) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    /** Builds one chunk's slice of the elliptical Mega-Embassy fortress, outer park, roads, and varied buildings. */
     public static int buildCampusSlice(
             ServerLevel level,
             BlockPos c,
@@ -235,10 +309,10 @@ public final class EmbassyCampusBuilderSC {
         int d0 = xAxis ? chunk.getMinBlockX() - c.getX() : chunk.getMinBlockZ() - c.getZ();
         int w0 = xAxis ? chunk.getMinBlockZ() - c.getZ() : chunk.getMinBlockX() - c.getX();
 
-        int dStart = Math.max(CAMPUS_MIN_D, d0);
-        int dEnd = Math.min(CAMPUS_MAX_D, d0 + 15);
-        int wStart = Math.max(CAMPUS_MIN_W, w0);
-        int wEnd = Math.min(CAMPUS_MAX_W, w0 + 15);
+        int dStart = Math.max(OUTER_MIN_D, d0);
+        int dEnd = Math.min(OUTER_MAX_D, d0 + 15);
+        int wStart = Math.max(OUTER_MIN_W, w0);
+        int wEnd = Math.min(OUTER_MAX_W, w0 + 15);
         if (dStart > dEnd || wStart > wEnd) return 0;
 
         Block brick = SCContent9.rock(SubstrateRockKind.SETTLEMENT_BRICK).get();
@@ -250,51 +324,91 @@ public final class EmbassyCampusBuilderSC {
         Block apron = SCContent9.airfield(AirfieldBlockKind.APRON).get();
         Block yellow = SCContent9.airfield(AirfieldBlockKind.MARK_YELLOW).get();
 
-        // 1. Campus deck, perimeter wall, 4 bastion towers, boulevards, and 11 architectural districts
+        // 1. Elliptical fortress deck, retaining wall, 8 bastion towers, landscaped grounds & 13 districts
         for (int d = dStart; d <= dEnd; d++) {
             for (int w = wStart; w <= wEnd; w++) {
+                double ell = wallEllipseNorm(d, w);
+                int[] tower = bastionTowerFor(d, w);
+                boolean inInnerCity = isInside(d, w, CAMPUS_MIN_D, CAMPUS_MAX_D, CAMPUS_MIN_W, CAMPUS_MAX_W);
+                if (ell > 1.028D && tower == null && !inInnerCity) {
+                    continue;
+                }
+
                 BlockPos p = toWorld(c, axis, d, w, 0);
-                for (int y = 0; y < SKY_CLEAR; y++) {
+                boolean onRunway = Math.abs(w) <= EmbassyWorldGenSC.RUNWAY_HALF_WIDTH;
+
+                int clearH = inInnerCity ? SKY_CLEAR_INNER : SKY_CLEAR_OUTER;
+                for (int y = 0; y < clearH; y++) {
                     clearSkyAir(level, p.above(y));
                 }
 
-                Block floorBlock;
-                if (w < 10) {
-                    boolean taxiway = (d >= -77 && d <= -67) || (d >= 67 && d <= 77);
-                    floorBlock = (w == 6 && Math.floorMod(d, 4) < 2) ? yellow
-                            : (taxiway && d % 1 == 0 && (d == -72 || d == 72)) ? yellow
-                            : apron;
-                } else {
-                    boolean mainBlvd = (Math.abs(d) <= 2 && w >= 10 && w <= 116);
-                    boolean cross1 = (w >= 42 && w <= 45 && d >= -85 && d <= 85);
-                    boolean cross2 = (w >= 77 && w <= 80 && d >= -85 && d <= 85);
-                    boolean glassStrip = (d == 0 && w >= 48 && w <= 96)
-                            || (w == 43 && Math.abs(d) <= 58)
-                            || (w == 78 && Math.abs(d) <= 56);
-                    boolean ringRoad = (w == 12 || w == 114 || Math.abs(d) == 84);
-                    if (glassStrip) {
-                        floorBlock = glass;
-                    } else if ((mainBlvd && (cross1 || cross2 || w == 48))
-                            || ((cross1 || cross2) && (Math.abs(d) == 38 || Math.abs(d) == 60))) {
-                        floorBlock = node;
-                    } else if (mainBlvd || cross1 || cross2) {
-                        floorBlock = trace;
-                    } else if (ringRoad) {
-                        floorBlock = metal;
+                // Floor (never overwrite runway asphalt strip |w| <= 5 — runway slice places it cleanly)
+                if (!onRunway) {
+                    Block floorBlock;
+                    if (inInnerCity) {
+                        if (w < 10) {
+                            boolean taxiway = (d >= -77 && d <= -67) || (d >= 67 && d <= 77);
+                            floorBlock = (w == 6 && Math.floorMod(d, 4) < 2) ? yellow
+                                    : (taxiway && (d == -72 || d == 72)) ? yellow
+                                    : apron;
+                        } else {
+                            boolean mainBlvd = (Math.abs(d) <= 2 && w >= 10 && w <= 116);
+                            boolean cross1 = (w >= 42 && w <= 45 && d >= -85 && d <= 85);
+                            boolean cross2 = (w >= 77 && w <= 80 && d >= -85 && d <= 85);
+                            boolean glassStrip = (d == 0 && w >= 48 && w <= 96)
+                                    || (w == 43 && Math.abs(d) <= 58)
+                                    || (w == 78 && Math.abs(d) <= 56);
+                            boolean ringRoad = (w == 12 || w == 114 || Math.abs(d) == 84);
+                            if (glassStrip) {
+                                floorBlock = glass;
+                            } else if ((mainBlvd && (cross1 || cross2 || w == 48))
+                                    || ((cross1 || cross2) && (Math.abs(d) == 38 || Math.abs(d) == 60))) {
+                                floorBlock = node;
+                            } else if (mainBlvd || cross1 || cross2) {
+                                floorBlock = trace;
+                            } else if (ringRoad) {
+                                floorBlock = metal;
+                            } else {
+                                floorBlock = brick;
+                            }
+                        }
                     } else {
-                        floorBlock = brick;
+                        // Outer landscaped belt inside the elliptical fortress wall
+                        boolean outerRingRoad = ell >= 0.86D && ell <= 0.96D;
+                        boolean mainApproach = Math.abs(d) <= 3 && (w < 6 || w > 116);
+                        boolean runwayApron = Math.abs(w) <= 9;
+                        if (outerRingRoad || mainApproach) {
+                            floorBlock = (Math.abs(d) == 0 && (w < 6 || w > 116)) ? trace : brick;
+                        } else if (runwayApron) {
+                            floorBlock = apron;
+                        } else if (ell > 0.955D || tower != null) {
+                            floorBlock = metal;
+                        } else {
+                            floorBlock = Blocks.GRASS_BLOCK;
+                        }
                     }
-                }
-                n += put(level, p.below(), floorBlock);
-
-                if (withFoundation) {
-                    n += buildCampusFoundation(level, p, d, w);
+                    n += put(level, p.below(), floorBlock);
                 }
 
-                n += buildPerimeterWallAndTowers(level, p, d, w, brick, glass, lamp, metal);
+                if (withFoundation && !onRunway) {
+                    n += buildCampusFoundation(level, p, d, w, ell, inInnerCity, tower != null);
+                }
 
-                if (w >= 13 && w <= 112 && d >= -83 && d <= 83) {
-                    n += buildDistrictShells(level, p, d, w, brick, glass, lamp, metal);
+                // Elliptical fortress wall + 8 bastion watchtowers + aviation/road gates
+                if (tower != null) {
+                    n += buildBastionTower(level, p, d, w, tower[0], tower[1], brick, glass, lamp, metal);
+                } else if (ell >= 0.952D && ell <= 1.008D) {
+                    n += buildEllipticalWallBlock(level, p, d, w, brick, glass, lamp, metal);
+                } else if (inInnerCity) {
+                    // Low sleek metallic plaza curb bollards around the inner city (open at roads/taxiways!)
+                    n += buildInnerCurb(level, p, d, w, lamp, metal);
+                    if (w >= 13 && w <= 112 && d >= -83 && d <= 83) {
+                        n += buildDistrictShells(level, p, d, w, brick, glass, lamp, metal);
+                    }
+                } else if (!onRunway && ell < 0.85D && w > 12 && Math.floorMod(d, 20) == 0 && Math.floorMod(w, 20) == 0) {
+                    // Subtle park pathway beacon lamps in the green belt
+                    n += put(level, p, metal);
+                    n += put(level, p.above(1), lamp);
                 }
             }
         }
@@ -333,15 +447,18 @@ public final class EmbassyCampusBuilderSC {
         if (inChunkRange(-71, 60, dStart, dEnd, wStart, wEnd)) {
             n += installLivingQuartersInteriors(level, c, axis);
         }
-        // Spawn every Embassy NPC (8 Tuners + 10 Wardens) inside its OWN chunk slice right after floor/shell exist!
+        if (inChunkRange(-38, 27, dStart, dEnd, wStart, wEnd)) {
+            n += installTradePromenadeInteriors(level, c, axis);
+        }
         n += spawnCampusCrewForSlice(level, c, axis, dStart, dEnd, wStart, wEnd);
 
         return n;
     }
 
     /**
-     * Lays & verifies 100% BlockConduitBundleSC multi-channel power, fluid & item buses with ZERO
-     * raw BlockCableSC blocks and ZERO dead-end floating stubs. Runs as soon as all campus core chunks exist!
+     * Lays & verifies 100% BlockConduitBundleSC multi-channel power, fluid & item buses strictly
+     * in campus (d, w, y) space with ZERO raw BlockCableSC, ZERO conduits inside factories, and
+     * ZERO dangling dead-end pipe/tube stubs.
      */
     public static int finalizeCampusPowerAndCables(ServerLevel level, BlockPos c, Direction.Axis axis) {
         int n = 0;
@@ -355,177 +472,162 @@ public final class EmbassyCampusBuilderSC {
 
         BlockPos fieldPos = toWorld(c, axis, DOME_CENTER_D, DOME_CENTER_W, 0);
         BlockPos bridgeCenter = toWorld(c, axis, 0, 97, 0);
-        BlockPos bridgeEnergyPort = bridgeCenter.offset(-1, 0, 0);
-        BlockPos quantumPos = toWorld(c, axis, 11, 92, 0);
-
         BlockPos singCenter = toWorld(c, axis, 22, 22, 2);
         BlockPos svStorePos = toWorld(c, axis, 25, 22, 1);
         BlockPos tokCenter = toWorld(c, axis, 22, 33, 1);
         BlockPos xvStorePos = toWorld(c, axis, 25, 33, 1);
         BlockPos bankCtrl = toWorld(c, axis, 33, 20, 1);
-        BlockPos bankIn1 = toWorld(c, axis, 31, 22, 1);
-        BlockPos bankOut = toWorld(c, axis, 33, 24, 1);
 
         // 1. SV Bus (CableType.SINGULAR) at y = -2:
-        //    Singular Reactor SV Storage -> Energy Bank IN-1
-        n += layConduitLine(level, toWorld(c, axis, 26, 22, 1), toWorld(c, axis, 30, 22, 1),
-                CableType.SINGULAR, null, false);
-        //    Energy Bank OUT -> Central Elliptical Dome Generator -> Space Bridge Energy Port & Quantum Translator
-        //                    -> XV Transformer HIGH face (49, 37, 0)
-        BlockPos svDrop = toWorld(c, axis, 33, 25, 1);
-        BlockPos svBase = toWorld(c, axis, 33, 25, -2);
-        n += layConduitLine(level, svDrop, svBase, CableType.SINGULAR, null, false);
-        n += layConduitLine(level, svBase, toWorld(c, axis, 49, 25, -2), CableType.SINGULAR, null, false);
-        n += layConduitLine(level, toWorld(c, axis, 49, 25, -2), toWorld(c, axis, 49, 37, -2), CableType.SINGULAR, null, false);
-        n += layConduitLine(level, toWorld(c, axis, 49, 37, -2), toWorld(c, axis, 49, 37, 0), CableType.SINGULAR, null, false);
-
-        BlockPos svMain = toWorld(c, axis, 0, 25, -2);
-        n += layConduitLine(level, svBase, svMain, CableType.SINGULAR, null, false);
-        n += layConduitLine(level, svMain, fieldPos.below(2), CableType.SINGULAR, null, false);
+        //    Singular Reactor SV Storage (25, 22, 1) -> Energy Bank IN-1 (31, 22, 1)
+        n += layCampusConduit(level, c, axis, 26, 22, 1, 30, 22, 1, false, CableType.SINGULAR, null, false);
+        //    Energy Bank OUT (33, 24, 1) -> drop (33, 25, -2) -> XV Transformer HIGH (49, 37, 0)
+        n += layCampusConduit(level, c, axis, 33, 25, 1, 33, 25, -2, false, CableType.SINGULAR, null, false);
+        n += layCampusConduit(level, c, axis, 33, 25, -2, 49, 37, -2, false, CableType.SINGULAR, null, false);
+        n += layCampusConduit(level, c, axis, 49, 37, -2, 49, 37, 0, false, CableType.SINGULAR, null, false);
+        //    Energy Bank OUT -> Central Elliptical Dome Generator (0, 48, 0) -> Space Bridge Energy Port (-1, 97, 0)
+        n += layCampusConduit(level, c, axis, 33, 25, -2, 0, 25, -2, false, CableType.SINGULAR, null, false);
+        n += layCampusConduit(level, c, axis, 0, 25, -2, 0, 48, -2, false, CableType.SINGULAR, null, false);
         n += placeConduit(level, fieldPos.below(), CableType.SINGULAR, null, false);
-        placeGlassTrenchAbove(level, c, fieldPos.below(2));
-        BlockPos bridgeDropBottom = new BlockPos(bridgeEnergyPort.getX(), c.getY() - 2, bridgeEnergyPort.getZ());
-        n += layConduitLine(level, fieldPos.below(2), bridgeDropBottom, CableType.SINGULAR, null, false);
-        n += placeConduit(level, bridgeEnergyPort.below(), CableType.SINGULAR, null, false);
-
-        // Glass cover along Central Plaza SV spine
+        n += layCampusConduit(level, c, axis, 0, 48, -2, -1, 97, -2, true, CableType.SINGULAR, null, false);
+        n += placeConduit(level, toWorld(c, axis, -1, 97, -1), CableType.SINGULAR, null, false);
         for (int w = 48; w <= 96; w += 2) {
-            placeGlassTrenchAbove(level, c, toWorld(c, axis, 0, w, -2));
+            placeGlassTrenchAbove(level, c, axis, 0, w);
         }
 
-        // 2. Solar Array (y = 17, d = 39..47, w = 22) -> clean vertical ConduitBundle riser -> Energy Bank IN-2 (35, 22, 1)
-        BlockPos solarStart = toWorld(c, axis, 47, 22, 16);
-        BlockPos solarEnd = toWorld(c, axis, 37, 22, 16);
-        n += layConduitLine(level, solarStart, solarEnd, CableType.EXO, null, false);
-        n += layConduitLine(level, solarEnd, toWorld(c, axis, 37, 22, 1), CableType.EXO, null, false);
+        // 2. Solar Array (y = 17, d = 39..47, w = 22) -> riser -> Energy Bank IN-2 (35, 22, 1)
+        n += layCampusConduit(level, c, axis, 47, 22, 16, 37, 22, 16, false, CableType.EXO, null, false);
+        n += layCampusConduit(level, c, axis, 37, 22, 16, 37, 22, 1, false, CableType.EXO, null, false);
         n += placeConduit(level, toWorld(c, axis, 36, 22, 1), CableType.EXO, null, false);
 
         // 3. XV Bus (CableType.EXO) at y = -3:
         //    Tokamak XV Storage (25, 33, 1) -> XV Transformer out (48, 38, 0) -> Replicator XV (25, 90, 0)
-        //                                   -> Quantum Translator (8, 92, 0) (XV input!)
-        BlockPos xvTokTap = toWorld(c, axis, 26, 33, 1);
-        BlockPos xvTokDrop = toWorld(c, axis, 26, 33, -3);
-        BlockPos xvTrTap = toWorld(c, axis, 48, 38, 0);
-        BlockPos xvTrDrop = toWorld(c, axis, 48, 38, -3);
-        BlockPos repPos = toWorld(c, axis, 25, 90, 0);
-        n += layConduitLine(level, xvTokTap, xvTokDrop, CableType.EXO, null, false);
-        n += layConduitLine(level, xvTokDrop, xvTrDrop, CableType.EXO, null, false);
-        n += layConduitLine(level, xvTrTap, xvTrDrop, CableType.EXO, null, false);
-        n += connectUndergroundBranch(level, xvTrDrop, repPos.below(), c.getY() - 3, CableType.EXO, null, false);
-        n += connectUndergroundBranch(level, xvTrDrop, quantumPos.below(), c.getY() - 3, CableType.EXO, null, false);
+        //                                   -> Quantum Translator (11, 92, 0)
+        n += layCampusConduit(level, c, axis, 26, 33, 1, 26, 33, -3, false, CableType.EXO, null, false);
+        n += layCampusConduit(level, c, axis, 26, 33, -3, 48, 38, -3, false, CableType.EXO, null, false);
+        n += layCampusConduit(level, c, axis, 48, 38, 0, 48, 38, -3, false, CableType.EXO, null, false);
+        n += connectCampusBranch(level, c, axis, 48, 38, -3, 25, 90, -1, CableType.EXO, null, false);
+        n += connectCampusBranch(level, c, axis, 48, 38, -3, 11, 92, -1, CableType.EXO, null, false);
 
         // 4. HV Bus (CableType.TUNGSTEN) at y = -4:
-        //    HV Transformer out (40, 38, 0) -> drop (40, 39) -> CHEMISTRY_ADV socket, ELECTRONICS_ADV socket,
-        //    Singular Station, EU-FE Converter, 2 HV Charge Pads, and Wireless TX (HV) on Power Center roof!
-        BlockPos hvTap = toWorld(c, axis, 40, 38, 0);
-        BlockPos hvDropTop = toWorld(c, axis, 40, 39, 0);
-        BlockPos hvTrunk = toWorld(c, axis, 40, 39, -4);
-        n += layConduitLine(level, hvTap, hvDropTop, CableType.TUNGSTEN, null, false);
-        n += layConduitLine(level, hvDropTop, hvTrunk, CableType.TUNGSTEN, null, false);
+        //    HV Transformer out (40, 38, 0) -> drop (40, 39, -4)
+        n += layCampusConduit(level, c, axis, 40, 38, 0, 40, 39, 0, true, CableType.TUNGSTEN, null, false);
+        n += layCampusConduit(level, c, axis, 40, 39, 0, 40, 39, -4, false, CableType.TUNGSTEN, null, false);
 
-        BlockPos chemSocket = findFactoryPartTap(level, toWorld(c, axis, 38, 61, 0), PlantPartKind.SOCKET);
-        BlockPos elecSocket = findFactoryPartTap(level, toWorld(c, axis, 38, 96, 0), PlantPartKind.SOCKET);
-        BlockPos oreSocket = findFactoryPartTap(level, toWorld(c, axis, -38, 61, 0), PlantPartKind.SOCKET);
-        BlockPos singStation = toWorld(c, axis, 27, 104, 0);
-        BlockPos converterPos = toWorld(c, axis, 52, 31, 0);
-        BlockPos hvPad1 = toWorld(c, axis, 8, 46, 0);
-        BlockPos hvPad2 = toWorld(c, axis, -8, 46, 0);
-        BlockPos txHvPos = toWorld(c, axis, 18, 17, 17);
-
-        if (chemSocket != null) n += connectUndergroundBranch(level, hvTrunk, chemSocket, c.getY() - 4, CableType.TUNGSTEN, null, false);
-        if (elecSocket != null) n += connectUndergroundBranch(level, hvTrunk, elecSocket, c.getY() - 4, CableType.TUNGSTEN, null, false);
-        if (oreSocket != null) n += connectUndergroundBranch(level, hvTrunk, oreSocket, c.getY() - 4, CableType.TUNGSTEN, null, false);
-        n += connectUndergroundBranch(level, hvTrunk, singStation.below(), c.getY() - 4, CableType.TUNGSTEN, null, false);
-        n += connectUndergroundBranch(level, hvTrunk, converterPos.below(), c.getY() - 4, CableType.TUNGSTEN, null, false);
-        n += connectUndergroundBranch(level, hvTrunk, hvPad1.below(), c.getY() - 4, CableType.TUNGSTEN, null, false);
-        n += connectUndergroundBranch(level, hvTrunk, hvPad2.below(), c.getY() - 4, CableType.TUNGSTEN, null, false);
-        // Vertical riser up Power Center interior corner to Wireless TX (HV) on roof
-        BlockPos txHvRiser = toWorld(c, axis, 18, 17, 0);
-        n += connectUndergroundBranch(level, hvTrunk, txHvRiser, c.getY() - 4, CableType.TUNGSTEN, null, false);
-        n += layConduitLine(level, txHvRiser, txHvPos.below(), CableType.TUNGSTEN, null, false);
+        //    Back-wall factory sockets (ZERO interior factory crossing!):
+        //    ORES_ADV back wall w=64 -> tap (-38, 65, 1) -> y=-4
+        //    CHEMISTRY_ADV back wall w=64 -> tap (38, 65, 1) -> y=-4
+        //    ELECTRONICS_ADV back wall w=99 -> tap (38, 100, 1) -> y=-4
+        n += connectCampusBranch(level, c, axis, 40, 39, -4, -38, 65, 1, CableType.TUNGSTEN, null, false);
+        n += connectCampusBranch(level, c, axis, 40, 39, -4, 38, 65, 1, CableType.TUNGSTEN, null, false);
+        n += connectCampusBranch(level, c, axis, 40, 39, -4, 38, 100, 1, CableType.TUNGSTEN, null, false);
+        //    Singular Station, EU-FE Converter, HV Charge Pads (plaza + hangars), HV machines & Wireless TX (HV)
+        n += connectCampusBranch(level, c, axis, 40, 39, -4, 27, 104, -1, CableType.TUNGSTEN, null, false);
+        n += connectCampusBranch(level, c, axis, 40, 39, -4, 52, 31, -1, CableType.TUNGSTEN, null, false);
+        n += connectCampusBranch(level, c, axis, 40, 39, -4, 8, 46, -1, CableType.TUNGSTEN, null, false);
+        n += connectCampusBranch(level, c, axis, 40, 39, -4, -8, 46, -1, CableType.TUNGSTEN, null, false);
+        n += connectCampusBranch(level, c, axis, 40, 39, -4, -64, 34, -1, CableType.TUNGSTEN, null, false);
+        n += connectCampusBranch(level, c, axis, 40, 39, -4, 64, 36, -1, CableType.TUNGSTEN, null, false);
+        //    Chem Hall HV gas machines (54, 58..60)
+        for (int w = 58; w <= 59; w++) {
+            n += connectCampusBranch(level, c, axis, 40, 39, -4, 54, w, -1, CableType.TUNGSTEN, null, false);
+        }
+        //    Electronics Hall HV litho bench (54, 88..91)
+        for (int w = 88; w <= 91; w++) {
+            n += connectCampusBranch(level, c, axis, 40, 39, -4, 54, w, -1, CableType.TUNGSTEN, null, false);
+        }
+        //    Wireless TX (HV) riser on Power Center corner (18, 17, 0..16)
+        n += connectCampusBranch(level, c, axis, 40, 39, -4, 18, 17, 16, CableType.TUNGSTEN, null, false);
 
         // 5. MV Bus (CableType.SILVER) at y = -5:
-        //    MV Transformer out (38, 38, 0) -> drop (38, 40) -> Armor Station,
-        //    2 MV Charge Pads, and Wireless TX (MV) on Power Center roof!
-        BlockPos mvTap = toWorld(c, axis, 38, 38, 0);
-        BlockPos mvDropTop = toWorld(c, axis, 38, 40, 0);
-        BlockPos mvTrunk = toWorld(c, axis, 38, 40, -5);
-        n += layConduitLine(level, mvTap, mvDropTop, CableType.SILVER, null, false);
-        n += layConduitLine(level, mvDropTop, mvTrunk, CableType.SILVER, null, false);
-
-        BlockPos armorStation = toWorld(c, axis, 23, 98, 0);
-        BlockPos mvPad1 = toWorld(c, axis, 8, 52, 0);
-        BlockPos mvPad2 = toWorld(c, axis, -8, 52, 0);
-        BlockPos txMvPos = toWorld(c, axis, 56, 17, 17);
-
-        n += connectUndergroundBranch(level, mvTrunk, armorStation.below(), c.getY() - 5, CableType.SILVER, null, false);
-        n += connectUndergroundBranch(level, mvTrunk, mvPad1.below(), c.getY() - 5, CableType.SILVER, null, false);
-        n += connectUndergroundBranch(level, mvTrunk, mvPad2.below(), c.getY() - 5, CableType.SILVER, null, false);
-        BlockPos txMvRiser = toWorld(c, axis, 56, 17, 0);
-        n += connectUndergroundBranch(level, mvTrunk, txMvRiser, c.getY() - 5, CableType.SILVER, null, false);
-        n += layConduitLine(level, txMvRiser, txMvPos.below(), CableType.SILVER, null, false);
+        //    MV Transformer out (38, 38, 0) -> drop (38, 40, -5)
+        n += layCampusConduit(level, c, axis, 38, 38, 0, 38, 40, 0, true, CableType.SILVER, null, false);
+        n += layCampusConduit(level, c, axis, 38, 40, 0, 38, 40, -5, false, CableType.SILVER, null, false);
+        n += connectCampusBranch(level, c, axis, 38, 40, -5, 23, 98, -1, CableType.SILVER, null, false);
+        n += connectCampusBranch(level, c, axis, 38, 40, -5, 8, 52, -1, CableType.SILVER, null, false);
+        n += connectCampusBranch(level, c, axis, 38, 40, -5, -8, 52, -1, CableType.SILVER, null, false);
+        //    Ore Hall MV bench (-52, 52..54)
+        for (int w = 52; w <= 54; w++) {
+            n += connectCampusBranch(level, c, axis, 38, 40, -5, -52, w, -1, CableType.SILVER, null, false);
+        }
+        //    Chem Hall MV bench (22, 52..55)
+        for (int w = 52; w <= 55; w++) {
+            n += connectCampusBranch(level, c, axis, 38, 40, -5, 22, w, -1, CableType.SILVER, null, false);
+        }
+        //    Electronics Hall MV cleanroom bench (22, 88..93)
+        for (int w = 88; w <= 93; w++) {
+            n += connectCampusBranch(level, c, axis, 38, 40, -5, 22, w, -1, CableType.SILVER, null, false);
+        }
+        //    Wireless TX (MV) riser on Power Center corner (56, 17, 0..16)
+        n += connectCampusBranch(level, c, axis, 38, 40, -5, 56, 17, 16, CableType.SILVER, null, false);
 
         // 6. LV Bus (CableType.COPPER_INSULATED) at y = -6:
-        //    LV Transformer out (36, 38, 0) -> drop (36, 41) -> 4 Ore workshop machines, TreeFarm, AutoFarm, Medical Shower!
-        BlockPos lvTap = toWorld(c, axis, 36, 38, 0);
-        BlockPos lvDropTop = toWorld(c, axis, 36, 41, 0);
-        BlockPos lvTrunk = toWorld(c, axis, 36, 41, -6);
-        n += layConduitLine(level, lvTap, lvDropTop, CableType.COPPER_INSULATED, null, false);
-        n += layConduitLine(level, lvDropTop, lvTrunk, CableType.COPPER_INSULATED, null, false);
-        for (int i = 0; i < 4; i++) {
-            BlockPos mp = toWorld(c, axis, -26 + i, 52, 0);
-            n += connectUndergroundBranch(level, lvTrunk, mp.below(), c.getY() - 6, CableType.COPPER_INSULATED, null, false);
+        //    LV Transformer out (36, 38, 0) -> drop (36, 41, -6)
+        n += layCampusConduit(level, c, axis, 36, 38, 0, 36, 41, 0, true, CableType.COPPER_INSULATED, null, false);
+        n += layCampusConduit(level, c, axis, 36, 41, 0, 36, 41, -6, false, CableType.COPPER_INSULATED, null, false);
+        //    Ore Hall LV workshop line (-28..-23, 52)
+        for (int d = -28; d <= -23; d++) {
+            n += connectCampusBranch(level, c, axis, 36, 41, -6, d, 52, -1, CableType.COPPER_INSULATED, null, false);
         }
-        n += connectUndergroundBranch(level, lvTrunk, toWorld(c, axis, -38, 92, 0).below(), c.getY() - 6, CableType.COPPER_INSULATED, null, false);
-        n += connectUndergroundBranch(level, lvTrunk, toWorld(c, axis, -26, 92, 0).below(), c.getY() - 6, CableType.COPPER_INSULATED, null, false);
-        n += connectUndergroundBranch(level, lvTrunk, toWorld(c, axis, 71, 60, 0).below(), c.getY() - 6, CableType.COPPER_INSULATED, null, false);
-
-        // 7. Real 3-channel Fluid & Item Conduit Bundles for Factories & Bio-Dome!
-        //    All routed strictly OUTSIDE factory 7x7 walls (via front corridor w=57 / w=92 or side d=46)!
-        //    Ore Hall: Water Intake (-46, 61, 0) -> (-46, 57, 1) -> oreFluidTap (w=57) + Ore Barrel (-38, 54, 0) -> oreItemTap
-        BlockPos oreFluidTap = findFactoryPartTap(level, toWorld(c, axis, -38, 61, 0), PlantPartKind.FLUID_HATCH);
-        BlockPos oreWater = toWorld(c, axis, -46, 61, 0);
-        if (oreFluidTap != null) {
-            BlockPos oreWaterElbow = toWorld(c, axis, -46, 57, 1);
-            n += layConduitLine(level, oreWater.above(), oreWaterElbow, null, PipeType.PTFE, false);
-            n += layConduitLine(level, oreWaterElbow, oreFluidTap, null, PipeType.PTFE, false);
-        }
-        BlockPos oreItemTap = findFactoryPartTap(level, toWorld(c, axis, -38, 61, 0), PlantPartKind.ITEM_HATCH);
-        BlockPos oreBarrel = toWorld(c, axis, -38, 54, 0);
-        if (oreItemTap != null) {
-            n += layConduitLine(level, oreBarrel.above(), oreItemTap, null, null, true);
+        //    Bio-Dome TreeFarm & AutoFarm
+        n += connectCampusBranch(level, c, axis, 36, 41, -6, -38, 92, -1, CableType.COPPER_INSULATED, null, false);
+        n += connectCampusBranch(level, c, axis, 36, 41, -6, -26, 92, -1, CableType.COPPER_INSULATED, null, false);
+        //    Medical Wing: 3 Decontamination Showers (66, 60), (71, 60), (76, 60)
+        for (int d : new int[]{66, 71, 76}) {
+            n += connectCampusBranch(level, c, axis, 36, 41, -6, d, 60, -1, CableType.COPPER_INSULATED, null, false);
         }
 
-        //    Chem Hall: Water Intake (48, 61, 0) + 6 Tungsten tanks ({24..52, 54}) -> chemFluidTap along front corridor w=57!
-        BlockPos chemFluidTap = findFactoryPartTap(level, toWorld(c, axis, 38, 61, 0), PlantPartKind.FLUID_HATCH);
-        if (chemFluidTap != null) {
-            BlockPos chemCorridor = toWorld(c, axis, 48, 57, 1);
-            int[][] chemTanks = {{24, 54}, {27, 54}, {30, 54}, {46, 54}, {49, 54}, {52, 54}};
-            for (int[] tk : chemTanks) {
-                BlockPos tkTop = toWorld(c, axis, tk[0], tk[1], 1);
-                BlockPos tkElbow = toWorld(c, axis, tk[0], 57, 1);
-                n += layConduitLine(level, tkTop, tkElbow, null, PipeType.PTFE, false);
-                n += layConduitLine(level, tkElbow, chemFluidTap, null, PipeType.PTFE, false);
-            }
-            n += layConduitLine(level, toWorld(c, axis, 48, 61, 1), chemCorridor, null, PipeType.PTFE, false);
-            n += layConduitLine(level, chemCorridor, chemFluidTap, null, PipeType.PTFE, false);
+        // 7. Exterior PTFE Fluid & Pneumatic Item Lines (strictly OUTSIDE all 7x3x7 factory walls, ZERO stubs!)
+        //    Ore Hall (box d[-41..-35], w[58..64]):
+        //      Water Intake (-46, 57, 0) -> PTFE -> (-37, 57, 1) -> FLUID_HATCH (-37, 58, 1)
+        n += layCampusConduit(level, c, axis, -46, 57, 1, -37, 57, 1, false, null, PipeType.PTFE, false);
+        setConduitSideMode(level, toWorld(c, axis, -46, 57, 1), Direction.DOWN, ConduitKind.PIPE, ConduitMode.EXTRACT);
+        setConduitSideMode(level, toWorld(c, axis, -37, 57, 1), dirPlusW(axis), ConduitKind.PIPE, ConduitMode.INSERT);
+        //      Ore Barrel (-39, 55, 0) -> Pneumatic Tube -> (-39, 57, 1) -> ITEM_HATCH (-39, 58, 1)
+        n += layCampusConduit(level, c, axis, -39, 55, 1, -39, 57, 1, true, null, null, true);
+        setConduitSideMode(level, toWorld(c, axis, -39, 55, 1), Direction.DOWN, ConduitKind.TUBE, ConduitMode.EXTRACT);
+        setConduitSideMode(level, toWorld(c, axis, -39, 57, 1), dirPlusW(axis), ConduitKind.TUBE, ConduitMode.INSERT);
+
+        //    Chem Hall (box d[35..41], w[58..64]):
+        //      6 Tungsten Tanks at d={27,30,33,43,46,49}, w=54 + Water Intake at (52, 56, 0)
+        //      -> clean straight manifold along w=56, y=1 branching at (39, 57, 1) into FLUID_HATCH (39, 58, 1)
+        n += layCampusConduit(level, c, axis, 27, 56, 1, 52, 56, 1, false, null, PipeType.PTFE, false);
+        setConduitSideMode(level, toWorld(c, axis, 52, 56, 1), Direction.DOWN, ConduitKind.PIPE, ConduitMode.EXTRACT);
+        for (int td : new int[]{27, 30, 33, 43, 46, 49}) {
+            n += layCampusConduit(level, c, axis, td, 54, 1, td, 56, 1, true, null, PipeType.PTFE, false);
+            setConduitSideMode(level, toWorld(c, axis, td, 54, 1), Direction.DOWN, ConduitKind.PIPE, ConduitMode.EXTRACT);
         }
+        n += placeConduit(level, toWorld(c, axis, 39, 57, 1), null, PipeType.PTFE, false);
+        setConduitSideMode(level, toWorld(c, axis, 39, 57, 1), dirPlusW(axis), ConduitKind.PIPE, ConduitMode.INSERT);
 
-        //    Bio-Dome: Water Intake -> TreeFarm & AutoFarm (PTFE pipe merged right into their LV ConduitBundle!)
-        BlockPos bioWater = toWorld(c, axis, -32, 92, 0);
-        n += layConduitLine(level, bioWater.above(), toWorld(c, axis, -38, 92, 0).above(), null, PipeType.PTFE, false);
-        n += layConduitLine(level, bioWater.above(), toWorld(c, axis, -26, 92, 0).above(), null, PipeType.PTFE, false);
+        //    Bio-Dome: Water Intake (-32, 92, 0) -> PTFE -> TreeFarm (-38, 92) & AutoFarm (-26, 92)
+        n += layCampusConduit(level, c, axis, -38, 92, 1, -26, 92, 1, false, null, PipeType.PTFE, false);
+        setConduitSideMode(level, toWorld(c, axis, -32, 92, 1), Direction.DOWN, ConduitKind.PIPE, ConduitMode.EXTRACT);
+        setConduitSideMode(level, toWorld(c, axis, -38, 92, 1), Direction.DOWN, ConduitKind.PIPE, ConduitMode.INSERT);
+        setConduitSideMode(level, toWorld(c, axis, -26, 92, 1), Direction.DOWN, ConduitKind.PIPE, ConduitMode.INSERT);
 
-        //    Electronics Hall <-> Logistics Depot pneumatic tube line routed strictly outside (w=92)!
-        BlockPos elecItemTap = findFactoryPartTap(level, toWorld(c, axis, 38, 96, 0), PlantPartKind.ITEM_HATCH);
-        BlockPos depotBarrel = toWorld(c, axis, 66, 96, 0);
-        if (elecItemTap != null) {
-            BlockPos depotElbow = toWorld(c, axis, 66, 92, 1);
-            n += layConduitLine(level, depotBarrel.above(), depotElbow, null, null, true);
-            n += layConduitLine(level, depotElbow, elecItemTap, null, null, true);
+        //    Electronics Hall (box d[35..41], w[93..99]) <-> Logistics Depot Barrel (66, 92, 0):
+        //      Straight pneumatic tube along w=92, y=1 touching ITEM_HATCH (37, 93, 1)!
+        n += layCampusConduit(level, c, axis, 66, 92, 1, 37, 92, 1, false, null, null, true);
+        setConduitSideMode(level, toWorld(c, axis, 66, 92, 1), Direction.DOWN, ConduitKind.TUBE, ConduitMode.EXTRACT);
+        setConduitSideMode(level, toWorld(c, axis, 37, 92, 1), dirPlusW(axis), ConduitKind.TUBE, ConduitMode.INSERT);
+
+        //    Medical Wing: Water Intake (79, 58, 0) + 2 Steel Tanks (73, 57) & (76, 57) -> 3 Showers (66, 71, 76, w=60)
+        n += layCampusConduit(level, c, axis, 66, 58, 1, 79, 58, 1, false, null, PipeType.PTFE, false);
+        setConduitSideMode(level, toWorld(c, axis, 79, 58, 1), Direction.DOWN, ConduitKind.PIPE, ConduitMode.EXTRACT);
+        for (int td : new int[]{73, 76}) {
+            n += placeConduit(level, toWorld(c, axis, td, 57, 1), null, PipeType.PTFE, false);
+            setConduitSideMode(level, toWorld(c, axis, td, 57, 1), Direction.DOWN, ConduitKind.PIPE, ConduitMode.EXTRACT);
+        }
+        for (int sd : new int[]{66, 71, 76}) {
+            n += placeConduit(level, toWorld(c, axis, sd, 59, 1), null, PipeType.PTFE, false);
+            n += placeConduit(level, toWorld(c, axis, sd, 60, 1), null, PipeType.PTFE, false);
+            setConduitSideMode(level, toWorld(c, axis, sd, 60, 1), Direction.DOWN, ConduitKind.PIPE, ConduitMode.INSERT);
         }
 
         // 8. Link Wireless TX -> RX visible energy beams!
+        BlockPos txHvPos = toWorld(c, axis, 18, 17, 17);
+        BlockPos txMvPos = toWorld(c, axis, 56, 17, 17);
         BlockPos rxHvPos = toWorld(c, axis, -75, 21, 23);
         BlockPos rxMvPos = toWorld(c, axis, 71, 27, 14);
         if (level.getBlockEntity(txHvPos) instanceof BlockEntityWirelessSC txHv
@@ -547,15 +649,12 @@ public final class EmbassyCampusBuilderSC {
             txMv.setEnergyStoredDirect(txMv.getMaxEnergyStored() / 2);
         }
 
-        // 9. Re-validate Space Bridge, Energy Bank, Reactors, Factories & run warmup ticks
-        BlockPos[] facCenters = {
-                toWorld(c, axis, -38, 61, 0),
-                toWorld(c, axis, 38, 61, 0),
-                toWorld(c, axis, 38, 96, 0)
-        };
-        for (BlockPos fc : facCenters) {
-            ensureBoxLoaded(level, fc.getX() - 9, fc.getZ() - 9, fc.getX() + 9, fc.getZ() + 9);
-            BlockPos ctrlPos = fc.offset(0, 1, -3);
+        // 9. Re-validate Space Bridge, Energy Bank, Reactors, ALL 3 Factories & run warmup ticks
+        int[][] facCoords = {{-38, 61}, {38, 61}, {38, 96}};
+        for (int[] fc : facCoords) {
+            BlockPos centerPos = toWorld(c, axis, fc[0], fc[1], 0);
+            ensureBoxLoaded(level, centerPos.getX() - 9, centerPos.getZ() - 9, centerPos.getX() + 9, centerPos.getZ() + 9);
+            BlockPos ctrlPos = toWorld(c, axis, fc[0], fc[1] - 3, 1);
             if (level.getBlockEntity(ctrlPos) instanceof BlockEntityFactoryControllerSC ctl) {
                 ctl.scanStructure(level);
                 ctl.setPowerOn(true);
@@ -597,61 +696,35 @@ public final class EmbassyCampusBuilderSC {
         return n;
     }
 
-    /** Finds an exterior air cell strictly outside the 7x7 factory box adjacent to a matching part. */
-    @Nullable
-    private static BlockPos findFactoryPartTap(ServerLevel level, BlockPos center, PlantPartKind wanted) {
-        // Prefer front face (dz = -3) first so corridors at w=57/w=92 connect straight into hatches without wrapping walls
-        for (int dx = -3; dx <= 3; dx++) {
-            for (int dz = -3; dz <= 3; dz++) {
-                BlockPos p = center.offset(dx, 1, dz);
-                if (level.getBlockState(p).getBlock() instanceof BlockFactoryPartSC fp
-                        && fp.getPartKind() == wanted) {
-                    for (Direction dir : Direction.Plane.HORIZONTAL) {
-                        BlockPos outside = p.relative(dir);
-                        int ox = Math.abs(outside.getX() - center.getX());
-                        int oz = Math.abs(outside.getZ() - center.getZ());
-                        if (ox <= 3 && oz <= 3) continue; // never pick an interior cell!
-                        var ost = level.getBlockState(outside);
-                        if (ost.isAir() || ost.is(SCContent3.CONDUIT_BUNDLE.get())) {
-                            return outside;
-                        }
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    private static int connectUndergroundBranch(
-            ServerLevel level, BlockPos trunkPoint, BlockPos targetPos, int busY,
-            @Nullable CableType cable, @Nullable PipeType pipe, boolean tube
-    ) {
-        BlockPos dropBottom = new BlockPos(targetPos.getX(), busY, targetPos.getZ());
-        int n = layConduitLine(level, trunkPoint, dropBottom, cable, pipe, tube);
-        n += layConduitLine(level, dropBottom, targetPos, cable, pipe, tube);
-        return n;
-    }
-
     private static boolean inChunkRange(int ad, int aw, int dStart, int dEnd, int wStart, int wEnd) {
         return ad >= dStart && ad <= dEnd && aw >= wStart && aw <= wEnd;
     }
 
-    private static int buildCampusFoundation(ServerLevel level, BlockPos p, int d, int w) {
+    private static int buildCampusFoundation(
+            ServerLevel level, BlockPos p, int d, int w, double ell, boolean inInnerCity, boolean inTower
+    ) {
         int n = 0;
-        // Solid stone-brick sub-deck down to y=-7 so underground conduit buses (y=-2..-6) sit safely in stone
-        for (int depth = 2; depth <= 7; depth++) {
+        int deckDepth = inInnerCity ? 7 : 3;
+        for (int depth = 2; depth <= deckDepth; depth++) {
             BlockPos sub = p.below(depth);
             if (isSoftOrVoid(level, sub)) {
                 n += put(level, sub, Blocks.STONE_BRICKS);
             }
         }
-        if (Math.floorMod(d, 8) == 0 && Math.floorMod(w, 8) == 0) {
-            int minY = Math.max(level.getMinBuildHeight() + 2, p.getY() - 24);
-            for (int y = p.getY() - 8; y >= minY; y--) {
-                BlockPos col = new BlockPos(p.getX(), y, p.getZ());
-                if (!isSoftOrVoid(level, col)) break;
-                n += put(level, col, Blocks.STONE_BRICKS);
-            }
+        // Continuous solid retaining wall along the elliptical fortress perimeter & bastion towers,
+        // plus deep 2x2 support piers every 16 blocks across the interior — ALWAYS reaching real solid ground!
+        boolean retainingWall = inTower || ell >= 0.935D;
+        int md = Math.floorMod(d, 16);
+        int mw = Math.floorMod(w, 16);
+        boolean deepPier = (md == 0 || md == 1) && (mw == 0 || mw == 1);
+        if (!retainingWall && !deepPier) {
+            return n;
+        }
+        int minY = level.getMinBuildHeight() + 2;
+        for (int y = p.getY() - (deckDepth + 1); y >= minY; y--) {
+            BlockPos col = new BlockPos(p.getX(), y, p.getZ());
+            if (!isSoftOrVoid(level, col)) break;
+            n += put(level, col, Blocks.STONE_BRICKS);
         }
         return n;
     }
@@ -663,79 +736,86 @@ public final class EmbassyCampusBuilderSC {
     }
 
     // -------------------------------------------------------------------------
-    // Fortified Perimeter Wall (h=6), 4 Bastion Towers (h=16) & 4 Gates
+    // Sweeping Elliptical Fortified Wall (h=6), 8 Bastion Towers (h=16) & Gates
     // -------------------------------------------------------------------------
 
-    private static int buildPerimeterWallAndTowers(
+    private static int buildBastionTower(
+            ServerLevel level, BlockPos p, int d, int w, int tcD, int tcW,
+            Block brick, Block glass, Block lamp, Block metal
+    ) {
+        int n = 0;
+        int td0 = tcD - 3, td1 = tcD + 3;
+        int tw0 = tcW - 3, tw1 = tcW + 3;
+        boolean edge = isBorder(d, w, td0, td1, tw0, tw1);
+        boolean corner = (d == td0 || d == td1) && (w == tw0 || w == tw1);
+        if (edge) {
+            for (int y = 0; y <= 14; y++) {
+                boolean door = (y < 4) && (d == tcD || w == tcW) && wallEllipseNorm(d, w) < 0.96D;
+                if (door) continue;
+                boolean cabGlass = !corner && y >= 10 && y <= 13;
+                n += put(level, p.above(y), cabGlass ? glass : (corner || y == 9 || y == 14 ? metal : brick));
+            }
+        }
+        n += put(level, p.above(9), brick);
+        n += put(level, p.above(15), metal);
+        if (corner) n += put(level, p.above(16), lamp);
+        else if (d == tcD && w == tcW) n += put(level, p.above(14), lamp);
+        return n;
+    }
+
+    private static int buildEllipticalWallBlock(
             ServerLevel level, BlockPos p, int d, int w,
             Block brick, Block glass, Block lamp, Block metal
     ) {
         int n = 0;
-        // 4 Corner Bastion Watch Towers (7x7, h=16)
-        boolean inNW = isInside(d, w, -86, -80, 10, 16);
-        boolean inNE = isInside(d, w, 80, 86, 10, 16);
-        boolean inSW = isInside(d, w, -86, -80, 110, 116);
-        boolean inSE = isInside(d, w, 80, 86, 110, 116);
-        if (inNW || inNE || inSW || inSE) {
-            int td0 = (inNW || inSW) ? -86 : 80;
-            int tw0 = (inNW || inNE) ? 10 : 110;
-            boolean edge = isBorder(d, w, td0, td0 + 6, tw0, tw0 + 6);
-            boolean corner = (d == td0 || d == td0 + 6) && (w == tw0 || w == tw0 + 6);
-            if (edge) {
-                for (int y = 0; y <= 14; y++) {
-                    boolean door = (y < 4) && ((d == td0 + 3 && (w == tw0 || w == tw0 + 6))
-                            || (w == tw0 + 3 && (d == td0 || d == td0 + 6)))
-                            && !(d == -86 || d == 86 || w == 10 || w == 116);
-                    if (door) continue;
-                    boolean cabGlass = !corner && y >= 10 && y <= 13;
-                    n += put(level, p.above(y), cabGlass ? glass : (corner || y == 9 || y == 14 ? metal : brick));
-                }
+        // 4 Fortified Gates: Front Main, Rear Service, West & East Aviation Runway Portals
+        boolean frontGate = Math.abs(d) <= 5 && w < 0;
+        boolean rearGate = Math.abs(d) <= 4 && w > 116;
+        boolean runwayPortal = Math.abs(w) <= 7 && Math.abs(d) > 120;
+        if (frontGate || rearGate) {
+            boolean pillar = frontGate ? (Math.abs(d) == 5) : (Math.abs(d) == 4);
+            for (int y = 0; y <= 8; y++) {
+                if (!pillar && y <= 5) continue;
+                n += put(level, p.above(y), (pillar && y == 8) ? lamp : metal);
             }
-            n += put(level, p.above(9), brick);
-            n += put(level, p.above(15), metal);
-            if (corner) n += put(level, p.above(16), lamp);
             return n;
         }
-
-        // Main Perimeter Wall along d == +-86 or w == 10 or w == 116
-        if (w >= 10 && w <= 116 && isBorder(d, w, -86, 86, 10, 116)) {
-            boolean frontGate = (w == 10 && Math.abs(d) <= 5);
-            boolean westTaxiGate = (w == 10 && d >= -77 && d <= -67);
-            boolean eastTaxiGate = (w == 10 && d >= 67 && d <= 77);
-            boolean rearGate = (w == 116 && Math.abs(d) <= 4);
-            if (frontGate || westTaxiGate || eastTaxiGate) {
-                boolean pillar = frontGate ? (Math.abs(d) == 5)
-                        : westTaxiGate ? (d == -77 || d == -67)
-                        : (d == 67 || d == 77);
-                for (int y = 0; y <= 8; y++) {
-                    if (!pillar && y <= 5) continue;
-                    n += put(level, p.above(y), (pillar && y == 8) ? lamp : metal);
-                }
-                return n;
+        if (runwayPortal) {
+            boolean pillar = Math.abs(w) == 7;
+            for (int y = 0; y <= 10; y++) {
+                if (!pillar && y <= 7) continue;
+                n += put(level, p.above(y), (pillar && y == 10) ? lamp : metal);
             }
-            if (rearGate) {
-                boolean pillar = Math.abs(d) == 4;
-                for (int y = 0; y <= 7; y++) {
-                    if (!pillar && y <= 4) continue;
-                    n += put(level, p.above(y), (pillar && y == 7) ? lamp : metal);
-                }
-                return n;
-            }
-            boolean post = (Math.floorMod(d, 8) == 0 && (w == 10 || w == 116))
-                    || (Math.floorMod(w, 8) == 0 && (d == -86 || d == 86));
-            n += put(level, p.above(0), brick);
-            n += put(level, p.above(1), post ? metal : brick);
-            n += put(level, p.above(2), post ? metal : glass);
-            n += put(level, p.above(3), post ? metal : glass);
-            n += put(level, p.above(4), post ? metal : brick);
-            n += put(level, p.above(5), post ? lamp : metal);
             return n;
         }
+        boolean post = Math.floorMod(d + w, 10) == 0;
+        n += put(level, p.above(0), brick);
+        n += put(level, p.above(1), post ? metal : brick);
+        n += put(level, p.above(2), post ? metal : glass);
+        n += put(level, p.above(3), post ? metal : glass);
+        n += put(level, p.above(4), post ? metal : brick);
+        n += put(level, p.above(5), post ? lamp : metal);
         return n;
     }
 
+    private static int buildInnerCurb(ServerLevel level, BlockPos p, int d, int w, Block lamp, Block metal) {
+        if (!(w >= 10 && w <= 116 && isBorder(d, w, CAMPUS_MIN_D, CAMPUS_MAX_D, 10, CAMPUS_MAX_W))) {
+            return 0;
+        }
+        boolean open = (Math.abs(d) <= 6 && (w == 10 || w == 116))
+                || (w == 10 && ((d >= -78 && d <= -66) || (d >= 66 && d <= 78)))
+                || (Math.abs(d) == CAMPUS_MAX_D && ((w >= 41 && w <= 46) || (w >= 76 && w <= 81)));
+        if (open) return 0;
+        if (Math.floorMod(d + w, 12) == 0) {
+            int n = put(level, p.above(0), metal);
+            n += put(level, p.above(1), lamp);
+            return n;
+        }
+        return 0;
+    }
+
     // -------------------------------------------------------------------------
-    // 11 Varied Architectural Districts (Arched Vaults, Stepped Roofs, Bio-Dome)
+    // 13 Varied Architectural Districts (Sealed Arched Vaults, Stepped Roofs, Bio-Dome)
     // -------------------------------------------------------------------------
 
     private static int buildDistrictShells(
@@ -752,17 +832,20 @@ public final class EmbassyCampusBuilderSC {
                 n += put(level, p.above(8), lamp);
             }
             n += put(level, p.above(8), (Math.abs(d) <= 4 && w >= 45 && w <= 53) ? glass : metal);
+            if ((Math.abs(d) == 2 && (w == 46 || w == 52))) {
+                n += put(level, p.above(7), lamp);
+            }
             return n;
         }
 
-        // 2. Grand Vaulted Space Bridge Terminal (d[-14..14], w[82..112], arched glass vault h=13..18)
+        // 2. Grand Vaulted Space Bridge Terminal (d[-14..14], w[82..112], sealed arched glass vault)
         if (isInside(d, w, -14, 14, 82, 112)) {
             return archedVaultHall(level, p, d, w, -14, 14, 82, 112, 11, 7, true,
-                    (w == 82 && Math.abs(d) <= 3) || (w == 112 && Math.abs(d) <= 3),
+                    (w == 82 && Math.abs(d) <= 4) || (w == 112 && Math.abs(d) <= 3),
                     brick, glass, lamp, metal);
         }
 
-        // 3. 2-Level Panoramic Power Center (d[16..58], w[14..41], arched steel-glass vault h=11..16)
+        // 3. 2-Level Panoramic Power Center (d[16..58], w[14..41], sealed arched steel-glass vault)
         if (isInside(d, w, 16, 58, 14, 41)) {
             return archedVaultHall(level, p, d, w, 16, 58, 14, 41, 11, 5, false,
                     (w == 41 && d >= 30 && d <= 36) || (d == 16 && w >= 24 && w <= 28),
@@ -783,7 +866,7 @@ public final class EmbassyCampusBuilderSC {
                     brick, glass, lamp, metal);
         }
 
-        // 6. Electronics Cleanroom, Replicator & Armory (d[18..58], w[82..111], glass-framed cleanroom h=10..12)
+        // 6. Electronics Cleanroom, Replicator & Armory (d[18..58], w[82..111], glass cleanroom h=10..12)
         if (isInside(d, w, 18, 58, 82, 111)) {
             return steppedIndustrialHall(level, p, d, w, 18, 58, 82, 111, 10,
                     (w == 82 && d >= 36 && d <= 40) || (d == 18 && w >= 94 && w <= 98),
@@ -811,6 +894,9 @@ public final class EmbassyCampusBuilderSC {
                     n += put(level, p.below(), Blocks.GRASS_BLOCK);
                     boolean rib = (d == -38 || w == 96);
                     n += put(level, p.above(Math.max(4, domeY)), rib ? metal : glass);
+                    if (Math.floorMod(d, 8) == 0 && Math.floorMod(w, 8) == 0 && r2 < 0.65D) {
+                        n += put(level, p.above(Math.max(3, domeY - 1)), lamp);
+                    }
                 }
             }
             return n;
@@ -820,7 +906,6 @@ public final class EmbassyCampusBuilderSC {
         if (isInside(d, w, -82, -68, 14, 28)) {
             boolean edge = isBorder(d, w, -82, -68, 14, 28);
             boolean door = (d == -68 && w >= 19 && w <= 23);
-            boolean core = isInside(d, w, -79, -71, 17, 25);
             boolean coreEdge = isBorder(d, w, -79, -71, 17, 25);
             if (edge) {
                 for (int y = 0; y <= 6; y++) {
@@ -847,7 +932,7 @@ public final class EmbassyCampusBuilderSC {
             return n;
         }
 
-        // 9. West & East Arched Aviation Hangars (open fronts toward runway taxiways!)
+        // 9. West & East Sealed Arched Aviation Hangars (open fronts toward runway taxiways!)
         if (isInside(d, w, -82, -61, 30, 44)) {
             return archedVaultHall(level, p, d, w, -82, -61, 30, 44, 8, 5, true,
                     (w == 30 && d >= -78 && d <= -65),
@@ -866,14 +951,14 @@ public final class EmbassyCampusBuilderSC {
                     brick, glass, lamp, metal);
         }
 
-        // 11. Medical / Decontamination Wing (d[61..82], w[46..76], h=8..9)
+        // 11. Medical / Decontamination Wing (d[61..82], w[46..76], h=8..10)
         if (isInside(d, w, 61, 82, 46, 76)) {
             return steppedIndustrialHall(level, p, d, w, 61, 82, 46, 76, 8,
                     (w == 46 && d >= 69 && d <= 73),
                     brick, glass, lamp, metal);
         }
 
-        // 12. Living Quarters (west: d[-82..-61], w[46..76] & w[82..111], h=7..8)
+        // 12. Living Quarters (west: d[-82..-61], w[46..76] & w[82..111], h=7..9)
         if (isInside(d, w, -82, -61, 46, 76)) {
             return steppedIndustrialHall(level, p, d, w, -82, -61, 46, 76, 7,
                     (w == 46 && d >= -74 && d <= -70), brick, glass, lamp, metal);
@@ -883,7 +968,7 @@ public final class EmbassyCampusBuilderSC {
                     (w == 82 && d >= -74 && d <= -70), brick, glass, lamp, metal);
         }
 
-        // 13. Logistics Depots (east: d[61..82], w[82..111], h=8..9)
+        // 13. Logistics Depots (east: d[61..82], w[82..111], h=8..10)
         if (isInside(d, w, 61, 82, 82, 111)) {
             return steppedIndustrialHall(level, p, d, w, 61, 82, 82, 111, 8,
                     (w == 82 && d >= 69 && d <= 73), brick, glass, lamp, metal);
@@ -897,7 +982,11 @@ public final class EmbassyCampusBuilderSC {
         return n;
     }
 
-    /** Arched steel-and-glass barrel vault hall for flagship buildings (Space Bridge, Power Center, Hangars). */
+    /**
+     * Sealed arched steel-and-glass barrel vault hall:
+     * fills vertical curve steps down to the outward neighbor's roof height so ZERO sky slits appear along the eaves!
+     * Includes bright twin-row ceiling lamps + wall sconces every 6 blocks.
+     */
     private static int archedVaultHall(
             ServerLevel level, BlockPos p, int d, int w,
             int d0, int d1, int w0, int w1, int wallH, int archRise, boolean alongW, boolean isDoor,
@@ -908,28 +997,42 @@ public final class EmbassyCampusBuilderSC {
         boolean corner = (d == d0 || d == d1) && (w == w0 || w == w1);
         double spanHalf = (alongW ? (d1 - d0) : (w1 - w0)) / 2.0D;
         double mid = alongW ? (d0 + d1) / 2.0D : (w0 + w1) / 2.0D;
-        double t = spanHalf <= 0.0D ? 0.0D : ((alongW ? d : w) - mid) / spanHalf;
-        int roofY = wallH + (int) Math.round(archRise * Math.sqrt(Math.max(0.0D, 1.0D - t * t)));
+        double offset = (alongW ? d : w) - mid;
+        double t = spanHalf <= 0.0D ? 0.0D : offset / spanHalf;
+        double tOut = spanHalf <= 0.0D ? 1.0D : Math.min(1.0D, (Math.abs(offset) + 1.0D) / spanHalf);
+        int roofY = wallH + (int) Math.round(archRise * Math.sqrt(Math.max(0.0D, 1.0D - Math.min(1.0D, t * t))));
+        int roofYOut = wallH + (int) Math.round(archRise * Math.sqrt(Math.max(0.0D, 1.0D - tOut * tOut)));
 
         if (edge) {
             for (int y = 0; y < roofY; y++) {
                 if (isDoor && y < 6) continue;
                 boolean rib = (y == 0 || y == wallH || y == roofY - 1);
                 boolean win = !corner && !rib && y >= 1 && y <= roofY - 2;
-                n += put(level, p.above(y), win ? glass : (corner || rib ? metal : brick));
+                boolean sconce = !isDoor && !corner && y == 3 && (alongW ? Math.floorMod(w - w0, 6) == 3 : Math.floorMod(d - d0, 6) == 3);
+                n += put(level, p.above(y), sconce ? lamp : (win ? glass : (corner || rib ? metal : brick)));
             }
         }
         boolean ribPos = (alongW ? Math.floorMod(w - w0, 6) == 0 : Math.floorMod(d - d0, 6) == 0);
         boolean glassRoof = Math.abs(t) < 0.72D && !ribPos;
-        n += put(level, p.above(roofY), glassRoof ? glass : (ribPos ? metal : brick));
-        if (!edge && Math.abs((alongW ? d : w) - mid) < 0.6D
-                && (alongW ? Math.floorMod(w - w0, 8) == 4 : Math.floorMod(d - d0, 8) == 4)) {
-            n += put(level, p.above(roofY - 1), lamp);
+        int sealBottom = Math.min(roofY, roofYOut);
+        for (int y = sealBottom; y <= roofY; y++) {
+            Block b = (y == roofY) ? (glassRoof ? glass : (ribPos ? metal : brick)) : (ribPos ? metal : brick);
+            n += put(level, p.above(y), b);
+        }
+        // Bright twin-row + centerline ceiling lighting every 6 blocks
+        if (!edge) {
+            int lenCoord = alongW ? (w - w0) : (d - d0);
+            int spanCoord = (int) Math.round(Math.abs(offset));
+            boolean lenLamp = Math.floorMod(lenCoord, 6) == 3;
+            boolean spanLamp = spanCoord == 0 || spanCoord == Math.max(4, (int) (spanHalf * 0.48D));
+            if (lenLamp && spanLamp) {
+                n += put(level, p.above(roofY - 1), lamp);
+            }
         }
         return n;
     }
 
-    /** Stepped multi-tier industrial hall with clerestory skylight monitor (zero flat gray boxes!). */
+    /** Stepped multi-tier industrial hall with clerestory skylight monitor & full 6-block ceiling lamp grid. */
     private static int steppedIndustrialHall(
             ServerLevel level, BlockPos p, int d, int w,
             int d0, int d1, int w0, int w1, int wallH, boolean isDoor,
@@ -947,7 +1050,8 @@ public final class EmbassyCampusBuilderSC {
             for (int y = 0; y < wallH; y++) {
                 if (isDoor && y < 4) continue;
                 boolean win = !corner && y >= 1 && y <= wallH - 2 && (y % 4 != 0);
-                n += put(level, p.above(y), win ? glass : (corner || y == wallH - 1 ? metal : brick));
+                boolean sconce = !isDoor && !corner && y == 3 && (Math.floorMod(d - d0, 6) == 3 || Math.floorMod(w - w0, 6) == 3);
+                n += put(level, p.above(y), sconce ? lamp : (win ? glass : (corner || y == wallH - 1 ? metal : brick)));
             }
         }
         if (clerestoryEdge) {
@@ -959,8 +1063,12 @@ public final class EmbassyCampusBuilderSC {
         } else {
             n += put(level, p.above(wallH), edge ? metal : brick);
         }
-        if (!edge && d == midD && w == midW) {
-            n += put(level, p.above(wallH + 1), lamp);
+        // Bright interior ceiling lamp grid every 6 blocks + recessed floor lights every 10 blocks
+        if (!edge && Math.floorMod(d - d0, 6) == 3 && Math.floorMod(w - w0, 6) == 3) {
+            n += put(level, p.above(clerestory ? wallH + 1 : wallH - 1), lamp);
+        }
+        if (!edge && Math.floorMod(d - d0, 10) == 5 && Math.floorMod(w - w0, 10) == 5) {
+            n += put(level, p.below(1), lamp);
         }
         return n;
     }
@@ -971,7 +1079,6 @@ public final class EmbassyCampusBuilderSC {
 
     private static int installCentralPlazaAndEllipticalDome(ServerLevel level, BlockPos c, Direction.Axis axis, String name) {
         int n = 0;
-        // 1. Monolithic Elliptical Force Field Dome (Variant A) covering ALL 301-block runway + 173x107 city!
         BlockPos fieldPos = toWorld(c, axis, DOME_CENTER_D, DOME_CENTER_W, 0);
         placeFacing(level, fieldPos, SCContent5.FIELD_GENERATOR.get(), dirMinusW(axis));
         if (level.getBlockEntity(fieldPos) instanceof FieldGeneratorBlockEntity fg) {
@@ -999,7 +1106,6 @@ public final class EmbassyCampusBuilderSC {
             n++;
         }
 
-        // 2. Settlement Core & Embassy Ring flanking the Dome Generator
         n += put(level, toWorld(c, axis, 0, 46, 0), SCContent9.SETTLEMENT_CORE.get());
         BlockPos ringPos = toWorld(c, axis, 0, 50, 0);
         n += put(level, ringPos, SCContent9.EMBASSY_RING.get());
@@ -1008,7 +1114,6 @@ public final class EmbassyCampusBuilderSC {
             ring.setChanged();
         }
 
-        // 3. Four Plaza Charge Pads (2 HV + 2 MV, Trust 10+)
         Object[][] pads = {
                 {8, 46, Tier.HV}, {-8, 46, Tier.HV},
                 {8, 52, Tier.MV}, {-8, 52, Tier.MV}
@@ -1025,49 +1130,72 @@ public final class EmbassyCampusBuilderSC {
         return n;
     }
 
+    /** 100% axis-safe Space Bridge 7x7 facing straight down the avenue for BOTH Axis.X and Axis.Z! */
     private static int installSpaceBridgeTerminal(ServerLevel level, BlockPos c, Direction.Axis axis) {
         int n = 0;
         BlockPos bridgeCenter = toWorld(c, axis, 0, 97, 0);
-        int cx = bridgeCenter.getX();
-        int baseY = bridgeCenter.getY();
-        int zRing = bridgeCenter.getZ();
+        ensureBoxLoaded(level, bridgeCenter.getX() - 11, bridgeCenter.getZ() - 11,
+                bridgeCenter.getX() + 11, bridgeCenter.getZ() + 11);
 
-        ensureBoxLoaded(level, cx - 11, zRing - 11, cx + 11, zRing + 11);
+        // Clear portal chamber along campus coordinates (u in [-4..4], dw in [-2..2], v in [0..8])
         for (int u = -4; u <= 4; u++) {
             for (int v = 0; v <= 8; v++) {
-                for (int dz = -2; dz <= 2; dz++) {
-                    level.setBlock(new BlockPos(cx + u, baseY + v, zRing + dz), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                for (int dw = -2; dw <= 2; dw++) {
+                    level.setBlock(toWorld(c, axis, u, 97 + dw, v), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 }
             }
         }
 
-        placeFacing(level, new BlockPos(cx, baseY, zRing), SCContent8.BRIDGE_CONTROLLER.get(), Direction.NORTH);
-        level.setBlock(new BlockPos(cx - 3, baseY, zRing), SCContent8.BRIDGE_CAPACITOR.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx - 2, baseY, zRing), SCContent8.BRIDGE_NAV_COMPUTER.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx - 1, baseY, zRing), SCContent8.BRIDGE_ENERGY_PORT.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx + 1, baseY, zRing), SCContent8.BRIDGE_GAS_PORT.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx + 2, baseY, zRing), SCContent8.BRIDGE_MASS_COMPENSATOR.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx + 3, baseY, zRing), SCContent8.BRIDGE_RING_COOLER.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx, baseY, zRing + 1), SCContent8.BRIDGE_PORTAL_SHIELD.get().defaultBlockState(), Block.UPDATE_ALL);
+        placeFacing(level, toWorld(c, axis, 0, 97, 0), SCContent8.BRIDGE_CONTROLLER.get(), dirMinusW(axis));
+        level.setBlock(toWorld(c, axis, -3, 97, 0), SCContent8.BRIDGE_CAPACITOR.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, -2, 97, 0), SCContent8.BRIDGE_NAV_COMPUTER.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, -1, 97, 0), SCContent8.BRIDGE_ENERGY_PORT.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, 1, 97, 0), SCContent8.BRIDGE_GAS_PORT.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, 2, 97, 0), SCContent8.BRIDGE_MASS_COMPENSATOR.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, 3, 97, 0), SCContent8.BRIDGE_RING_COOLER.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, 0, 98, 0), SCContent8.BRIDGE_PORTAL_SHIELD.get().defaultBlockState(), Block.UPDATE_ALL);
 
         for (int u = -3; u <= 3; u++) {
             for (int v = 1; v <= 7; v++) {
                 if (Math.abs(u) == 3 || v == 1 || v == 7) {
-                    level.setBlock(new BlockPos(cx + u, baseY + v, zRing),
+                    level.setBlock(toWorld(c, axis, u, 97, v),
                             SCContent5.GRAVITY_COIL.get().defaultBlockState(), Block.UPDATE_ALL);
                     n++;
                 }
             }
         }
-        level.setBlock(new BlockPos(cx - 4, baseY, zRing), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx + 4, baseY, zRing), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx - 4, baseY + 8, zRing), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx + 4, baseY + 8, zRing), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, -4, 97, 0), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, 4, 97, 0), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, -4, 97, 8), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, 4, 97, 8), SCContent8.BRIDGE_FOCUSER.get().defaultBlockState(), Block.UPDATE_ALL);
 
-        level.setBlock(new BlockPos(cx - 3, baseY, zRing - 2), SCContent7.GRAV_STABILISER.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx + 3, baseY, zRing - 2), SCContent7.GRAV_STABILISER.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx - 3, baseY, zRing + 2), SCContent7.GRAV_STABILISER.get().defaultBlockState(), Block.UPDATE_ALL);
-        level.setBlock(new BlockPos(cx + 3, baseY, zRing + 2), SCContent7.GRAV_STABILISER.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, -3, 95, 0), SCContent7.GRAV_STABILISER.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, 3, 95, 0), SCContent7.GRAV_STABILISER.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, -3, 99, 0), SCContent7.GRAV_STABILISER.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(toWorld(c, axis, 3, 99, 0), SCContent7.GRAV_STABILISER.get().defaultBlockState(), Block.UPDATE_ALL);
+
+        // Terminal departure lounge: illuminated walkway, glass railings, benches, consoles & lamps
+        Block glass = SCContent9.SETTLEMENT_GLASS.get();
+        Block metal = SCContent9.ruin(RuinBlockKind.RUIN_METAL).get();
+        Block lamp = SCContent9.ruin(RuinBlockKind.VAULT_LAMP).get();
+        Block node = SCContent9.rock(SubstrateRockKind.TRACE_NODE).get();
+        for (int w = 84; w <= 94; w++) {
+            put(level, toWorld(c, axis, -6, w, 0), glass);
+            put(level, toWorld(c, axis, 6, w, 0), glass);
+            if (w % 2 == 0) {
+                put(level, toWorld(c, axis, 0, w, -1), node);
+            }
+        }
+        for (int w : new int[]{87, 93, 103, 108}) {
+            put(level, toWorld(c, axis, -11, w, 0), metal);
+            put(level, toWorld(c, axis, -11, w + 1, 0), metal);
+            put(level, toWorld(c, axis, 11, w, 0), metal);
+            put(level, toWorld(c, axis, 11, w + 1, 0), metal);
+            put(level, toWorld(c, axis, -11, w, 2), lamp);
+            put(level, toWorld(c, axis, 11, w, 2), lamp);
+        }
+        put(level, toWorld(c, axis, -11, 90, 0), Blocks.BARREL);
+        put(level, toWorld(c, axis, 11, 101, 0), Blocks.BARREL);
 
         // Quantum Translator inside the Terminal foyer
         BlockPos qPos = toWorld(c, axis, 11, 92, 0);
@@ -1080,8 +1208,7 @@ public final class EmbassyCampusBuilderSC {
         if (level.getBlockEntity(bridgeCenter) instanceof BridgeControllerBlockEntity ctl) {
             ctl.prepareEmbassyBridge(level);
         }
-
-        return n + 19;
+        return n + 20;
     }
 
     private static int installPowerCenter(ServerLevel level, BlockPos c, Direction.Axis axis) {
@@ -1091,18 +1218,18 @@ public final class EmbassyCampusBuilderSC {
         Block gravCoil = SCContent5.GRAVITY_COIL.get();
         Block tokCoil = SCContent5.TOKAMAK_COIL.get();
 
-        // 1. Singular Reactor SV (7x5x7) centered at (d=22, w=22, y=2) -> d[19..25], w[19..25], y[0..4]
+        // 1. Singular Reactor SV (7x5x7) centered at (d=22, w=22, y=2)
         BlockPos singCenter = toWorld(c, axis, 22, 22, 2);
         ensureBoxLoaded(level, singCenter.getX() - 6, singCenter.getZ() - 6, singCenter.getX() + 32, singCenter.getZ() + 26);
         for (int y = -2; y <= 2; y++) {
-            for (int x = -3; x <= 3; x++) {
-                for (int z = -3; z <= 3; z++) {
-                    if (x == 0 && y == 0 && z == 0) continue;
-                    BlockPos p = singCenter.offset(x, y, z);
-                    int cheb = Math.max(Math.abs(x), Math.abs(z));
+            for (int ld = -3; ld <= 3; ld++) {
+                for (int lw = -3; lw <= 3; lw++) {
+                    if (ld == 0 && y == 0 && lw == 0) continue;
+                    BlockPos p = toWorld(c, axis, 22 + ld, 22 + lw, 2 + y);
+                    int cheb = Math.max(Math.abs(ld), Math.abs(lw));
                     if (Math.abs(y) == 2 || cheb == 3) {
                         boolean panorama = Math.abs(y) <= 1 && cheb == 3
-                                && ((Math.abs(z) == 3 && Math.abs(x) <= 1) || (Math.abs(x) == 3 && Math.abs(z) <= 1));
+                                && ((Math.abs(lw) == 3 && Math.abs(ld) <= 1) || (Math.abs(ld) == 3 && Math.abs(lw) <= 1));
                         level.setBlock(p, (panorama ? leadGlass : lead).defaultBlockState(), Block.UPDATE_ALL);
                     } else if (Math.abs(y) == 1 && cheb == 1) {
                         level.setBlock(p, gravCoil.defaultBlockState(), Block.UPDATE_ALL);
@@ -1150,17 +1277,17 @@ public final class EmbassyCampusBuilderSC {
             n++;
         }
 
-        // 2. Tokamak XV (7x3x7) centered at (d=22, w=33, y=1) -> d[19..25], w[30..36], y[0..2]
+        // 2. Tokamak XV (7x3x7) centered at (d=22, w=33, y=1)
         BlockPos tokCenter = toWorld(c, axis, 22, 33, 1);
         for (int y = -1; y <= 1; y++) {
-            for (int x = -3; x <= 3; x++) {
-                for (int z = -3; z <= 3; z++) {
-                    if (x == 0 && y == 0 && z == 0) continue;
-                    BlockPos p = tokCenter.offset(x, y, z);
-                    int cheb = Math.max(Math.abs(x), Math.abs(z));
+            for (int ld = -3; ld <= 3; ld++) {
+                for (int lw = -3; lw <= 3; lw++) {
+                    if (ld == 0 && y == 0 && lw == 0) continue;
+                    BlockPos p = toWorld(c, axis, 22 + ld, 33 + lw, 1 + y);
+                    int cheb = Math.max(Math.abs(ld), Math.abs(lw));
                     if (Math.abs(y) == 1 || cheb == 3) {
                         boolean panorama = y == 0 && cheb == 3
-                                && ((Math.abs(z) == 3 && Math.abs(x) <= 1) || (Math.abs(x) == 3 && Math.abs(z) <= 1));
+                                && ((Math.abs(lw) == 3 && Math.abs(ld) <= 1) || (Math.abs(ld) == 3 && Math.abs(lw) <= 1));
                         level.setBlock(p, (panorama ? leadGlass : lead).defaultBlockState(), Block.UPDATE_ALL);
                     } else {
                         level.setBlock(p, tokCoil.defaultBlockState(), Block.UPDATE_ALL);
@@ -1228,7 +1355,9 @@ public final class EmbassyCampusBuilderSC {
             }
         }
 
-        // 4. 7-Stage Cascading Transformer Substation along w=38, y=0 (d=49..37) using ConduitBundles!
+        // 4. 7-Stage Cascading Transformer Substation along w=38, y=0 (d=49..37)
+        //    Amp limits STRICTLY matched to output cable maxAmps (LV/MV/HV=AMP_2, EV..XV=AMP_4, NEVER AMP_MAX!)
+        //    Per-face roles strictly configured (HIGH input + LOW output only; remaining 4 faces OFF).
         Tier[] trTiers = {Tier.XV, Tier.QV, Tier.IV, Tier.EV, Tier.HV, Tier.MV, Tier.LV};
         CableType[] outCables = {
                 CableType.EXO, CableType.QUANTUM, CableType.NIOBIUM_TITANIUM,
@@ -1238,11 +1367,21 @@ public final class EmbassyCampusBuilderSC {
             int dPos = 49 - i * 2;
             BlockPos tp = toWorld(c, axis, dPos, 38, 0);
             Direction highFace = (i == 0) ? dirMinusW(axis) : dirPlusD(axis);
+            Direction lowFace = dirMinusD(axis);
             level.setBlock(tp, SCContent2.TRANSFORMERS.get(trTiers[i]).get().defaultBlockState()
                     .setValue(BlockTransformerSC.FACING, highFace)
                     .setValue(BlockTransformerSC.STEP_UP, false), Block.UPDATE_ALL);
             if (level.getBlockEntity(tp) instanceof BlockEntityTransformerSC tr) {
-                tr.setAmpLimit(BlockEntityTransformerSC.AMP_MAX);
+                int maxAmps = outCables[i].maxAmps;
+                int ampSetting = maxAmps >= 4 ? BlockEntityTransformerSC.AMP_4
+                        : maxAmps >= 2 ? BlockEntityTransformerSC.AMP_2
+                        : BlockEntityTransformerSC.AMP_1;
+                tr.setAmpLimit(ampSetting);
+                for (Direction side : Direction.values()) {
+                    tr.setSideRole(side, BlockEntityTransformerSC.ROLE_OFF);
+                }
+                tr.setSideRole(highFace, BlockEntityTransformerSC.ROLE_HIGH);
+                tr.setSideRole(lowFace, BlockEntityTransformerSC.ROLE_LOW);
                 tr.setBreakerEnabled(true);
                 tr.setPowerOn(true);
             }
@@ -1250,13 +1389,16 @@ public final class EmbassyCampusBuilderSC {
             n++;
         }
 
-        // 5. EU <-> FE Converter at (52, 31, 0)
+        // 5. EU <-> FE Converter at (52, 31, 0) + Power Center monitoring desks & lamps
         BlockPos convPos = toWorld(c, axis, 52, 31, 0);
         placeFacing(level, convPos, SCContent2.ENERGY_CONVERTER.get(), dirMinusD(axis));
         if (level.getBlockEntity(convPos) instanceof BlockEntityEnergyBase cBe) {
             cBe.setEnergyStoredDirect(cBe.getMaxEnergyStored());
             cBe.setPowerOn(true);
         }
+        put(level, toWorld(c, axis, 48, 22, 0), SCContent9.rock(SubstrateRockKind.TRACE_NODE).get());
+        put(level, toWorld(c, axis, 50, 22, 0), Blocks.BARREL);
+        put(level, toWorld(c, axis, 52, 22, 0), SCContent9.ruin(RuinBlockKind.RUIN_METAL).get());
         n++;
 
         // 6. Rooftop Solar Array (Si -> GaAs -> Nano -> Quantum -> Exo) on Power Center upper terrace
@@ -1274,72 +1416,89 @@ public final class EmbassyCampusBuilderSC {
         }
 
         // 7. Two Wireless TX Towers on Power Center roof (HV -> ATC Tower, MV -> East Hangar)
-        BlockPos txHvPos = toWorld(c, axis, 18, 17, 17);
-        BlockPos txMvPos = toWorld(c, axis, 56, 17, 17);
-        placeFacing(level, txHvPos, SCContent2.WIRELESS_TX.get(Tier.HV).get(), dirMinusD(axis));
-        placeFacing(level, txMvPos, SCContent2.WIRELESS_TX.get(Tier.MV).get(), dirPlusD(axis));
-        n += 2;
-
-        return n;
+        placeFacing(level, toWorld(c, axis, 18, 17, 17), SCContent2.WIRELESS_TX.get(Tier.HV).get(), dirMinusD(axis));
+        placeFacing(level, toWorld(c, axis, 56, 17, 17), SCContent2.WIRELESS_TX.get(Tier.MV).get(), dirPlusD(axis));
+        return n + 2;
     }
 
     private static int installOreHall(ServerLevel level, BlockPos c, Direction.Axis axis) {
-        int n = buildEmbassyAdvancedFactory(level, toWorld(c, axis, -38, 61, 0), PlantKind.ORES_ADV);
-        // 4 LV/MV Workshop machines (Trust 10+)
-        Block[] workshop = {
+        int n = buildEmbassyAdvancedFactory(level, c, axis, -38, 61, PlantKind.ORES_ADV);
+        // Standalone LV workshop bench (w=52, d=-28..-23)
+        Block[] lvBench = {
                 SCContent0.CRUSHER.get(),
                 SCContent4.machineBlock(MachineType.ELECTRIC_FURNACE).get(),
                 SCContent4.machineBlock(MachineType.ORE_WASHER).get(),
-                SCContent4.machineBlock(MachineType.CENTRIFUGE).get()
+                SCContent4.machineBlock(MachineType.ROLLING_MACHINE).get(),
+                SCContent4.machineBlock(MachineType.KILN).get(),
+                SCContent4.machineBlock(MachineType.FLUID_CELL_FILLER).get()
         };
-        for (int i = 0; i < workshop.length; i++) {
-            BlockPos mp = toWorld(c, axis, -26 + i, 52, 0);
-            placeFacing(level, mp, workshop[i], dirMinusW(axis));
-            if (level.getBlockEntity(mp) instanceof BlockEntityEnergyBase eb) {
-                eb.setEnergyStoredDirect(eb.getMaxEnergyStored());
-                eb.setPowerOn(true);
-            }
+        for (int i = 0; i < lvBench.length; i++) {
+            placePoweredMachine(level, toWorld(c, axis, -28 + i, 52, 0), lvBench[i], dirMinusW(axis));
             n++;
         }
-        // Water Intake over water source + Ore input barrel
-        BlockPos waterPos = toWorld(c, axis, -46, 61, 0);
+        // Standalone MV bench (d=-52, w=52..54)
+        MachineType[] mvBench = {
+                MachineType.CENTRIFUGE, MachineType.INDUCTION_FURNACE, MachineType.UPGRADE_STATION_MV
+        };
+        for (int i = 0; i < mvBench.length; i++) {
+            placePoweredMachine(level, toWorld(c, axis, -52, 52 + i, 0), SCContent4.machineBlock(mvBench[i]).get(), dirPlusD(axis));
+            n++;
+        }
+        // Storage racks
+        Block metal = SCContent9.ruin(RuinBlockKind.RUIN_METAL).get();
+        for (int d : new int[]{-54, -50, -24, -21}) {
+            put(level, toWorld(c, axis, d, 71, 0), metal);
+            put(level, toWorld(c, axis, d, 71, 1), Blocks.BARREL);
+        }
+        // Water Intake & Ore Barrel feeding front exterior corridor (w=57)
+        BlockPos waterPos = toWorld(c, axis, -46, 57, 0);
         level.setBlock(waterPos.below(), Blocks.WATER.defaultBlockState(), Block.UPDATE_ALL);
         placeFacing(level, waterPos, SCContent3.WATER_INTAKE.get(), dirPlusD(axis));
-        put(level, toWorld(c, axis, -38, 54, 0), Blocks.BARREL);
+        put(level, toWorld(c, axis, -39, 55, 0), Blocks.BARREL);
         return n + 2;
     }
 
     private static int installChemHall(ServerLevel level, BlockPos c, Direction.Axis axis) {
-        int n = buildEmbassyAdvancedFactory(level, toWorld(c, axis, 38, 61, 0), PlantKind.CHEMISTRY_ADV);
+        int n = buildEmbassyAdvancedFactory(level, c, axis, 38, 61, PlantKind.CHEMISTRY_ADV);
+        // 6 Tungsten reagent tanks along front manifold (w=54, connected cleanly at w=56!)
         Block tank = SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.TUNGSTEN).get();
-        int[][] tankOffsets = {{24, 54}, {27, 54}, {30, 54}, {46, 54}, {49, 54}, {52, 54}};
+        int[] tankDs = {27, 30, 33, 43, 46, 49};
         SCFluidId[] fluids = {
                 SCFluidId.HCL, SCFluidId.HF, SCFluidId.NAOH,
                 SCFluidId.HYDROGEN, SCFluidId.OXYGEN, SCFluidId.LIQUID_HELIUM
         };
-        for (int i = 0; i < tankOffsets.length; i++) {
-            fillTankBlock(level, toWorld(c, axis, tankOffsets[i][0], tankOffsets[i][1], 0), tank, fluids[i], 0.65D);
+        for (int i = 0; i < tankDs.length; i++) {
+            fillTankBlock(level, toWorld(c, axis, tankDs[i], 54, 0), tank, fluids[i], 0.65D);
             n++;
         }
-        BlockPos waterPos = toWorld(c, axis, 48, 61, 0);
+        // Standalone MV chemical line (d=22, w=52..55)
+        MachineType[] mvChem = {
+                MachineType.CHEM_REACTOR, MachineType.CHLOR_ALKALI_ELECTROLYZER,
+                MachineType.CVD_CHAMBER, MachineType.BOILER_MV
+        };
+        for (int i = 0; i < mvChem.length; i++) {
+            placePoweredMachine(level, toWorld(c, axis, 22, 52 + i, 0), SCContent4.machineBlock(mvChem[i]).get(), dirPlusD(axis));
+            n++;
+        }
+        // Standalone HV gas separation line (d=54, w=58..59)
+        placePoweredMachine(level, toWorld(c, axis, 54, 58, 0), SCContent4.machineBlock(MachineType.AIR_SEPARATOR).get(), dirMinusD(axis));
+        placePoweredMachine(level, toWorld(c, axis, 54, 59, 0), SCContent4.machineBlock(MachineType.REFINERY).get(), dirMinusD(axis));
+        // Reserve superconductor tanks
+        Block scTank = SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.SUPERCONDUCTOR).get();
+        fillTankBlock(level, toWorld(c, axis, 54, 63, 0), scTank, SCFluidId.OXYGEN, 0.8D);
+        fillTankBlock(level, toWorld(c, axis, 54, 65, 0), scTank, SCFluidId.ARGON, 0.8D);
+        // Water Intake directly on manifold (52, 56, 0) & Disposal Tank inside hall
+        BlockPos waterPos = toWorld(c, axis, 52, 56, 0);
         level.setBlock(waterPos.below(), Blocks.WATER.defaultBlockState(), Block.UPDATE_ALL);
         placeFacing(level, waterPos, SCContent3.WATER_INTAKE.get(), dirMinusD(axis));
-        placeFacing(level, toWorld(c, axis, 48, 64, 0), SCContent3.DISPOSAL_TANK.get(), dirMinusD(axis));
-        return n + 2;
+        placeFacing(level, toWorld(c, axis, 48, 69, 0), SCContent3.DISPOSAL_TANK.get(), dirMinusD(axis));
+        return n + 6;
     }
 
     private static int installElectronicsHall(ServerLevel level, BlockPos c, Direction.Axis axis) {
-        int n = buildEmbassyAdvancedFactory(level, toWorld(c, axis, 38, 96, 0), PlantKind.ELECTRONICS_ADV);
-
-        // Replicator XV (Trust 50+)
-        BlockPos repPos = toWorld(c, axis, 25, 90, 0);
-        placeFacing(level, repPos, SCContent5.REPLICATOR.get(), dirMinusW(axis));
-        if (level.getBlockEntity(repPos) instanceof BlockEntityEnergyBase eb) {
-            eb.setEnergyStoredDirect(eb.getMaxEnergyStored());
-            eb.setPowerOn(true);
-        }
-
-        // Armor Station (Trust 10+) & Singular Station (Trust 50+)
+        int n = buildEmbassyAdvancedFactory(level, c, axis, 38, 96, PlantKind.ELECTRONICS_ADV);
+        // Replicator XV (Trust 50+), Armor Station (MV, Trust 10+), Singular Station (HV, Trust 50+)
+        placePoweredMachine(level, toWorld(c, axis, 25, 90, 0), SCContent5.REPLICATOR.get(), dirMinusW(axis));
         BlockPos armorPos = toWorld(c, axis, 23, 98, 0);
         placeFacing(level, armorPos, SCContent7.ARMOR_STATION.get(), dirMinusW(axis));
         if (level.getBlockEntity(armorPos) instanceof ArmorStationBlockEntity aBe) {
@@ -1351,6 +1510,24 @@ public final class EmbassyCampusBuilderSC {
         if (level.getBlockEntity(singPos) instanceof SingularStationBlockEntity sBe) {
             sBe.setEnergyStoredDirect(sBe.getMaxEnergyStored());
             sBe.setPowerOn(true);
+        }
+        // Standalone MV cleanroom wafer line (d=22, w=88..93)
+        MachineType[] mvElec = {
+                MachineType.WIRE_SAW, MachineType.OXIDATION_FURNACE, MachineType.PHOTORESIST_COATER,
+                MachineType.ETCHING_BATH, MachineType.SPUTTERER, MachineType.PACKAGER
+        };
+        for (int i = 0; i < mvElec.length; i++) {
+            placePoweredMachine(level, toWorld(c, axis, 22, 88 + i, 0), SCContent4.machineBlock(mvElec[i]).get(), dirPlusD(axis));
+            n++;
+        }
+        // Standalone HV lithography line (d=54, w=88..91)
+        MachineType[] hvElec = {
+                MachineType.CZOCHRALSKI_PULLER, MachineType.STEPPER,
+                MachineType.ION_IMPLANTER, MachineType.UPGRADE_STATION_HV
+        };
+        for (int i = 0; i < hvElec.length; i++) {
+            placePoweredMachine(level, toWorld(c, axis, 54, 88 + i, 0), SCContent4.machineBlock(hvElec[i]).get(), dirMinusD(axis));
+            n++;
         }
         return n + 3;
     }
@@ -1374,33 +1551,22 @@ public final class EmbassyCampusBuilderSC {
                 }
             }
         }
-        // Working TreeFarm & AutoFarm + Water Intake inside the glass bio-dome
-        BlockPos tfPos = toWorld(c, axis, -38, 92, 0);
-        BlockPos afPos = toWorld(c, axis, -26, 92, 0);
-        placeFacing(level, tfPos, SCContent5.TREEFARM.get(), dirMinusW(axis));
-        placeFacing(level, afPos, SCContent5.AUTOFARM.get(), dirMinusW(axis));
-        if (level.getBlockEntity(tfPos) instanceof BlockEntityEnergyBase teb) {
-            teb.setEnergyStoredDirect(teb.getMaxEnergyStored());
-            teb.setPowerOn(true);
-        }
-        if (level.getBlockEntity(afPos) instanceof BlockEntityEnergyBase aeb) {
-            aeb.setEnergyStoredDirect(aeb.getMaxEnergyStored());
-            aeb.setPowerOn(true);
-        }
+        placePoweredMachine(level, toWorld(c, axis, -38, 92, 0), SCContent5.TREEFARM.get(), dirMinusW(axis));
+        placePoweredMachine(level, toWorld(c, axis, -26, 92, 0), SCContent5.AUTOFARM.get(), dirMinusW(axis));
         BlockPos bioWater = toWorld(c, axis, -32, 92, 0);
         level.setBlock(bioWater.below(), Blocks.WATER.defaultBlockState(), Block.UPDATE_ALL);
         placeFacing(level, bioWater, SCContent3.WATER_INTAKE.get(), dirMinusW(axis));
         return n + 3;
     }
 
-    /** Builds a real formed 7x3x7 Advanced Factory (ORES_ADV / CHEMISTRY_ADV / ELECTRONICS_ADV). */
-    private static int buildEmbassyAdvancedFactory(ServerLevel level, BlockPos center, PlantKind kind) {
+    /** 100% axis-safe formed 7x3x7 Advanced Factory (front hatches face dirMinusW, back sockets face dirPlusW). */
+    private static int buildEmbassyAdvancedFactory(
+            ServerLevel level, BlockPos c, Direction.Axis axis, int centerD, int centerW, PlantKind kind
+    ) {
         int side = kind.footprintSide();
         int height = 3;
-        int mid = side / 2;
-        int minX = center.getX() - mid;
-        int minZ = center.getZ() - mid;
-        int baseY = center.getY();
+        int half = side / 2;
+        BlockPos center = toWorld(c, axis, centerD, centerW, 0);
         ensureBoxLoaded(level, center.getX() - side - 2, center.getZ() - side - 2,
                 center.getX() + side + 2, center.getZ() + side + 2);
 
@@ -1418,89 +1584,82 @@ public final class EmbassyCampusBuilderSC {
         }
         int neededRadiators = kind.hasRadiator() ? hotMachines * 2 : 0;
         long socketVolt = hasEuv ? Tier.XV.getVoltage() : kind.baseTier().getVoltage();
-        int neededSockets = (int) Math.max(2L, Math.min(12L, (peakEu + socketVolt - 1L) / socketVolt));
+        int neededSockets = (int) Math.max(2L, Math.min(10L, (peakEu + socketVolt - 1L) / socketVolt));
 
+        // Local coordinates: ld in [0..side-1] -> d offset (ld - half), lw in [0..side-1] -> w offset (lw - half)
         PlantPartKind[][][] shellPlan = new PlantPartKind[side][height][side];
-        for (int dx = 0; dx < side; dx++) {
+        for (int ld = 0; ld < side; ld++) {
             for (int dy = 0; dy < height; dy++) {
-                for (int dz = 0; dz < side; dz++) {
-                    boolean shell = dx == 0 || dx == side - 1 || dy == 0 || dy == height - 1 || dz == 0 || dz == side - 1;
-                    shellPlan[dx][dy][dz] = shell ? PlantPartKind.CASING : null;
+                for (int lw = 0; lw < side; lw++) {
+                    boolean shell = ld == 0 || ld == side - 1 || dy == 0 || dy == height - 1 || lw == 0 || lw == side - 1;
+                    shellPlan[ld][dy][lw] = shell ? PlantPartKind.CASING : null;
                 }
             }
         }
-        shellPlan[mid][1][0] = PlantPartKind.CONTROLLER;
-        shellPlan[mid - 1][1][0] = PlantPartKind.ITEM_HATCH;
-        shellPlan[mid + 1][1][0] = PlantPartKind.FLUID_HATCH;
-        if (side == 7) {
-            shellPlan[1][1][0] = PlantPartKind.ITEM_HATCH;
-            shellPlan[side - 2][1][0] = PlantPartKind.FLUID_HATCH;
-            if (kind == PlantKind.CHEMISTRY_ADV) {
-                shellPlan[side - 1][1][mid - 1] = PlantPartKind.FLUID_HATCH;
-                shellPlan[side - 1][1][mid + 1] = PlantPartKind.FLUID_HATCH;
-            }
-        }
-        shellPlan[mid][height - 1][0] = PlantPartKind.VENT;
+        // Front wall (lw == 0, facing dirMinusW -> straight out to corridor w=57 / w=92)
+        shellPlan[half][1][0] = PlantPartKind.CONTROLLER;
+        shellPlan[half - 1][1][0] = PlantPartKind.ITEM_HATCH;
+        shellPlan[half - 2][1][0] = PlantPartKind.ITEM_HATCH;
+        shellPlan[half + 1][1][0] = PlantPartKind.FLUID_HATCH;
+        shellPlan[half + 2][1][0] = PlantPartKind.FLUID_HATCH;
+        shellPlan[half][height - 1][0] = PlantPartKind.VENT;
 
+        // Back wall (lw == side-1, facing dirPlusW -> sockets NEVER on front wall!)
         int placedSockets = 0;
-        for (int dy = 1; dy <= height - 2 && placedSockets < neededSockets; dy++) {
-            for (int dx = 1; dx < side - 1 && placedSockets < neededSockets; dx++) {
-                if (shellPlan[dx][dy][side - 1] == PlantPartKind.CASING) {
-                    shellPlan[dx][dy][side - 1] = PlantPartKind.SOCKET;
-                    placedSockets++;
-                }
-            }
-            for (int dz = side - 2; dz >= 1 && placedSockets < neededSockets; dz--) {
-                if (shellPlan[0][dy][dz] == PlantPartKind.CASING) {
-                    shellPlan[0][dy][dz] = PlantPartKind.SOCKET;
-                    placedSockets++;
-                }
-                if (placedSockets < neededSockets && shellPlan[side - 1][dy][dz] == PlantPartKind.CASING) {
-                    shellPlan[side - 1][dy][dz] = PlantPartKind.SOCKET;
-                    placedSockets++;
-                }
+        for (int ld = 1; ld < side - 1 && placedSockets < neededSockets; ld++) {
+            if (shellPlan[ld][1][side - 1] == PlantPartKind.CASING) {
+                shellPlan[ld][1][side - 1] = PlantPartKind.SOCKET;
+                placedSockets++;
             }
         }
-        if (placedSockets < neededSockets && shellPlan[mid][0][0] == PlantPartKind.CASING) {
-            shellPlan[mid][0][0] = PlantPartKind.SOCKET;
+        for (int lw = side - 2; lw >= 1 && placedSockets < neededSockets; lw--) {
+            if (shellPlan[0][1][lw] == PlantPartKind.CASING) {
+                shellPlan[0][1][lw] = PlantPartKind.SOCKET;
+                placedSockets++;
+            }
+            if (placedSockets < neededSockets && shellPlan[side - 1][1][lw] == PlantPartKind.CASING) {
+                shellPlan[side - 1][1][lw] = PlantPartKind.SOCKET;
+                placedSockets++;
+            }
         }
 
+        // Roof radiators + center vent
         int placedRadiators = 0;
-        for (int dz = 1; dz < side - 1 && placedRadiators < neededRadiators; dz++) {
-            for (int dx = 1; dx < side - 1 && placedRadiators < neededRadiators; dx++) {
-                if (shellPlan[dx][height - 1][dz] == PlantPartKind.CASING) {
-                    shellPlan[dx][height - 1][dz] = PlantPartKind.RADIATOR;
+        for (int lw = 1; lw < side - 1 && placedRadiators < neededRadiators; lw++) {
+            for (int ld = 1; ld < side - 1 && placedRadiators < neededRadiators; ld++) {
+                if (shellPlan[ld][height - 1][lw] == PlantPartKind.CASING) {
+                    shellPlan[ld][height - 1][lw] = PlantPartKind.RADIATOR;
                     placedRadiators++;
                 }
             }
         }
-        for (int dz = 0; dz < side && placedRadiators < neededRadiators; dz++) {
-            for (int dx = 0; dx < side && placedRadiators < neededRadiators; dx++) {
-                if (shellPlan[dx][height - 1][dz] == PlantPartKind.CASING) {
-                    shellPlan[dx][height - 1][dz] = PlantPartKind.RADIATOR;
+        for (int lw = 0; lw < side && placedRadiators < neededRadiators; lw++) {
+            for (int ld = 0; ld < side && placedRadiators < neededRadiators; ld++) {
+                if (shellPlan[ld][height - 1][lw] == PlantPartKind.CASING) {
+                    shellPlan[ld][height - 1][lw] = PlantPartKind.RADIATOR;
                     placedRadiators++;
                 }
             }
         }
-        if (shellPlan[mid][height - 1][mid] == PlantPartKind.CASING) {
-            shellPlan[mid][height - 1][mid] = PlantPartKind.VENT;
+        if (shellPlan[half][height - 1][half] == PlantPartKind.CASING) {
+            shellPlan[half][height - 1][half] = PlantPartKind.VENT;
         }
 
         int placed = 0;
-        for (int dx = 0; dx < side; dx++) {
+        for (int ld = 0; ld < side; ld++) {
             for (int dy = 0; dy < height; dy++) {
-                for (int dz = 0; dz < side; dz++) {
-                    BlockPos p = new BlockPos(minX + dx, baseY + dy, minZ + dz);
-                    PlantPartKind part = shellPlan[dx][dy][dz];
+                for (int lw = 0; lw < side; lw++) {
+                    BlockPos p = toWorld(c, axis, centerD + ld - half, centerW + lw - half, dy);
+                    PlantPartKind part = shellPlan[ld][dy][lw];
                     if (part == null) {
                         level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                         continue;
                     }
                     BlockState st = SCContent6.plantBlock(kind, part).get().defaultBlockState();
                     if (st.hasProperty(BlockFactoryPartSC.FACING)) {
-                        Direction face = dz == 0 ? Direction.NORTH
-                                : dz == side - 1 ? Direction.SOUTH
-                                : dx == 0 ? Direction.WEST : Direction.EAST;
+                        Direction face = lw == 0 ? dirMinusW(axis)
+                                : lw == side - 1 ? dirPlusW(axis)
+                                : ld == 0 ? dirMinusD(axis) : dirPlusD(axis);
                         st = st.setValue(BlockFactoryPartSC.FACING, face);
                     }
                     level.setBlock(p, st, Block.UPDATE_ALL);
@@ -1509,21 +1668,22 @@ public final class EmbassyCampusBuilderSC {
             }
         }
 
+        // Interior 5x5 machines
         int inner = side - 2;
         int idx = 0;
-        for (int iz = 1; iz <= inner; iz++) {
-            for (int ix = 1; ix <= inner; ix++) {
+        for (int lw = 1; lw <= inner; lw++) {
+            for (int ld = 1; ld <= inner; ld++) {
                 if (idx >= interior.length) break;
                 MachineType mt = interior[idx++];
                 Block mb = mt == MachineType.CRUSHER
                         ? SCContent0.CRUSHER.get()
                         : SCContent4.machineBlock(mt).get();
-                placeFacing(level, new BlockPos(minX + ix, baseY + 1, minZ + iz), mb, Direction.NORTH);
+                placeFacing(level, toWorld(c, axis, centerD + ld - half, centerW + lw - half, 1), mb, dirMinusW(axis));
                 placed++;
             }
         }
 
-        BlockPos ctrlPos = new BlockPos(minX + mid, baseY + 1, minZ);
+        BlockPos ctrlPos = toWorld(c, axis, centerD, centerW - half, 1);
         if (level.getBlockEntity(ctrlPos) instanceof BlockEntityFactoryControllerSC ctl) {
             ctl.scanStructure(level);
             ctl.setPowerOn(true);
@@ -1532,13 +1692,251 @@ public final class EmbassyCampusBuilderSC {
         return placed;
     }
 
-    /** Spawns each Embassy Tuner & Warden inside the exact chunk slice that contains its home coordinate. */
+    private static int installAtcAndWestHangar(ServerLevel level, BlockPos c, Direction.Axis axis) {
+        int n = 0;
+        Block metal = SCContent9.ruin(RuinBlockKind.RUIN_METAL).get();
+        Block glass = SCContent9.SETTLEMENT_GLASS.get();
+        Block lamp = SCContent9.ruin(RuinBlockKind.VAULT_LAMP).get();
+        Block node = SCContent9.rock(SubstrateRockKind.TRACE_NODE).get();
+
+        // ATC Tower Relay + Mast + Wireless RX (HV) + internal ladder & flight deck consoles
+        BlockPos towerCenter = toWorld(c, axis, -75, 21, 0);
+        n += put(level, towerCenter.above(22), SCContent9.RELAY.get());
+        n += put(level, towerCenter.above(23), SCContent9.RELAY_MAST.get());
+        n += put(level, towerCenter.above(24), SCContent9.RELAY_MAST.get());
+        placeFacing(level, toWorld(c, axis, -75, 21, 23), SCContent2.WIRELESS_RX.get(Tier.HV).get(), dirPlusD(axis));
+        for (int y = 0; y <= 15; y++) {
+            putState(level, toWorld(c, axis, -78, 21, y),
+                    Blocks.LADDER.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, dirPlusD(axis)));
+        }
+        for (int d = -79; d <= -71; d++) {
+            put(level, toWorld(c, axis, d, 16, 16), (d % 2 == 0) ? node : metal);
+        }
+        put(level, toWorld(c, axis, -75, 21, 20), lamp);
+
+        // West Hangar dock plates, beacon, HV Charge Pad, fuel tanks & voxel Recon Lander
+        for (int d = -76; d <= -67; d++) {
+            for (int w = 33; w <= 41; w++) {
+                n += put(level, toWorld(c, axis, d, w, -1), SCContent9.DOCK_PLATE.get());
+            }
+        }
+        n += put(level, toWorld(c, axis, -72, 32, 0), SCContent9.DOCK_BEACON.get());
+        placePoweredMachine(level, toWorld(c, axis, -64, 34, 0), SCContent2.CHARGE_PADS.get(Tier.HV).get(), dirMinusW(axis));
+        Block tank = SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.TUNGSTEN).get();
+        fillTankBlock(level, toWorld(c, axis, -79, 41, 0), tank, SCFluidId.DIESEL, 0.85D);
+        fillTankBlock(level, toWorld(c, axis, -77, 41, 0), tank, SCFluidId.HYDROGEN, 0.85D);
+        put(level, toWorld(c, axis, -64, 41, 0), Blocks.ANVIL);
+        put(level, toWorld(c, axis, -63, 41, 0), Blocks.CRAFTING_TABLE);
+        put(level, toWorld(c, axis, -63, 40, 0), Blocks.BARREL);
+
+        // Voxel Recon Lander centered at (-72, 37)
+        for (int ld = -1; ld <= 1; ld++) {
+            for (int lw = -2; lw <= 1; lw++) {
+                put(level, toWorld(c, axis, -72 + ld, 37 + lw, 1), metal);
+            }
+        }
+        put(level, toWorld(c, axis, -74, 35, 0), metal);
+        put(level, toWorld(c, axis, -70, 35, 0), metal);
+        put(level, toWorld(c, axis, -74, 39, 0), metal);
+        put(level, toWorld(c, axis, -70, 39, 0), metal);
+        put(level, toWorld(c, axis, -72, 36, 2), glass);
+        put(level, toWorld(c, axis, -72, 37, 2), glass);
+        put(level, toWorld(c, axis, -72, 38, 1), lamp);
+        return n + 10;
+    }
+
+    private static int installEastHangar(ServerLevel level, BlockPos c, Direction.Axis axis) {
+        int n = 0;
+        Block metal = SCContent9.ruin(RuinBlockKind.RUIN_METAL).get();
+        Block glass = SCContent9.SETTLEMENT_GLASS.get();
+        Block lamp = SCContent9.ruin(RuinBlockKind.VAULT_LAMP).get();
+        Block trace = SCContent9.rock(SubstrateRockKind.COPPER_TRACE).get();
+
+        // East Hangar dock plates, beacon, Wireless RX (MV), HV Charge Pad & fuel tanks
+        for (int d = 67; d <= 76; d++) {
+            for (int w = 18; w <= 36; w++) {
+                n += put(level, toWorld(c, axis, d, w, -1), SCContent9.DOCK_PLATE.get());
+            }
+        }
+        n += put(level, toWorld(c, axis, 71, 16, 0), SCContent9.DOCK_BEACON.get());
+        placeFacing(level, toWorld(c, axis, 71, 27, 14), SCContent2.WIRELESS_RX.get(Tier.MV).get(), dirMinusD(axis));
+        placePoweredMachine(level, toWorld(c, axis, 64, 36, 0), SCContent2.CHARGE_PADS.get(Tier.HV).get(), dirMinusW(axis));
+        Block tank = SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.TUNGSTEN).get();
+        fillTankBlock(level, toWorld(c, axis, 79, 36, 0), tank, SCFluidId.DIESEL, 0.85D);
+        fillTankBlock(level, toWorld(c, axis, 79, 38, 0), tank, SCFluidId.HYDROGEN, 0.85D);
+        put(level, toWorld(c, axis, 64, 39, 0), Blocks.ANVIL);
+        put(level, toWorld(c, axis, 65, 39, 0), Blocks.CRAFTING_TABLE);
+        put(level, toWorld(c, axis, 66, 39, 0), Blocks.BARREL);
+        put(level, toWorld(c, axis, 67, 39, 0), Blocks.BARREL);
+
+        // Voxel Transport Shuttle parked on East Hangar pad (d[68..74], w[22..32])
+        for (int w = 22; w <= 32; w++) {
+            for (int ld = -1; ld <= 1; ld++) {
+                put(level, toWorld(c, axis, 71 + ld, w, 1), metal);
+                if (w >= 24 && w <= 30) {
+                    put(level, toWorld(c, axis, 71 + ld, w, 2), (w <= 25 && ld == 0) ? glass : metal);
+                }
+            }
+            if (w >= 26 && w <= 30) {
+                put(level, toWorld(c, axis, 71, w, 3), trace);
+            }
+        }
+        // Swept wings + wingtip lamps + twin engine thrusters
+        for (int ld : new int[]{-3, -2, 2, 3}) {
+            for (int w = 26; w <= 29; w++) {
+                put(level, toWorld(c, axis, 71 + ld, w, 1), metal);
+            }
+            if (Math.abs(ld) == 3) {
+                put(level, toWorld(c, axis, 71 + ld, 28, 2), lamp);
+            }
+        }
+        put(level, toWorld(c, axis, 70, 33, 1), lamp);
+        put(level, toWorld(c, axis, 72, 33, 1), lamp);
+        // Landing gear struts
+        for (int[] leg : new int[][]{{70, 23}, {72, 23}, {69, 30}, {73, 30}}) {
+            put(level, toWorld(c, axis, leg[0], leg[1], 0), metal);
+        }
+        return n + 10;
+    }
+
+    private static int installMedicalLabAndDepots(ServerLevel level, BlockPos c, Direction.Axis axis) {
+        int n = 0;
+        Block glass = SCContent9.SETTLEMENT_GLASS.get();
+        Block metal = SCContent9.ruin(RuinBlockKind.RUIN_METAL).get();
+        Block lamp = SCContent9.ruin(RuinBlockKind.VAULT_LAMP).get();
+        Block lead = SCContent1.LEAD_BLOCK.get();
+        Block leadGlass = SCContent1.LEAD_GLASS.get();
+        Block node = SCContent9.rock(SubstrateRockKind.TRACE_NODE).get();
+
+        // Medical Wing: 3 glass-partitioned Decontamination Shower bays (wired to LV + PTFE water!)
+        for (int sd : new int[]{66, 71, 76}) {
+            placePoweredMachine(level, toWorld(c, axis, sd, 60, 0), SCContent5.SHOWER.get(), dirMinusW(axis));
+            for (int y = 0; y <= 2; y++) {
+                put(level, toWorld(c, axis, sd - 2, 60, y), glass);
+                put(level, toWorld(c, axis, sd + 2, 60, y), glass);
+            }
+            put(level, toWorld(c, axis, sd, 60, 3), lamp);
+            n++;
+        }
+        // Medical Water Intake & 2 Steel water tanks feeding the shower line along w=58
+        BlockPos waterPos = toWorld(c, axis, 79, 58, 0);
+        level.setBlock(waterPos.below(), Blocks.WATER.defaultBlockState(), Block.UPDATE_ALL);
+        placeFacing(level, waterPos, SCContent3.WATER_INTAKE.get(), dirMinusD(axis));
+        Block steelTank = SCContent0.TANK_STEEL.get();
+        fillTankFluid(level, toWorld(c, axis, 73, 57, 0), steelTank, Fluids.WATER, 0.9D);
+        fillTankFluid(level, toWorld(c, axis, 76, 57, 0), steelTank, Fluids.WATER, 0.9D);
+
+        // Lead-glass radiation diagnostic chamber + console
+        for (int d = 64; d <= 69; d++) {
+            for (int w = 66; w <= 72; w++) {
+                boolean border = d == 64 || d == 69 || w == 66 || w == 72;
+                if (!border) continue;
+                boolean door = d == 66 && w == 66;
+                for (int y = 0; y <= 3; y++) {
+                    if (door && y < 3) continue;
+                    put(level, toWorld(c, axis, d, w, y), (y == 1 || y == 2) ? leadGlass : lead);
+                }
+            }
+        }
+        put(level, toWorld(c, axis, 66, 69, 0), node);
+        put(level, toWorld(c, axis, 67, 69, 0), lamp);
+
+        // 4 Infirmary beds + supply tables
+        for (int bd : new int[]{73, 76, 79}) {
+            placeBed(level, c, axis, bd, 69, dirMinusW(axis));
+            put(level, toWorld(c, axis, bd, 72, 0), Blocks.BARREL);
+        }
+        put(level, toWorld(c, axis, 73, 66, 0), metal);
+        put(level, toWorld(c, axis, 74, 66, 0), Blocks.CRAFTING_TABLE);
+        put(level, toWorld(c, axis, 75, 66, 0), Blocks.BARREL);
+
+        // Logistics Depots: 4 cargo rack aisles + 4-tier Tank Showcase + barrel wired to Electronics pneumatic tube!
+        int[][] racks = {
+                {66, 98}, {66, 102}, {66, 106}, {74, 90}, {74, 96}, {74, 102}, {74, 106}, {78, 96}, {78, 102}
+        };
+        for (int[] rk : racks) {
+            BlockPos p = toWorld(c, axis, rk[0], rk[1], 0);
+            put(level, p, metal);
+            put(level, p.above(1), Blocks.BARREL);
+            put(level, p.above(2), Blocks.BARREL);
+        }
+        put(level, toWorld(c, axis, 66, 92, 0), Blocks.BARREL);
+        fillTankBlock(level, toWorld(c, axis, 78, 86, 0),
+                SCContent0.TANK_STEEL.get(), SCFluidId.DIESEL, 0.8D);
+        fillTankBlock(level, toWorld(c, axis, 75, 86, 0),
+                SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.TUNGSTEN).get(), SCFluidId.OXYGEN, 0.8D);
+        fillTankBlock(level, toWorld(c, axis, 72, 86, 0),
+                SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.SUPERCONDUCTOR).get(), SCFluidId.ARGON, 0.8D);
+        fillTankBlock(level, toWorld(c, axis, 69, 86, 0),
+                SCContent3.EXTRA_TANKS.get(BlockTankSC.TankTier.SINGULAR).get(), SCFluidId.LIQUID_HELIUM, 0.8D);
+        return n + 8;
+    }
+
+    private static int installLivingQuartersInteriors(ServerLevel level, BlockPos c, Direction.Axis axis) {
+        int n = 0;
+        Block brick = SCContent9.rock(SubstrateRockKind.SETTLEMENT_BRICK).get();
+        Block glass = SCContent9.SETTLEMENT_GLASS.get();
+        Block lamp = SCContent9.ruin(RuinBlockKind.VAULT_LAMP).get();
+        // Subdivide both Living Quarters wings into cozy furnished cabins (beds, tables, barrels, bookshelves, lamps)
+        int[][] wings = {{46, 76}, {82, 111}};
+        for (int[] wg : wings) {
+            int wMid = (wg[0] + wg[1]) / 2;
+            for (int d = -80; d <= -63; d++) {
+                if (d == -72 || d == -71) continue; // central corridor doorway
+                for (int y = 0; y <= 2; y++) {
+                    put(level, toWorld(c, axis, d, wMid, y), y == 1 ? glass : brick);
+                }
+            }
+            int[][] cabins = {
+                    {-76, wg[0] + 6}, {-66, wg[0] + 6},
+                    {-76, wg[1] - 6}, {-66, wg[1] - 6}
+            };
+            for (int[] cb : cabins) {
+                placeBed(level, c, axis, cb[0], cb[1], dirMinusW(axis));
+                put(level, toWorld(c, axis, cb[0] + 2, cb[1], 0), Blocks.CRAFTING_TABLE);
+                put(level, toWorld(c, axis, cb[0] + 2, cb[1] + 1, 0), Blocks.BOOKSHELF);
+                put(level, toWorld(c, axis, cb[0] - 1, cb[1] + 1, 0), Blocks.BARREL);
+                put(level, toWorld(c, axis, cb[0], cb[1], 3), lamp);
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static int installTradePromenadeInteriors(ServerLevel level, BlockPos c, Direction.Axis axis) {
+        int n = 0;
+        Block metal = SCContent9.ruin(RuinBlockKind.RUIN_METAL).get();
+        Block glass = SCContent9.SETTLEMENT_GLASS.get();
+        Block lamp = SCContent9.ruin(RuinBlockKind.VAULT_LAMP).get();
+        Block node = SCContent9.rock(SubstrateRockKind.TRACE_NODE).get();
+        int[][] mOff = {
+                {-44, 20}, {-34, 20}, {-24, 20},
+                {-44, 34}, {-34, 34}, {-24, 34}
+        };
+        for (int i = 0; i < mOff.length; i++) {
+            int md = mOff[i][0], mw = mOff[i][1];
+            int frontDir = i < 3 ? 2 : -2;
+            for (int dd = -2; dd <= 2; dd++) {
+                put(level, toWorld(c, axis, md + dd, mw + frontDir, 0), dd == 0 ? node : metal);
+            }
+            for (int y = 0; y <= 2; y++) {
+                put(level, toWorld(c, axis, md - 3, mw, y), glass);
+                put(level, toWorld(c, axis, md + 3, mw, y), glass);
+            }
+            put(level, toWorld(c, axis, md - 1, mw - (i < 3 ? 2 : -2), 0), Blocks.BARREL);
+            put(level, toWorld(c, axis, md + 1, mw - (i < 3 ? 2 : -2), 0), Blocks.BARREL);
+            put(level, toWorld(c, axis, md, mw, 3), lamp);
+            n++;
+        }
+        return n;
+    }
+
+    /** Spawns each Embassy Tuner & Warden inside the exact chunk slice containing its home coordinate. */
     private static int spawnCampusCrewForSlice(
             ServerLevel level, BlockPos c, Direction.Axis axis,
             int dStart, int dEnd, int wStart, int wEnd
     ) {
         int n = 0;
-        Block metal = SCContent9.ruin(RuinBlockKind.RUIN_METAL).get();
         NpcProfessionKind[] merchants = {
                 NpcProfessionKind.QUARTERMASTER,
                 NpcProfessionKind.TECHNOLOGIST,
@@ -1552,14 +1950,10 @@ public final class EmbassyCampusBuilderSC {
                 {-44, 34}, {-34, 34}, {-24, 34}
         };
         for (int i = 0; i < merchants.length; i++) {
-            int md = mOff[i][0], mw = mOff[i][1];
-            if (!inChunkRange(md, mw, dStart, dEnd, wStart, wEnd)) continue;
-            BlockPos mp = toWorld(c, axis, md, mw, 0);
-            n += put(level, toWorld(c, axis, md, mw + (i < 3 ? 2 : -2), 0), metal);
-            if (spawnTunerIfAbsent(level, mp, merchants[i], false)) n++;
+            if (!inChunkRange(mOff[i][0], mOff[i][1], dStart, dEnd, wStart, wEnd)) continue;
+            if (spawnTunerIfAbsent(level, toWorld(c, axis, mOff[i][0], mOff[i][1], 0), merchants[i], false)) n++;
         }
 
-        // Ambassador (ELDER) & Dispatcher on Central Plaza beside the Embassy Ring
         if (inChunkRange(-4, 52, dStart, dEnd, wStart, wEnd)) {
             if (spawnTunerIfAbsent(level, toWorld(c, axis, -4, 52, 0), NpcProfessionKind.ELDER, true)) n++;
         }
@@ -1567,7 +1961,6 @@ public final class EmbassyCampusBuilderSC {
             if (spawnTunerIfAbsent(level, toWorld(c, axis, 4, 52, 0), NpcProfessionKind.DISPATCHER, false)) n++;
         }
 
-        // 10 Armored Embassy Wardens patrolling gates, plaza, hangars & perimeter
         NpcProfessionKind[] ranks = {
                 NpcProfessionKind.CAPTAIN, NpcProfessionKind.CAPTAIN,
                 NpcProfessionKind.SENIOR_WARDEN, NpcProfessionKind.SENIOR_WARDEN,
@@ -1598,86 +1991,36 @@ public final class EmbassyCampusBuilderSC {
         return n;
     }
 
-    private static int installAtcAndWestHangar(ServerLevel level, BlockPos c, Direction.Axis axis) {
-        int n = 0;
-        // ATC Tower Relay + Mast + Wireless RX (HV)
-        BlockPos towerCenter = toWorld(c, axis, -75, 21, 0);
-        n += put(level, towerCenter.above(22), SCContent9.RELAY.get());
-        n += put(level, towerCenter.above(23), SCContent9.RELAY_MAST.get());
-        n += put(level, towerCenter.above(24), SCContent9.RELAY_MAST.get());
-        placeFacing(level, toWorld(c, axis, -75, 21, 23), SCContent2.WIRELESS_RX.get(Tier.HV).get(), dirPlusD(axis));
-
-        // West Hangar dock plates & beacon
-        for (int d = -76; d <= -67; d++) {
-            for (int w = 33; w <= 41; w++) {
-                n += put(level, toWorld(c, axis, d, w, -1), SCContent9.DOCK_PLATE.get());
-            }
-        }
-        n += put(level, toWorld(c, axis, -72, 37, 0), SCContent9.DOCK_BEACON.get());
-        return n;
+    private static void placeBed(ServerLevel level, BlockPos c, Direction.Axis axis, int d, int w, Direction facing) {
+        BlockPos footPos = toWorld(c, axis, d, w, 0);
+        BlockPos headPos = footPos.relative(facing);
+        BlockState foot = Blocks.CYAN_BED.defaultBlockState()
+                .setValue(BedBlock.FACING, facing)
+                .setValue(BedBlock.PART, BedPart.FOOT);
+        BlockState head = Blocks.CYAN_BED.defaultBlockState()
+                .setValue(BedBlock.FACING, facing)
+                .setValue(BedBlock.PART, BedPart.HEAD);
+        level.setBlock(footPos, foot, SHELL_FLAGS);
+        level.setBlock(headPos, head, SHELL_FLAGS);
     }
 
-    private static int installEastHangar(ServerLevel level, BlockPos c, Direction.Axis axis) {
-        int n = 0;
-        // East Hangar dock plates, beacon & Wireless RX (MV) on roof
-        for (int d = 67; d <= 76; d++) {
-            for (int w = 18; w <= 36; w++) {
-                n += put(level, toWorld(c, axis, d, w, -1), SCContent9.DOCK_PLATE.get());
-            }
-        }
-        n += put(level, toWorld(c, axis, 71, 27, 0), SCContent9.DOCK_BEACON.get());
-        placeFacing(level, toWorld(c, axis, 71, 27, 14), SCContent2.WIRELESS_RX.get(Tier.MV).get(), dirMinusD(axis));
-        return n;
-    }
-
-    private static int installMedicalLabAndDepots(ServerLevel level, BlockPos c, Direction.Axis axis) {
-        int n = 0;
-        // Powered Decontamination Shower in Medical Lab
-        BlockPos showerPos = toWorld(c, axis, 71, 60, 0);
-        placeFacing(level, showerPos, SCContent5.SHOWER.get(), dirPlusW(axis));
-        if (level.getBlockEntity(showerPos) instanceof BlockEntityEnergyBase eb) {
+    private static void placePoweredMachine(ServerLevel level, BlockPos pos, Block block, Direction facing) {
+        placeFacing(level, pos, block, facing);
+        if (level.getBlockEntity(pos) instanceof BlockEntityEnergyBase eb) {
             eb.setEnergyStoredDirect(eb.getMaxEnergyStored());
             eb.setPowerOn(true);
         }
-        n++;
-
-        // Cargo racks & barrels inside Logistics Depot (66, 96 connects via pneumatic tube to Electronics!)
-        Block metal = SCContent9.ruin(RuinBlockKind.RUIN_METAL).get();
-        int[][] depots = {
-                {66, 90}, {66, 96}, {66, 102}, {74, 90}, {74, 96}, {74, 102}
-        };
-        for (int[] dp : depots) {
-            BlockPos p = toWorld(c, axis, dp[0], dp[1], 0);
-            if (dp[0] == 66 && dp[1] == 96) {
-                n += put(level, p, Blocks.BARREL);
-            } else {
-                n += put(level, p, metal);
-                n += put(level, p.above(), Blocks.BARREL);
-            }
-        }
-        return n;
-    }
-
-    private static int installLivingQuartersInteriors(ServerLevel level, BlockPos c, Direction.Axis axis) {
-        int n = 0;
-        Block lamp = SCContent9.ruin(RuinBlockKind.VAULT_LAMP).get();
-        int[][] rooms = {
-                {-75, 56}, {-67, 56}, {-75, 68}, {-67, 68},
-                {-75, 92}, {-67, 92}, {-75, 104}, {-67, 104}
-        };
-        for (int[] r : rooms) {
-            BlockPos p = toWorld(c, axis, r[0], r[1], 0);
-            n += put(level, p, Blocks.CRAFTING_TABLE);
-            n += put(level, p.above(2), lamp);
-        }
-        return n;
     }
 
     private static void fillTankBlock(ServerLevel level, BlockPos p, Block tank, SCFluidId fluid, double ratio) {
+        fillTankFluid(level, p, tank, SCFluids.source(fluid).get(), ratio);
+    }
+
+    private static void fillTankFluid(ServerLevel level, BlockPos p, Block tank, Fluid fluid, double ratio) {
         level.setBlock(p, tank.defaultBlockState(), Block.UPDATE_ALL);
         if (level.getBlockEntity(p) instanceof BlockEntityTankSC tbe) {
             int cap = tbe.getTank().getCapacity();
-            tbe.getTank().fill(new FluidStack(SCFluids.source(fluid).get(), (int) (cap * ratio)), FluidAction.EXECUTE);
+            tbe.getTank().fill(new FluidStack(fluid, (int) (cap * ratio)), FluidAction.EXECUTE);
             tbe.setChanged();
         }
     }

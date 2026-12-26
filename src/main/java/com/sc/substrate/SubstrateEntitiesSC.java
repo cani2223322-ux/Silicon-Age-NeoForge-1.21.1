@@ -2,8 +2,10 @@ package com.sc.substrate;
 
 import com.sc.SiliconAgeMod;
 import com.sc.bridge.BridgeCoreSC;
+import com.sc.energy.IEnergyItemSC;
 import com.sc.equipment.ArmorSuit;
 import com.sc.equipment.BladeType;
+import com.sc.equipment.ShieldType;
 import com.sc.equipment.WeaponType;
 import com.sc.init.SCContent7;
 import com.sc.init.SCContent9;
@@ -21,6 +23,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.annotation.Nullable;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -97,12 +100,29 @@ public final class SubstrateEntitiesSC {
     };
 
     private static void equipSuit(Mob mob, ArmorSuit suit, Item hand) {
+        equipSuit(mob, suit, hand, false);
+    }
+
+    private static ItemStack chargedShield(ArmorSuit suit) {
+        ShieldType st = ShieldType.valueOf(suit.name());
+        ItemStack stack = new ItemStack(SCContent7.SHIELDS.get(st).get());
+        if (stack.getItem() instanceof IEnergyItemSC eu) {
+            eu.charge(stack, eu.getMaxEnergy(stack), eu.getTier(stack), false);
+        }
+        return stack;
+    }
+
+    private static void equipSuit(Mob mob, ArmorSuit suit, Item hand, boolean withShield) {
         for (ArmorItem.Type slot : SLOTS) {
             mob.setItemSlot(slot.getSlot(), new ItemStack(SCContent7.armor(suit, slot).get()));
             mob.setDropChance(slot.getSlot(), 0.0F);
         }
         mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(hand));
         mob.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
+        if (withShield) {
+            mob.setItemSlot(EquipmentSlot.OFFHAND, chargedShield(suit));
+            mob.setDropChance(EquipmentSlot.OFFHAND, 0.0F);
+        }
     }
 
     private static Item blade(ArmorSuit suit) {
@@ -151,7 +171,11 @@ public final class SubstrateEntitiesSC {
         @Override
         public boolean isInvulnerableTo(DamageSource src) {
             if (level() instanceof ServerLevel sl && src.getEntity() instanceof Player p && !p.isCreative()
-                    && SubstrateBlocksAndItemsSC.isProtected(sl, blockPosition())) {
+                    && (SubstrateBlocksAndItemsSC.isProtected(sl, blockPosition())
+                            || EmbassyWorldGenSC.isInsideEmbassyCampus(sl, blockPosition()))) {
+                if (p instanceof ServerPlayer sp && !(sp instanceof net.neoforged.neoforge.common.util.FakePlayer)) {
+                    SettlementAggroSC.onHitTuner(sl, sp, this);
+                }
                 return true;
             }
             return super.isInvulnerableTo(src);
@@ -160,6 +184,12 @@ public final class SubstrateEntitiesSC {
         @Override
         protected InteractionResult mobInteract(Player player, InteractionHand hand) {
             if (player instanceof ServerPlayer sp) {
+                if (SettlementAggroSC.isHostileTo(sp, this)) {
+                    sp.displayClientMessage(Component.literal(
+                            "Торговля закрыта: вы объявлены врагом поселения!"
+                    ).withStyle(ChatFormatting.RED), true);
+                    return InteractionResult.sidedSuccess(false);
+                }
                 if (player.isShiftKeyDown()) {
                     int trust = SettlementEconomySavedData.get(sp.serverLevel()).getTrust(sp.getUUID());
                     sp.displayClientMessage(Component.translatable(getProfession().langKey())
@@ -214,7 +244,7 @@ public final class SubstrateEntitiesSC {
                 case COMMANDANT -> ArmorSuit.SINGULAR;
                 default -> ArmorSuit.NANO;
             };
-            if (!level().isClientSide) equipSuit(this, suit, blade(suit));
+            if (!level().isClientSide) equipSuit(this, suit, blade(suit), true);
         }
 
         @Override public void addAdditionalSaveData(CompoundTag t) {
@@ -242,8 +272,30 @@ public final class SubstrateEntitiesSC {
         @Override public boolean removeWhenFarAway(double d) { return false; }
 
         @Override
+        public void setTarget(@Nullable LivingEntity target) {
+            if (target instanceof SettlementWardenEntitySC || target instanceof SettlementTunerEntitySC) {
+                return;
+            }
+            if (target instanceof Player p && (p.isCreative() || p.isSpectator()
+                    || p instanceof net.neoforged.neoforge.common.util.FakePlayer)) {
+                return;
+            }
+            super.setTarget(target);
+        }
+
+        @Override
         public void aiStep() {
             super.aiStep();
+            // Disengage hostile players when hostility expires or player escapes past leash radius
+            if (!level().isClientSide && (tickCount % 10 == 0) && getTarget() instanceof ServerPlayer sp) {
+                boolean expired = !SettlementAggroSC.isHostileTo(sp, this);
+                boolean tooFar = homeCenter != null
+                        && distanceToSqr(Vec3.atCenterOf(homeCenter))
+                                > Math.pow(Math.max(SettlementAggroSC.LEASH_RADIUS, patrolRadius + 48.0D), 2);
+                if (expired || tooFar) {
+                    setTarget(null);
+                }
+            }
             // Auto-bind previously spawned settlement wardens to their nearby Settlement Core dome perimeter
             if (homeCenter == null && kind == SubstrateMobKind.WARDEN
                     && level() instanceof ServerLevel sl && (tickCount % 40 == 1)) {
@@ -263,7 +315,10 @@ public final class SubstrateEntitiesSC {
             goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.18, true));
             goalSelector.addGoal(3, new DomePerimeterPatrolGoal(this, 0.92D));
             goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.75));
-            targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Mob.class, 5, true, false,
+            targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 4, true, false,
+                    p -> p instanceof ServerPlayer sp && SettlementAggroSC.isHostileTo(sp, this)));
+            targetSelector.addGoal(2, new HurtByTargetGoal(this));
+            targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, Mob.class, 5, true, false,
                     e -> e instanceof net.minecraft.world.entity.monster.Enemy && e.isAlive()));
         }
 

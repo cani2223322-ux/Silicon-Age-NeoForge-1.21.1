@@ -54,7 +54,6 @@ public final class EmbassyWorldGenSC {
     public static final int RUNWAY_HALF_LENGTH = 150;
     public static final int RUNWAY_HALF_WIDTH = 5;
     private static final int SKY_CLEAR_HEIGHT = 9;
-    private static final int MAX_FOUNDATION_DEPTH = 24;
     private static final String DATA_ID = "siliconage_embassies";
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
@@ -105,10 +104,10 @@ public final class EmbassyWorldGenSC {
     }
 
     /**
-     * Resolves a terrain-adapted floor Y for an embassy center:
-     * - On dry land (including flat/desert/plains worlds): seats cleanly on actual terrain surface
-     *   without floating on tall stilts in the sky!
-     * - Over oceans/rivers/water: elevates safely above sea level.
+     * Resolves a terrain-adapted floor Y for an embassy center using a 5x5 grid spanning +-64:
+     * - Uses the 30th percentile of dry samples so a nearby mountain never lifts the whole city into the sky.
+     * - Over oceans/rivers: elevates safely to sea level + 2.
+     * - On dry superflat / low plains worlds: seats cleanly on actual terrain surface.
      * Persisted per cell in EmbassyData so every chunk slice shares the exact same elevation.
      */
     public static int resolveFloorY(ServerLevel level, BlockPos baseCenter) {
@@ -119,27 +118,37 @@ public final class EmbassyWorldGenSC {
             return cached;
         }
         int sea = Math.max(level.getSeaLevel() + 2, 65);
-        int drySum = 0, dryCount = 0;
+        List<Integer> dryHeights = new ArrayList<>();
         int wetCount = 0;
-        int[][] samples = {{0, 0}, {16, 0}, {-16, 0}, {0, 16}, {0, 32}};
-        for (int[] off : samples) {
-            int sx = baseCenter.getX() + off[0];
-            int sz = baseCenter.getZ() + off[1];
-            level.getChunk(sx >> 4, sz >> 4);
-            int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
-            if (h <= level.getMinBuildHeight() + 4) continue;
-            var below = level.getBlockState(new BlockPos(sx, h - 1, sz));
-            if (!below.getFluidState().isEmpty()) {
-                wetCount++;
-            } else {
-                drySum += h;
-                dryCount++;
+        int[] offsets = {-64, -32, 0, 32, 64};
+        for (int ox : offsets) {
+            for (int oz : offsets) {
+                int sx = baseCenter.getX() + ox;
+                int sz = baseCenter.getZ() + oz;
+                level.getChunk(sx >> 4, sz >> 4);
+                int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
+                if (h <= level.getMinBuildHeight() + 4) continue;
+                var below = level.getBlockState(new BlockPos(sx, h - 1, sz));
+                if (!below.getFluidState().isEmpty()) {
+                    wetCount++;
+                } else {
+                    dryHeights.add(h);
+                }
             }
         }
         int minSafe = level.getMinBuildHeight() + 6;
         int y;
-        if (dryCount >= wetCount && dryCount > 0) {
-            y = Math.clamp(Math.round((float) drySum / dryCount), minSafe, 160);
+        if (dryHeights.size() >= wetCount && !dryHeights.isEmpty()) {
+            dryHeights.sort(Integer::compareTo);
+            int p15 = dryHeights.get((int) (dryHeights.size() * 0.15));
+            int p30 = dryHeights.get((int) (dryHeights.size() * 0.30));
+            if (wetCount == 0 && p30 < sea) {
+                y = Math.clamp(p30, minSafe, sea + 14);
+            } else if (p15 <= sea + 14) {
+                y = Math.clamp(p30, sea, sea + 14);
+            } else {
+                y = Math.clamp(p30, minSafe, Math.min(120, p15 + 10));
+            }
         } else {
             y = Math.clamp(sea, minSafe, 160);
         }
@@ -181,13 +190,16 @@ public final class EmbassyWorldGenSC {
         if (isSoftOrVoid(level, sub)) {
             n += put(level, sub, Blocks.STONE_BRICKS);
         }
-        // Structural support pilings every 6 blocks along runway edges and compound corners
-        boolean isPiling = (Math.floorMod(d, 6) == 0 && (Math.abs(w) == RUNWAY_HALF_WIDTH || w == 10 || w == 18))
+        // Continuous solid retaining walls along runway edges, plus deep 2x2 piers every 12 blocks —
+        // always reaching real solid non-fluid ground/seafloor (no 24-block cutoff floating in mid-air!)
+        boolean isEdgeWall = Math.abs(w) == RUNWAY_HALF_WIDTH
                 || (Math.abs(d) == 4 && (w == 10 || w == 14 || w == 18));
-        if (!isPiling) {
+        int md = Math.floorMod(d, 12);
+        boolean isPier = (md == 0 || md == 1) && (Math.abs(w) <= 1);
+        if (!isEdgeWall && !isPier) {
             return n;
         }
-        int minY = Math.max(level.getMinBuildHeight() + 2, floorPos.getY() - MAX_FOUNDATION_DEPTH);
+        int minY = level.getMinBuildHeight() + 2;
         for (int y = floorPos.getY() - 3; y >= minY; y--) {
             BlockPos col = new BlockPos(floorPos.getX(), y, floorPos.getZ());
             if (!isSoftOrVoid(level, col)) {
@@ -287,6 +299,9 @@ public final class EmbassyWorldGenSC {
                              int length, String name, ChunkPos chunk,
                              boolean withFoundation, boolean withFullCampus) {
         int n = 0;
+        if (withFullCampus) {
+            n += EmbassyCampusBuilderSC.buildCampusSlice(level, c, axis, name, chunk, withFoundation);
+        }
         boolean x = axis == Direction.Axis.X;
         int d0 = (x ? chunk.getMinBlockX() - c.getX() : chunk.getMinBlockZ() - c.getZ());
         int w0 = (x ? chunk.getMinBlockZ() - c.getZ() : chunk.getMinBlockX() - c.getX());
@@ -302,9 +317,6 @@ public final class EmbassyWorldGenSC {
                 if (!withFullCampus && w > RUNWAY_HALF_WIDTH) n += compound(level, p, d, w, name);
             }
         }
-        if (withFullCampus) {
-            n += EmbassyCampusBuilderSC.buildCampusSlice(level, c, axis, name, chunk, withFoundation);
-        }
         return n;
     }
 
@@ -317,25 +329,42 @@ public final class EmbassyWorldGenSC {
                 result.add(new ChunkPos(pos(c, axis, d, RUNWAY_HALF_WIDTH + 14, 0)));
         }
         if (withFullCampus) {
-            for (int d = EmbassyCampusBuilderSC.CAMPUS_MIN_D; d <= EmbassyCampusBuilderSC.CAMPUS_MAX_D; d += 8) {
-                for (int w = EmbassyCampusBuilderSC.CAMPUS_MIN_W; w <= EmbassyCampusBuilderSC.CAMPUS_MAX_W; w += 8) {
-                    result.add(new ChunkPos(pos(c, axis, d, w, 0)));
+            int dLimit = length < 100 ? 98 : EmbassyCampusBuilderSC.OUTER_MAX_D;
+            boolean x = axis == Direction.Axis.X;
+            int minD = -dLimit, maxD = dLimit;
+            int minW = EmbassyCampusBuilderSC.OUTER_MIN_W, maxW = EmbassyCampusBuilderSC.OUTER_MAX_W;
+            BlockPos cornerA = pos(c, axis, minD, minW, 0);
+            BlockPos cornerB = pos(c, axis, maxD, maxW, 0);
+            int cMinX = Math.min(cornerA.getX(), cornerB.getX()) >> 4;
+            int cMaxX = Math.max(cornerA.getX(), cornerB.getX()) >> 4;
+            int cMinZ = Math.min(cornerA.getZ(), cornerB.getZ()) >> 4;
+            int cMaxZ = Math.max(cornerA.getZ(), cornerB.getZ()) >> 4;
+            for (int cx = cMinX; cx <= cMaxX; cx++) {
+                for (int cz = cMinZ; cz <= cMaxZ; cz++) {
+                    int d0 = x ? (cx << 4) - c.getX() : (cz << 4) - c.getZ();
+                    int w0 = x ? (cz << 4) - c.getZ() : (cx << 4) - c.getX();
+                    int nearD = Math.clamp(EmbassyCampusBuilderSC.DOME_CENTER_D, d0, d0 + 15);
+                    int nearW = Math.clamp(EmbassyCampusBuilderSC.DOME_CENTER_W, w0, w0 + 15);
+                    boolean hitsEllipse = EmbassyCampusBuilderSC.wallEllipseNorm(nearD, nearW) <= 1.04D;
+                    boolean hitsInner = d0 + 15 >= EmbassyCampusBuilderSC.CAMPUS_MIN_D
+                            && d0 <= EmbassyCampusBuilderSC.CAMPUS_MAX_D
+                            && w0 + 15 >= EmbassyCampusBuilderSC.CAMPUS_MIN_W
+                            && w0 <= EmbassyCampusBuilderSC.CAMPUS_MAX_W;
+                    if (hitsEllipse || hitsInner) {
+                        result.add(new ChunkPos(cx, cz));
+                    }
                 }
-                result.add(new ChunkPos(pos(c, axis, d, EmbassyCampusBuilderSC.CAMPUS_MAX_W, 0)));
             }
-            for (int w = EmbassyCampusBuilderSC.CAMPUS_MIN_W; w <= EmbassyCampusBuilderSC.CAMPUS_MAX_W; w += 8) {
-                result.add(new ChunkPos(pos(c, axis, EmbassyCampusBuilderSC.CAMPUS_MAX_D, w, 0)));
-            }
-            result.add(new ChunkPos(pos(c, axis, EmbassyCampusBuilderSC.CAMPUS_MAX_D, EmbassyCampusBuilderSC.CAMPUS_MAX_W, 0)));
         }
         return result;
     }
 
     public static BoundingBox computeCampusBounds(BlockPos c, Direction.Axis axis, int halfLength) {
-        int dMin = Math.min(-halfLength, EmbassyCampusBuilderSC.CAMPUS_MIN_D) - 2;
-        int dMax = Math.max(halfLength, EmbassyCampusBuilderSC.CAMPUS_MAX_D) + 2;
-        int wMin = -RUNWAY_HALF_WIDTH - 2;
-        int wMax = EmbassyCampusBuilderSC.CAMPUS_MAX_W + 2;
+        int dLimit = halfLength < 100 ? Math.max(halfLength, 98) : EmbassyCampusBuilderSC.OUTER_MAX_D;
+        int dMin = Math.min(-halfLength, -dLimit) - 2;
+        int dMax = Math.max(halfLength, dLimit) + 2;
+        int wMin = Math.min(-RUNWAY_HALF_WIDTH, EmbassyCampusBuilderSC.OUTER_MIN_W) - 2;
+        int wMax = EmbassyCampusBuilderSC.OUTER_MAX_W + 2;
         BlockPos p0 = pos(c, axis, dMin, wMin, -8);
         BlockPos p1 = pos(c, axis, dMax, wMax, 64);
         return BoundingBox.fromCorners(p0, p1);

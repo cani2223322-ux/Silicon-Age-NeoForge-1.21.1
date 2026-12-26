@@ -288,16 +288,17 @@ public final class Phase9GameTestsSC {
         int placed = EmbassyWorldGenSC.buildEmbassyCampus(level, center, Direction.Axis.X, 16, false);
         h.assertTrue(placed > 5000, "Mega-Embassy campus placed too few blocks: " + placed);
 
-        // 1. Campus protection bounds + perimeter wall & 4 bastion towers built
+        // 1. Campus protection bounds + sweeping elliptical fortress wall (front & rear arcs) built!
         BlockPos bridgePos = center.offset(0, 0, 97);
         BlockPos fieldPos = center.offset(0, 0, 48);
         h.assertTrue(EmbassyWorldGenSC.isInsideEmbassyCampus(level, bridgePos),
                 "Embassy campus bounds not registered around Space Bridge Terminal");
-        h.assertTrue(!level.getBlockState(center.offset(-86, 1, 30)).isAir()
-                        && !level.getBlockState(center.offset(86, 1, 30)).isAir()
-                        && !level.getBlockState(center.offset(20, 1, 10)).isAir()
-                        && !level.getBlockState(center.offset(20, 1, 116)).isAir(),
-                "Fortified Mega-Embassy perimeter wall missing");
+        // Elliptical wall at d=0 is w = 48 - 98 = -50 (front gate pillars at d=+-5) and w = 48 + 98 = 146 (rear gate pillars at d=+-4)
+        h.assertTrue(!level.getBlockState(center.offset(20, 1, -49)).isAir()
+                        && !level.getBlockState(center.offset(20, 1, 145)).isAir()
+                        && !level.getBlockState(center.offset(-20, 1, -49)).isAir()
+                        && !level.getBlockState(center.offset(-20, 1, 145)).isAir(),
+                "Sweeping elliptical Mega-Embassy perimeter wall missing");
 
         // 2. Monolithic Elliptical Force Field Dome (Variant A) covering ENTIRE 301-block runway + 173x107 city!
         var fieldBe = level.getBlockEntity(fieldPos);
@@ -416,7 +417,10 @@ public final class Phase9GameTestsSC {
                     "Energy Bank 5x5x5 must exchange live EU via ConduitBundles (before="
                             + bankEnergyBefore + ", after=" + bank.getEnergy()
                             + ", svStore=" + stE + ", inPort=" + inE + ", outPort=" + outE + ")");
-            for (int d : new int[]{49, 47, 45, 43, 41, 39, 37}) {
+            int[] trDs = {49, 47, 45, 43, 41, 39, 37};
+            int[] trMaxCableAmps = {4, 4, 4, 4, 3, 2, 2};
+            for (int i = 0; i < trDs.length; i++) {
+                int d = trDs[i];
                 BlockPos tp = center.offset(d, 0, 38);
                 var tbe = level.getBlockEntity(tp);
                 h.assertTrue(tbe instanceof com.sc.blockentity.BlockEntityTransformerSC tr
@@ -424,6 +428,10 @@ public final class Phase9GameTestsSC {
                         "Substation transformer at d=" + d + " must be ON and energized (E="
                                 + (tbe instanceof com.sc.blockentity.BlockEntityTransformerSC t ? t.getEnergyStored() : -1L)
                                 + ", outPort=" + outE + ")");
+                var tr = (com.sc.blockentity.BlockEntityTransformerSC) tbe;
+                h.assertTrue(tr.effectiveAmps() <= trMaxCableAmps[i],
+                        "Transformer at d=" + d + " amp limit (" + tr.effectiveAmps()
+                                + "A) exceeds cable rating (" + trMaxCableAmps[i] + "A)");
             }
             h.assertTrue(fg.isFieldActive() && fg.getEnergyStored() > 0L,
                     "Mega-Embassy Elliptical Dome must stay powered & active after 25 live ticks");
@@ -443,12 +451,16 @@ public final class Phase9GameTestsSC {
                         "Mega-Embassy 7x3x7 factory not formed at " + fp + " (" + reason + ")");
             }
 
-            // Verify Replicator XV, TreeFarm, AutoFarm placed
+            // Verify Replicator XV, TreeFarm, AutoFarm & 3 Medical Showers placed
             h.assertTrue(level.getBlockState(center.offset(25, 0, 90)).is(com.sc.init.SCContent5.REPLICATOR.get()),
                     "Missing Replicator XV in Electronics Cleanroom");
             h.assertTrue(level.getBlockState(center.offset(-38, 0, 92)).is(com.sc.init.SCContent5.TREEFARM.get())
                             && level.getBlockState(center.offset(-26, 0, 92)).is(com.sc.init.SCContent5.AUTOFARM.get()),
                     "Missing TreeFarm / AutoFarm in Hevea Bio-Dome");
+            h.assertTrue(level.getBlockState(center.offset(66, 0, 60)).is(com.sc.init.SCContent5.SHOWER.get())
+                            && level.getBlockState(center.offset(71, 0, 60)).is(com.sc.init.SCContent5.SHOWER.get())
+                            && level.getBlockState(center.offset(76, 0, 60)).is(com.sc.init.SCContent5.SHOWER.get()),
+                    "Medical Wing must contain 3 Decontamination Showers");
 
             // 9. Live Embassy Crew (8+ Tuners + 10 Wardens) & Dispatcher Return Capsule offer at Trust 10+
             var campusBox = net.minecraft.world.phys.AABB.encapsulatingFullBlocks(
@@ -463,6 +475,11 @@ public final class Phase9GameTestsSC {
                             && tuners.stream().anyMatch(t -> t.getProfession() == com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind.DISPATCHER),
                     "Embassy Ambassador (ELDER) and Dispatcher must both be present on Central Plaza");
             h.assertTrue(wardens.size() >= 4, "Expected >= 4 inner Embassy Wardens in loaded sections, got " + wardens.size());
+            for (var w : wardens) {
+                var off = w.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND);
+                h.assertTrue(off.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC,
+                        "Every Embassy Warden must carry a matching Energy Shield in OFFHAND, found=" + off);
+            }
             var dispOffers = com.sc.substrate.SettlementEconomyAndSquadsSC.offersFor(
                     com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind.DISPATCHER);
             boolean hasReturnCap = dispOffers.stream().anyMatch(o -> o.id().equals("dispReturnCapsule") && o.minTrust() == 10);
@@ -531,5 +548,109 @@ public final class Phase9GameTestsSC {
             wardens.forEach(net.minecraft.world.entity.Entity::discard);
             h.succeed();
         });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 240, batch = "embassy_campus_z")
+    public static void embassyAxisZAlignmentShieldsAndWardenAggro(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos center = h.absolutePos(new BlockPos(3, 48, 3));
+        int placed = EmbassyWorldGenSC.buildEmbassyCampus(level, center, Direction.Axis.Z, 16, false);
+        h.assertTrue(placed > 5000, "Axis.Z Mega-Embassy campus placed too few blocks: " + placed);
+
+        // 1. Space Bridge 7x7 MUST be formed AND aligned along Axis.Z (facing straight down the w avenue!)
+        BlockPos bridgePos = com.sc.substrate.EmbassyCampusBuilderSC.toWorld(center, Direction.Axis.Z, 0, 97, 0);
+        var bridgeBe = level.getBlockEntity(bridgePos);
+        h.assertTrue(bridgeBe instanceof com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity ctl
+                        && ctl.isClientValid()
+                        && ctl.getSyncedRingSize() == 7
+                        && ctl.getLastScan() != null
+                        && ctl.getLastScan().ringAxis() == Direction.Axis.Z,
+                "Axis.Z Embassy Space Bridge must be formed with ringAxis == Axis.Z (facing down the avenue)");
+
+        // 2. All 3 Advanced 7x3x7 Factories MUST be formed on Axis.Z & contain ZERO conduits inside their footprints!
+        int[][] facCoords = {{-38, 61}, {38, 61}, {38, 96}};
+        for (int[] fc : facCoords) {
+            BlockPos ctrlPos = com.sc.substrate.EmbassyCampusBuilderSC.toWorld(center, Direction.Axis.Z, fc[0], fc[1] - 3, 1);
+            var fbe = level.getBlockEntity(ctrlPos);
+            String reason = fbe instanceof com.sc.blockentity.BlockEntityFactoryControllerSC sc
+                    ? ("formed=" + sc.isFormed() + ", reason=" + sc.getBadSummary())
+                    : ("be=" + fbe);
+            h.assertTrue(fbe instanceof com.sc.blockentity.BlockEntityFactoryControllerSC ctl && ctl.isFormed(),
+                    "Axis.Z factory not formed at " + fc[0] + "," + fc[1] + " (" + reason + ")");
+            for (int ld = -3; ld <= 3; ld++) {
+                for (int lw = -3; lw <= 3; lw++) {
+                    for (int y = 0; y <= 2; y++) {
+                        BlockPos fp = com.sc.substrate.EmbassyCampusBuilderSC.toWorld(
+                                center, Direction.Axis.Z, fc[0] + ld, fc[1] + lw, y);
+                        h.assertTrue(!(level.getBlockState(fp).getBlock() instanceof com.sc.block.BlockConduitBundleSC),
+                                "Conduit bundle sliced straight through factory at " + fp);
+                    }
+                }
+            }
+        }
+
+        // 3. Elliptical wall arcs exist on Axis.Z too
+        h.assertTrue(!level.getBlockState(com.sc.substrate.EmbassyCampusBuilderSC.toWorld(
+                        center, Direction.Axis.Z, 20, -49, 1)).isAir()
+                        && !level.getBlockState(com.sc.substrate.EmbassyCampusBuilderSC.toWorld(
+                        center, Direction.Axis.Z, 20, 145, 1)).isAir(),
+                "Axis.Z elliptical perimeter wall missing");
+
+        // 4. Transformer cascade amp safety on Axis.Z
+        int[] trDs = {49, 47, 45, 43, 41, 39, 37};
+        int[] trMaxAmps = {4, 4, 4, 4, 3, 2, 2};
+        for (int i = 0; i < trDs.length; i++) {
+            BlockPos tp = com.sc.substrate.EmbassyCampusBuilderSC.toWorld(center, Direction.Axis.Z, trDs[i], 38, 0);
+            var tbe = level.getBlockEntity(tp);
+            h.assertTrue(tbe instanceof com.sc.blockentity.BlockEntityTransformerSC tr
+                            && tr.effectiveAmps() <= trMaxAmps[i],
+                    "Axis.Z transformer at d=" + trDs[i] + " amp limit exceeds cable rating");
+        }
+
+        // 5. Warden Energy Shield + 1.7.10-faithful aggro system
+        var campusBox = net.minecraft.world.phys.AABB.encapsulatingFullBlocks(
+                com.sc.substrate.EmbassyCampusBuilderSC.toWorld(center, Direction.Axis.Z, -88, 0, -2),
+                com.sc.substrate.EmbassyCampusBuilderSC.toWorld(center, Direction.Axis.Z, 88, 118, 28));
+        var tuners = level.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.SettlementTunerEntitySC.class, campusBox);
+        var wardens = level.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.SettlementWardenEntitySC.class, campusBox);
+        h.assertTrue(!tuners.isEmpty() && !wardens.isEmpty(), "Axis.Z Embassy crew missing");
+        var testWarden = wardens.get(0);
+        var offhand = testWarden.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND);
+        h.assertTrue(offhand.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC sh
+                        && sh.getEnergy(offhand) >= sh.getMaxEnergy(offhand),
+                "Warden must carry a fully charged Energy Shield in OFFHAND");
+
+        // Verify temporary hostility & trust penalty when hitting a Tuner in Survival (real non-FakePlayer)
+        var sp = new net.minecraft.server.level.ServerPlayer(
+                level.getServer(),
+                level,
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "sc-aggro-test"),
+                net.minecraft.server.level.ClientInformation.createDefault()) {
+            @Override public boolean isCreative() { return false; }
+            @Override public boolean isSpectator() { return false; }
+        };
+        sp.setPos(testWarden.getX() + 1.0, testWarden.getY(), testWarden.getZ() + 1.0);
+        var eco = com.sc.substrate.SettlementEconomyAndSquadsSC.SettlementEconomySavedData.get(level);
+        int trustBefore = eco.getTrust(sp.getUUID());
+        com.sc.substrate.SettlementAggroSC.onHitTuner(level, sp, tuners.get(0));
+        h.assertTrue(com.sc.substrate.SettlementAggroSC.isHostileTo(sp, testWarden),
+                "Hitting a Tuner must mark the survival player temporarily hostile (alive="
+                        + sp.isAlive() + ", creative=" + sp.isCreative() + ", spec=" + sp.isSpectator() + ")");
+        h.assertTrue(eco.getTrust(sp.getUUID()) == trustBefore + com.sc.substrate.SettlementAggroSC.PENALTY_HIT_TUNER,
+                "Hitting a Tuner must apply -25 Trust penalty");
+        h.assertTrue(testWarden.getTarget() == sp,
+                "Nearby Warden must immediately target the offending player (target=" + testWarden.getTarget() + ")");
+        // Clean up transient grudge & restore test trust
+        com.sc.substrate.SettlementAggroSC.clearGrudge(sp.getUUID());
+        eco.setTrust(sp.getUUID(), trustBefore);
+        eco.setEnemyUntil(sp.getUUID(), 0L);
+        h.assertTrue(!com.sc.substrate.SettlementAggroSC.isHostileTo(sp, testWarden),
+                "Cleared grudge must make player neutral again");
+
+        tuners.forEach(net.minecraft.world.entity.Entity::discard);
+        wardens.forEach(net.minecraft.world.entity.Entity::discard);
+        h.succeed();
     }
 }

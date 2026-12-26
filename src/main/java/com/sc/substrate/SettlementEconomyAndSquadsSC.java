@@ -133,6 +133,7 @@ public final class SettlementEconomyAndSquadsSC {
 
     public static class SettlementEconomySavedData extends SavedData {
         private final Map<UUID, Integer> trust = new HashMap<>();
+        private final Map<UUID, Long> enemyUntil = new HashMap<>();
         private final Map<UUID, Integer> progress = new HashMap<>();
         private final Map<UUID, String> contracts = new HashMap<>();
         private final Map<UUID, UUID> squads = new HashMap<>();
@@ -148,6 +149,15 @@ public final class SettlementEconomyAndSquadsSC {
         public int getTrust(UUID u) { return trust.getOrDefault(u, 0); }
         public void setTrust(UUID u, int n) { trust.put(u, Math.clamp(n, -200, 1000)); setDirty(); }
         public void addTrust(UUID u, int n) { setTrust(u, (int) Math.clamp((long) getTrust(u) + n, -200L, 1000L)); }
+        public long getEnemyUntil(UUID u) { return enemyUntil.getOrDefault(u, 0L); }
+        public void setEnemyUntil(UUID u, long gameTime) {
+            if (gameTime <= 0L) {
+                if (enemyUntil.remove(u) != null) setDirty();
+            } else {
+                enemyUntil.put(u, gameTime);
+                setDirty();
+            }
+        }
 
         public boolean takeContract(UUID u, String id) {
             if (id == null || id.isBlank() || contracts.containsKey(u)) return false;
@@ -225,6 +235,7 @@ public final class SettlementEconomyAndSquadsSC {
         @Override
         public CompoundTag save(CompoundTag root, HolderLookup.Provider provider) {
             Set<UUID> ids = new HashSet<>(trust.keySet());
+            ids.addAll(enemyUntil.keySet());
             ids.addAll(contracts.keySet());
             ids.addAll(squads.keySet());
             ids.addAll(invites.keySet());
@@ -233,6 +244,8 @@ public final class SettlementEconomyAndSquadsSC {
                 CompoundTag t = new CompoundTag();
                 t.putUUID("Player", u);
                 t.putInt("Trust", getTrust(u));
+                long eu = getEnemyUntil(u);
+                if (eu > 0L) t.putLong("EnemyUntil", eu);
                 t.putString("Contract", getContract(u));
                 t.putInt("Progress", getContractProgress(u));
                 if (squads.containsKey(u)) t.putUUID("Squad", squads.get(u));
@@ -250,6 +263,10 @@ public final class SettlementEconomyAndSquadsSC {
                 if (!t.hasUUID("Player")) continue;
                 UUID u = t.getUUID("Player");
                 d.trust.put(u, Math.clamp(t.getInt("Trust"), -200, 1000));
+                if (t.contains("EnemyUntil")) {
+                    long eu = t.getLong("EnemyUntil");
+                    if (eu > 0L) d.enemyUntil.put(u, eu);
+                }
                 if (!t.getString("Contract").isBlank()) {
                     d.contracts.put(u, t.getString("Contract"));
                     d.progress.put(u, Math.clamp(t.getInt("Progress"), 0, 4));
