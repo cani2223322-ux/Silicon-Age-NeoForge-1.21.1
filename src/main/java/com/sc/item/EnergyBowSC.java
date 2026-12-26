@@ -229,23 +229,7 @@ public final class EnergyBowSC {
     }
 
     public static int singularSchemeRgb(SingularScheme scheme) {
-        if (scheme == null) return 0xB848FF;
-        return switch (scheme) {
-            case A -> 0xB848FF;
-            case B -> 0x4CE8FF;
-            case C -> 0xFF4C68;
-            case D -> 0x48FF9A;
-            case E -> 0xFFD24C;
-            case F -> 0xFF7838;
-            case G -> 0xE8F2FF;
-            case H -> 0x6A7CFF;
-            case I -> 0xFF5CE2;
-            case J -> 0x42F5D4;
-            case K -> 0xC8FF48;
-            case L -> 0xFF9C48;
-            case M -> 0x9C78FF;
-            case N -> 0x58B8FF;
-        };
+        return scheme == null ? 0x9E5BFF : (scheme.swatchArgb() & 0xFFFFFF);
     }
 
     public static DustParticleOptions dustFor(BowType type, SingularScheme scheme, float scale) {

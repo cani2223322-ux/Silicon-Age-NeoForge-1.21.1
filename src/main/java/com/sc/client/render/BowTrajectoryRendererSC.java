@@ -10,9 +10,9 @@ import com.sc.item.EnergyBowSC;
 import com.sc.item.EnergyBowSC.ItemEnergyBowSC;
 import com.sc.item.ToolModulesSC;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -73,11 +73,13 @@ public final class BowTrajectoryRendererSC {
         ItemEnergyBowSC bow = (ItemEnergyBowSC) bowStack.getItem();
         if (!ToolModulesSC.isChipActive(bowStack, ToolChipKind.BOW_TRAJECTORY)) return;
         if (EnergyBowSC.isJammed(bowStack)) return;
-        if (bow.getEnergy(bowStack) <= 0L && !player.getAbilities().instabuild) return;
+        if (EnergyBowSC.isOverheated(bowStack)) return;
+        if (!bow.pay(bowStack, player, bow.getBowType().euPerShot(), true)) return;
 
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         float pull = drawing ? ItemEnergyBowSC.getDrawProgress(bowStack, player, partialTick) : 1.0F;
         boolean railgun = ToolModulesSC.isChipActive(bowStack, ToolChipKind.BOW_RAILGUN) && (!drawing || pull >= 0.95F);
+        boolean pierce = ToolModulesSC.isChipActive(bowStack, ToolChipKind.BOW_PIERCE);
         boolean multishot = !railgun && ToolModulesSC.isChipActive(bowStack, ToolChipKind.BOW_MULTISHOT);
         boolean explosive = ToolModulesSC.isChipActive(bowStack, ToolChipKind.BOW_EXPLOSIVE);
         boolean vortex = ToolModulesSC.isChipActive(bowStack, ToolChipKind.BOW_GRAV_VORTEX);
@@ -110,8 +112,8 @@ public final class BowTrajectoryRendererSC {
             Vec3 muzzle = eye.add(right.scale(leftHand ? -0.22 : 0.22)).add(0.0, -0.14, 0.0).add(look.scale(0.35));
 
             if (railgun) {
-                SimResult res = simulateRailgun(level, player, eye, look);
-                int rgb = res.hitEntity != null ? 0xFF4C5C : baseRgb;
+                SimResult res = simulateRailgun(level, player, eye, look, pierce);
+                int rgb = !res.hitEntities.isEmpty() ? 0xFF4C5C : baseRgb;
                 drawPolyline(lines, pose, res.points, muzzle, rgb, baseAlpha, false);
                 drawImpactVisuals(lines, pose, res, rgb, baseAlpha, explosive, vortex);
             } else {
@@ -123,7 +125,7 @@ public final class BowTrajectoryRendererSC {
                 for (int i = 0; i < yawOffsets.length; i++) {
                     boolean center = yawOffsets[i] == 0.0F;
                     SimResult res = simulateArrow(level, player, eye, xRot, yRot + yawOffsets[i], speed);
-                    int rgb = res.hitEntity != null ? 0xFF4C5C : baseRgb;
+                    int rgb = !res.hitEntities.isEmpty() ? 0xFF4C5C : baseRgb;
                     float alpha = center ? baseAlpha : baseAlpha * 0.62F;
                     drawPolyline(lines, pose, res.points, muzzle, rgb, alpha, center);
                     if (center) {
@@ -139,34 +141,37 @@ public final class BowTrajectoryRendererSC {
         buffers.endBatch(RenderType.lines());
     }
 
-    private record SimResult(List<Vec3> points, Vec3 hitPos, boolean hasHit, @Nullable LivingEntity hitEntity) {}
+    private record SimResult(List<Vec3> points, Vec3 hitPos, boolean hasHit, List<LivingEntity> hitEntities) {}
 
-    private static SimResult simulateRailgun(Level level, Player player, Vec3 eye, Vec3 look) {
+    private static SimResult simulateRailgun(Level level, Player player, Vec3 eye, Vec3 look, boolean pierce) {
         Vec3 maxEnd = eye.add(look.scale(RAILGUN_RANGE));
         BlockHitResult blockHit = level.clip(new ClipContext(
                 eye, maxEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
         Vec3 end = blockHit.getType() != HitResult.Type.MISS ? blockHit.getLocation() : maxEnd;
         boolean hasHit = blockHit.getType() != HitResult.Type.MISS;
 
-        LivingEntity bestTarget = null;
-        double bestDistSq = end.distanceToSqr(eye);
-        Vec3 bestPos = end;
+        List<LivingEntity> candidates = new ArrayList<>();
         AABB sweep = new AABB(eye, end).inflate(1.2);
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, sweep,
                 ent -> ent != player && ent.isAlive() && !ent.isSpectator() && EnergyBowSC.canHurtTarget(player, ent))) {
-            Optional<Vec3> clip = e.getBoundingBox().inflate(0.35).clip(eye, end);
-            if (clip.isPresent()) {
-                double d2 = clip.get().distanceToSqr(eye);
-                if (d2 < bestDistSq) {
-                    bestDistSq = d2;
-                    bestTarget = e;
-                    bestPos = clip.get();
-                    hasHit = true;
-                }
+            if (e.getBoundingBox().inflate(0.35).clip(eye, end).isPresent()) {
+                candidates.add(e);
             }
         }
+        candidates.sort(Comparator.comparingDouble(e -> e.distanceToSqr(eye)));
+
+        int maxHits = pierce ? 4 : 1;
+        List<LivingEntity> hitEntities = candidates.size() > maxHits
+                ? new ArrayList<>(candidates.subList(0, maxHits))
+                : candidates;
+        Vec3 bestPos = end;
+        if (!hitEntities.isEmpty()) {
+            LivingEntity lastTarget = hitEntities.get(hitEntities.size() - 1);
+            bestPos = lastTarget.position().add(0.0, lastTarget.getBbHeight() * 0.5, 0.0);
+            hasHit = true;
+        }
         List<Vec3> pts = List.of(eye, bestPos);
-        return new SimResult(pts, bestPos, hasHit, bestTarget);
+        return new SimResult(pts, bestPos, hasHit, hitEntities);
     }
 
     private static SimResult simulateArrow(Level level, Player player, Vec3 eye, float xRot, float yRot, float speed) {
@@ -175,13 +180,15 @@ public final class BowTrajectoryRendererSC {
         float g = -Mth.sin(xRot * (float) (Math.PI / 180.0));
         float h = Mth.cos(yRot * (float) (Math.PI / 180.0)) * Mth.cos(xRot * (float) (Math.PI / 180.0));
         Vec3 vel = new Vec3(f, g, h).normalize().scale(speed);
+        Vec3 pVel = player.getDeltaMovement();
+        vel = vel.add(pVel.x, player.onGround() ? 0.0 : pVel.y, pVel.z);
 
         List<Vec3> points = new ArrayList<>(MAX_SIM_TICKS + 1);
         points.add(pos);
 
         Vec3 hitPos = pos;
         boolean hasHit = false;
-        LivingEntity hitEntity = null;
+        List<LivingEntity> hitEntities = List.of();
 
         for (int t = 0; t < MAX_SIM_TICKS; t++) {
             Vec3 next = pos.add(vel);
@@ -215,7 +222,7 @@ public final class BowTrajectoryRendererSC {
             if (bestMob != null) {
                 points.add(mobHitPos);
                 hitPos = mobHitPos;
-                hitEntity = bestMob;
+                hitEntities = List.of(bestMob);
                 hasHit = true;
                 break;
             }
@@ -227,12 +234,12 @@ public final class BowTrajectoryRendererSC {
 
             points.add(next);
             hitPos = next;
-            double drag = level.getFluidState(BlockPos.containing(pos)).isEmpty() ? 0.99 : 0.60;
+            double drag = level.getFluidState(BlockPos.containing(next)).isEmpty() ? 0.99 : 0.60;
             vel = vel.scale(drag).add(0.0, -0.05, 0.0);
             pos = next;
         }
 
-        return new SimResult(points, hitPos, hasHit, hitEntity);
+        return new SimResult(points, hitPos, hasHit, hitEntities);
     }
 
     private static void drawPolyline(VertexConsumer vc, PoseStack.Pose pose, List<Vec3> pts,
@@ -262,14 +269,16 @@ public final class BowTrajectoryRendererSC {
         if (!res.hasHit) return;
         drawDiamondReticle(vc, pose, res.hitPos, 0.28, rgb, alpha);
 
-        if (res.hitEntity != null) {
-            drawWireBox(vc, pose, res.hitEntity.getBoundingBox().inflate(0.06), 0xFF4C5C, Math.min(1.0F, alpha + 0.08F));
+        if (!res.hitEntities.isEmpty()) {
+            for (LivingEntity target : res.hitEntities) {
+                drawWireBox(vc, pose, target.getBoundingBox().inflate(0.06), 0xFF4C5C, Math.min(1.0F, alpha + 0.08F));
+            }
         }
         if (explosive) {
             drawHorizontalCircle(vc, pose, res.hitPos, 3.5, 24, 0xFF9A3C, alpha * 0.72F);
         }
         if (vortex) {
-            drawHorizontalCircle(vc, pose, res.hitPos, 5.0, 28, 0xC25EFF, alpha * 0.72F);
+            drawHorizontalCircle(vc, pose, res.hitPos, 5.2, 28, 0xC25EFF, alpha * 0.72F);
         }
     }
 

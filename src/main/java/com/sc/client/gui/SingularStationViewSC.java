@@ -193,7 +193,18 @@ public class SingularStationViewSC extends AbstractContainerScreen<Phase7MenusSC
         }
 
         // 14 Color Scheme Swatches (2 rows x 7 cols, y=112..134)
-        SingularScheme curScheme = sel.getItem() instanceof ItemEnergyArmorSC ? ItemEnergyArmorSC.getScheme(sel) : SingularScheme.A;
+        SingularScheme curScheme;
+        if (sel.getItem() instanceof ItemEnergyArmorSC) {
+            curScheme = ItemEnergyArmorSC.getScheme(sel);
+        } else if (sel.getItem() instanceof ItemBladeSC) {
+            curScheme = ItemBladeSC.getScheme(sel);
+        } else if (sel.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC) {
+            curScheme = com.sc.item.EnergyShieldSC.getScheme(sel);
+        } else if (sel.getItem() instanceof com.sc.item.EnergyBowSC.ItemEnergyBowSC) {
+            curScheme = com.sc.item.EnergyBowSC.getScheme(sel);
+        } else {
+            curScheme = SingularScheme.A;
+        }
         SingularScheme[] schemes = SingularScheme.values();
         for (int i = 0; i < schemes.length; i++) {
             int col = i % 7, row = i / 7;
@@ -658,7 +669,7 @@ public class SingularStationViewSC extends AbstractContainerScreen<Phase7MenusSC
                 g.renderComponentTooltip(font, List.of(
                         Component.literal("Схема " + schemes[i].key().toUpperCase(Locale.ROOT) + " - " + schemes[i].ruName())
                                 .withStyle(ChatFormatting.LIGHT_PURPLE),
-                        Component.literal("ЛКМ - применить к Сингулярной броне").withStyle(ChatFormatting.GRAY)
+                        Component.literal("ЛКМ - применить к Сингулярной броне, клинку, щиту или луку").withStyle(ChatFormatting.GRAY)
                 ), mouseX, mouseY);
                 return;
             }

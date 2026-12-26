@@ -590,6 +590,17 @@ public final class Phase7GameTestsSC {
                 "Singular scheme apply failed on Singular Bow");
         h.assertTrue(EnergyBowSC.getScheme(convertedBow) == SingularScheme.I,
                 "Singular Bow scheme I not persisted");
+        for (SingularScheme sc : SingularScheme.values()) {
+            h.assertTrue(EnergyBowSC.singularSchemeRgb(sc) == (sc.swatchArgb() & 0xFFFFFF),
+                    "SingularScheme RGB mismatch for " + sc.name());
+        }
+        ItemStack singBlade = new ItemStack(SCContent7.blade(BladeType.SINGULAR).get());
+        svSt.getItemInventory().setStackInSlot(ArmorStationsAndBlocksSC.SLOT_COMBAT, singBlade);
+        h.assertTrue(svSt.applyScheme(SingularScheme.F, ArmorStationsAndBlocksSC.SLOT_COMBAT),
+                "Singular scheme apply failed on Singular Blade");
+        h.assertTrue(ItemBladeSC.getScheme(svSt.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_COMBAT)) == SingularScheme.F,
+                "Singular Blade scheme F not persisted");
+        svSt.getItemInventory().setStackInSlot(ArmorStationsAndBlocksSC.SLOT_COMBAT, convertedBow);
 
         // 3. Pure EU firing (0 vanilla arrows in inventory!), Multishot spawns 3 EnergyArrowEntitySC (pickup disallowed!)
         ItemStack qLive = mvSt.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_COMBAT).copy();

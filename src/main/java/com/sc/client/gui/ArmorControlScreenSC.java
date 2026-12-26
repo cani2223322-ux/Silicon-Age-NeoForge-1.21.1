@@ -501,6 +501,8 @@ public final class ArmorControlScreenSC extends Screen {
                 && ToolModulesSC.hasChip(tool, ToolChipKind.SHIELD_ENERGY_FIELD)) {
             boolean fieldOn = ToolModulesSC.isChipActive(tool, ToolChipKind.SHIELD_ENERGY_FIELD);
             modeBtnTxt = fieldOn ? "Поле: ВКЛ" : "Поле: ВЫКЛ";
+        } else if (tool.getItem() instanceof com.sc.item.EnergyBowSC.ItemEnergyBowSC) {
+            modeBtnTxt = "Режим: " + com.sc.item.EnergyBowSC.ItemEnergyBowSC.activeModeShortRu(tool);
         }
         if (!modeBtnTxt.isEmpty()) {
             boolean hot = GuiBigSC.isOver(334, 48, 86, 14, mx, my);

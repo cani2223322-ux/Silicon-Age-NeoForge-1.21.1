@@ -167,16 +167,16 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
             case FIRST_PERSON_RIGHT_HAND -> {
                 // Heroic 3/4 view showing flat face, hollow core window, ring guard, and floating wedges
                 ps.translate(0.56F, 0.36F, 0.42F);
-                ps.mulPose(Axis.YP.rotationDegrees(72.0F));
-                ps.mulPose(Axis.ZP.rotationDegrees(-16.0F));
+                ps.mulPose(Axis.YP.rotationDegrees(104.0F));
+                ps.mulPose(Axis.ZP.rotationDegrees(-12.0F));
                 ps.mulPose(Axis.XP.rotationDegrees(-6.0F));
                 float s = 0.044F * tierLenBoost;
                 ps.scale(s, s, s);
             }
             case FIRST_PERSON_LEFT_HAND -> {
                 ps.translate(0.44F, 0.36F, 0.42F);
-                ps.mulPose(Axis.YP.rotationDegrees(-72.0F));
-                ps.mulPose(Axis.ZP.rotationDegrees(16.0F));
+                ps.mulPose(Axis.YP.rotationDegrees(76.0F));
+                ps.mulPose(Axis.ZP.rotationDegrees(-12.0F));
                 ps.mulPose(Axis.XP.rotationDegrees(-6.0F));
                 float s = 0.044F * tierLenBoost;
                 ps.scale(s, s, s);
@@ -191,8 +191,8 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
             }
             case THIRD_PERSON_LEFT_HAND -> {
                 ps.translate(0.50F, 0.34F, 0.48F);
-                ps.mulPose(Axis.YP.rotationDegrees(-90.0F));
-                ps.mulPose(Axis.ZP.rotationDegrees(12.0F));
+                ps.mulPose(Axis.YP.rotationDegrees(90.0F));
+                ps.mulPose(Axis.ZP.rotationDegrees(-12.0F));
                 float s = 0.052F * tierLenBoost;
                 ps.scale(s, s, s);
             }
@@ -272,7 +272,8 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
             boxFull(pass, vc, pose, 1.12F, 0.45F, -0.14F, 1.48F, 11.45F, 0.14F, NANO_GLOW, overlay);
             boxFull(pass, vc, pose, 1.36F, 0.65F, -0.07F, 1.60F, 11.50F, 0.07F, NANO_CORE, overlay);
             strutFull(pass, vc, pose, 1.30F, 11.35F, 0.0F, 1.48F, 15.95F, 0.0F, 0.24F, 0.13F, NANO_GLOW, overlay);
-            strutFull(pass, vc, pose, -0.35F, 12.80F, 0.0F, 1.48F, 16.05F, 0.0F, 0.12F, 0.10F, NANO_CORE, overlay);
+            strutFull(pass, vc, pose, -1.05F, 11.45F, 0.0F, 1.48F, 16.05F, 0.0F, 0.14F, 0.24F, NANO_GLOW, overlay);
+            strutFull(pass, vc, pose, 1.44F, 11.45F, 0.0F, 1.56F, 16.05F, 0.0F, 0.09F, 0.09F, NANO_CORE, overlay);
             boxTrans(pass, vc, pose, 1.02F, 0.35F, -0.26F, 1.72F, 11.55F, 0.26F, NANO_GLOW, 85, overlay);
             strutTrans(pass, vc, pose, 1.24F, 11.35F, 0.0F, 1.52F, 16.25F, 0.0F, 0.36F, 0.22F, NANO_GLOW, 85, overlay);
         } else {
@@ -341,7 +342,8 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
             boxFull(pass, vc, pose, 1.24F, 0.90F, -0.15F, 1.66F, 12.15F, 0.15F, Q_GLOW, overlay);
             boxFull(pass, vc, pose, 1.50F, 1.05F, -0.07F, 1.78F, 12.20F, 0.07F, Q_CORE, overlay);
             strutFull(pass, vc, pose, 1.44F, 12.05F, 0.0F, 1.62F, 16.95F, 0.0F, 0.26F, 0.14F, Q_GLOW, overlay);
-            strutFull(pass, vc, pose, -0.35F, 13.55F, 0.0F, 1.62F, 17.05F, 0.0F, 0.13F, 0.10F, Q_CORE, overlay);
+            strutFull(pass, vc, pose, -1.12F, 12.15F, 0.0F, 1.64F, 17.05F, 0.0F, 0.14F, 0.25F, Q_GLOW, overlay);
+            strutFull(pass, vc, pose, 1.58F, 12.15F, 0.0F, 1.72F, 17.05F, 0.0F, 0.09F, 0.09F, Q_CORE, overlay);
             boxTrans(pass, vc, pose, 1.12F, 0.80F, -0.28F, 1.90F, 12.25F, 0.28F, Q_GLOW, 90, overlay);
             strutTrans(pass, vc, pose, 1.38F, 12.05F, 0.0F, 1.68F, 17.25F, 0.0F, 0.38F, 0.22F, Q_GLOW, 90, overlay);
         } else {
@@ -442,7 +444,8 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
             boxFull(pass, vc, pose, 1.32F, 1.30F, -0.16F, 1.76F, 12.85F, 0.16F, glowRgb, overlay);
             boxFull(pass, vc, pose, 1.56F, 1.45F, -0.07F, 1.88F, 12.90F, 0.07F, coreRgb, overlay);
             strutFull(pass, vc, pose, 1.52F, 12.75F, 0.0F, 1.72F, 17.55F, 0.0F, 0.28F, 0.14F, glowRgb, overlay);
-            strutFull(pass, vc, pose, -0.25F, 14.45F, 0.0F, 1.72F, 17.65F, 0.0F, 0.14F, 0.10F, coreRgb, overlay);
+            strutFull(pass, vc, pose, -1.14F, 12.85F, 0.0F, 1.74F, 17.65F, 0.0F, 0.15F, 0.25F, glowRgb, overlay);
+            strutFull(pass, vc, pose, 1.66F, 12.85F, 0.0F, 1.82F, 17.65F, 0.0F, 0.09F, 0.09F, coreRgb, overlay);
             boxTrans(pass, vc, pose, 1.20F, 1.20F, -0.28F, 1.98F, 12.95F, 0.28F, altGlow, 90, overlay);
             strutTrans(pass, vc, pose, 1.46F, 12.75F, 0.0F, 1.78F, 17.80F, 0.0F, 0.40F, 0.22F, altGlow, 88, overlay);
 
@@ -590,7 +593,8 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
             boxFull(pass, vc, pose, 1.40F, 1.75F, -0.15F, 1.82F, 13.95F, 0.15F, glowRgb, overlay);
             boxFull(pass, vc, pose, 1.62F, 1.95F, -0.07F, 1.92F, 14.00F, 0.07F, coreRgb, overlay);
             strutFull(pass, vc, pose, 1.58F, 13.85F, 0.0F, 1.80F, 18.25F, 0.0F, 0.26F, 0.14F, glowRgb, overlay);
-            strutFull(pass, vc, pose, -0.25F, 15.65F, 0.0F, 1.80F, 18.35F, 0.0F, 0.14F, 0.10F, coreRgb, overlay);
+            strutFull(pass, vc, pose, -1.20F, 14.00F, 0.0F, 1.82F, 18.35F, 0.0F, 0.15F, 0.26F, glowRgb, overlay);
+            strutFull(pass, vc, pose, 1.72F, 14.00F, 0.0F, 1.90F, 18.35F, 0.0F, 0.09F, 0.09F, coreRgb, overlay);
             boxTrans(pass, vc, pose, 1.26F, 1.65F, -0.28F, 2.04F, 14.05F, 0.28F, glowRgb, 88, overlay);
             strutTrans(pass, vc, pose, 1.52F, 13.85F, 0.0F, 1.84F, 18.50F, 0.0F, 0.38F, 0.22F, glowRgb, 88, overlay);
 
@@ -673,13 +677,16 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
     private static void boxAlpha(VertexConsumer vc, PoseStack.Pose pose,
                                  float x0, float y0, float z0, float x1, float y1, float z1,
                                  int rgb, int alpha, int light, int overlay) {
+        float xa = Math.min(x0, x1), xb = Math.max(x0, x1);
+        float ya = Math.min(y0, y1), yb = Math.max(y0, y1);
+        float za = Math.min(z0, z1), zb = Math.max(z0, z1);
         int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
-        quad(vc, pose, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0, 0, 1, r, g, b, alpha, light, overlay);
-        quad(vc, pose, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 0, 0, -1, r, g, b, alpha, light, overlay);
-        quad(vc, pose, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0, 1, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 1, 0, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1, 0, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xa, ya, zb, xb, ya, zb, xb, yb, zb, xa, yb, zb, 0, 0, 1, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xb, ya, za, xa, ya, za, xa, yb, za, xb, yb, za, 0, 0, -1, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xa, yb, zb, xb, yb, zb, xb, yb, za, xa, yb, za, 0, 1, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xa, ya, za, xb, ya, za, xb, ya, zb, xa, ya, zb, 0, -1, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xb, ya, zb, xb, ya, za, xb, yb, za, xb, yb, zb, 1, 0, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xa, ya, za, xa, ya, zb, xa, yb, zb, xa, yb, za, -1, 0, 0, r, g, b, alpha, light, overlay);
     }
 
     private static void strut(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
@@ -724,13 +731,13 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
         float bx1 = x1 + px, by1 = y1 + py;
 
         int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
-        quad(vc, pose, ax0, ay0, zp, bx0, by0, zp, bx1, by1, zp, ax1, ay1, zp, 0, 0, 1, r, g, b, alpha, light, overlay);
-        quad(vc, pose, bx0, by0, zm, ax0, ay0, zm, ax1, ay1, zm, bx1, by1, zm, 0, 0, -1, r, g, b, alpha, light, overlay);
-        quad(vc, pose, bx0, by0, zp, bx0, by0, zm, bx1, by1, zm, bx1, by1, zp, nx, ny, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, ax0, ay0, zm, ax0, ay0, zp, ax1, ay1, zp, ax1, ay1, zm, -nx, -ny, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, ax0, ay0, zp, ax1, ay1, zp, bx1, by1, zp, bx0, by0, zp, 0, 0, 1, r, g, b, alpha, light, overlay);
+        quad(vc, pose, bx0, by0, zm, bx1, by1, zm, ax1, ay1, zm, ax0, ay0, zm, 0, 0, -1, r, g, b, alpha, light, overlay);
+        quad(vc, pose, bx0, by0, zp, bx1, by1, zp, bx1, by1, zm, bx0, by0, zm, nx, ny, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, ax0, ay0, zm, ax1, ay1, zm, ax1, ay1, zp, ax0, ay0, zp, -nx, -ny, 0, r, g, b, alpha, light, overlay);
         float ux = dx / len, uy = dy / len;
-        quad(vc, pose, ax1, ay1, zp, bx1, by1, zp, bx1, by1, zm, ax1, ay1, zm, ux, uy, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, bx0, by0, zp, ax0, ay0, zp, ax0, ay0, zm, bx0, by0, zm, -ux, -uy, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, ax1, ay1, zp, ax1, ay1, zm, bx1, by1, zm, bx1, by1, zp, ux, uy, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, bx0, by0, zp, bx0, by0, zm, ax0, ay0, zm, ax0, ay0, zp, -ux, -uy, 0, r, g, b, alpha, light, overlay);
     }
 
     private static void quad(VertexConsumer vc, PoseStack.Pose pose,

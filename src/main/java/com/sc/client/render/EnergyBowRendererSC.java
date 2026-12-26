@@ -719,13 +719,16 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
     private static void boxAlpha(VertexConsumer vc, PoseStack.Pose pose,
                                  float x0, float y0, float z0, float x1, float y1, float z1,
                                  int rgb, int alpha, int light, int overlay) {
+        float xa = Math.min(x0, x1), xb = Math.max(x0, x1);
+        float ya = Math.min(y0, y1), yb = Math.max(y0, y1);
+        float za = Math.min(z0, z1), zb = Math.max(z0, z1);
         int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
-        quad(vc, pose, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0, 0, 1, r, g, b, alpha, light, overlay);
-        quad(vc, pose, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 0, 0, -1, r, g, b, alpha, light, overlay);
-        quad(vc, pose, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0, 1, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 1, 0, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1, 0, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xa, ya, zb, xb, ya, zb, xb, yb, zb, xa, yb, zb, 0, 0, 1, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xb, ya, za, xa, ya, za, xa, yb, za, xb, yb, za, 0, 0, -1, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xa, yb, zb, xb, yb, zb, xb, yb, za, xa, yb, za, 0, 1, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xa, ya, za, xb, ya, za, xb, ya, zb, xa, ya, zb, 0, -1, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xb, ya, zb, xb, ya, za, xb, yb, za, xb, yb, zb, 1, 0, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, xa, ya, za, xa, ya, zb, xa, yb, zb, xa, yb, za, -1, 0, 0, r, g, b, alpha, light, overlay);
     }
 
     private static void strut(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
@@ -770,13 +773,13 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
         float bx1 = x1 + px, by1 = y1 + py;
 
         int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
-        quad(vc, pose, ax0, ay0, zp, bx0, by0, zp, bx1, by1, zp, ax1, ay1, zp, 0, 0, 1, r, g, b, alpha, light, overlay);
-        quad(vc, pose, bx0, by0, zm, ax0, ay0, zm, ax1, ay1, zm, bx1, by1, zm, 0, 0, -1, r, g, b, alpha, light, overlay);
-        quad(vc, pose, bx0, by0, zp, bx0, by0, zm, bx1, by1, zm, bx1, by1, zp, nx, ny, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, ax0, ay0, zm, ax0, ay0, zp, ax1, ay1, zp, ax1, ay1, zm, -nx, -ny, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, ax0, ay0, zp, ax1, ay1, zp, bx1, by1, zp, bx0, by0, zp, 0, 0, 1, r, g, b, alpha, light, overlay);
+        quad(vc, pose, bx0, by0, zm, bx1, by1, zm, ax1, ay1, zm, ax0, ay0, zm, 0, 0, -1, r, g, b, alpha, light, overlay);
+        quad(vc, pose, bx0, by0, zp, bx1, by1, zp, bx1, by1, zm, bx0, by0, zm, nx, ny, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, ax0, ay0, zm, ax1, ay1, zm, ax1, ay1, zp, ax0, ay0, zp, -nx, -ny, 0, r, g, b, alpha, light, overlay);
         float ux = dx / len, uy = dy / len;
-        quad(vc, pose, ax1, ay1, zp, bx1, by1, zp, bx1, by1, zm, ax1, ay1, zm, ux, uy, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, bx0, by0, zp, ax0, ay0, zp, ax0, ay0, zm, bx0, by0, zm, -ux, -uy, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, ax1, ay1, zp, ax1, ay1, zm, bx1, by1, zm, bx1, by1, zp, ux, uy, 0, r, g, b, alpha, light, overlay);
+        quad(vc, pose, bx0, by0, zp, bx0, by0, zm, ax0, ay0, zm, ax0, ay0, zp, -ux, -uy, 0, r, g, b, alpha, light, overlay);
     }
 
     private static void quad(VertexConsumer vc, PoseStack.Pose pose,
