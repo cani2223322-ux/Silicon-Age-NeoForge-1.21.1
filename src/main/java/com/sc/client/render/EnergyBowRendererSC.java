@@ -73,6 +73,12 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
         return instance;
     }
 
+    private enum Pass {
+        SOLID,
+        GLOW,
+        TRANS
+    }
+
     @Override
     public void renderByItem(
             ItemStack stack,
@@ -91,11 +97,11 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
         boolean charged = bow.getEnergy(stack) > 0L && !EnergyBowSC.isJammed(stack);
 
         float pull = findLivePull(stack, ctx);
-        boolean showcaseArrow = ctx == ItemDisplayContext.GUI
-                || ctx == ItemDisplayContext.FIXED
-                || ctx == ItemDisplayContext.GROUND;
-        boolean showArrow = (pull > 0.01F || showcaseArrow) && charged;
-        float visualPull = showcaseArrow ? 0.14F : pull;
+        boolean showcase = ctx == ItemDisplayContext.GUI || ctx == ItemDisplayContext.FIXED;
+        boolean groundShowcase = showcase || ctx == ItemDisplayContext.GROUND;
+        boolean poweredVisual = charged || groundShowcase;
+        boolean showArrow = (pull > 0.01F && charged) || groundShowcase;
+        float visualPull = groundShowcase ? 0.14F : pull;
 
         int glowRgb = resolveGlowRgb(type, scheme, time);
         int coreRgb = mix(glowRgb, 0xFFFFFF, 0.72F);
@@ -105,18 +111,31 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
             applyPose(poseStack, ctx, pull, time);
             PoseStack.Pose pose = poseStack.last();
 
-            VertexConsumer solid = buffer.getBuffer(RenderType.entitySolid(WHITE_TEX));
-            VertexConsumer glow = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
-            VertexConsumer trans = buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
-
-            switch (type) {
-                case NANO -> renderNano(solid, glow, trans, pose, visualPull, showArrow, charged, time, packedLight, packedOverlay);
-                case QUANTUM -> renderQuantum(solid, glow, trans, pose, visualPull, showArrow, charged, time, packedLight, packedOverlay);
-                case EXO -> renderExo(solid, glow, trans, pose, visualPull, showArrow, charged, glowRgb, coreRgb, time, packedLight, packedOverlay);
-                case SINGULAR -> renderSingular(solid, glow, trans, pose, visualPull, showArrow, charged, glowRgb, coreRgb, time, packedLight, packedOverlay);
+            // Strict sequential passes: never hold two non-fixed VertexConsumers simultaneously
+            // (shared BufferBuilder in 1.21.1 + Sodium/EMI throws IllegalStateException: Not building!).
+            renderTier(type, Pass.SOLID, buffer.getBuffer(RenderType.entitySolid(WHITE_TEX)),
+                    pose, visualPull, showArrow, poweredVisual, glowRgb, coreRgb, time, packedLight, packedOverlay);
+            if (poweredVisual) {
+                renderTier(type, Pass.GLOW, buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX)),
+                        pose, visualPull, showArrow, true, glowRgb, coreRgb, time, packedLight, packedOverlay);
+                renderTier(type, Pass.TRANS, buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX)),
+                        pose, visualPull, showArrow, true, glowRgb, coreRgb, time, packedLight, packedOverlay);
             }
         } finally {
             poseStack.popPose();
+        }
+    }
+
+    private static void renderTier(
+            BowType type, Pass pass, VertexConsumer vc, PoseStack.Pose pose,
+            float pull, boolean showArrow, boolean charged, int glowRgb, int coreRgb,
+            float time, int light, int overlay
+    ) {
+        switch (type) {
+            case NANO -> renderNano(pass, vc, pose, pull, showArrow, charged, time, light, overlay);
+            case QUANTUM -> renderQuantum(pass, vc, pose, pull, showArrow, charged, time, light, overlay);
+            case EXO -> renderExo(pass, vc, pose, pull, showArrow, charged, glowRgb, coreRgb, time, light, overlay);
+            case SINGULAR -> renderSingular(pass, vc, pose, pull, showArrow, charged, glowRgb, coreRgb, time, light, overlay);
         }
     }
 
@@ -211,92 +230,92 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
     // ---- TIER 1: NANO TACTICAL RAIL-BOW ----
 
     private static void renderNano(
-            VertexConsumer solid, VertexConsumer glow, VertexConsumer trans, PoseStack.Pose pose,
+            Pass pass, VertexConsumer vc, PoseStack.Pose pose,
             float pull, boolean showArrow, boolean charged, float time, int light, int overlay
     ) {
         // Riser & pistol grip
-        box(solid, pose, 0.1F, -2.0F, -0.52F, 1.35F, 2.0F, 0.52F, NANO_BODY, light, overlay);
-        box(solid, pose, -0.15F, -1.6F, -0.44F, 0.35F, 1.2F, 0.44F, NANO_DARK, light, overlay);
-        box(solid, pose, 1.1F, -0.35F, -0.62F, 1.85F, 0.45F, 0.62F, NANO_TRIM, light, overlay); // arrow rest
+        box(pass, vc, pose, 0.1F, -2.0F, -0.52F, 1.35F, 2.0F, 0.52F, NANO_BODY, light, overlay);
+        box(pass, vc, pose, -0.15F, -1.6F, -0.44F, 0.35F, 1.2F, 0.44F, NANO_DARK, light, overlay);
+        box(pass, vc, pose, 1.1F, -0.35F, -0.62F, 1.85F, 0.45F, 0.62F, NANO_TRIM, light, overlay); // arrow rest
 
         // Lower front stabilizer rod
-        box(solid, pose, 1.25F, -3.1F, -0.34F, 5.1F, -2.45F, 0.34F, NANO_DARK, light, overlay);
-        box(solid, pose, 4.9F, -3.22F, -0.42F, 5.45F, -2.33F, 0.42F, NANO_TRIM, light, overlay);
+        box(pass, vc, pose, 1.25F, -3.1F, -0.34F, 5.1F, -2.45F, 0.34F, NANO_DARK, light, overlay);
+        box(pass, vc, pose, 4.9F, -3.22F, -0.42F, 5.45F, -2.33F, 0.42F, NANO_TRIM, light, overlay);
         if (charged) {
-            boxFull(glow, pose, 1.8F, -2.9F, -0.38F, 4.85F, -2.65F, 0.38F, NANO_GLOW, overlay);
+            boxFull(pass, vc, pose, 1.8F, -2.9F, -0.38F, 4.85F, -2.65F, 0.38F, NANO_GLOW, overlay);
         }
 
         // Upper & lower swept compound rail limbs
         for (int s : new int[]{1, -1}) {
-            strut(solid, pose, 0.7F, s * 1.9F, 0.0F, 1.5F, s * 3.8F, 0.0F, 0.55F, 0.46F, NANO_BODY, light, overlay);
-            strut(solid, pose, 1.45F, s * 3.7F, 0.0F, 0.35F, s * 6.5F, 0.0F, 0.48F, 0.42F, NANO_BODY, light, overlay);
-            strut(solid, pose, 0.35F, s * 6.45F, 0.0F, -2.35F, s * 8.45F, 0.0F, 0.42F, 0.38F, NANO_TRIM, light, overlay);
+            strut(pass, vc, pose, 0.7F, s * 1.9F, 0.0F, 1.5F, s * 3.8F, 0.0F, 0.55F, 0.46F, NANO_BODY, light, overlay);
+            strut(pass, vc, pose, 1.45F, s * 3.7F, 0.0F, 0.35F, s * 6.5F, 0.0F, 0.48F, 0.42F, NANO_BODY, light, overlay);
+            strut(pass, vc, pose, 0.35F, s * 6.45F, 0.0F, -2.35F, s * 8.45F, 0.0F, 0.42F, 0.38F, NANO_TRIM, light, overlay);
             // Inner magnetic tension cable
-            strut(solid, pose, 0.4F, s * 2.2F, 0.0F, -2.2F, s * 8.0F, 0.0F, 0.14F, 0.14F, NANO_DARK, light, overlay);
+            strut(pass, vc, pose, 0.4F, s * 2.2F, 0.0F, -2.2F, s * 8.0F, 0.0F, 0.14F, 0.14F, NANO_DARK, light, overlay);
             // Roller cam at tip
-            box(solid, pose, -2.8F, s * 8.15F - 0.42F, -0.46F, -1.95F, s * 8.15F + 0.42F, 0.46F, NANO_DARK, light, overlay);
+            box(pass, vc, pose, -2.8F, s * 8.15F - 0.42F, -0.46F, -1.95F, s * 8.15F + 0.42F, 0.46F, NANO_DARK, light, overlay);
             // Glowing cyan rail inlay
             if (charged) {
-                strutFull(glow, pose, 1.15F, s * 3.8F, 0.0F, 0.15F, s * 6.35F, 0.0F, 0.16F, 0.48F, NANO_GLOW, overlay);
+                strutFull(pass, vc, pose, 1.15F, s * 3.8F, 0.0F, 0.15F, s * 6.35F, 0.0F, 0.16F, 0.48F, NANO_GLOW, overlay);
             }
         }
 
-        drawPlasmaStringAndArrow(glow, trans, pose, -2.35F, 8.2F, pull, showArrow, charged,
+        drawPlasmaStringAndArrow(pass, vc, pose, -2.35F, 8.2F, pull, showArrow, charged,
                 NANO_GLOW, NANO_CORE, false, time, overlay);
     }
 
     // ---- TIER 2: QUANTUM TWIN-COIL RAIL-BOW ----
 
     private static void renderQuantum(
-            VertexConsumer solid, VertexConsumer glow, VertexConsumer trans, PoseStack.Pose pose,
+            Pass pass, VertexConsumer vc, PoseStack.Pose pose,
             float pull, boolean showArrow, boolean charged, float time, int light, int overlay
     ) {
         // White titanium riser with gold collar plates
-        box(solid, pose, 0.05F, -2.15F, -0.58F, 1.45F, 2.15F, 0.58F, Q_BODY, light, overlay);
-        box(solid, pose, -0.2F, -1.35F, -0.48F, 0.35F, 1.15F, 0.48F, Q_DARK, light, overlay);
-        box(solid, pose, 0.25F, -2.25F, -0.66F, 1.55F, -1.65F, 0.66F, Q_GOLD, light, overlay);
-        box(solid, pose, 0.25F, 1.65F, -0.66F, 1.55F, 2.25F, 0.66F, Q_GOLD, light, overlay);
-        box(solid, pose, 1.25F, -0.35F, -0.66F, 2.0F, 0.45F, 0.66F, Q_GOLD, light, overlay);
+        box(pass, vc, pose, 0.05F, -2.15F, -0.58F, 1.45F, 2.15F, 0.58F, Q_BODY, light, overlay);
+        box(pass, vc, pose, -0.2F, -1.35F, -0.48F, 0.35F, 1.15F, 0.48F, Q_DARK, light, overlay);
+        box(pass, vc, pose, 0.25F, -2.25F, -0.66F, 1.55F, -1.65F, 0.66F, Q_GOLD, light, overlay);
+        box(pass, vc, pose, 0.25F, 1.65F, -0.66F, 1.55F, 2.25F, 0.66F, Q_GOLD, light, overlay);
+        box(pass, vc, pose, 1.25F, -0.35F, -0.66F, 2.0F, 0.45F, 0.66F, Q_GOLD, light, overlay);
 
         // Tactical holographic reflex sight mounted above grip
-        box(solid, pose, 1.35F, 1.55F, -0.45F, 3.1F, 2.05F, 0.45F, Q_DARK, light, overlay);
-        box(solid, pose, 1.7F, 2.05F, -0.52F, 2.95F, 3.35F, -0.34F, Q_BODY, light, overlay);
-        box(solid, pose, 1.7F, 2.05F, 0.34F, 2.95F, 3.35F, 0.52F, Q_BODY, light, overlay);
-        box(solid, pose, 1.7F, 3.15F, -0.52F, 2.95F, 3.45F, 0.52F, Q_GOLD, light, overlay);
+        box(pass, vc, pose, 1.35F, 1.55F, -0.45F, 3.1F, 2.05F, 0.45F, Q_DARK, light, overlay);
+        box(pass, vc, pose, 1.7F, 2.05F, -0.52F, 2.95F, 3.35F, -0.34F, Q_BODY, light, overlay);
+        box(pass, vc, pose, 1.7F, 2.05F, 0.34F, 2.95F, 3.35F, 0.52F, Q_BODY, light, overlay);
+        box(pass, vc, pose, 1.7F, 3.15F, -0.52F, 2.95F, 3.45F, 0.52F, Q_GOLD, light, overlay);
         if (charged) {
-            boxTrans(trans, pose, 2.15F, 2.1F, -0.34F, 2.45F, 3.15F, 0.34F, Q_GLOW, 130, overlay);
-            boxFull(glow, pose, 2.22F, 2.52F, -0.08F, 2.38F, 2.68F, 0.08F, Q_CORE, overlay);
+            boxTrans(pass, vc, pose, 2.15F, 2.1F, -0.34F, 2.45F, 3.15F, 0.34F, Q_GLOW, 130, overlay);
+            boxFull(pass, vc, pose, 2.22F, 2.52F, -0.08F, 2.38F, 2.68F, 0.08F, Q_CORE, overlay);
         }
 
         // Front white & gold stabilizer rod
-        box(solid, pose, 1.3F, -3.2F, -0.42F, 5.55F, -2.42F, 0.42F, Q_BODY, light, overlay);
-        box(solid, pose, 5.15F, -3.32F, -0.48F, 5.85F, -2.30F, 0.48F, Q_GOLD, light, overlay);
-        box(solid, pose, 1.35F, -3.30F, -0.48F, 2.05F, -2.32F, 0.48F, Q_GOLD_D, light, overlay);
+        box(pass, vc, pose, 1.3F, -3.2F, -0.42F, 5.55F, -2.42F, 0.42F, Q_BODY, light, overlay);
+        box(pass, vc, pose, 5.15F, -3.32F, -0.48F, 5.85F, -2.30F, 0.48F, Q_GOLD, light, overlay);
+        box(pass, vc, pose, 1.35F, -3.30F, -0.48F, 2.05F, -2.32F, 0.48F, Q_GOLD_D, light, overlay);
 
         // Upper & lower pearl-titanium limbs + twin inner glowing plasma coils + gold cams
         for (int s : new int[]{1, -1}) {
-            strut(solid, pose, 0.85F, s * 2.1F, 0.0F, 1.85F, s * 4.05F, 0.0F, 0.62F, 0.52F, Q_BODY, light, overlay);
-            strut(solid, pose, 1.8F, s * 3.95F, 0.0F, 0.5F, s * 6.95F, 0.0F, 0.54F, 0.48F, Q_BODY, light, overlay);
-            strut(solid, pose, 0.5F, s * 6.9F, 0.0F, -2.45F, s * 8.85F, 0.0F, 0.48F, 0.44F, Q_BODY, light, overlay);
+            strut(pass, vc, pose, 0.85F, s * 2.1F, 0.0F, 1.85F, s * 4.05F, 0.0F, 0.62F, 0.52F, Q_BODY, light, overlay);
+            strut(pass, vc, pose, 1.8F, s * 3.95F, 0.0F, 0.5F, s * 6.95F, 0.0F, 0.54F, 0.48F, Q_BODY, light, overlay);
+            strut(pass, vc, pose, 0.5F, s * 6.9F, 0.0F, -2.45F, s * 8.85F, 0.0F, 0.48F, 0.44F, Q_BODY, light, overlay);
             // Gold knee bracket & gold cam wheel
-            box(solid, pose, 1.35F, s * 3.95F - 0.45F, -0.6F, 2.2F, s * 3.95F + 0.45F, 0.6F, Q_GOLD, light, overlay);
-            box(solid, pose, -2.95F, s * 8.65F - 0.52F, -0.54F, -1.95F, s * 8.65F + 0.52F, 0.54F, Q_GOLD, light, overlay);
-            box(solid, pose, -2.65F, s * 8.65F - 0.25F, -0.6F, -2.25F, s * 8.65F + 0.25F, 0.6F, Q_GOLD_D, light, overlay);
+            box(pass, vc, pose, 1.35F, s * 3.95F - 0.45F, -0.6F, 2.2F, s * 3.95F + 0.45F, 0.6F, Q_GOLD, light, overlay);
+            box(pass, vc, pose, -2.95F, s * 8.65F - 0.52F, -0.54F, -1.95F, s * 8.65F + 0.52F, 0.54F, Q_GOLD, light, overlay);
+            box(pass, vc, pose, -2.65F, s * 8.65F - 0.25F, -0.6F, -2.25F, s * 8.65F + 0.25F, 0.6F, Q_GOLD_D, light, overlay);
             // Twin cyan energy coil rails
             if (charged) {
-                strutFull(glow, pose, 0.55F, s * 2.35F, 0.0F, -1.85F, s * 7.85F, 0.0F, 0.22F, 0.26F, Q_GLOW, overlay);
-                strutFull(glow, pose, 1.4F, s * 4.1F, 0.0F, 0.35F, s * 6.7F, 0.0F, 0.16F, 0.56F, Q_GLOW, overlay);
+                strutFull(pass, vc, pose, 0.55F, s * 2.35F, 0.0F, -1.85F, s * 7.85F, 0.0F, 0.22F, 0.26F, Q_GLOW, overlay);
+                strutFull(pass, vc, pose, 1.4F, s * 4.1F, 0.0F, 0.35F, s * 6.7F, 0.0F, 0.16F, 0.56F, Q_GLOW, overlay);
             }
         }
 
-        drawPlasmaStringAndArrow(glow, trans, pose, -2.45F, 8.65F, pull, showArrow, charged,
+        drawPlasmaStringAndArrow(pass, vc, pose, -2.45F, 8.65F, pull, showArrow, charged,
                 Q_GLOW, Q_CORE, false, time, overlay);
     }
 
     // ---- TIER 3: EXO ORBITAL RAIL-BOW (EXO ARMOR PALETTE + SINGULAR-INSPIRED STYLE!) ----
 
     private static void renderExo(
-            VertexConsumer solid, VertexConsumer glow, VertexConsumer trans, PoseStack.Pose pose,
+            Pass pass, VertexConsumer vc, PoseStack.Pose pose,
             float pull, boolean showArrow, boolean charged, int glowRgb, int coreRgb, float time, int light, int overlay
     ) {
         float bob = (float) Math.sin(time * 3.2F) * 0.22F;
@@ -314,19 +333,19 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
             float y0 = (float) Math.sin(a0) * rOuter;
             float x1 = cx + (float) Math.cos(a1) * rOuter;
             float y1 = (float) Math.sin(a1) * rOuter;
-            strut(solid, pose, x0, y0, 0.0F, x1, y1, 0.0F, 0.42F, 0.58F, EXO_BODY, light, overlay);
+            strut(pass, vc, pose, x0, y0, 0.0F, x1, y1, 0.0F, 0.42F, 0.58F, EXO_BODY, light, overlay);
 
             // Gold bezel trim on alternating & cardinal joints
             float gx = cx + (float) Math.cos(a0) * (rOuter + 0.12F);
             float gy = (float) Math.sin(a0) * (rOuter + 0.12F);
-            box(solid, pose, gx - 0.22F, gy - 0.22F, -0.66F, gx + 0.22F, gy + 0.22F, 0.66F, EXO_GOLD, light, overlay);
+            box(pass, vc, pose, gx - 0.22F, gy - 0.22F, -0.66F, gx + 0.22F, gy + 0.22F, 0.66F, EXO_GOLD, light, overlay);
 
             if (charged) {
                 float ix0 = cx + (float) Math.cos(a0) * rInner;
                 float iy0 = (float) Math.sin(a0) * rInner;
                 float ix1 = cx + (float) Math.cos(a1) * rInner;
                 float iy1 = (float) Math.sin(a1) * rInner;
-                strutFull(glow, pose, ix0, iy0, 0.0F, ix1, iy1, 0.0F, 0.18F, 0.42F, glowRgb, overlay);
+                strutFull(pass, vc, pose, ix0, iy0, 0.0F, ix1, iy1, 0.0F, 0.18F, 0.42F, glowRgb, overlay);
             }
         }
         // Central Exo core energy halo (translucent swirling violet-pink-blue disc with luminous center)
@@ -336,58 +355,58 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
                 double a = rot + k * (Math.PI * 0.5);
                 float px = cx + (float) Math.cos(a) * 0.85F;
                 float py = (float) Math.sin(a) * 0.85F;
-                boxFull(glow, pose, px - 0.18F, py - 0.18F, -0.22F, px + 0.18F, py + 0.18F, 0.22F, coreRgb, overlay);
+                boxFull(pass, vc, pose, px - 0.18F, py - 0.18F, -0.22F, px + 0.18F, py + 0.18F, 0.22F, coreRgb, overlay);
             }
-            boxTrans(trans, pose, cx - 1.25F, -1.25F, -0.16F, cx + 1.25F, 1.25F, 0.16F, glowRgb, 115, overlay);
-            boxTrans(trans, pose, cx - 0.72F, -0.72F, -0.26F, cx + 0.72F, 0.72F, 0.26F, coreRgb, 170, overlay);
+            boxTrans(pass, vc, pose, cx - 1.25F, -1.25F, -0.16F, cx + 1.25F, 1.25F, 0.16F, glowRgb, 115, overlay);
+            boxTrans(pass, vc, pose, cx - 0.72F, -0.72F, -0.26F, cx + 0.72F, 0.72F, 0.26F, coreRgb, 170, overlay);
         }
 
         // Ergonomic rear grip behind ring + gold rail optic above ring
-        box(solid, pose, -1.35F, -1.15F, -0.46F, -0.7F, 1.15F, 0.46F, EXO_DARK, light, overlay);
-        box(solid, pose, 1.25F, 2.05F, -0.46F, 3.05F, 3.15F, 0.46F, EXO_BODY, light, overlay);
-        box(solid, pose, 1.4F, 3.05F, -0.52F, 2.9F, 3.35F, 0.52F, EXO_GOLD, light, overlay);
+        box(pass, vc, pose, -1.35F, -1.15F, -0.46F, -0.7F, 1.15F, 0.46F, EXO_DARK, light, overlay);
+        box(pass, vc, pose, 1.25F, 2.05F, -0.46F, 3.05F, 3.15F, 0.46F, EXO_BODY, light, overlay);
+        box(pass, vc, pose, 1.4F, 3.05F, -0.52F, 2.9F, 3.35F, 0.52F, EXO_GOLD, light, overlay);
         if (charged) {
-            boxFull(glow, pose, 2.9F, 2.28F, -0.32F, 3.18F, 2.92F, 0.32F, glowRgb, overlay);
+            boxFull(pass, vc, pose, 2.9F, 2.28F, -0.32F, 3.18F, 2.92F, 0.32F, glowRgb, overlay);
         }
 
         // 2. Sculpted indigo-and-gold double limbs curving out from the core ring
         for (int s : new int[]{1, -1}) {
-            strut(solid, pose, 1.0F, s * 2.15F, 0.0F, 2.1F, s * 4.55F, 0.0F, 0.62F, 0.52F, EXO_BODY, light, overlay);
-            strut(solid, pose, 2.05F, s * 4.5F, 0.0F, 0.55F, s * 7.35F, 0.0F, 0.56F, 0.48F, EXO_LIGHT, light, overlay);
-            strut(solid, pose, 0.55F, s * 7.3F, 0.0F, -2.55F, s * 9.05F, 0.0F, 0.48F, 0.44F, EXO_BODY, light, overlay);
+            strut(pass, vc, pose, 1.0F, s * 2.15F, 0.0F, 2.1F, s * 4.55F, 0.0F, 0.62F, 0.52F, EXO_BODY, light, overlay);
+            strut(pass, vc, pose, 2.05F, s * 4.5F, 0.0F, 0.55F, s * 7.35F, 0.0F, 0.56F, 0.48F, EXO_LIGHT, light, overlay);
+            strut(pass, vc, pose, 0.55F, s * 7.3F, 0.0F, -2.55F, s * 9.05F, 0.0F, 0.48F, 0.44F, EXO_BODY, light, overlay);
 
             // Gold accent braces & gold emitter cams
-            box(solid, pose, 1.65F, s * 4.5F - 0.45F, -0.62F, 2.55F, s * 4.5F + 0.45F, 0.62F, EXO_GOLD, light, overlay);
-            box(solid, pose, -3.05F, s * 8.9F - 0.48F, -0.54F, -2.05F, s * 8.9F + 0.48F, 0.54F, EXO_GOLD, light, overlay);
-            box(solid, pose, -2.75F, s * 8.9F - 0.24F, -0.6F, -2.35F, s * 8.9F + 0.24F, 0.6F, EXO_GOLD_D, light, overlay);
+            box(pass, vc, pose, 1.65F, s * 4.5F - 0.45F, -0.62F, 2.55F, s * 4.5F + 0.45F, 0.62F, EXO_GOLD, light, overlay);
+            box(pass, vc, pose, -3.05F, s * 8.9F - 0.48F, -0.54F, -2.05F, s * 8.9F + 0.48F, 0.54F, EXO_GOLD, light, overlay);
+            box(pass, vc, pose, -2.75F, s * 8.9F - 0.24F, -0.6F, -2.35F, s * 8.9F + 0.24F, 0.6F, EXO_GOLD_D, light, overlay);
 
             // Inner glowing Exo plasma conduit along the limb
             if (charged) {
-                strutFull(glow, pose, 1.65F, s * 4.55F, 0.0F, 0.35F, s * 7.1F, 0.0F, 0.18F, 0.56F, glowRgb, overlay);
-                strutFull(glow, pose, 0.6F, s * 2.35F, 0.0F, -2.05F, s * 8.2F, 0.0F, 0.16F, 0.18F, mix(glowRgb, 0x6A86FF, 0.4F), overlay);
+                strutFull(pass, vc, pose, 1.65F, s * 4.55F, 0.0F, 0.35F, s * 7.1F, 0.0F, 0.18F, 0.56F, glowRgb, overlay);
+                strutFull(pass, vc, pose, 0.6F, s * 2.35F, 0.0F, -2.05F, s * 8.2F, 0.0F, 0.16F, 0.18F, mix(glowRgb, 0x6A86FF, 0.4F), overlay);
             }
 
             // 3. Singular-inspired Floating Orbital Exo Stabilizer Wing-Fins (2 detached glowing pylons!)
             float fx = 3.75F + spread;
             float fy = s * (4.65F + bob + spread * 0.45F);
-            strut(solid, pose, fx + 0.45F, fy - s * 1.15F, 0.0F, fx - 0.45F, fy + s * 1.45F, 0.0F, 0.44F, 0.36F, EXO_DARK, light, overlay);
-            box(solid, pose, fx - 0.12F, fy - 0.35F, -0.44F, fx + 0.45F, fy + 0.35F, 0.44F, EXO_GOLD, light, overlay);
+            strut(pass, vc, pose, fx + 0.45F, fy - s * 1.15F, 0.0F, fx - 0.45F, fy + s * 1.45F, 0.0F, 0.44F, 0.36F, EXO_DARK, light, overlay);
+            box(pass, vc, pose, fx - 0.12F, fy - 0.35F, -0.44F, fx + 0.45F, fy + 0.35F, 0.44F, EXO_GOLD, light, overlay);
             if (charged) {
-                strutFull(glow, pose, fx + 0.15F, fy - s * 0.9F, 0.0F, fx - 0.35F, fy + s * 1.25F, 0.0F, 0.14F, 0.44F, glowRgb, overlay);
+                strutFull(pass, vc, pose, fx + 0.15F, fy - s * 0.9F, 0.0F, fx - 0.35F, fy + s * 1.25F, 0.0F, 0.14F, 0.44F, glowRgb, overlay);
                 // Shimmering energy tether linking floating wing-fin to the bow limb & core
-                strutTrans(trans, pose, 2.05F, s * 4.5F, 0.0F, fx, fy, 0.0F, 0.24F, 0.24F, glowRgb, 145, overlay);
-                strutTrans(trans, pose, fx - 0.35F, fy + s * 1.25F, 0.0F, 0.55F, s * 7.3F, 0.0F, 0.18F, 0.18F, coreRgb, 125, overlay);
+                strutTrans(pass, vc, pose, 2.05F, s * 4.5F, 0.0F, fx, fy, 0.0F, 0.24F, 0.24F, glowRgb, 145, overlay);
+                strutTrans(pass, vc, pose, fx - 0.35F, fy + s * 1.25F, 0.0F, 0.55F, s * 7.3F, 0.0F, 0.18F, 0.18F, coreRgb, 125, overlay);
             }
         }
 
-        drawPlasmaStringAndArrow(glow, trans, pose, -2.55F, 8.9F, pull, showArrow, charged,
+        drawPlasmaStringAndArrow(pass, vc, pose, -2.55F, 8.9F, pull, showArrow, charged,
                 glowRgb, coreRgb, true, time, overlay);
     }
 
     // ---- TIER 4: SINGULAR VOID-CORE RAIL-BOW (VARIANT A HERO) ----
 
     private static void renderSingular(
-            VertexConsumer solid, VertexConsumer glow, VertexConsumer trans, PoseStack.Pose pose,
+            Pass pass, VertexConsumer vc, PoseStack.Pose pose,
             float pull, boolean showArrow, boolean charged, int glowRgb, int coreRgb, float time, int light, int overlay
     ) {
         float bob = (float) Math.sin(time * 2.8F) * 0.28F;
@@ -404,18 +423,18 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
             float y0 = (float) Math.sin(a0) * ringR;
             float x1 = cx + (float) Math.cos(a1) * ringR;
             float y1 = (float) Math.sin(a1) * ringR;
-            strut(solid, pose, x0, y0, 0.0F, x1, y1, 0.0F, 0.46F, 0.62F, SING_BODY, light, overlay);
+            strut(pass, vc, pose, x0, y0, 0.0F, x1, y1, 0.0F, 0.46F, 0.62F, SING_BODY, light, overlay);
 
             // Outer obsidian gear stud
             float tx = cx + (float) Math.cos(a0) * (ringR + 0.32F);
             float ty = (float) Math.sin(a0) * (ringR + 0.32F);
-            box(solid, pose, tx - 0.18F, ty - 0.18F, -0.52F, tx + 0.18F, ty + 0.18F, 0.52F, SING_EDGE, light, overlay);
+            box(pass, vc, pose, tx - 0.18F, ty - 0.18F, -0.52F, tx + 0.18F, ty + 0.18F, 0.52F, SING_EDGE, light, overlay);
         }
 
         // Pitch-black Event Horizon Sphere/Core at center
-        box(solid, pose, cx - 0.92F, -0.92F, -0.42F, cx + 0.92F, 0.92F, 0.42F, SING_HORIZON, light, overlay);
-        box(solid, pose, cx - 0.62F, -1.12F, -0.32F, cx + 0.62F, 1.12F, 0.32F, SING_HORIZON, light, overlay);
-        box(solid, pose, cx - 1.12F, -0.62F, -0.32F, cx + 1.12F, 0.62F, 0.32F, SING_HORIZON, light, overlay);
+        box(pass, vc, pose, cx - 0.92F, -0.92F, -0.42F, cx + 0.92F, 0.92F, 0.42F, SING_HORIZON, light, overlay);
+        box(pass, vc, pose, cx - 0.62F, -1.12F, -0.32F, cx + 0.62F, 1.12F, 0.32F, SING_HORIZON, light, overlay);
+        box(pass, vc, pose, cx - 1.12F, -0.62F, -0.32F, cx + 1.12F, 0.62F, 0.32F, SING_HORIZON, light, overlay);
 
         // Rotating bright swirling accretion ring + translucent dark-violet vortex halo
         if (charged) {
@@ -430,24 +449,24 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
                 float ax1 = cx + (float) Math.cos(a1) * rad;
                 float ay1 = (float) Math.sin(a1) * rad;
                 int segCol = (i % 2 == 0) ? coreRgb : glowRgb;
-                strutFull(glow, pose, ax0, ay0, 0.0F, ax1, ay1, 0.0F, 0.24F, 0.34F, segCol, overlay);
+                strutFull(pass, vc, pose, ax0, ay0, 0.0F, ax1, ay1, 0.0F, 0.24F, 0.34F, segCol, overlay);
             }
             int deepViolet = mix(glowRgb, 0x26064A, 0.45F);
-            boxTrans(trans, pose, cx - 2.05F, -2.05F, -0.22F, cx + 2.05F, 2.05F, 0.22F, deepViolet, 125, overlay);
-            boxTrans(trans, pose, cx - 1.55F, -1.55F, -0.30F, cx + 1.55F, 1.55F, 0.30F, glowRgb, 110, overlay);
+            boxTrans(pass, vc, pose, cx - 2.05F, -2.05F, -0.22F, cx + 2.05F, 2.05F, 0.22F, deepViolet, 125, overlay);
+            boxTrans(pass, vc, pose, cx - 1.55F, -1.55F, -0.30F, cx + 1.55F, 1.55F, 0.30F, glowRgb, 110, overlay);
         }
 
         // 2. Sculpted Obsidian Split Limbs
         for (int s : new int[]{1, -1}) {
-            strut(solid, pose, 0.85F, s * 2.5F, 0.0F, 2.2F, s * 4.85F, 0.0F, 0.68F, 0.56F, SING_BODY, light, overlay);
-            strut(solid, pose, 2.15F, s * 4.8F, 0.0F, 0.45F, s * 7.8F, 0.0F, 0.62F, 0.50F, SING_BODY, light, overlay);
-            strut(solid, pose, 0.45F, s * 7.75F, 0.0F, -2.75F, s * 9.55F, 0.0F, 0.52F, 0.44F, SING_EDGE, light, overlay);
+            strut(pass, vc, pose, 0.85F, s * 2.5F, 0.0F, 2.2F, s * 4.85F, 0.0F, 0.68F, 0.56F, SING_BODY, light, overlay);
+            strut(pass, vc, pose, 2.15F, s * 4.8F, 0.0F, 0.45F, s * 7.8F, 0.0F, 0.62F, 0.50F, SING_BODY, light, overlay);
+            strut(pass, vc, pose, 0.45F, s * 7.75F, 0.0F, -2.75F, s * 9.55F, 0.0F, 0.52F, 0.44F, SING_EDGE, light, overlay);
             // Dark emitter claw tip
-            box(solid, pose, -3.25F, s * 9.4F - 0.46F, -0.52F, -2.2F, s * 9.4F + 0.46F, 0.52F, SING_DARK, light, overlay);
+            box(pass, vc, pose, -3.25F, s * 9.4F - 0.46F, -0.52F, -2.2F, s * 9.4F + 0.46F, 0.52F, SING_DARK, light, overlay);
 
             if (charged) {
-                strutFull(glow, pose, 1.75F, s * 4.85F, 0.0F, 0.25F, s * 7.5F, 0.0F, 0.20F, 0.58F, glowRgb, overlay);
-                strutFull(glow, pose, 0.55F, s * 2.6F, 0.0F, -2.25F, s * 8.85F, 0.0F, 0.16F, 0.20F, glowRgb, overlay);
+                strutFull(pass, vc, pose, 1.75F, s * 4.85F, 0.0F, 0.25F, s * 7.5F, 0.0F, 0.20F, 0.58F, glowRgb, overlay);
+                strutFull(pass, vc, pose, 0.55F, s * 2.6F, 0.0F, -2.25F, s * 8.85F, 0.0F, 0.16F, 0.20F, glowRgb, overlay);
             }
 
             // 3. 4 Detached Floating Obsidian-Violet Crystalline Pylons (2 front + 2 back)
@@ -457,20 +476,20 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
             float bY = s * (4.75F - bob + expand * 0.45F);
 
             // Front floating pylon
-            strut(solid, pose, fX + 0.55F, fY - s * 1.35F, 0.0F, fX - 0.55F, fY + s * 1.55F, 0.0F, 0.48F, 0.40F, SING_BODY, light, overlay);
+            strut(pass, vc, pose, fX + 0.55F, fY - s * 1.35F, 0.0F, fX - 0.55F, fY + s * 1.55F, 0.0F, 0.48F, 0.40F, SING_BODY, light, overlay);
             // Back floating pylon
-            strut(solid, pose, bX - 0.45F, bY - s * 1.25F, 0.0F, bX + 0.45F, bY + s * 1.45F, 0.0F, 0.44F, 0.36F, SING_BODY, light, overlay);
+            strut(pass, vc, pose, bX - 0.45F, bY - s * 1.25F, 0.0F, bX + 0.45F, bY + s * 1.45F, 0.0F, 0.44F, 0.36F, SING_BODY, light, overlay);
 
             if (charged) {
-                strutFull(glow, pose, fX + 0.22F, fY - s * 1.0F, 0.0F, fX - 0.32F, fY + s * 1.2F, 0.0F, 0.16F, 0.48F, coreRgb, overlay);
-                strutFull(glow, pose, bX - 0.18F, bY - s * 0.9F, 0.0F, bX + 0.24F, bY + s * 1.15F, 0.0F, 0.14F, 0.44F, glowRgb, overlay);
+                strutFull(pass, vc, pose, fX + 0.22F, fY - s * 1.0F, 0.0F, fX - 0.32F, fY + s * 1.2F, 0.0F, 0.16F, 0.48F, coreRgb, overlay);
+                strutFull(pass, vc, pose, bX - 0.18F, bY - s * 0.9F, 0.0F, bX + 0.24F, bY + s * 1.15F, 0.0F, 0.14F, 0.44F, glowRgb, overlay);
 
                 // Shimmering translucent orbital energy arcs expanding the bow silhouette!
                 int arcAlpha = (int) (130 + 50 * pull + 25 * Math.sin(time * 4.5F + s));
-                strutTrans(trans, pose, fX - 0.4F, fY + s * 1.35F, 0.0F, -2.45F, s * 9.3F, 0.0F, 0.30F, 0.28F, glowRgb, arcAlpha, overlay);
-                strutTrans(trans, pose, fX + 0.35F, fY - s * 1.2F, 0.0F, cx + 2.35F, s * 0.65F, 0.0F, 0.26F, 0.24F, glowRgb, arcAlpha, overlay);
-                strutTrans(trans, pose, bX + 0.35F, bY + s * 1.25F, 0.0F, -2.55F, s * 9.2F, 0.0F, 0.24F, 0.24F, glowRgb, arcAlpha - 20, overlay);
-                strutTrans(trans, pose, bX - 0.3F, bY - s * 1.15F, 0.0F, -3.55F, s * 0.5F, 0.0F, 0.20F, 0.22F, coreRgb, arcAlpha - 30, overlay);
+                strutTrans(pass, vc, pose, fX - 0.4F, fY + s * 1.35F, 0.0F, -2.45F, s * 9.3F, 0.0F, 0.30F, 0.28F, glowRgb, arcAlpha, overlay);
+                strutTrans(pass, vc, pose, fX + 0.35F, fY - s * 1.2F, 0.0F, cx + 2.35F, s * 0.65F, 0.0F, 0.26F, 0.24F, glowRgb, arcAlpha, overlay);
+                strutTrans(pass, vc, pose, bX + 0.35F, bY + s * 1.25F, 0.0F, -2.55F, s * 9.2F, 0.0F, 0.24F, 0.24F, glowRgb, arcAlpha - 20, overlay);
+                strutTrans(pass, vc, pose, bX - 0.3F, bY - s * 1.15F, 0.0F, -3.55F, s * 0.5F, 0.0F, 0.20F, 0.22F, coreRgb, arcAlpha - 30, overlay);
             }
         }
 
@@ -478,17 +497,17 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
         if (charged) {
             float fX = 4.55F + expand;
             int sideAlpha = (int) (110 + 60 * pull);
-            strutTrans(trans, pose, fX, 3.8F + bob, 0.0F, fX, -3.8F - bob, 0.0F, 0.22F, 0.20F, glowRgb, sideAlpha, overlay);
+            strutTrans(pass, vc, pose, fX, 3.8F + bob, 0.0F, fX, -3.8F - bob, 0.0F, 0.22F, 0.20F, glowRgb, sideAlpha, overlay);
         }
 
-        drawPlasmaStringAndArrow(glow, trans, pose, -2.75F, 9.35F, pull, showArrow, charged,
+        drawPlasmaStringAndArrow(pass, vc, pose, -2.75F, 9.35F, pull, showArrow, charged,
                 glowRgb, coreRgb, true, time, overlay);
     }
 
     // ---- Shared Plasma Bowstring & Nocked Energy Arrow ----
 
     private static void drawPlasmaStringAndArrow(
-            VertexConsumer glow, VertexConsumer trans, PoseStack.Pose pose,
+            Pass pass, VertexConsumer vc, PoseStack.Pose pose,
             float tipX, float tipY, float pull, boolean showArrow, boolean charged,
             int glowRgb, int coreRgb, boolean crackling, float time, int overlay
     ) {
@@ -507,15 +526,15 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
                 float sy1 = sy0 + (sy3 - sy0) * 0.33F;
                 float sx2 = sx0 + (sx3 - sx0) * 0.67F + j2;
                 float sy2 = sy0 + (sy3 - sy0) * 0.67F;
-                strutFull(glow, pose, sx0, sy0, 0.0F, sx1, sy1, 0.0F, 0.13F, 0.13F, coreRgb, overlay);
-                strutFull(glow, pose, sx1, sy1, 0.0F, sx2, sy2, 0.0F, 0.13F, 0.13F, coreRgb, overlay);
-                strutFull(glow, pose, sx2, sy2, 0.0F, sx3, sy3, 0.0F, 0.13F, 0.13F, coreRgb, overlay);
-                strutTrans(trans, pose, sx0, sy0, 0.0F, sx3, sy3, 0.0F, 0.34F, 0.34F, glowRgb, 125, overlay);
+                strutFull(pass, vc, pose, sx0, sy0, 0.0F, sx1, sy1, 0.0F, 0.13F, 0.13F, coreRgb, overlay);
+                strutFull(pass, vc, pose, sx1, sy1, 0.0F, sx2, sy2, 0.0F, 0.13F, 0.13F, coreRgb, overlay);
+                strutFull(pass, vc, pose, sx2, sy2, 0.0F, sx3, sy3, 0.0F, 0.13F, 0.13F, coreRgb, overlay);
+                strutTrans(pass, vc, pose, sx0, sy0, 0.0F, sx3, sy3, 0.0F, 0.34F, 0.34F, glowRgb, 125, overlay);
             }
         } else {
             for (int s : new int[]{1, -1}) {
-                strutFull(glow, pose, tipX, s * tipY, 0.0F, nockX, 0.0F, 0.0F, 0.13F, 0.13F, coreRgb, overlay);
-                strutTrans(trans, pose, tipX, s * tipY, 0.0F, nockX, 0.0F, 0.0F, 0.32F, 0.32F, glowRgb, 130, overlay);
+                strutFull(pass, vc, pose, tipX, s * tipY, 0.0F, nockX, 0.0F, 0.0F, 0.13F, 0.13F, coreRgb, overlay);
+                strutTrans(pass, vc, pose, tipX, s * tipY, 0.0F, nockX, 0.0F, 0.0F, 0.32F, 0.32F, glowRgb, 130, overlay);
             }
         }
 
@@ -526,18 +545,18 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
             float tipAx = nockX + arrowLen;
 
             // Bright core shaft + translucent plasma sheath
-            boxFull(glow, pose, tailX, -0.14F, -0.14F, tipAx - 1.2F, 0.14F, 0.14F, coreRgb, overlay);
-            boxTrans(trans, pose, tailX - 0.15F, -0.32F, -0.32F, tipAx - 1.0F, 0.32F, 0.32F, glowRgb, 135, overlay);
+            boxFull(pass, vc, pose, tailX, -0.14F, -0.14F, tipAx - 1.2F, 0.14F, 0.14F, coreRgb, overlay);
+            boxTrans(pass, vc, pose, tailX - 0.15F, -0.32F, -0.32F, tipAx - 1.0F, 0.32F, 0.32F, glowRgb, 135, overlay);
 
             // Broadhead diamond energy spear tip
-            boxFull(glow, pose, tipAx - 1.4F, -0.38F, -0.18F, tipAx - 0.45F, 0.38F, 0.18F, glowRgb, overlay);
-            boxFull(glow, pose, tipAx - 1.4F, -0.18F, -0.38F, tipAx - 0.45F, 0.18F, 0.38F, glowRgb, overlay);
-            boxFull(glow, pose, tipAx - 0.55F, -0.22F, -0.22F, tipAx + 0.25F, 0.22F, 0.22F, coreRgb, overlay);
-            boxTrans(trans, pose, tipAx - 1.65F, -0.58F, -0.58F, tipAx + 0.45F, 0.58F, 0.58F, glowRgb, 105, overlay);
+            boxFull(pass, vc, pose, tipAx - 1.4F, -0.38F, -0.18F, tipAx - 0.45F, 0.38F, 0.18F, glowRgb, overlay);
+            boxFull(pass, vc, pose, tipAx - 1.4F, -0.18F, -0.38F, tipAx - 0.45F, 0.18F, 0.38F, glowRgb, overlay);
+            boxFull(pass, vc, pose, tipAx - 0.55F, -0.22F, -0.22F, tipAx + 0.25F, 0.22F, 0.22F, coreRgb, overlay);
+            boxTrans(pass, vc, pose, tipAx - 1.65F, -0.58F, -0.58F, tipAx + 0.45F, 0.58F, 0.58F, glowRgb, 105, overlay);
 
             // Plasma fletching cross-vanes at tail
-            boxFull(glow, pose, tailX, -0.45F, -0.07F, tailX + 1.35F, 0.45F, 0.07F, glowRgb, overlay);
-            boxFull(glow, pose, tailX, -0.07F, -0.45F, tailX + 1.35F, 0.07F, 0.45F, glowRgb, overlay);
+            boxFull(pass, vc, pose, tailX, -0.45F, -0.07F, tailX + 1.35F, 0.45F, 0.07F, glowRgb, overlay);
+            boxFull(pass, vc, pose, tailX, -0.07F, -0.45F, tailX + 1.35F, 0.07F, 0.45F, glowRgb, overlay);
         }
     }
 
@@ -553,21 +572,24 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
         return (r << 16) | (g << 8) | bl;
     }
 
-    private static void boxFull(VertexConsumer vc, PoseStack.Pose pose,
+    private static void boxFull(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                                 float x0, float y0, float z0, float x1, float y1, float z1,
                                 int rgb, int overlay) {
+        if (pass != Pass.GLOW) return;
         boxAlpha(vc, pose, x0, y0, z0, x1, y1, z1, rgb, 255, LightTexture.FULL_BRIGHT, overlay);
     }
 
-    private static void boxTrans(VertexConsumer vc, PoseStack.Pose pose,
+    private static void boxTrans(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                                  float x0, float y0, float z0, float x1, float y1, float z1,
                                  int rgb, int alpha, int overlay) {
+        if (pass != Pass.TRANS) return;
         boxAlpha(vc, pose, x0, y0, z0, x1, y1, z1, rgb, alpha, LightTexture.FULL_BRIGHT, overlay);
     }
 
-    private static void box(VertexConsumer vc, PoseStack.Pose pose,
+    private static void box(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                             float x0, float y0, float z0, float x1, float y1, float z1,
                             int rgb, int light, int overlay) {
+        if (pass != Pass.SOLID) return;
         boxAlpha(vc, pose, x0, y0, z0, x1, y1, z1, rgb, 255, light, overlay);
     }
 
@@ -583,21 +605,24 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
         quad(vc, pose, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1, 0, 0, r, g, b, alpha, light, overlay);
     }
 
-    private static void strut(VertexConsumer vc, PoseStack.Pose pose,
+    private static void strut(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                               float x0, float y0, float z0, float x1, float y1, float z1,
                               float halfW, float halfZ, int rgb, int light, int overlay) {
+        if (pass != Pass.SOLID) return;
         strutAlpha(vc, pose, x0, y0, z0, x1, y1, z1, halfW, halfZ, rgb, 255, light, overlay);
     }
 
-    private static void strutFull(VertexConsumer vc, PoseStack.Pose pose,
+    private static void strutFull(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                                   float x0, float y0, float z0, float x1, float y1, float z1,
                                   float halfW, float halfZ, int rgb, int overlay) {
+        if (pass != Pass.GLOW) return;
         strutAlpha(vc, pose, x0, y0, z0, x1, y1, z1, halfW, halfZ, rgb, 255, LightTexture.FULL_BRIGHT, overlay);
     }
 
-    private static void strutTrans(VertexConsumer vc, PoseStack.Pose pose,
+    private static void strutTrans(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                                    float x0, float y0, float z0, float x1, float y1, float z1,
                                    float halfW, float halfZ, int rgb, int alpha, int overlay) {
+        if (pass != Pass.TRANS) return;
         strutAlpha(vc, pose, x0, y0, z0, x1, y1, z1, halfW, halfZ, rgb, alpha, LightTexture.FULL_BRIGHT, overlay);
     }
 

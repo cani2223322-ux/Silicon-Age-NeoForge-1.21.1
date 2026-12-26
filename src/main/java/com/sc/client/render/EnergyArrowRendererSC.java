@@ -61,24 +61,25 @@ public final class EnergyArrowRendererSC extends EntityRenderer<EnergyArrowEntit
             poseStack.scale(0.056F, 0.056F, 0.056F);
             PoseStack.Pose pose = poseStack.last();
 
-            VertexConsumer glow = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
-            VertexConsumer trans = buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
             int ov = OverlayTexture.NO_OVERLAY;
 
-            // Core glowing shaft (-8 .. +7)
+            // Strict sequential passes: finish all GLOW vertices before requesting TRANSLUCENT
+            // (shared BufferBuilder in 1.21.1 + Sodium throws IllegalStateException: Not building!).
+            VertexConsumer glow = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+            // Core glowing shaft (-8 .. +5.8)
             box(glow, pose, -8.0F, -0.35F, -0.35F, 5.8F, 0.35F, 0.35F, coreRgb, 255, ov);
-            box(trans, pose, -8.4F, -0.78F, -0.78F, 6.2F, 0.78F, 0.78F, glowRgb, 135, ov);
-
-            // Plasma spearhead (+5.2 .. +8.4)
+            // Plasma spearhead (+4.8 .. +8.4)
             box(glow, pose, 4.8F, -0.95F, -0.40F, 6.9F, 0.95F, 0.40F, glowRgb, 255, ov);
             box(glow, pose, 4.8F, -0.40F, -0.95F, 6.9F, 0.40F, 0.95F, glowRgb, 255, ov);
             box(glow, pose, 6.5F, -0.48F, -0.48F, 8.4F, 0.48F, 0.48F, coreRgb, 255, ov);
-            box(trans, pose, 4.4F, -1.35F, -1.35F, 8.8F, 1.35F, 1.35F, glowRgb, 105, ov);
-
             // Cross plasma fletching (-8.2 .. -4.8)
             box(glow, pose, -8.2F, -1.25F, -0.18F, -4.8F, 1.25F, 0.18F, glowRgb, 255, ov);
             box(glow, pose, -8.2F, -0.18F, -1.25F, -4.8F, 0.18F, 1.25F, glowRgb, 255, ov);
 
+            VertexConsumer trans = buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
+            // Outer shaft sheath & spearhead halo
+            box(trans, pose, -8.4F, -0.78F, -0.78F, 6.2F, 0.78F, 0.78F, glowRgb, 135, ov);
+            box(trans, pose, 4.4F, -1.35F, -1.35F, 8.8F, 1.35F, 1.35F, glowRgb, 105, ov);
             // Extra plasma collar ring for Exo / Singular / Explosive / Vortex arrows
             if (type.ordinal() >= BowType.EXO.ordinal()
                     || entity.hasFlag(EnergyBowSC.FLAG_VORTEX)
