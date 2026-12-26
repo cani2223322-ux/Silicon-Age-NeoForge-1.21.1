@@ -14,6 +14,8 @@ import com.sc.client.gui.TransformerScreen;
 import com.sc.client.gui.WirelessScreen;
 import com.sc.client.render.ArmorModelAndRendererSC;
 import com.sc.client.render.ConduitBundleRendererSC;
+import com.sc.client.render.EmpFxRendererSC;
+import com.sc.client.render.EmpGunRendererSC;
 import com.sc.client.render.FactoryCtmModelSC;
 import com.sc.client.render.FactoryStructureRendererSC;
 import com.sc.client.render.FieldRendererSC;
@@ -210,6 +212,14 @@ public final class SCClientEvents {
     @SubscribeEvent
     public static void registerClientExtensions(RegisterClientExtensionsEvent event) {
         ArmorModelAndRendererSC.onRegisterClientExtensions(event);
+        net.neoforged.neoforge.client.extensions.common.IClientItemExtensions empExt =
+                new net.neoforged.neoforge.client.extensions.common.IClientItemExtensions() {
+                    @Override
+                    public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                        return EmpGunRendererSC.getInstance();
+                    }
+                };
+        event.registerItem(empExt, com.sc.init.SCContent7.EMP_GUN.get(), com.sc.init.SCContent7.EMP_GUN_M.get());
     }
 
     @SubscribeEvent
@@ -219,6 +229,7 @@ public final class SCClientEvents {
 
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
+        EmpFxRendererSC.installHandler();
         ClientMultiblockRegistrySC.installHooks();
         event.enqueueWork(() -> {
             ResourceLocation chargeProp = ResourceLocation.fromNamespaceAndPath(

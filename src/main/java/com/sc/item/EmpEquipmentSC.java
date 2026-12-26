@@ -99,47 +99,25 @@ public final class EmpEquipmentSC {
         };
     }
 
-    /** Renders a bright lightning-like EMP arc + impact burst visible to all nearby players (shader-safe particles). */
-    private static void spawnEmpBeam(ServerLevel level, Vec3 start, Vec3 end, EmpMode mode,
-                                     boolean suppressed, boolean wideWave) {
-        Vec3 diff = end.subtract(start);
-        double dist = diff.length();
-        if (dist < 0.05) dist = 0.05;
-        int steps = Math.clamp((int) Math.ceil(dist * 2.4), 6, 96);
-        DustParticleOptions dust = modeDust(mode, 1.15F);
-        Vec3 dir = diff.normalize();
-        // Perpendicular basis for electric lightning jitter along the beam
-        Vec3 up = Math.abs(dir.y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
-        Vec3 side1 = dir.cross(up).normalize();
-        Vec3 side2 = dir.cross(side1).normalize();
-
-        for (int i = 1; i <= steps; i++) {
-            double t = (double) i / steps;
-            double jitter = (i < steps) ? Math.sin(t * Math.PI) * 0.18 : 0.0;
-            double ox = (level.random.nextDouble() - 0.5) * 2.0 * jitter;
-            double oy = (level.random.nextDouble() - 0.5) * 2.0 * jitter;
-            Vec3 p = start.add(diff.scale(t)).add(side1.scale(ox)).add(side2.scale(oy));
-            level.sendParticles(dust, p.x, p.y, p.z, 1, 0.0, 0.0, 0.0, 0.0);
-            if ((i & 1) == 0) {
-                level.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 1, 0.04, 0.04, 0.04, 0.02);
-            }
+    /** Sends canonical 3D crackling lightning beam via S2C packet + spawns short impact sparks burst. */
+    private static void spawnEmpBeam(ServerLevel level, @Nullable Player shooter, Vec3 end, EmpMode mode,
+                                     boolean suppressed, boolean absorbed, boolean wideWave) {
+        int fxKind = absorbed ? 3 : switch (mode) {
+            case POINT -> 0;
+            case PULSE -> 1;
+            case SIPHON -> 2;
+        };
+        if (shooter != null) {
+            com.sc.network.SCNetwork.sendEmpFxNear(level, shooter.getId(), fxKind, end);
         }
 
-        // Impact spark burst
-        int sparks = suppressed ? 18 : 8;
-        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, end.x, end.y, end.z, sparks, 0.25, 0.25, 0.25, 0.14);
-        level.sendParticles(dust, end.x, end.y, end.z, suppressed ? 12 : 5, 0.25, 0.25, 0.25, 0.04);
+        DustParticleOptions dust = modeDust(mode, 1.05F);
+        int sparks = suppressed ? 14 : 8;
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, end.x, end.y, end.z, sparks, 0.22, 0.22, 0.22, 0.14);
+        level.sendParticles(dust, end.x, end.y, end.z, suppressed ? 8 : 4, 0.20, 0.20, 0.20, 0.04);
 
-        if (wideWave) {
-            for (int k = 0; k < 24; k++) {
-                double ang = (Math.PI * 2.0 * k) / 24.0;
-                double rx = end.x + Math.cos(ang) * 3.2;
-                double rz = end.z + Math.sin(ang) * 3.2;
-                level.sendParticles(dust, rx, end.y, rz, 1, 0.0, 0.1, 0.0, 0.02);
-                if ((k & 1) == 0) {
-                    level.sendParticles(ParticleTypes.ELECTRIC_SPARK, rx, end.y + 0.1, rz, 1, 0.05, 0.05, 0.05, 0.03);
-                }
-            }
+        if (wideWave && !absorbed) {
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, end.x, end.y + 0.1, end.z, 10, 0.45, 0.25, 0.45, 0.18);
         }
     }
 
@@ -188,6 +166,10 @@ public final class EmpEquipmentSC {
         }
 
         public boolean isModernised() { return modernised; }
+
+        public int getHeatPercent(ItemStack s) {
+            return read(s, HEAT) * 100 / Math.max(1, heatCap);
+        }
 
         public int getModuleMask(ItemStack s) {
             return read(s, MODS) & ((1 << EmpModuleKind.values().length) - 1);
@@ -476,7 +458,7 @@ public final class EmpEquipmentSC {
                             .withStyle(ChatFormatting.RED), true);
                     return 10;
                 }
-                spawnEmpBeam(level, muzzle, hitPos, mode, false, false);
+                spawnEmpBeam(level, shooter, hitPos, mode, false, true, false);
                 level.playSound(null, shooter.blockPosition(), modeShotSound(mode), SoundSource.PLAYERS, 0.75F, 1.0F);
                 level.playSound(null, BlockPos.containing(hitPos), SCSounds.FIELD_ZAP.get(), SoundSource.PLAYERS, 0.9F, 1.2F);
                 shooter.displayClientMessage(Component.literal("ПЭ-1: заблокировано ЭМИ-экраном!")
@@ -506,7 +488,7 @@ public final class EmpEquipmentSC {
                         .withStyle(ChatFormatting.RED), true);
                 return 10;
             }
-            spawnEmpBeam(level, muzzle, hitPos, mode, false, mode == EmpMode.PULSE || hasModule(gun, EmpModuleKind.WIDE));
+            spawnEmpBeam(level, shooter, hitPos, mode, false, false, mode == EmpMode.PULSE || hasModule(gun, EmpModuleKind.WIDE));
             level.playSound(null, shooter.blockPosition(), modeShotSound(mode), SoundSource.PLAYERS, 0.75F, 1.05F);
             String msg = target != null
                     ? ("ПЭ-1 [" + mode.ruName + "]: у цели нет электроники")
@@ -619,7 +601,7 @@ public final class EmpEquipmentSC {
             }
 
             boolean suppressed = hitMachine || jammedItems > 0;
-            spawnEmpBeam(level, muzzle, hit, mode, suppressed, mode == EmpMode.PULSE || wide);
+            spawnEmpBeam(level, shooter, hit, mode, suppressed, false, mode == EmpMode.PULSE || wide);
             BlockPos soundOrigin = shooter != null ? shooter.blockPosition() : BlockPos.containing(hit);
             level.playSound(null, soundOrigin, modeShotSound(mode), SoundSource.PLAYERS, 0.85F, 1.0F);
             if (suppressed) {

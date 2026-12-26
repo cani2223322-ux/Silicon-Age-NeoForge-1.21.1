@@ -85,6 +85,12 @@ public final class SCNetwork {
                 StormStatePayload.STREAM_CODEC,
                 SCNetwork::handleStormState
         );
+
+        registrar.playToClient(
+                EmpFxPayload.TYPE,
+                EmpFxPayload.STREAM_CODEC,
+                SCNetwork::handleEmpFx
+        );
     }
 
     public record MenuStateSyncPayload(
@@ -848,5 +854,49 @@ public final class SCNetwork {
 
     private static void handleStormState(StormStatePayload payload, IPayloadContext context) {
         context.enqueueWork(() -> clientStormHandler.accept(payload));
+    }
+
+    // ---- PE-1 / PE-1M 3D Lightning & Shockwave Ring S2C Payload ----
+
+    public record EmpFxPayload(int shooterId, int kind, double x, double y, double z)
+            implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<EmpFxPayload> TYPE =
+                new CustomPacketPayload.Type<>(SiliconAgeMod.id("emp_fx"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, EmpFxPayload> STREAM_CODEC =
+                StreamCodec.composite(
+                        ByteBufCodecs.VAR_INT, EmpFxPayload::shooterId,
+                        ByteBufCodecs.VAR_INT, EmpFxPayload::kind,
+                        ByteBufCodecs.DOUBLE, EmpFxPayload::x,
+                        ByteBufCodecs.DOUBLE, EmpFxPayload::y,
+                        ByteBufCodecs.DOUBLE, EmpFxPayload::z,
+                        EmpFxPayload::new
+                );
+
+        @Override
+        public CustomPacketPayload.Type<EmpFxPayload> type() {
+            return TYPE;
+        }
+    }
+
+    private static volatile java.util.function.Consumer<EmpFxPayload> clientEmpFxHandler = p -> {};
+
+    public static void setClientEmpFxHandler(java.util.function.Consumer<EmpFxPayload> handler) {
+        clientEmpFxHandler = handler != null ? handler : p -> {};
+    }
+
+    public static void sendEmpFxNear(net.minecraft.server.level.ServerLevel level, int shooterId, int kind, Vec3 hit) {
+        if (level == null || hit == null) return;
+        final double maxDistSq = 96.0 * 96.0;
+        EmpFxPayload payload = new EmpFxPayload(shooterId, kind, hit.x, hit.y, hit.z);
+        for (ServerPlayer sp : level.players()) {
+            if (sp.distanceToSqr(hit) <= maxDistSq) {
+                PacketDistributor.sendToPlayer(sp, payload);
+            }
+        }
+    }
+
+    private static void handleEmpFx(EmpFxPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> clientEmpFxHandler.accept(payload));
     }
 }

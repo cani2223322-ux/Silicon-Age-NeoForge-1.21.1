@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/handheld",
-  "textures": {
-    "layer0": "siliconage:item/emp_gun_m"
-  }
+  "parent": "builtin/entity"
 }
