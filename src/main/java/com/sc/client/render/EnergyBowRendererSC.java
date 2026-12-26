@@ -190,19 +190,19 @@ public final class EnergyBowRendererSC extends BlockEntityWithoutLevelRenderer {
         float jitter = pull >= 0.94F ? (float) Math.sin(time * 52.0F) * 0.0025F : 0.0F;
         switch (ctx) {
             case FIRST_PERSON_RIGHT_HAND -> {
-                // Heroic 3/4 view when idle (full bow + core + glowing arrow readable), rotating to aim when drawn
-                ps.translate(0.54F - 0.14F * pull + jitter, 0.50F + 0.03F * pull, 0.36F - 0.10F * pull);
-                ps.mulPose(Axis.YP.rotationDegrees(72.0F + 14.0F * pull));
-                ps.mulPose(Axis.ZP.rotationDegrees(-4.0F));
-                ps.mulPose(Axis.XP.rotationDegrees(-6.0F + 4.0F * pull));
-                ps.scale(0.043F, 0.043F, 0.043F);
+                // Full bow visible in 3/4 view when idle (both limbs, core ring, shards & arrow), rotating smoothly to aim when drawn
+                ps.translate(0.42F - 0.12F * pull + jitter, 0.88F + 0.06F * pull, 0.18F - 0.08F * pull);
+                ps.mulPose(Axis.YP.rotationDegrees(112.0F - 14.0F * pull));
+                ps.mulPose(Axis.ZP.rotationDegrees(-6.0F + 4.0F * pull));
+                ps.mulPose(Axis.XP.rotationDegrees(-4.0F + 4.0F * pull));
+                ps.scale(0.036F, 0.036F, 0.036F);
             }
             case FIRST_PERSON_LEFT_HAND -> {
-                ps.translate(0.46F + 0.14F * pull - jitter, 0.50F + 0.03F * pull, 0.36F - 0.10F * pull);
-                ps.mulPose(Axis.YP.rotationDegrees(108.0F - 14.0F * pull));
-                ps.mulPose(Axis.ZP.rotationDegrees(-4.0F));
-                ps.mulPose(Axis.XP.rotationDegrees(-6.0F + 4.0F * pull));
-                ps.scale(0.043F, 0.043F, 0.043F);
+                ps.translate(0.58F + 0.12F * pull - jitter, 0.88F + 0.06F * pull, 0.18F - 0.08F * pull);
+                ps.mulPose(Axis.YP.rotationDegrees(68.0F + 14.0F * pull));
+                ps.mulPose(Axis.ZP.rotationDegrees(-6.0F + 4.0F * pull));
+                ps.mulPose(Axis.XP.rotationDegrees(-4.0F + 4.0F * pull));
+                ps.scale(0.036F, 0.036F, 0.036F);
             }
             case THIRD_PERSON_RIGHT_HAND, THIRD_PERSON_LEFT_HAND -> {
                 ps.translate(0.50F, 0.50F, 0.46F);
