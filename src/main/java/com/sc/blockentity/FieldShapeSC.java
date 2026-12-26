@@ -9,11 +9,16 @@ import net.minecraft.world.phys.AABB;
 
 public final class FieldShapeSC {
     public static final int MIN_RANGE = 1, MAX_RANGE = 64, DEFAULT_RANGE = 8;
+    public static final int MAX_ELLIPSE_RADIUS = 256, MAX_ELLIPSE_HEIGHT = 96;
 
     private FieldShapeSC() {}
 
     public static int clampRange(int range) {
         return Math.clamp(range, MIN_RANGE, MAX_RANGE);
+    }
+
+    public static int clampEllipseRadius(int radius) {
+        return Math.clamp(radius, MIN_RANGE, MAX_ELLIPSE_RADIUS);
     }
 
     public static int heightOf(int range, int height) {
@@ -22,17 +27,24 @@ public final class FieldShapeSC {
 
     public static AABB bounds(FieldMode mode, List<BlockPos> nodes, int range,
                               int height, int worldMinY, int worldMaxY) {
+        int r = clampRange(range);
+        return bounds(mode, nodes, r, r, height, worldMinY, worldMaxY);
+    }
+
+    public static AABB bounds(FieldMode mode, List<BlockPos> nodes, int rxIn, int rzIn,
+                              int height, int worldMinY, int worldMaxY) {
         if (nodes.isEmpty()) return new AABB(0, 0, 0, 0, 0, 0);
-        int r = clampRange(range), h = heightOf(r, height);
+        int rx = clampEllipseRadius(rxIn), rz = clampEllipseRadius(rzIn);
+        int h = Math.clamp(height > 0 ? height : Math.max(rx, rz), MIN_RANGE, MAX_ELLIPSE_HEIGHT);
         double x0 = Double.POSITIVE_INFINITY, y0 = x0, z0 = x0;
         double x1 = Double.NEGATIVE_INFINITY, y1 = x1, z1 = x1;
         for (BlockPos p : nodes) {
             double x = p.getX() + .5, z = p.getZ() + .5;
             double y = p.getY() + (mode == FieldMode.DOME ? 0 : .5);
-            x0 = Math.min(x0, x - r);
-            x1 = Math.max(x1, x + r);
-            z0 = Math.min(z0, z - r);
-            z1 = Math.max(z1, z + r);
+            x0 = Math.min(x0, x - rx);
+            x1 = Math.max(x1, x + rx);
+            z0 = Math.min(z0, z - rz);
+            z1 = Math.max(z1, z + rz);
             y0 = Math.min(y0, mode == FieldMode.DOME ? y : y - h);
             y1 = Math.max(y1, y + h);
         }
@@ -43,21 +55,31 @@ public final class FieldShapeSC {
     public static boolean contains(FieldMode mode, List<BlockPos> nodes, int range,
                                    int height, int worldMinY, int worldMaxY,
                                    double x, double y, double z) {
+        int r = clampRange(range);
+        return contains(mode, nodes, r, r, height, worldMinY, worldMaxY, x, y, z);
+    }
+
+    public static boolean contains(FieldMode mode, List<BlockPos> nodes, int rxIn, int rzIn,
+                                   int height, int worldMinY, int worldMaxY,
+                                   double x, double y, double z) {
         if (nodes.isEmpty() || y < worldMinY || y >= worldMaxY) return false;
-        int r = clampRange(range), h = heightOf(r, height);
+        int rx = clampEllipseRadius(rxIn), rz = clampEllipseRadius(rzIn);
+        int h = Math.clamp(height > 0 ? height : Math.max(rx, rz), MIN_RANGE, MAX_ELLIPSE_HEIGHT);
         if (!mode.perNode()) {
-            AABB b = bounds(mode, nodes, r, h, worldMinY, worldMaxY);
+            AABB b = bounds(mode, nodes, rx, rz, h, worldMinY, worldMaxY);
             if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY
                     || z < b.minZ || z > b.maxZ) return false;
-            return mode == FieldMode.BOX || inPrism(nodes, x, z, r);
+            return mode == FieldMode.BOX || inPrism(nodes, x, z, Math.max(rx, rz));
         }
+        double rx2 = (double) rx * rx;
+        double rz2 = (double) rz * rz;
         for (BlockPos p : nodes) {
             double dx = x - p.getX() - .5, dz = z - p.getZ() - .5;
             double dy = y - p.getY() - (mode == FieldMode.DOME ? 0 : .5);
             if (Math.abs(dy) > h || (mode == FieldMode.DOME && dy < 0)) continue;
-            double d = (dx * dx + dz * dz) / (r * r);
+            double d = (dx * dx) / rx2 + (dz * dz) / rz2;
             if (mode != FieldMode.CYLINDER) d += (dy / h) * (dy / h);
-            if (d <= 1) return true;
+            if (d <= 1.0D) return true;
         }
         return false;
     }

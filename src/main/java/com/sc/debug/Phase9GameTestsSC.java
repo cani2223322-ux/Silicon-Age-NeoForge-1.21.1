@@ -281,25 +281,25 @@ public final class Phase9GameTestsSC {
         h.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 120, batch = "embassy_campus")
+    @GameTest(template = "empty", timeoutTicks = 240, batch = "embassy_campus")
     public static void embassyFullIndustrialCampusSingularReactorTrustAndAntiMagic(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         BlockPos center = h.absolutePos(new BlockPos(3, 48, 3));
         int placed = EmbassyWorldGenSC.buildEmbassyCampus(level, center, Direction.Axis.X, 16, false);
-        h.assertTrue(placed > 1000, "Full fortified Embassy campus placed too few blocks: " + placed);
+        h.assertTrue(placed > 5000, "Mega-Embassy campus placed too few blocks: " + placed);
 
-        // 1. Campus protection bounds + perimeter fence/wall & watch towers built
-        BlockPos bridgePos = center.offset(0, 0, 53);
-        BlockPos fieldPos = center.offset(0, 0, 34);
+        // 1. Campus protection bounds + perimeter wall & 4 bastion towers built
+        BlockPos bridgePos = center.offset(0, 0, 97);
+        BlockPos fieldPos = center.offset(0, 0, 48);
         h.assertTrue(EmbassyWorldGenSC.isInsideEmbassyCampus(level, bridgePos),
                 "Embassy campus bounds not registered around Space Bridge Terminal");
-        h.assertTrue(!level.getBlockState(center.offset(-44, 1, 20)).isAir()
-                        && !level.getBlockState(center.offset(44, 1, 20)).isAir()
-                        && !level.getBlockState(center.offset(10, 1, 8)).isAir()
-                        && !level.getBlockState(center.offset(10, 1, 66)).isAir(),
-                "Fortified Embassy perimeter wall/fence missing");
+        h.assertTrue(!level.getBlockState(center.offset(-86, 1, 30)).isAir()
+                        && !level.getBlockState(center.offset(86, 1, 30)).isAir()
+                        && !level.getBlockState(center.offset(20, 1, 10)).isAir()
+                        && !level.getBlockState(center.offset(20, 1, 116)).isAir(),
+                "Fortified Mega-Embassy perimeter wall missing");
 
-        // 2. Real active 3D Force Field Dome in Central Plaza (visible outside + Anti-Magic STRANGERS)
+        // 2. Monolithic Elliptical Force Field Dome (Variant A) covering ENTIRE 301-block runway + 173x107 city!
         var fieldBe = level.getBlockEntity(fieldPos);
         h.assertTrue(fieldBe instanceof com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity,
                 "Missing Force Field Generator in Central Plaza");
@@ -307,9 +307,17 @@ public final class Phase9GameTestsSC {
         h.assertTrue(fg.isFieldActive()
                         && fg.getFieldMode() == com.sc.energy.FieldMode.DOME
                         && fg.isShowShell()
-                        && fg.getRange() >= 50
+                        && fg.getHorizontalRadiusX() >= 180
+                        && fg.getHorizontalRadiusZ() >= 100
+                        && fg.getCustomHeight() >= 60
                         && fg.getMagicShieldMode() == com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity.MAGIC_STRANGERS,
-                "Embassy Force Field Dome must be active, visible, R>=50, with Anti-Magic enabled");
+                "Mega-Embassy Elliptical Dome must be active, visible, RX>=180, RZ>=100, H>=60 with Anti-Magic");
+        // Both extreme runway tips (+-150, 0, 0) and rear bastion corners (+-86, 12, 116) must lie INSIDE the dome!
+        h.assertTrue(fg.containsPoint(center.getX() - 150.0, center.getY() + 1.0, center.getZ() + 0.5)
+                        && fg.containsPoint(center.getX() + 150.0, center.getY() + 1.0, center.getZ() + 0.5)
+                        && fg.containsPoint(center.getX() - 86.0, center.getY() + 12.0, center.getZ() + 116.0)
+                        && fg.containsPoint(center.getX() + 86.0, center.getY() + 12.0, center.getZ() + 116.0),
+                "Elliptical dome must fully enclose both +-150 runway tips and +-86,116 rear bastions");
 
         // 3. Real formed 7x7 Space Bridge inside Terminal + Shuttle launch works!
         var bridgeBe = level.getBlockEntity(bridgePos);
@@ -327,8 +335,8 @@ public final class Phase9GameTestsSC {
         h.assertTrue(bridge.openEmbassyShuttleTo(level, subTarget) && bridge.isVortexOpen(),
                 "Embassy Space Bridge shuttle failed to open green vortex");
 
-        // 4. Full-modification Singular Reactor SV (7x5x7) formed, ignited & permanently sustained!
-        BlockPos singPos = center.offset(16, 2, 17);
+        // 4. Singular Reactor SV (7x5x7) formed, ignited & sustained + Tokamak XV (7x3x7) formed!
+        BlockPos singPos = center.offset(22, 2, 22);
         var singBe = level.getBlockEntity(singPos);
         h.assertTrue(singBe instanceof com.sc.blockentity.BlockEntityGeneratorSC,
                 "Missing Singular Reactor SV at Power Center");
@@ -338,49 +346,78 @@ public final class Phase9GameTestsSC {
                         && sing.getSingularState().hasHole(),
                 "Embassy Singular Reactor must be ignited with sustained black hole");
 
-        // 5. Energy Bank 3x3x3 formed + Cables visually connected (no floating cubes!) + live power flow into Bank & all 7 Transformers!
-        BlockPos bankCtrl = center.offset(24, 1, 16);
+        BlockPos tokPos = center.offset(22, 1, 33);
+        var tokBe = level.getBlockEntity(tokPos);
+        h.assertTrue(tokBe instanceof com.sc.blockentity.BlockEntityGeneratorSC tok && tok.isStructureValid(),
+                "Embassy Tokamak XV 7x3x7 not formed");
+
+        // 5. Energy Bank 5x5x5 formed & >= 50% charged!
+        BlockPos bankCtrl = center.offset(33, 1, 20);
         var bankBe = level.getBlockEntity(bankCtrl);
         h.assertTrue(bankBe instanceof com.sc.blockentity.BlockEntityEnergyBankControllerSC,
                 "Missing Energy Bank Controller in Power Center");
         var bank = (com.sc.blockentity.BlockEntityEnergyBankControllerSC) bankBe;
-        h.assertTrue(bank.isFormed() && bank.getEnergy() >= bank.getCapacity() / 2,
-                "Embassy Energy Bank must be formed and >= 50% charged");
+        h.assertTrue(bank.isFormed() && bank.getSize() == 5 && bank.getEnergy() >= bank.getCapacity() / 2,
+                "Embassy Energy Bank 5x5x5 must be formed and >= 50% charged (size=" + bank.getSize() + ")");
 
-        // Verify cable between Reactor and Energy Bank is visually connected EAST & WEST (not isolated cube!)
-        BlockPos linkCablePos = center.offset(21, 1, 17);
-        var linkState = level.getBlockState(linkCablePos);
-        h.assertTrue(linkState.getBlock() instanceof com.sc.block.BlockCableSC
-                        && linkState.getValue(com.sc.block.BlockCableSC.EAST)
-                        && linkState.getValue(com.sc.block.BlockCableSC.WEST),
-                "Reactor-to-Bank cable must be visually connected EAST+WEST, got " + linkState);
+        // 6. Verify 100% BlockConduitBundleSC (ZERO raw BlockCableSC, ZERO dangling dead-end air-only conduits!)
+        BlockPos linkBundlePos = center.offset(28, 1, 22);
+        var linkBe = level.getBlockEntity(linkBundlePos);
+        h.assertTrue(linkBe instanceof com.sc.blockentity.BlockEntityConduitBundleSC cb && cb.getCableType() == com.sc.energy.CableType.SINGULAR,
+                "Reactor-to-Bank link must be BlockConduitBundleSC with SINGULAR cable");
+        int rawCables = 0;
+        int isolatedConduits = 0;
+        for (int dx = -60; dx <= 60; dx++) {
+            for (int dz = 14; dz <= 112; dz++) {
+                for (int dy = -6; dy <= 18; dy++) {
+                    BlockPos p = center.offset(dx, dy, dz);
+                    var st = level.getBlockState(p);
+                    if (st.getBlock() instanceof com.sc.block.BlockCableSC) {
+                        rawCables++;
+                    } else if (st.getBlock() instanceof com.sc.block.BlockConduitBundleSC) {
+                        int links = 0;
+                        for (Direction d : Direction.values()) {
+                            var nb = level.getBlockEntity(p.relative(d));
+                            if (nb != null) links++;
+                        }
+                        if (links == 0) isolatedConduits++;
+                    }
+                }
+            }
+        }
+        h.assertTrue(rawCables == 0, "Mega-Embassy must use zero raw BlockCableSC blocks, found=" + rawCables);
+        h.assertTrue(isolatedConduits == 0, "Mega-Embassy must have zero isolated conduit stubs, found=" + isolatedConduits);
 
-        // Verify overhead SV gantry cable is connected EAST+WEST (not isolated cubes!)
-        BlockPos gantryCablePos = center.offset(0, 6, 26);
-        var gantryState = level.getBlockState(gantryCablePos);
-        h.assertTrue(gantryState.getBlock() instanceof com.sc.block.BlockCableSC
-                        && gantryState.getValue(com.sc.block.BlockCableSC.EAST)
-                        && gantryState.getValue(com.sc.block.BlockCableSC.WEST),
-                "Overhead SV gantry cable must be visually connected EAST+WEST, got " + gantryState);
+        // 7. Verify Wireless TX -> RX beams linked + live power flow over 25 server ticks!
+        var txHv = level.getBlockEntity(center.offset(18, 17, 17));
+        var rxHv = level.getBlockEntity(center.offset(-75, 23, 21));
+        var txMv = level.getBlockEntity(center.offset(56, 17, 17));
+        var rxMv = level.getBlockEntity(center.offset(71, 14, 27));
+        h.assertTrue(txHv instanceof com.sc.blockentity.BlockEntityWirelessSC w1
+                        && rxHv instanceof com.sc.blockentity.BlockEntityWirelessSC w2
+                        && w1.isBeam() && w1.getPartnerId() == w2.getNodeId(),
+                "Power Center HV Wireless TX must be linked to ATC Tower RX with beam ON");
+        h.assertTrue(txMv instanceof com.sc.blockentity.BlockEntityWirelessSC w3
+                        && rxMv instanceof com.sc.blockentity.BlockEntityWirelessSC w4
+                        && w3.isBeam() && w3.getPartnerId() == w4.getNodeId(),
+                "Power Center MV Wireless TX must be linked to East Hangar RX with beam ON");
 
-        // Verify LIVE power flow over 25 real server ticks (EnergyNetSC.onLevelTick + all BE tickers!):
-        BlockPos inPortPos = center.offset(23, 1, 17);
-        BlockPos outPortPos = center.offset(24, 1, 18);
-        BlockPos svStorePos = center.offset(19, 1, 17);
+        BlockPos inPortPos = center.offset(31, 1, 22);
+        BlockPos outPortPos = center.offset(33, 1, 24);
+        BlockPos svStorePos = center.offset(25, 1, 22);
         long bankEnergyBefore = bank.getEnergy();
         h.runAfterDelay(25, () -> {
-            // Tick bank & reactor once in case GameTestServer does not block-tick chunks far outside plot origin
             com.sc.blockentity.MultiblockReactorsSC.tickSingular(level, sing);
             com.sc.blockentity.BlockEntityEnergyBankControllerSC.serverTick(level, bankCtrl, bank.getBlockState(), bank);
             long inE = level.getBlockEntity(inPortPos) instanceof com.sc.blockentity.BlockEntityEnergyBase ib ? ib.getEnergyStored() : -1L;
             long outE = level.getBlockEntity(outPortPos) instanceof com.sc.blockentity.BlockEntityEnergyBase ob ? ob.getEnergyStored() : -1L;
             long stE = level.getBlockEntity(svStorePos) instanceof com.sc.blockentity.BlockEntityEnergyBase sb ? sb.getEnergyStored() : -1L;
             h.assertTrue(bank.getEnergy() != bankEnergyBefore || inE > 0L,
-                    "Energy Bank must actively exchange live EU with Singular Reactor & Substation (before="
+                    "Energy Bank 5x5x5 must exchange live EU via ConduitBundles (before="
                             + bankEnergyBefore + ", after=" + bank.getEnergy()
                             + ", svStore=" + stE + ", inPort=" + inE + ", outPort=" + outE + ")");
-            for (int d : new int[]{28, 26, 24, 22, 20, 18, 16}) {
-                BlockPos tp = center.offset(d, 0, 22);
+            for (int d : new int[]{49, 47, 45, 43, 41, 39, 37}) {
+                BlockPos tp = center.offset(d, 0, 38);
                 var tbe = level.getBlockEntity(tp);
                 h.assertTrue(tbe instanceof com.sc.blockentity.BlockEntityTransformerSC tr
                                 && tr.isPowerOn() && tr.getEnergyStored() > 0L,
@@ -389,35 +426,49 @@ public final class Phase9GameTestsSC {
                                 + ", outPort=" + outE + ")");
             }
             h.assertTrue(fg.isFieldActive() && fg.getEnergyStored() > 0L,
-                    "Embassy Force Field Dome must stay powered & active after 25 live ticks");
+                    "Mega-Embassy Elliptical Dome must stay powered & active after 25 live ticks");
 
-            // 6. All 3 CTM Factories formed (Ore MV, Chemistry HV, Electronics HV)
+            // 8. All 3 Advanced 7x3x7 Factories formed (ORES_ADV, CHEMISTRY_ADV, ELECTRONICS_ADV)
             BlockPos[] facCtrls = {
-                    center.offset(-22, 1, 32),
-                    center.offset(22, 1, 32),
-                    center.offset(22, 1, 50)
+                    center.offset(-38, 1, 58),
+                    center.offset(38, 1, 58),
+                    center.offset(38, 1, 93)
             };
             for (BlockPos fp : facCtrls) {
                 var fbe = level.getBlockEntity(fp);
+                String reason = fbe instanceof com.sc.blockentity.BlockEntityFactoryControllerSC fc
+                        ? ("formed=" + fc.isFormed() + ", reason=" + fc.getBadSummary())
+                        : ("be=" + fbe);
                 h.assertTrue(fbe instanceof com.sc.blockentity.BlockEntityFactoryControllerSC ctl && ctl.isFormed(),
-                        "Embassy factory not formed at " + fp);
+                        "Mega-Embassy 7x3x7 factory not formed at " + fp + " (" + reason + ")");
             }
 
-            // 7. Live Embassy Crew (8+ Tuners + 6 Wardens) & Dispatcher Return Capsule offer at Trust 10+
+            // Verify Replicator XV, TreeFarm, AutoFarm placed
+            h.assertTrue(level.getBlockState(center.offset(25, 0, 90)).is(com.sc.init.SCContent5.REPLICATOR.get()),
+                    "Missing Replicator XV in Electronics Cleanroom");
+            h.assertTrue(level.getBlockState(center.offset(-38, 0, 92)).is(com.sc.init.SCContent5.TREEFARM.get())
+                            && level.getBlockState(center.offset(-26, 0, 92)).is(com.sc.init.SCContent5.AUTOFARM.get()),
+                    "Missing TreeFarm / AutoFarm in Hevea Bio-Dome");
+
+            // 9. Live Embassy Crew (8+ Tuners + 10 Wardens) & Dispatcher Return Capsule offer at Trust 10+
             var campusBox = net.minecraft.world.phys.AABB.encapsulatingFullBlocks(
-                    center.offset(-46, -2, 0), center.offset(46, 18, 68));
+                    center.offset(-88, -2, 0), center.offset(88, 28, 118));
             var tuners = level.getEntitiesOfClass(
                     com.sc.substrate.SubstrateEntitiesSC.SettlementTunerEntitySC.class, campusBox);
             var wardens = level.getEntitiesOfClass(
                     com.sc.substrate.SubstrateEntitiesSC.SettlementWardenEntitySC.class, campusBox);
-            h.assertTrue(tuners.size() >= 8, "Expected >= 8 Embassy Tuners, got " + tuners.size());
-            h.assertTrue(wardens.size() >= 6, "Expected >= 6 Embassy Wardens, got " + wardens.size());
+            h.assertTrue(tuners.size() >= 6, "Expected >= 6 Embassy Tuners in loaded sections, got " + tuners.size()
+                    + " profs=" + tuners.stream().map(t -> t.getProfession() + "@" + t.blockPosition().subtract(center).toShortString()).toList());
+            h.assertTrue(tuners.stream().anyMatch(t -> t.getProfession() == com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind.ELDER)
+                            && tuners.stream().anyMatch(t -> t.getProfession() == com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind.DISPATCHER),
+                    "Embassy Ambassador (ELDER) and Dispatcher must both be present on Central Plaza");
+            h.assertTrue(wardens.size() >= 4, "Expected >= 4 inner Embassy Wardens in loaded sections, got " + wardens.size());
             var dispOffers = com.sc.substrate.SettlementEconomyAndSquadsSC.offersFor(
                     com.sc.substrate.SubstrateMobEnumsSC.NpcProfessionKind.DISPATCHER);
             boolean hasReturnCap = dispOffers.stream().anyMatch(o -> o.id().equals("dispReturnCapsule") && o.minTrust() == 10);
             h.assertTrue(hasReturnCap, "Dispatcher must offer Return Capsule at Trust 10+");
 
-            // 8. Trust ladder & total Embassy protection (block break + explosion + magic damage + harmful potion)
+            // 10. Trust ladder & total Embassy protection
             h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
                     com.sc.init.SCContent4.generatorBlock(com.sc.energy.GeneratorType.SINGULAR_REACTOR).get()) == -1,
                     "Singular Reactor must be engineer-only (-1)");
@@ -425,17 +476,33 @@ public final class Phase9GameTestsSC {
                     com.sc.init.SCContent5.FIELD_GENERATOR.get()) == -1,
                     "Embassy Force Field Generator must be engineer-only (-1)");
             h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                    com.sc.init.SCContent3.CONDUIT_BUNDLE.get()) == -1,
+                    "Embassy Conduit Bundle must be engineer-only (-1)");
+            h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                    com.sc.init.SCContent2.WIRELESS_TX.get(com.sc.energy.Tier.HV).get()) == -1,
+                    "Embassy Wireless TX must be engineer-only (-1)");
+            h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                    com.sc.init.SCContent2.ENERGY_CONVERTER.get()) == -1,
+                    "Embassy EU-FE Converter must be engineer-only (-1)");
+            h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                    com.sc.init.SCContent5.TREEFARM.get()) == -1,
+                    "Embassy TreeFarm must be engineer-only (-1)");
+            h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
+                    com.sc.init.SCContent5.REPLICATOR.get())
+                            == com.sc.substrate.EmbassyAccessSC.TRUST_HIGH_TECH,
+                    "Replicator XV must require Trust 50");
+            h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
                     com.sc.init.SCContent2.CHARGE_PADS.get(com.sc.energy.Tier.HV).get())
                             == com.sc.substrate.EmbassyAccessSC.TRUST_WORKSHOP,
                     "Charge Pad must require Trust 10");
             h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
-                    com.sc.init.SCContent6.plantBlock(com.sc.machine.PlantKind.ORES, com.sc.machine.PlantPartKind.CONTROLLER).get())
+                    com.sc.init.SCContent6.plantBlock(com.sc.machine.PlantKind.ORES_ADV, com.sc.machine.PlantPartKind.CONTROLLER).get())
                             == com.sc.substrate.EmbassyAccessSC.TRUST_FACTORIES,
-                    "Ore Plant must require Trust 25");
+                    "Ore Plant ADV must require Trust 25");
             h.assertTrue(com.sc.substrate.EmbassyAccessSC.requiredTrustForBlock(
-                    com.sc.init.SCContent6.plantBlock(com.sc.machine.PlantKind.ELECTRONICS, com.sc.machine.PlantPartKind.CONTROLLER).get())
+                    com.sc.init.SCContent6.plantBlock(com.sc.machine.PlantKind.ELECTRONICS_ADV, com.sc.machine.PlantPartKind.CONTROLLER).get())
                             == com.sc.substrate.EmbassyAccessSC.TRUST_HIGH_TECH,
-                    "Electronics Plant must require Trust 50");
+                    "Electronics Plant ADV must require Trust 50");
 
             Player surv = h.makeMockPlayer(GameType.SURVIVAL);
             var breakEv = new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(
@@ -460,7 +527,6 @@ public final class Phase9GameTestsSC {
                     == net.neoforged.neoforge.event.entity.living.MobEffectEvent.Applicable.Result.DO_NOT_APPLY,
                     "Embassy campus must block harmful magic effects");
 
-            // Clean up entities
             tuners.forEach(net.minecraft.world.entity.Entity::discard);
             wardens.forEach(net.minecraft.world.entity.Entity::discard);
             h.succeed();

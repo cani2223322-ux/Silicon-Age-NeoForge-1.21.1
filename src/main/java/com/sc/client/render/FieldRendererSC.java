@@ -67,7 +67,8 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
         BlockPos origin = field.getBlockPos();
         List<BlockPos> shifted = field.getShiftedNodes(rawNodes);
         FieldMode mode = field.getFieldMode();
-        int range = field.getRange();
+        int rx = field.getHorizontalRadiusX();
+        int rz = field.getHorizontalRadiusZ();
         int customH = field.getCustomHeight();
         int minW = level.getMinBuildHeight();
         int maxW = level.getMaxBuildHeight();
@@ -85,7 +86,7 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
                 float b = (rgb & 255) / 255.0F;
                 float a = Math.clamp(pulse * bright, 0.02F, 0.75F);
                 VertexConsumer quads = buffer.getBuffer(RenderType.lightning());
-                drawShapeFaces(quads, pose, mode, shifted, range, customH, minW, maxW, r, g, b, a, anim, time);
+                drawShapeFaces(quads, pose, mode, shifted, rx, rz, customH, minW, maxW, r, g, b, a, anim, time);
             }
 
             if (lines) {
@@ -96,7 +97,7 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
                 float a = Math.clamp((active ? Math.min(1.0F, pulse * 4.2F) : 0.45F) * bright, 0.05F, 1.0F);
                 boolean dash = field.isOutlineDash() || !active;
                 VertexConsumer vc = buffer.getBuffer(RenderType.lines());
-                drawShapeLines(vc, pose, mode, shifted, range, customH, minW, maxW, r, g, b, a, dash, time);
+                drawShapeLines(vc, pose, mode, shifted, rx, rz, customH, minW, maxW, r, g, b, a, dash, time);
             }
 
             if (beams) {
@@ -141,9 +142,10 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
 
     private static void drawShapeFaces(
             VertexConsumer vc, PoseStack.Pose pose, FieldMode mode, List<BlockPos> nodes,
-            int range, int customH, int minW, int maxW,
+            int rx, int rz, int customH, int minW, int maxW,
             float r, float g, float b, float a, int anim, float time
     ) {
+        int range = Math.max(rx, rz);
         double h = FieldShapeSC.heightOf(range, customH);
         switch (mode) {
             case UNION -> {
@@ -155,7 +157,7 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
             case DOME -> {
                 for (BlockPos n : nodes) {
                     drawDomeFaces(vc, pose, n.getX() + 0.5D, n.getY(), n.getZ() + 0.5D,
-                            range, h, r, g, b, a, anim, time);
+                            rx, rz, h, r, g, b, a, anim, time);
                 }
             }
             case CYLINDER -> {
@@ -166,7 +168,7 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
             }
             case PRISM -> {
                 List<double[]> hull = computeHull(nodes);
-                AABB bounds = FieldShapeSC.bounds(mode, nodes, range, customH, minW, maxW);
+                AABB bounds = FieldShapeSC.bounds(mode, nodes, rx, rz, customH, minW, maxW);
                 if (hull.size() >= 3) {
                     drawPrismFaces(vc, pose, hull, bounds, range, r, g, b, a, anim, time);
                 } else {
@@ -174,7 +176,7 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
                 }
             }
             case BOX -> {
-                AABB bounds = FieldShapeSC.bounds(mode, nodes, range, customH, minW, maxW);
+                AABB bounds = FieldShapeSC.bounds(mode, nodes, rx, rz, customH, minW, maxW);
                 drawBoxFaces(vc, pose, bounds, r, g, b, a, anim, time);
             }
         }
@@ -182,21 +184,23 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
 
     private static void drawShapeLines(
             VertexConsumer vc, PoseStack.Pose pose, FieldMode mode, List<BlockPos> nodes,
-            int range, int customH, int minW, int maxW,
+            int rx, int rz, int customH, int minW, int maxW,
             float r, float g, float b, float a, boolean dash, float time
     ) {
+        int range = Math.max(rx, rz);
         double h = FieldShapeSC.heightOf(range, customH);
+        int segs = range > 70 ? 48 : 24;
         switch (mode) {
             case UNION -> {
                 for (BlockPos n : nodes) {
                     drawRing(vc, pose, n.getX() + 0.5D, n.getY() + 0.5D, n.getZ() + 0.5D,
-                            range, 24, r, g, b, a, dash, time);
+                            rx, rz, segs, r, g, b, a, dash, time);
                 }
             }
             case DOME -> {
                 for (BlockPos n : nodes) {
                     drawRing(vc, pose, n.getX() + 0.5D, n.getY() + 0.02D, n.getZ() + 0.5D,
-                            range, 24, r, g, b, a, dash, time);
+                            rx, rz, segs, r, g, b, a, dash, time);
                 }
             }
             case CYLINDER -> {
@@ -204,13 +208,13 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
                     double cx = n.getX() + 0.5D;
                     double cy = n.getY() + 0.5D;
                     double cz = n.getZ() + 0.5D;
-                    drawRing(vc, pose, cx, cy - h, cz, range, 24, r, g, b, a, dash, time);
-                    drawRing(vc, pose, cx, cy + h, cz, range, 24, r, g, b, a, dash, time);
+                    drawRing(vc, pose, cx, cy - h, cz, rx, rz, segs, r, g, b, a, dash, time);
+                    drawRing(vc, pose, cx, cy + h, cz, rx, rz, segs, r, g, b, a, dash, time);
                 }
             }
             case PRISM -> {
                 List<double[]> hull = computeHull(nodes);
-                AABB bounds = FieldShapeSC.bounds(mode, nodes, range, customH, minW, maxW);
+                AABB bounds = FieldShapeSC.bounds(mode, nodes, rx, rz, customH, minW, maxW);
                 if (hull.size() >= 3) {
                     drawPrismLines(vc, pose, hull, bounds, range, r, g, b, a, dash, time);
                 } else {
@@ -218,7 +222,7 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
                 }
             }
             case BOX -> {
-                AABB bounds = FieldShapeSC.bounds(mode, nodes, range, customH, minW, maxW);
+                AABB bounds = FieldShapeSC.bounds(mode, nodes, rx, rz, customH, minW, maxW);
                 drawBoxLines(vc, pose, bounds, r, g, b, a, dash, time);
             }
         }
@@ -302,20 +306,22 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
 
     private static void drawDomeFaces(
             VertexConsumer vc, PoseStack.Pose pose,
-            double cx, double cy, double cz, double rad, double h,
+            double cx, double cy, double cz, double rx, double rz, double h,
             float r, float g, float b, float a, int anim, float time
     ) {
-        int lat = 7, lon = 20;
+        boolean large = Math.max(rx, rz) > 70.0D;
+        int lat = large ? 10 : 7;
+        int lon = large ? 36 : 20;
         for (int i = 0; i < lat; i++) {
             double a0 = Math.PI * 0.5D * i / lat;
             double a1 = Math.PI * 0.5D * (i + 1) / lat;
             for (int j = 0; j < lon; j++) {
                 double b0 = 2.0D * Math.PI * j / lon;
                 double b1 = 2.0D * Math.PI * (j + 1) / lon;
-                sphereVertex(vc, pose, cx, cy, cz, rad, h, a0, b0, r, g, b, a, anim, time);
-                sphereVertex(vc, pose, cx, cy, cz, rad, h, a0, b1, r, g, b, a, anim, time);
-                sphereVertex(vc, pose, cx, cy, cz, rad, h, a1, b1, r, g, b, a, anim, time);
-                sphereVertex(vc, pose, cx, cy, cz, rad, h, a1, b0, r, g, b, a, anim, time);
+                sphereVertex(vc, pose, cx, cy, cz, rx, rz, h, a0, b0, r, g, b, a, anim, time);
+                sphereVertex(vc, pose, cx, cy, cz, rx, rz, h, a0, b1, r, g, b, a, anim, time);
+                sphereVertex(vc, pose, cx, cy, cz, rx, rz, h, a1, b1, r, g, b, a, anim, time);
+                sphereVertex(vc, pose, cx, cy, cz, rx, rz, h, a1, b0, r, g, b, a, anim, time);
             }
         }
     }
@@ -325,11 +331,19 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
             double cx, double cy, double cz, double rad, double h, double lat, double lon,
             float r, float g, float b, float a, int anim, float time
     ) {
+        sphereVertex(vc, pose, cx, cy, cz, rad, rad, h, lat, lon, r, g, b, a, anim, time);
+    }
+
+    private static void sphereVertex(
+            VertexConsumer vc, PoseStack.Pose pose,
+            double cx, double cy, double cz, double rx, double rz, double h, double lat, double lon,
+            float r, float g, float b, float a, int anim, float time
+    ) {
         double cosLat = Math.cos(lat);
         faceVertex(vc, pose,
-                cx + rad * cosLat * Math.cos(lon),
+                cx + rx * cosLat * Math.cos(lon),
                 cy + h * Math.sin(lat),
-                cz + rad * cosLat * Math.sin(lon),
+                cz + rz * cosLat * Math.sin(lon),
                 r, g, b, a, anim, time);
     }
 
@@ -351,15 +365,15 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
 
     private static void drawRing(
             VertexConsumer vc, PoseStack.Pose pose,
-            double cx, double cy, double cz, double rad, int lon,
+            double cx, double cy, double cz, double rx, double rz, int lon,
             float r, float g, float b, float a, boolean dash, float time
     ) {
         for (int j = 0; j < lon; j++) {
             double b0 = 2.0D * Math.PI * j / lon;
             double b1 = 2.0D * Math.PI * (j + 1) / lon;
             drawSegment(vc, pose,
-                    cx + rad * Math.cos(b0), cy, cz + rad * Math.sin(b0),
-                    cx + rad * Math.cos(b1), cy, cz + rad * Math.sin(b1),
+                    cx + rx * Math.cos(b0), cy, cz + rz * Math.sin(b0),
+                    cx + rx * Math.cos(b1), cy, cz + rz * Math.sin(b1),
                     r, g, b, a, dash, time);
         }
     }
@@ -488,7 +502,13 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
 
     @Override
     public AABB getRenderBoundingBox(FieldGeneratorBlockEntity be) {
-        return new AABB(be.getBlockPos()).inflate(128.0D, 128.0D, 128.0D);
+        int rx = be.getHorizontalRadiusX();
+        int rz = be.getHorizontalRadiusZ();
+        double h = FieldShapeSC.heightOf(Math.max(rx, rz), be.getCustomHeight());
+        return new AABB(be.getBlockPos()).inflate(
+                Math.max(128.0D, rx + 16.0D),
+                Math.max(128.0D, h + 16.0D),
+                Math.max(128.0D, rz + 16.0D));
     }
 
     @Override
@@ -498,7 +518,7 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
 
     @Override
     public int getViewDistance() {
-        return 128;
+        return 256;
     }
 
     /**
@@ -544,11 +564,11 @@ public final class FieldRendererSC implements BlockEntityRenderer<FieldGenerator
                 PoseStack.Pose pose = poseStack.last();
 
                 VertexConsumer quads = buffer.getBuffer(RenderType.lightning());
-                drawShapeFaces(quads, pose, FieldMode.DOME, anchor, range, height, minW, maxW,
+                drawShapeFaces(quads, pose, FieldMode.DOME, anchor, range, range, height, minW, maxW,
                         r, g, b, pulse, FieldGeneratorBlockEntity.ANIM_PULSE, time);
 
                 VertexConsumer lines = buffer.getBuffer(RenderType.lines());
-                drawShapeLines(lines, pose, FieldMode.DOME, anchor, range, height, minW, maxW,
+                drawShapeLines(lines, pose, FieldMode.DOME, anchor, range, range, height, minW, maxW,
                         r, g, b, Math.min(0.65F, pulse * 3.8F), false, time);
             } finally {
                 poseStack.popPose();

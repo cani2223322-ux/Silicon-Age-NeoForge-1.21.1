@@ -336,8 +336,8 @@ public final class EmbassyWorldGenSC {
         int dMax = Math.max(halfLength, EmbassyCampusBuilderSC.CAMPUS_MAX_D) + 2;
         int wMin = -RUNWAY_HALF_WIDTH - 2;
         int wMax = EmbassyCampusBuilderSC.CAMPUS_MAX_W + 2;
-        BlockPos p0 = pos(c, axis, dMin, wMin, -6);
-        BlockPos p1 = pos(c, axis, dMax, wMax, 22);
+        BlockPos p0 = pos(c, axis, dMin, wMin, -8);
+        BlockPos p1 = pos(c, axis, dMax, wMax, 64);
         return BoundingBox.fromCorners(p0, p1);
     }
 
@@ -394,6 +394,7 @@ public final class EmbassyWorldGenSC {
 
     private static final class EmbassyData extends SavedData {
         final Set<Long> cells = new HashSet<>();
+        final Set<Long> wiredCores = new HashSet<>();
         final Set<Long> slices = new HashSet<>();
         final Map<Long, Integer> cellY = new HashMap<>();
         final List<BoundingBox> campusBoxes = new ArrayList<>();
@@ -401,6 +402,7 @@ public final class EmbassyWorldGenSC {
         static EmbassyData load(CompoundTag tag, HolderLookup.Provider provider) {
             EmbassyData data = new EmbassyData();
             for (long id : tag.getLongArray("Cells")) data.cells.add(id);
+            for (long id : tag.getLongArray("WiredCores")) data.wiredCores.add(id);
             for (long id : tag.getLongArray("Slices")) data.slices.add(id);
             long[] yKeys = tag.getLongArray("CellYKeys");
             int[] yVals = tag.getIntArray("CellYVals");
@@ -419,6 +421,7 @@ public final class EmbassyWorldGenSC {
         @Override
         public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
             tag.putLongArray("Cells", cells.stream().mapToLong(Long::longValue).toArray());
+            tag.putLongArray("WiredCores", wiredCores.stream().mapToLong(Long::longValue).toArray());
             tag.putLongArray("Slices", slices.stream().mapToLong(Long::longValue).toArray());
             long[] yKeys = new long[cellY.size()];
             int[] yVals = new int[cellY.size()];
@@ -469,22 +472,43 @@ public final class EmbassyWorldGenSC {
             registerEmbassyCampusBox(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH);
             Set<ChunkPos> parts = chunks(c, s.runwayAxis(), RUNWAY_HALF_LENGTH, true);
             boolean complete = true;
+            boolean coreComplete = true;
             for (ChunkPos cp : parts) {
                 if (data.slices.contains(cp.toLong())) continue;
                 complete = false;
+                if (isCoreChunk(c, s.runwayAxis(), cp)) coreComplete = false;
                 if (level.getChunkSource().getChunkNow(cp.x, cp.z) == null) continue;
                 slice(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH, s.codeName(), cp, true, true);
                 data.slices.add(cp.toLong());
                 data.setDirty();
                 return;
             }
-            if (complete) {
+            // Wire & energize campus core immediately without waiting for extreme +-150 runway tip chunks!
+            if (coreComplete && !data.wiredCores.contains(id)) {
                 EmbassyCampusBuilderSC.finalizeCampusPowerAndCables(level, c, s.runwayAxis());
+                data.wiredCores.add(id);
+                data.setDirty();
+            }
+            if (complete) {
+                if (!data.wiredCores.contains(id)) {
+                    EmbassyCampusBuilderSC.finalizeCampusPowerAndCables(level, c, s.runwayAxis());
+                    data.wiredCores.add(id);
+                }
                 data.cells.add(id);
                 for (ChunkPos cp : parts) data.slices.remove(cp.toLong());
                 data.setDirty();
             }
         }
+    }
+
+    private static boolean isCoreChunk(BlockPos c, Direction.Axis axis, ChunkPos cp) {
+        boolean x = axis == Direction.Axis.X;
+        int d0 = x ? cp.getMinBlockX() - c.getX() : cp.getMinBlockZ() - c.getZ();
+        int w0 = x ? cp.getMinBlockZ() - c.getZ() : cp.getMinBlockX() - c.getX();
+        return d0 + 15 >= EmbassyCampusBuilderSC.CAMPUS_MIN_D
+                && d0 <= EmbassyCampusBuilderSC.CAMPUS_MAX_D
+                && w0 + 15 >= EmbassyCampusBuilderSC.CAMPUS_MIN_W
+                && w0 <= EmbassyCampusBuilderSC.CAMPUS_MAX_W;
     }
 
     @SubscribeEvent
@@ -503,13 +527,13 @@ public final class EmbassyWorldGenSC {
                             }
                             Direction.Axis ax = p.getDirection().getAxis() == Direction.Axis.Z
                                     ? Direction.Axis.X : Direction.Axis.Z;
-                            // Offset so player stands right on Central Plaza in front of the Space Bridge & Dome!
+                            // Offset so player stands right on Central Plaza in front of the Elliptical Dome Core & Space Bridge!
                             BlockPos hereCenter = ax == Direction.Axis.X
-                                    ? from.offset(0, 0, -24)
-                                    : from.offset(-24, 0, 0);
-                            int n = buildEmbassyCampus(level, hereCenter, ax, 64, true);
-                            String msg = "Посольство-городок построено прямо здесь [" + hereCenter.toShortString()
-                                    + "], ось " + ax + ", блоков: " + n;
+                                    ? from.offset(0, 0, -48)
+                                    : from.offset(-48, 0, 0);
+                            int n = buildEmbassyCampus(level, hereCenter, ax, RUNWAY_HALF_LENGTH, true);
+                            String msg = "Мега-Посольство построено прямо здесь [" + hereCenter.toShortString()
+                                    + "], ось " + ax + ", ВПП 301 бл., блоков: " + n;
                             src.sendSuccess(() -> Component.literal(msg), false);
                             return 1;
                         }
@@ -527,7 +551,7 @@ public final class EmbassyWorldGenSC {
                             saved.setDirty();
                             message = s.codeName() + " кампус построен (Y=" + floorY + "), блоков: " + n;
                         } else if (action.equals("tp")) {
-                            BlockPos dest = pos(c, s.runwayAxis(), 0, 26, 0);
+                            BlockPos dest = pos(c, s.runwayAxis(), 0, 44, 0);
                             ChunkPos cp = new ChunkPos(dest);
                             EmbassyData saved = data(level);
                             registerEmbassyCampusBox(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH);

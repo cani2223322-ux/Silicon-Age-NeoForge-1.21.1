@@ -345,6 +345,7 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         private static final Map<ResourceKey<Level>, Set<BlockPos>> ACTIVE = new HashMap<>();
         private FieldMode fieldMode = FieldMode.UNION;
         private int range = 8, customHeight;
+        private int ellipseRx = 0, ellipseRz = 0;
         private int offX, offY, offZ;
         private boolean showShell = true;
         private boolean showBeams = true;
@@ -489,7 +490,8 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         }
 
         private boolean contains(List<BlockPos> nodes, double x, double y, double z) {
-            return FieldShapeSC.contains(fieldMode, getShiftedNodes(nodes), range, customHeight,
+            return FieldShapeSC.contains(fieldMode, getShiftedNodes(nodes),
+                    getHorizontalRadiusX(), getHorizontalRadiusZ(), customHeight,
                     level.getMinBuildHeight(), level.getMaxBuildHeight(), x, y, z);
         }
 
@@ -968,7 +970,13 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             if (!on) return;
 
             List<BlockPos> shifted = getShiftedNodes(nodes);
-            AABB box = FieldShapeSC.bounds(fieldMode, shifted, range, customHeight,
+            int rx = getHorizontalRadiusX();
+            int rz = getHorizontalRadiusZ();
+            // TPS safeguard: monolithic elliptical domes (>64 r) scan entities 5x/sec instead of every tick
+            if (Math.max(rx, rz) > FieldShapeSC.MAX_RANGE && (sl.getGameTime() & 3L) != 0L) {
+                return;
+            }
+            AABB box = FieldShapeSC.bounds(fieldMode, shifted, rx, rz, customHeight,
                     sl.getMinBuildHeight(), sl.getMaxBuildHeight());
 
             boolean needMagic = magicShieldMode > MAGIC_OFF;
@@ -1077,8 +1085,20 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         public void setFieldMode(FieldMode v) { fieldMode = Objects.requireNonNull(v); markDirtyAndSync(); }
         public int getRange() { return range; }
         public void setRange(int v) { range = FieldShapeSC.clampRange(v); markDirtyAndSync(); }
+        public int getEllipseRx() { return ellipseRx; }
+        public int getEllipseRz() { return ellipseRz; }
+        public int getHorizontalRadiusX() { return ellipseRx > 0 ? ellipseRx : range; }
+        public int getHorizontalRadiusZ() { return ellipseRz > 0 ? ellipseRz : range; }
+        public void setEllipticalDome(int rx, int rz, int height) {
+            fieldMode = FieldMode.DOME;
+            range = FieldShapeSC.MAX_RANGE;
+            ellipseRx = Math.clamp(rx, 0, FieldShapeSC.MAX_ELLIPSE_RADIUS);
+            ellipseRz = Math.clamp(rz, 0, FieldShapeSC.MAX_ELLIPSE_RADIUS);
+            customHeight = Math.clamp(height, 0, FieldShapeSC.MAX_ELLIPSE_HEIGHT);
+            markDirtyAndSync();
+        }
         public int getCustomHeight() { return customHeight; }
-        public void setCustomHeight(int v) { customHeight = Math.clamp(v, 0, 64); markDirtyAndSync(); }
+        public void setCustomHeight(int v) { customHeight = Math.clamp(v, 0, FieldShapeSC.MAX_ELLIPSE_HEIGHT); markDirtyAndSync(); }
         public int getOffX() { return offX; }
         public int getOffY() { return offY; }
         public int getOffZ() { return offZ; }
@@ -1157,6 +1177,8 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         @Override protected void writeSavedExtra(CompoundTag t) {
             t.putInt("FieldMode", fieldMode.ordinal());
             t.putInt("Range", range);
+            t.putInt("EllipseRx", ellipseRx);
+            t.putInt("EllipseRz", ellipseRz);
             t.putInt("Height", customHeight);
             t.putInt("OffX", offX);
             t.putInt("OffY", offY);
@@ -1187,7 +1209,9 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         @Override protected void readSavedExtra(CompoundTag t) {
             fieldMode = FieldMode.byOrdinal(t.getInt("FieldMode"));
             range = t.contains("Range") ? FieldShapeSC.clampRange(t.getInt("Range")) : 8;
-            customHeight = Math.clamp(t.getInt("Height"), 0, 64);
+            ellipseRx = Math.clamp(t.getInt("EllipseRx"), 0, FieldShapeSC.MAX_ELLIPSE_RADIUS);
+            ellipseRz = Math.clamp(t.getInt("EllipseRz"), 0, FieldShapeSC.MAX_ELLIPSE_RADIUS);
+            customHeight = Math.clamp(t.getInt("Height"), 0, FieldShapeSC.MAX_ELLIPSE_HEIGHT);
             offX = Math.clamp(t.getInt("OffX"), -32, 32);
             offY = Math.clamp(t.getInt("OffY"), -32, 32);
             offZ = Math.clamp(t.getInt("OffZ"), -32, 32);

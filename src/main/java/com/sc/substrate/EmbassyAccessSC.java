@@ -4,18 +4,23 @@ import com.sc.SiliconAgeMod;
 import com.sc.block.ArmorStationsAndBlocksSC.BlockArmorStationSC;
 import com.sc.block.ArmorStationsAndBlocksSC.BlockSingularStationSC;
 import com.sc.block.BlockChargePadSC;
+import com.sc.block.BlockConduitBundleSC;
 import com.sc.block.BlockCrusherSC;
 import com.sc.block.BlockEnergyBankControllerSC;
 import com.sc.block.BlockEnergyBankPortSC;
+import com.sc.block.BlockEnergyConverterSC;
 import com.sc.block.BlockEnergyStorageSC;
 import com.sc.block.BlockFactoryPartSC;
+import com.sc.block.BlockFarmSC;
 import com.sc.block.BlockFieldGeneratorSC;
 import com.sc.block.BlockGeneratorSC;
 import com.sc.block.BlockMachineSC;
 import com.sc.block.BlockReactorPartSC;
+import com.sc.block.BlockReplicatorSC;
 import com.sc.block.BlockSolidFuelGeneratorSC;
 import com.sc.block.BlockTankSC;
 import com.sc.block.BlockTransformerSC;
+import com.sc.block.BlockWirelessSC;
 import com.sc.bridge.BridgeBlocksAndEntitiesSC.BlockBridgeControllerSC;
 import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity;
 import com.sc.init.SCContent9;
@@ -78,6 +83,10 @@ public final class EmbassyAccessSC {
                 || block instanceof BlockEnergyBankControllerSC
                 || block instanceof BlockEnergyBankPortSC
                 || block instanceof BlockTransformerSC
+                || block instanceof BlockConduitBundleSC
+                || block instanceof BlockWirelessSC
+                || block instanceof BlockEnergyConverterSC
+                || block instanceof BlockFarmSC
                 || block instanceof SubstrateBlocksAndItemsSC.BlockRelaySC) {
             return -1;
         }
@@ -95,7 +104,8 @@ public final class EmbassyAccessSC {
                     ? TRUST_HIGH_TECH
                     : TRUST_FACTORIES;
         }
-        if (block instanceof BlockSingularStationSC) {
+        if (block instanceof BlockSingularStationSC
+                || block instanceof BlockReplicatorSC) {
             return TRUST_HIGH_TECH;
         }
         return 0;
