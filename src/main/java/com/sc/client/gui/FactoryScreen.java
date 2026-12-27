@@ -44,7 +44,7 @@ import org.jetbrains.annotations.Nullable;
  * canonical fluid tanks + hatch manager with 3D world highlight, modules/tools, and layer-by-layer
  * build blueprint with world highlight. Pure GuiGraphics rendering, calm low-glare industrial palette, 100% Russian.
  */
-public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
+public final class FactoryScreen extends ScaledContainerScreenSC<FactoryMenu> {
 
     private static final ResourceLocation HALL_ON =
             SiliconAgeMod.id("textures/gui/scenes/factory_hall_on.png");
@@ -1810,9 +1810,8 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         }
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+    @Override protected boolean onScaledMouseClicked(double mouseX, double mouseY, int button) {
+        if (button != 0) return super.onScaledMouseClicked(mouseX, mouseY, button);
         int rx = (int) mouseX - leftPos;
         int ry = (int) mouseY - topPos;
 
@@ -1947,7 +1946,7 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             return true;
         }
 
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.onScaledMouseClicked(mouseX, mouseY, button);
     }
 
     private boolean handleTankClearClicks(int rx, int ry) {
@@ -2035,8 +2034,7 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
         return false;
     }
 
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    @Override protected boolean onScaledMouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (menu.getPlantKind() == PlantKind.CHEMISTRY_ADV
                 && menu.getActiveTab() == FactoryMenu.TAB_CHAIN
                 && chemAdvLinesView.mouseScrolled(scrollY)) {
@@ -2047,12 +2045,11 @@ public final class FactoryScreen extends AbstractContainerScreen<FactoryMenu> {
             hatchScroll = Math.clamp(hatchScroll + (scrollY < 0 ? 1 : -1), 0, maxScroll);
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        return super.onScaledMouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
-    @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
+    @Override protected void renderScaled(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderScaled(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
         if (hoverLines != null && !hoverLines.isEmpty()) {
             g.renderComponentTooltip(font, hoverLines, mouseX, mouseY);

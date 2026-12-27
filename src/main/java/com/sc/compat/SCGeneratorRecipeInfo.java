@@ -39,7 +39,6 @@ public record SCGeneratorRecipeInfo(
             ItemStack genStack = new ItemStack(SCCompatInspector.blockForGenerator(type));
             if (type == GeneratorType.COMBUSTION) {
                 out.add(fluidGenerator(type, genStack, "diesel"));
-                out.add(solidCombustion(type, genStack));
                 continue;
             }
             switch (type.kind()) {
@@ -48,7 +47,7 @@ public record SCGeneratorRecipeInfo(
                         List.of(new ItemStack(Items.COAL), new ItemStack(Items.CHARCOAL), new ItemStack(Items.COAL_BLOCK)),
                         List.of(), genStack,
                         TooltipSC.tr("sc.nei.gen.output", type.euPerTick(), type.tier().name()),
-                        TooltipSC.tr("sc.nei.gen.solid", "80.0", TooltipSC.fmt(1600L * type.euPerTick()))
+                        TooltipSC.tr("sc.nei.gen.solid", "20.0", TooltipSC.fmt(400L * type.euPerTick()))
                 ));
                 case FLUID_FUEL, DUAL_FLUID, EXO -> out.add(fluidGenerator(type, genStack, type.id()));
                 case PASSIVE -> out.add(new SCGeneratorRecipeInfo(
@@ -59,7 +58,7 @@ public record SCGeneratorRecipeInfo(
                 case WIND -> out.add(new SCGeneratorRecipeInfo(
                         type.id(), type,
                         itemList("wind_rotor"), List.of(), genStack,
-                        TooltipSC.tr("sc.nei.gen.output", 128, type.tier().name()),
+                        TooltipSC.tr("sc.nei.gen.output", type.euPerTick(), type.tier().name()),
                         "Зависит от высоты и погоды (нужен ротор)"
                 ));
                 case WATER -> out.add(new SCGeneratorRecipeInfo(
@@ -90,8 +89,10 @@ public record SCGeneratorRecipeInfo(
                     if (!d.isEmpty()) fluids.add(d);
                     out.add(new SCGeneratorRecipeInfo(
                             type.id(), type, items, fluids, genStack,
-                            TooltipSC.tr("sc.nei.gen.sing1", type.ignitionThreshold() / 1_000_000L, 1000, 131072),
-                            TooltipSC.tr("sc.nei.gen.sing2", 2)
+                            TooltipSC.tr("sc.nei.gen.sing1", type.ignitionThreshold() / 1_000_000L,
+                                    com.sc.blockentity.SingularReactorStateSC.D_IGNITION,
+                                    com.sc.blockentity.SingularReactorStateSC.MAX_OUTPUT),
+                            TooltipSC.tr("sc.nei.gen.sing2", (int) com.sc.blockentity.SingularReactorStateSC.HE_PER_TICK)
                     ));
                 }
                 default -> {
@@ -99,16 +100,6 @@ public record SCGeneratorRecipeInfo(
             }
         }
         return List.copyOf(out);
-    }
-
-    private static SCGeneratorRecipeInfo solidCombustion(GeneratorType type, ItemStack genStack) {
-        return new SCGeneratorRecipeInfo(
-                type.id() + "_solid", type,
-                List.of(new ItemStack(Items.COAL), new ItemStack(Items.CHARCOAL)),
-                List.of(), genStack,
-                TooltipSC.tr("sc.nei.gen.output", type.euPerTick(), type.tier().name()),
-                TooltipSC.tr("sc.nei.gen.solid", "40.0", TooltipSC.fmt(800L * type.euPerTick()))
-        );
     }
 
     private static SCGeneratorRecipeInfo fluidGenerator(GeneratorType type, ItemStack genStack, String suffix) {

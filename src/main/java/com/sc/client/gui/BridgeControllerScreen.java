@@ -104,7 +104,7 @@ public final class BridgeControllerScreen extends AbstractContainerScreen<Bridge
     @Override
     protected void init() {
         super.init();
-        scaleK = Math.min(1.0F, Math.min((width - 8) / (float) W, (height - 8) / (float) H));
+        scaleK = Math.clamp(Math.min((width - 8) / (float) W, (height - 8) / (float) H), 0.25F, 1.0F);
         winLeft = Math.round((width - W * scaleK) / 2.0F);
         winTop = Math.round((height - H * scaleK) / 2.0F);
         leftPos = winLeft;

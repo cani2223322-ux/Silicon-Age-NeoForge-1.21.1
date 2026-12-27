@@ -233,7 +233,7 @@ public final class ArmorControlScreenSC extends Screen {
         }
 
         // Floating rich hover tooltips over every armor & tool chip card (screen coords)
-        if (!hudDragging && !hudResizing) {
+        if (!hudDragging && !hudResizing && !isOverHudBody(mouseX, mouseY)) {
             renderHoverTooltips(g, p, mouseX, mouseY, mx, my);
         }
     }
@@ -1092,9 +1092,12 @@ public final class ArmorControlScreenSC extends Screen {
                 if (GuiBigSC.isOver(136, 128, 138, 16, mx, my)) { ArmorKeyBindsSC.clear(ArmorKeyBindsSC.BIND_POWER_CYCLE); return true; }
                 if (GuiBigSC.isOver(280, 128, 138, 16, mx, my)) { ArmorKeyBindsSC.clear(ArmorKeyBindsSC.BIND_CORE_CYCLE); return true; }
             } else if (activeTab >= 7) {
+                if (fieldTrustPopupOpen) return true;
                 ItemStack tool = toolStackForTab(p, activeTab);
                 List<ToolChipKind> tChips = ToolModulesSC.getInstalledChips(tool);
-                for (int i = 0; i < Math.min(12, tChips.size()); i++) {
+                boolean hasFieldChip = tool.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC
+                        && ToolModulesSC.hasChip(tool, ToolChipKind.SHIELD_ENERGY_FIELD);
+                for (int i = 0; i < Math.min(hasFieldChip ? 10 : 12, tChips.size()); i++) {
                     int cx = 135 + (i % 2) * 145, cy = 74 + (i / 2) * 25;
                     if (GuiBigSC.isOver(cx + 141 - 46, cy + 12, 44, 10, mx, my)) {
                         ArmorKeyBindsSC.clear(ArmorKeyBindsSC.keyForToolChip(tChips.get(i)));
@@ -1111,7 +1114,7 @@ public final class ArmorControlScreenSC extends Screen {
 
         if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
 
-        // Header buttons stay clickable even if HUD was dragged over the top header
+        // Header buttons & tabs stay clickable even if default (0,0) HUD overlaps top-left at high guiScale
         if (GuiBigSC.isOver(349, 6, 48, 14, mx, my)) {
             ArmorHudConfigSC.toggleVisible();
             return true;
@@ -1119,6 +1122,25 @@ public final class ArmorControlScreenSC extends Screen {
         if (GuiBigSC.isOver(400, 6, 26, 14, mx, my)) {
             Minecraft.getInstance().setScreen(new HudPositionScreenSC(this));
             return true;
+        }
+        if (GuiBigSC.isOver(211, 6, 68, 14, mx, my)) {
+            SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_CORE_MODE, 1, -1);
+            return true;
+        }
+        if (GuiBigSC.isOver(282, 6, 64, 14, mx, my)) {
+            SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_POWER_MODE, 1, -1);
+            return true;
+        }
+
+        String[] tabsEarly = currentTabs(p);
+        int gapEarly = 2;
+        int tabWEarly = (W - 16 - gapEarly * (tabsEarly.length - 1)) / tabsEarly.length;
+        for (int t = 0; t < tabsEarly.length; t++) {
+            if (GuiBigSC.isOver(8 + t * (tabWEarly + gapEarly), 28, tabWEarly, 14, mx, my)) {
+                activeTab = t;
+                fieldTrustPopupOpen = false;
+                return true;
+            }
         }
 
         // Direct mouse resize or drag of the live Armor HUD right inside [K]
@@ -1134,26 +1156,6 @@ public final class ArmorControlScreenSC extends Screen {
                 hudDragging = true;
                 hudDragOffX = mouseX - liveHud.drawX();
                 hudDragOffY = mouseY - liveHud.drawY();
-                return true;
-            }
-        }
-
-        if (GuiBigSC.isOver(211, 6, 68, 14, mx, my)) {
-            SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_CORE_MODE, 1, -1);
-            return true;
-        }
-        if (GuiBigSC.isOver(282, 6, 64, 14, mx, my)) {
-            SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_POWER_MODE, 1, -1);
-            return true;
-        }
-
-        String[] tabs = currentTabs(p);
-        int gap = 2;
-        int tabW = (W - 16 - gap * (tabs.length - 1)) / tabs.length;
-        for (int t = 0; t < tabs.length; t++) {
-            if (GuiBigSC.isOver(8 + t * (tabW + gap), 28, tabW, 14, mx, my)) {
-                activeTab = t;
-                fieldTrustPopupOpen = false;
                 return true;
             }
         }

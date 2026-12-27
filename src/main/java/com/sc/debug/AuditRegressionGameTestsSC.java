@@ -708,7 +708,8 @@ public final class AuditRegressionGameTestsSC {
         h.setBlock(fgPos, SCContent5.FIELD_GENERATOR.get());
         var fg = (BlockFieldGeneratorSC.FieldGeneratorBlockEntity) h.getBlockEntity(fgPos);
         var owner = h.makeMockPlayer(GameType.SURVIVAL);
-        var stranger = h.makeMockPlayer(GameType.SURVIVAL);
+        var stranger = net.neoforged.neoforge.common.util.FakePlayerFactory.get(
+                h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "stranger_test"));
         fg.getBlockState().getBlock().setPlacedBy(h.getLevel(), h.absolutePos(fgPos), fg.getBlockState(), owner, ItemStack.EMPTY);
         h.assertTrue(fg.access(owner), "Owner must have access to Field Generator");
         h.assertFalse(fg.access(stranger), "Stranger must be denied access to Field Generator");
@@ -895,6 +896,154 @@ public final class AuditRegressionGameTestsSC {
                 "GRAV_TETHER action must succeed on active Singular blade");
         h.assertTrue(bladeItem.performAction(h.getLevel(), null, blade, com.sc.equipment.BladeFeature.FORM_ATTACK),
                 "FORM_ATTACK action must succeed on active Singular blade");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void auditRound2CapabilitySecurity(GameTestHelper h) {
+        // 1. FIELD_GENERATOR exposes battery capability as insert-only
+        BlockPos fgPos = new BlockPos(1, 1, 1);
+        h.setBlock(fgPos, SCContent5.FIELD_GENERATOR.get());
+        var fg = (BlockFieldGeneratorSC.FieldGeneratorBlockEntity) h.getBlockEntity(fgPos);
+        fg.getBatteryInventory().setStackInSlot(0, new ItemStack(com.sc.init.SCContent2.BATTERIES.values().iterator().next().get()));
+        var fgCap = h.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, h.absolutePos(fgPos), Direction.UP);
+        h.assertTrue(fgCap != null && fgCap.getSlots() == 1, "FIELD_GENERATOR must expose 1-slot ItemHandler");
+        h.assertTrue(fgCap.extractItem(0, 1, false).isEmpty(), "FIELD_GENERATOR battery must NOT be extractable by hoppers/pipes");
+
+        // 2. WIRELESS_TX is insert-only (crystal/battery cannot be stolen)
+        BlockPos wPos = new BlockPos(3, 1, 1);
+        h.setBlock(wPos, com.sc.init.SCContent2.WIRELESS_TX.get(Tier.LV).get());
+        var wBe = (com.sc.blockentity.BlockEntityWirelessSC) h.getBlockEntity(wPos);
+        wBe.getSlotInventory().setStackInSlot(1, new ItemStack(com.sc.init.SCContent2.BATTERIES.values().iterator().next().get()));
+        var wCap = h.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, h.absolutePos(wPos), Direction.UP);
+        h.assertTrue(wCap != null && wCap.extractItem(1, 1, false).isEmpty(),
+                "WIRELESS_TX slot inventory must NOT allow external extraction");
+
+        // 3. ARMOR_STATION is insert-only (player armor/chips cannot be pulled)
+        BlockPos asPos = new BlockPos(5, 1, 1);
+        h.setBlock(asPos, SCContent7.ARMOR_STATION.get());
+        var asBe = (com.sc.block.ArmorStationsAndBlocksSC.ArmorStationBlockEntity) h.getBlockEntity(asPos);
+        asBe.getItemInventory().setStackInSlot(0, new ItemStack(net.minecraft.world.item.Items.DIAMOND_HELMET));
+        var asCap = h.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, h.absolutePos(asPos), Direction.UP);
+        h.assertTrue(asCap != null && asCap.extractItem(0, 1, false).isEmpty(),
+                "ARMOR_STATION must NOT allow external extraction of armor");
+
+        // 4. SOLID_FUEL rejects extracting unburned coal, allows empty bucket
+        BlockPos sfPos = new BlockPos(1, 1, 3);
+        h.setBlock(sfPos, SCContent0.SOLID_FUEL_GENERATOR.get());
+        var sfBe = (com.sc.blockentity.BlockEntitySolidFuelGeneratorSC) h.getBlockEntity(sfPos);
+        var sfCap = h.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, h.absolutePos(sfPos), Direction.UP);
+        h.assertTrue(sfCap != null, "SOLID_FUEL ItemHandler missing");
+        sfBe.getFuelInventory().setStackInSlot(0, new ItemStack(net.minecraft.world.item.Items.COAL, 4));
+        h.assertTrue(sfCap.extractItem(0, 1, false).isEmpty(), "SOLID_FUEL must NOT extract unburned coal");
+        sfBe.getFuelInventory().setStackInSlot(0, new ItemStack(net.minecraft.world.item.Items.BUCKET, 1));
+        h.assertFalse(sfCap.extractItem(0, 1, false).isEmpty(), "SOLID_FUEL must allow extracting empty bucket");
+
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void auditRound2WrenchAndQuarryProtection(GameTestHelper h) {
+        var owner = h.makeMockPlayer(GameType.SURVIVAL);
+        var stranger = net.neoforged.neoforge.common.util.FakePlayerFactory.get(
+                h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "stranger_test"));
+
+        // Field Generator wrench ownership
+        BlockPos fgPos = new BlockPos(2, 1, 2);
+        h.setBlock(fgPos, SCContent5.FIELD_GENERATOR.get());
+        var fg = (BlockFieldGeneratorSC.FieldGeneratorBlockEntity) h.getBlockEntity(fgPos);
+        fg.getBlockState().getBlock().setPlacedBy(h.getLevel(), h.absolutePos(fgPos), fg.getBlockState(), owner, ItemStack.EMPTY);
+        h.assertTrue(fg.canDismantle(owner), "Owner must be able to dismantle Field Generator");
+        h.assertFalse(fg.canDismantle(stranger), "Stranger must NOT be able to dismantle Field Generator");
+
+        // Quarry wrench ownership & setRemoved() ticket cleanup
+        BlockPos qPos = new BlockPos(4, 1, 2);
+        h.setBlock(qPos, SCContent5.QUARRY_LV.get());
+        var q = (com.sc.block.BlockQuarrySC.QuarryBlockEntity) h.getBlockEntity(qPos);
+        q.getBlockState().getBlock().setPlacedBy(h.getLevel(), h.absolutePos(qPos), q.getBlockState(), owner, ItemStack.EMPTY);
+        h.assertTrue(q.canDismantle(owner), "Owner must be able to dismantle Quarry");
+        h.assertFalse(q.canDismantle(stranger), "Stranger must NOT be able to dismantle Quarry");
+        q.setRemoved();
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void auditRound2BridgeAndCreativeSecurity(GameTestHelper h) {
+        var owner = h.makeMockPlayer(GameType.SURVIVAL);
+        var stranger = net.neoforged.neoforge.common.util.FakePlayerFactory.get(
+                h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "stranger_test"));
+
+        // 1. Bridge private access & unformed probe rejection
+        BlockPos brPos = new BlockPos(2, 1, 2);
+        h.setBlock(brPos, com.sc.init.SCContent8.BRIDGE_CONTROLLER.get());
+        var br = (com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity) h.getBlockEntity(brPos);
+        br.ensureOwner(owner);
+        h.assertTrue(br.isAccessPublic(), "New bridge defaults to public");
+        br.toggleAccess();
+        h.assertTrue(br.canAccess(owner), "Bridge owner must keep access when private");
+        h.assertFalse(br.canAccess(stranger), "Stranger must be denied private bridge access");
+        h.assertFalse(br.isOwner(stranger), "Stranger must not be bridge owner");
+        h.assertFalse(br.probeCurrentTarget(), "Unformed bridge probeCurrentTarget must return false without loading chunks");
+
+        // 2. CreativeFluidGeneratorMenu quickMoveStack bounds & survival rejection
+        BlockPos cfPos = new BlockPos(4, 1, 2);
+        h.setBlock(cfPos, com.sc.init.SCContent3.CREATIVE_FLUID_GENERATOR.get());
+        var cf = (com.sc.blockentity.BlockEntityCreativeFluidGeneratorSC) h.getBlockEntity(cfPos);
+        var menu = new com.sc.menu.CreativeFluidGeneratorMenu(
+                com.sc.init.SCContent3.CREATIVE_FLUID_GENERATOR_MENU.get(), 1, stranger.getInventory(), cf);
+        h.assertTrue(menu.quickMoveStack(stranger, -1).isEmpty(), "Negative quickMoveStack must return EMPTY");
+        h.assertTrue(menu.quickMoveStack(stranger, 999).isEmpty(), "Out-of-bounds quickMoveStack must return EMPTY");
+        h.assertTrue(menu.quickMoveStack(stranger, 0).isEmpty(), "Survival quickMoveStack on creative block must return EMPTY");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void auditRound2CrusherSecondaryAndSaveReload(GameTestHelper h) {
+        var sl = h.getLevel();
+        // 1. All 8 fixed crushing JSONs decode non-empty secondaryOutput
+        String[] crushNames = {"ancient_debris", "charcoal_to_carbon", "coal_ores", "diamond_ores",
+                "emerald_ores", "lapis_ores", "quartz_ores", "redstone_ores"};
+        for (String name : crushNames) {
+            var id = SiliconAgeMod.id("crushing/" + name);
+            var holder = sl.getRecipeManager().byKey(id);
+            h.assertTrue(holder.isPresent(), "Missing crushing recipe: " + id);
+            h.assertTrue(holder.get().value() instanceof com.sc.recipe.CrusherRecipe cr && !cr.secondaryOutput().isEmpty(),
+                    "Crushing recipe must decode non-empty secondaryOutput: " + id);
+        }
+
+        // 2. 4 endgame reactor advancements must NOT fall back to siliconage:manual
+        var advMgr = sl.getServer().getAdvancements();
+        for (String a : new String[]{"fusion", "tokamak", "tokamak_xv", "singular_reactor"}) {
+            var id = SiliconAgeMod.id("main/" + a);
+            var adv = advMgr.get(id);
+            h.assertTrue(adv != null, "Missing advancement: " + id);
+            var disp = adv.value().display().orElse(null);
+            h.assertTrue(disp != null && !disp.getIcon().is(com.sc.init.SCContent11.MANUAL.get()),
+                    "Advancement icon must NOT fall back to manual: " + id);
+        }
+
+        // 3. EMP jam persists across saveAdditional -> loadAdditional -> onLoad
+        BlockPos cPos = new BlockPos(2, 1, 2);
+        h.setBlock(cPos, SCContent0.CRUSHER.get());
+        var crusher = (BlockEntityCrusherSC) h.getBlockEntity(cPos);
+        crusher.applyEmpJam(200);
+        h.assertTrue(crusher.isEmpJammed(), "Crusher must be jammed after applyEmpJam(200)");
+        var saved = crusher.saveWithoutMetadata(sl.registryAccess());
+        var reloaded = new BlockEntityCrusherSC(SCContent0.CRUSHER_BE.get(), h.absolutePos(cPos), crusher.getBlockState());
+        reloaded.setLevel(sl);
+        reloaded.loadWithComponents(saved, sl.registryAccess());
+        reloaded.onLoad();
+        h.assertTrue(reloaded.isEmpJammed() && reloaded.getEmpJamTicksRemaining() > 150,
+                "EMP jam must persist across save/load/onLoad, rem=" + reloaded.getEmpJamTicksRemaining());
+
+        // 4. RadiationSC copies dose on non-death PlayerEvent.Clone
+        var oldP = h.makeMockPlayer(GameType.SURVIVAL);
+        var newP = h.makeMockPlayer(GameType.SURVIVAL);
+        com.sc.radiation.RadiationSC.setDose(oldP, 42.5F);
+        com.sc.radiation.RadiationSC.onPlayerClone(
+                new net.neoforged.neoforge.event.entity.player.PlayerEvent.Clone(newP, oldP, false));
+        h.assertTrue(Math.abs(com.sc.radiation.RadiationSC.doseOf(newP) - 42.5F) < 0.01F,
+                "Non-death Clone must preserve scRadDose, got " + com.sc.radiation.RadiationSC.doseOf(newP));
         h.succeed();
     }
 }

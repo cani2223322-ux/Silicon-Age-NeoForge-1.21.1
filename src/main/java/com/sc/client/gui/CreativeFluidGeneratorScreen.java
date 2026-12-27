@@ -18,7 +18,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
  * Industrial console GUI for the Creative Fluid & Gas Generator (316x252).
  * Batched via g.drawManaged(), shader-safe, 100% Russian labels, Canon 1.7.10 vertical tank gauge.
  */
-public class CreativeFluidGeneratorScreen extends AbstractContainerScreen<CreativeFluidGeneratorMenu> {
+public class CreativeFluidGeneratorScreen extends ScaledContainerScreenSC<CreativeFluidGeneratorMenu> {
     private static final int W = CreativeFluidGeneratorMenu.GUI_W;
     private static final int H = CreativeFluidGeneratorMenu.GUI_H;
 
@@ -191,9 +191,8 @@ public class CreativeFluidGeneratorScreen extends AbstractContainerScreen<Creati
         }
     }
 
-    @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
+    @Override protected void renderScaled(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderScaled(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
         renderCustomTooltips(g, mouseX, mouseY);
     }
@@ -259,8 +258,7 @@ public class CreativeFluidGeneratorScreen extends AbstractContainerScreen<Creati
         }
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    @Override protected boolean onScaledMouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
             int mx = (int) mouseX;
             int my = (int) mouseY;
@@ -292,7 +290,7 @@ public class CreativeFluidGeneratorScreen extends AbstractContainerScreen<Creati
                 }
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.onScaledMouseClicked(mouseX, mouseY, button);
     }
 
     private static void drawButtonBg(GuiGraphics g, int x, int y, int w, int h, int fill, int accent, boolean hover) {

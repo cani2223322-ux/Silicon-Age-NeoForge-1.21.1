@@ -180,6 +180,12 @@ public class BlockGeneratorSC extends Block implements EntityBlock {
         if (level.isClientSide) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer serverPlayer
                 && level.getBlockEntity(pos) instanceof BlockEntityGeneratorSC be) {
+            if (generatorType == GeneratorType.CREATIVE
+                    && !serverPlayer.isCreative() && !serverPlayer.hasPermissions(2)) {
+                serverPlayer.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal("Только для креативного режима"), true);
+                return InteractionResult.FAIL;
+            }
             menuOpener.accept(serverPlayer, be);
             return InteractionResult.CONSUME;
         }

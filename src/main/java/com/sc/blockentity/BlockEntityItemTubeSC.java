@@ -24,7 +24,7 @@ public class BlockEntityItemTubeSC extends BlockEntityBaseSC implements ITubeNod
     private final ConduitMode[] modes = new ConduitMode[6];
 
     private int rrCounter;
-    private int idleCooldown;
+    private final int[] idleCooldown = new int[6];
 
     public BlockEntityItemTubeSC(
             BlockEntityType<?> type,
@@ -53,7 +53,7 @@ public class BlockEntityItemTubeSC extends BlockEntityBaseSC implements ITubeNod
         }
 
         modes[side.ordinal()] = mode;
-        idleCooldown = 0;
+        Arrays.fill(idleCooldown, 0);
 
         if (level instanceof ServerLevel sl) {
             sl.invalidateCapabilities(worldPosition);
@@ -79,21 +79,22 @@ public class BlockEntityItemTubeSC extends BlockEntityBaseSC implements ITubeNod
         if (!(level instanceof ServerLevel sl) || be.isRemoved()) {
             return;
         }
-        if (be.idleCooldown > 0) {
-            be.idleCooldown--;
-            return;
-        }
-
-        int moved = 0;
         for (Direction dir : DIRECTIONS) {
-            if (be.getTubeMode(dir).extracts(ConduitKind.TUBE)) {
-                moved += LogisticsRouterSC.routeItemsFrom(
-                        sl, pos, be, dir, 4, null, be.rrCounter++
-                );
+            int d = dir.ordinal();
+            if (!be.getTubeMode(dir).extracts(ConduitKind.TUBE)) {
+                be.idleCooldown[d] = 0;
+                continue;
             }
-        }
-        if (moved == 0) {
-            be.idleCooldown = 4;
+            if (be.idleCooldown[d] > 0) {
+                be.idleCooldown[d]--;
+                continue;
+            }
+            int moved = LogisticsRouterSC.routeItemsFrom(
+                    sl, pos, be, dir, 4, null, be.rrCounter++
+            );
+            if (moved == 0) {
+                be.idleCooldown[d] = 4;
+            }
         }
     }
 

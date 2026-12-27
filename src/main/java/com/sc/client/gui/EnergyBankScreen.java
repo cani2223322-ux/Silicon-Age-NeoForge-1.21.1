@@ -31,7 +31,7 @@ import net.minecraft.world.entity.player.Inventory;
  * - Right column: canonical segmented GuiEnergyGaugeSC (Variant 1) + bottom-right Network Status card.
  * Pure GuiGraphics, batched g.drawManaged(), shader-safe, 100% Russian.
  */
-public class EnergyBankScreen extends AbstractContainerScreen<EnergyBankMenu> {
+public class EnergyBankScreen extends ScaledContainerScreenSC<EnergyBankMenu> {
 
     private static final ResourceLocation TEX_CUBE_BACK =
             SiliconAgeMod.id("textures/gui/scenes/energy_bank_cube_back.png");
@@ -497,8 +497,7 @@ public class EnergyBankScreen extends AbstractContainerScreen<EnergyBankMenu> {
 
     // ------------------------------------------------------------------ Input & Tooltips
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    @Override protected boolean onScaledMouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
             int rx = (int) mouseX - leftPos;
             int ry = (int) mouseY - topPos;
@@ -523,7 +522,7 @@ public class EnergyBankScreen extends AbstractContainerScreen<EnergyBankMenu> {
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.onScaledMouseClicked(mouseX, mouseY, button);
     }
 
     private void triggerWorldHighlight() {
@@ -551,9 +550,8 @@ public class EnergyBankScreen extends AbstractContainerScreen<EnergyBankMenu> {
         // Rendered inside renderBg for clean z-order and TextFitSC sizing.
     }
 
-    @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
+    @Override protected void renderScaled(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderScaled(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
 
         int rx = mouseX - leftPos;

@@ -14,7 +14,7 @@
   },
   "ticks": 200,
   "eu_per_tick": 16,
-  "secondary": {
+  "secondary_result": {
     "count": 1,
     "id": "minecraft:netherite_scrap"
   },

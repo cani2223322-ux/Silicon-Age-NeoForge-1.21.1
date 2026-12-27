@@ -1,22 +1,59 @@
 package com.sc.capability;
 
 import com.sc.SiliconAgeMod;
+import com.sc.energy.IEnergyItemSC;
 import com.sc.init.SCContent0;
 import com.sc.init.SCContent2;
 import com.sc.init.SCContent3;
 import com.sc.init.SCContent4;
 import com.sc.item.ItemBatterySC;
 import com.sc.item.ItemWrenchSC;
+import java.util.function.BiPredicate;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.items.IItemHandler;
 
 @EventBusSubscriber(modid = SiliconAgeMod.MODID)
 public final class SCCapabilityRegistrar {
 
     private SCCapabilityRegistrar() {
+    }
+
+    private static IItemHandler insertOnly(IItemHandler inner) {
+        return extractFiltered(inner, (slot, stack) -> false);
+    }
+
+    private static IItemHandler extractFiltered(IItemHandler inner, BiPredicate<Integer, ItemStack> canExtract) {
+        return new IItemHandler() {
+            @Override public int getSlots() { return inner.getSlots(); }
+            @Override public ItemStack getStackInSlot(int slot) { return inner.getStackInSlot(slot); }
+            @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+                return inner.insertItem(slot, stack, simulate);
+            }
+            @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                if (amount <= 0 || slot < 0 || slot >= inner.getSlots()) return ItemStack.EMPTY;
+                ItemStack cur = inner.getStackInSlot(slot);
+                if (cur.isEmpty() || !canExtract.test(slot, cur)) return ItemStack.EMPTY;
+                return inner.extractItem(slot, amount, simulate);
+            }
+            @Override public int getSlotLimit(int slot) { return inner.getSlotLimit(slot); }
+            @Override public boolean isItemValid(int slot, ItemStack stack) { return inner.isItemValid(slot, stack); }
+        };
+    }
+
+    private static boolean isBatteryFull(ItemStack stack) {
+        if (!(stack.getItem() instanceof IEnergyItemSC eu)) return false;
+        long max = eu.getMaxEnergy(stack);
+        return max > 0L && eu.getEnergy(stack) >= max;
+    }
+
+    private static boolean isBatteryEmpty(ItemStack stack) {
+        return stack.getItem() instanceof IEnergyItemSC eu && eu.getEnergy(stack) <= 0L;
     }
 
     @SubscribeEvent
@@ -43,7 +80,7 @@ public final class SCCapabilityRegistrar {
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 SCContent0.SOLID_FUEL_BE.get(),
-                (be, side) -> be.getFuelInventory()
+                (be, side) -> extractFiltered(be.getFuelInventory(), (slot, stack) -> stack.is(Items.BUCKET))
         );
 
         event.registerBlockEntity(
@@ -122,25 +159,27 @@ public final class SCCapabilityRegistrar {
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 SCContent2.ENERGY_STORAGE_BE.get(),
-                (be, side) -> be.getItemInventory()
+                (be, side) -> extractFiltered(be.getItemInventory(), (slot, stack) ->
+                        (slot == com.sc.blockentity.BlockEntityEnergyStorageSC.SLOT_CHARGE && isBatteryFull(stack))
+                        || (slot == com.sc.blockentity.BlockEntityEnergyStorageSC.SLOT_DISCHARGE && isBatteryEmpty(stack)))
         );
 
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 SCContent2.CHARGE_PAD_BE.get(),
-                (be, side) -> be.getItemInventory()
+                (be, side) -> insertOnly(be.getItemInventory())
         );
 
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 SCContent2.WIRELESS_BE.get(),
-                (be, side) -> be.getSlotInventory()
+                (be, side) -> insertOnly(be.getSlotInventory())
         );
 
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 SCContent2.ENERGY_CONVERTER_BE.get(),
-                (be, side) -> be.getChargeInventory()
+                (be, side) -> extractFiltered(be.getChargeInventory(), (slot, stack) -> isBatteryFull(stack))
         );
 
         event.registerBlockEntity(
@@ -206,7 +245,8 @@ public final class SCCapabilityRegistrar {
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 SCContent4.GENERATOR_BE.get(),
-                (be, side) -> be.getItemInventory()
+                (be, side) -> extractFiltered(be.getItemInventory(),
+                        (slot, stack) -> slot == 0 && stack.is(Items.BUCKET))
         );
 
         event.registerBlockEntity(
@@ -226,7 +266,8 @@ public final class SCCapabilityRegistrar {
                 Capabilities.ItemHandler.BLOCK,
                 (level, pos, state, be, side) -> {
                     var tok = com.sc.block.BlockReactorPartSC.findFormedTokamakQvForSide(level, pos, side);
-                    return tok != null ? tok.getItemInventory() : null;
+                    return tok != null ? extractFiltered(tok.getItemInventory(),
+                            (slot, stack) -> slot == 0 && stack.is(Items.BUCKET)) : null;
                 },
                 com.sc.init.SCContent5.TOKAMAK_COIL.get()
         );
@@ -249,7 +290,7 @@ public final class SCCapabilityRegistrar {
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 com.sc.init.SCContent5.SHOWER_BE.get(),
-                (be, side) -> be.getBatteryInventory()
+                (be, side) -> insertOnly(be.getBatteryInventory())
         );
 
         event.registerBlockEntity(
@@ -260,7 +301,7 @@ public final class SCCapabilityRegistrar {
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 com.sc.init.SCContent5.FIELD_GENERATOR_BE.get(),
-                (be, side) -> be.getBatteryInventory()
+                (be, side) -> insertOnly(be.getBatteryInventory())
         );
 
         event.registerItem(
@@ -396,7 +437,7 @@ public final class SCCapabilityRegistrar {
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 com.sc.init.SCContent7.ARMOR_STATION_BE.get(),
-                (be, side) -> be.getItemInventory()
+                (be, side) -> insertOnly(be.getItemInventory())
         );
         event.registerBlockEntity(
                 Capabilities.FluidHandler.BLOCK,
@@ -412,7 +453,7 @@ public final class SCCapabilityRegistrar {
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 com.sc.init.SCContent7.SINGULAR_STATION_BE.get(),
-                (be, side) -> be.getItemInventory()
+                (be, side) -> insertOnly(be.getItemInventory())
         );
         event.registerBlockEntity(
                 Capabilities.FluidHandler.BLOCK,
@@ -439,7 +480,7 @@ public final class SCCapabilityRegistrar {
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 com.sc.init.SCContent8.BRIDGE_CONTROLLER_BE.get(),
-                (be, side) -> be.getItemInventory()
+                (be, side) -> insertOnly(be.getItemInventory())
         );
 
         // Phase 9 Substrate & Embassy energy capabilities

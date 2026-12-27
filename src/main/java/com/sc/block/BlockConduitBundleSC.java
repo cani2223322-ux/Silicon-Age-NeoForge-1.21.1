@@ -404,7 +404,6 @@ public class BlockConduitBundleSC extends Block
                 be.removePipe();
             }
             case TUBE -> {
-                be.removeTube();
                 if (player == null || !player.isCreative()) {
                     var upgrades = be.getSpeedUpgrades();
                     for (int slot = 0; slot < upgrades.getSlots(); slot++) {
@@ -415,6 +414,7 @@ public class BlockConduitBundleSC extends Block
                         }
                     }
                 }
+                be.removeTube();
             }
         }
 

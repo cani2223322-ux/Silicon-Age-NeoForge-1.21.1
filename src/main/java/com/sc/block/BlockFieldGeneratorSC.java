@@ -405,6 +405,10 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
                     && !g.isRemoved() ? g : null;
         }
 
+        @Override public boolean canDismantle(@Nullable Player player) {
+            return player == null || access(player);
+        }
+
         public boolean access(@Nullable Player p) {
             if (p == null || ownerId == null || ownerId.equals(p.getUUID()) || p.hasPermissions(2)) return true;
             return isTrusted(p);

@@ -682,6 +682,8 @@ public class GeneratorMenu extends AbstractContainerMenu
                 || player.isSpectator()
                 || !player.mayBuild()
                 || !player.level().mayInteract(player, this.pos)
+                || (generator.getGeneratorType() == GeneratorType.CREATIVE
+                    && !player.isCreative() && !player.hasPermissions(2))
                 || (buttonId != BTN_CREATIVE_TIER && buttonId != BTN_XV_TAB && buttonId != BTN_SING_ACTION && arg != 0)) {
             return;
         }

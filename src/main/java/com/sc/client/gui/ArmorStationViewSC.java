@@ -35,7 +35,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
  * Left: 3D Mannequin or 3D Spinning Equipment + 4 armor slots + 3 equipment slots (Меч, Бур, Пила).
  * Right: tabbed console [Сборка] [Чипы] [Баки] with 3x4 (12-cell) chip matrix and full hover tooltips.
  */
-public class ArmorStationViewSC extends AbstractContainerScreen<Phase7MenusSC.ArmorStationMenu> {
+public class ArmorStationViewSC extends ScaledContainerScreenSC<Phase7MenusSC.ArmorStationMenu> {
 
     private static final int W = Phase7MenusSC.WIDE_W;
     private static final int H = Phase7MenusSC.WIDE_H;
@@ -579,9 +579,8 @@ public class ArmorStationViewSC extends AbstractContainerScreen<Phase7MenusSC.Ar
 
     @Override protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {}
 
-    @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
+    @Override protected void renderScaled(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderScaled(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
         renderExtraTooltips(g, mouseX, mouseY);
     }
@@ -670,8 +669,7 @@ public class ArmorStationViewSC extends AbstractContainerScreen<Phase7MenusSC.Ar
         }
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    @Override protected boolean onScaledMouseClicked(double mouseX, double mouseY, int button) {
         int x = leftPos, y = topPos;
         double mx = mouseX - x, my = mouseY - y;
 
@@ -764,22 +762,20 @@ public class ArmorStationViewSC extends AbstractContainerScreen<Phase7MenusSC.Ar
                 }
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.onScaledMouseClicked(mouseX, mouseY, button);
     }
 
-    @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    @Override protected boolean onScaledMouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (drag3D && button == 0) {
             yaw3D = (yaw3D + (float) dragX * 2.0F) % 360.0F;
             pitch3D = Math.clamp(pitch3D - (float) dragY * 1.1F, -28.0F, 28.0F);
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.onScaledMouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
-    @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    @Override protected boolean onScaledMouseReleased(double mouseX, double mouseY, int button) {
         if (button == 0) drag3D = false;
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.onScaledMouseReleased(mouseX, mouseY, button);
     }
 }

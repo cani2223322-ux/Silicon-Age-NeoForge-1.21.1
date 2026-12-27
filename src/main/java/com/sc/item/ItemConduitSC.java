@@ -230,6 +230,29 @@ public final class ItemConduitSC extends BlockItem {
             return InteractionResult.SUCCESS;
         }
 
+        // Snapshot existing single-conduit BE state before replacing it with a ConduitBundle (P1-5)
+        net.neoforged.neoforge.fluids.FluidStack savedFluid = net.neoforged.neoforge.fluids.FluidStack.EMPTY;
+        int savedCorrosion = 0;
+        com.sc.logistics.ConduitMode[] savedPipeModes = null;
+        com.sc.logistics.ConduitMode[] savedTubeModes = null;
+        int savedCableBlocked = 0;
+        net.minecraft.world.level.block.entity.BlockEntity existingBe = level.getBlockEntity(pos);
+        if (existingBe instanceof com.sc.blockentity.BlockEntityPipeSC oldP) {
+            savedFluid = oldP.getInternalBufferTank().getFluid().copy();
+            savedCorrosion = oldP.getCorrosionTicks();
+            savedPipeModes = new com.sc.logistics.ConduitMode[6];
+            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                savedPipeModes[d.get3DDataValue()] = oldP.getPipeMode(d);
+            }
+        } else if (existingBe instanceof com.sc.blockentity.BlockEntityItemTubeSC oldT) {
+            savedTubeModes = new com.sc.logistics.ConduitMode[6];
+            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                savedTubeModes[d.get3DDataValue()] = oldT.getTubeMode(d);
+            }
+        } else if (existingBe instanceof com.sc.blockentity.BlockEntityCableSC oldC) {
+            savedCableBlocked = oldC.getBlockedSidesMask();
+        }
+
         BlockSnapshot snapshot = BlockSnapshot.create(
                 level.dimension(), level, pos
         );
@@ -246,6 +269,20 @@ public final class ItemConduitSC extends BlockItem {
 
         if (oldKind != null) {
             be.addChannel(oldKind, oldCable, oldPipe);
+            if (oldKind == ConduitKind.PIPE) {
+                be.importPipeState(savedFluid, savedCorrosion);
+                if (savedPipeModes != null) {
+                    for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                        be.setMode(ConduitKind.PIPE, d, savedPipeModes[d.get3DDataValue()]);
+                    }
+                }
+            } else if (oldKind == ConduitKind.TUBE && savedTubeModes != null) {
+                for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                    be.setMode(ConduitKind.TUBE, d, savedTubeModes[d.get3DDataValue()]);
+                }
+            } else if (oldKind == ConduitKind.CABLE && savedCableBlocked != 0) {
+                be.importCableBlockedSides(savedCableBlocked);
+            }
         }
 
         be.addChannel(kind, cableType, pipeType);

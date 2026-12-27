@@ -94,7 +94,7 @@ public class HeveaTreeFeatureSC extends Feature<NoneFeatureConfiguration> {
             return false;
         }
 
-        int radius = big ? 6 : 3;
+        int radius = big ? 8 : 3;
 
         if (!level.hasChunksAt(
                 origin.offset(-radius, 0, -radius),

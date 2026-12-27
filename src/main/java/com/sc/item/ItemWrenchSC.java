@@ -291,13 +291,23 @@ public class ItemWrenchSC extends Item implements IEnergyItemSC {
             if (level.isClientSide) {
                 return InteractionResult.SUCCESS;
             }
-            if (wrenchTier.dismantleCost() > 0L
-                    && !spendCharge(stack, player, wrenchTier.dismantleCost())) {
+            if (player != null && !canModifyBlock(level, pos, level.getBlockState(pos), player)) {
+                return InteractionResult.FAIL;
+            }
+            long cost = wrenchTier.dismantleCost();
+            if (cost > 0L && (player == null || !player.getAbilities().instabuild)
+                    && getEnergy(stack) < cost) {
+                if (player != null) {
+                    player.displayClientMessage(Component.translatable("sc.wrench.nocharge", cost), true);
+                }
                 return InteractionResult.CONSUME;
             }
-            bundle.dismantleAimedChannel(
+            boolean removed = bundle.dismantleAimedChannel(
                     level.getBlockState(pos), level, pos, player, context.getClickLocation()
             );
+            if (removed && cost > 0L) {
+                spendCharge(stack, player, cost);
+            }
             return InteractionResult.CONSUME;
         }
 
@@ -314,8 +324,16 @@ public class ItemWrenchSC extends Item implements IEnergyItemSC {
 
         if (mode == MODE_ROTATE) {
             BlockState state = level.getBlockState(pos);
-            if (state.getBlock() instanceof IWrenchActionBlockSC actionBlock
-                    && actionBlock.onWrenchUse(
+            boolean isActionBlock = state.getBlock() instanceof IWrenchActionBlockSC;
+            BlockState rotated = state.rotate(level, pos, Rotation.CLOCKWISE_90);
+            if (!isActionBlock && rotated == state) {
+                return InteractionResult.PASS;
+            }
+            if (!level.isClientSide && player != null && !canModifyBlock(level, pos, state, player, false)) {
+                return InteractionResult.FAIL;
+            }
+            if (isActionBlock
+                    && ((IWrenchActionBlockSC) state.getBlock()).onWrenchUse(
                             state,
                             level,
                             pos,
@@ -324,12 +342,6 @@ public class ItemWrenchSC extends Item implements IEnergyItemSC {
                     )) {
                 return InteractionResult.sidedSuccess(level.isClientSide);
             }
-            BlockState rotated = state.rotate(
-                    level,
-                    pos,
-                    Rotation.CLOCKWISE_90
-            );
-
             if (rotated != state) {
                 if (!level.isClientSide) {
                     level.setBlock(pos, rotated, Block.UPDATE_ALL);
@@ -344,6 +356,27 @@ public class ItemWrenchSC extends Item implements IEnergyItemSC {
         return InteractionResult.PASS;
     }
 
+    private static boolean canModifyBlock(Level level, BlockPos pos, BlockState state, @Nullable Player player) {
+        return canModifyBlock(level, pos, state, player, true);
+    }
+
+    private static boolean canModifyBlock(Level level, BlockPos pos, BlockState state,
+                                          @Nullable Player player, boolean postBreakEvent) {
+        if (player == null) return true;
+        if (!player.getAbilities().mayBuild || !level.mayInteract(player, pos)) return false;
+        if (level instanceof net.minecraft.server.level.ServerLevel sl) {
+            if (com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isBlockChangeBlocked(sl, pos, player)) {
+                return false;
+            }
+            if (postBreakEvent && net.neoforged.neoforge.common.NeoForge.EVENT_BUS
+                    .post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(sl, pos, state, player))
+                    .isCanceled()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static boolean dismantleBlock(
             Level level,
             BlockPos pos,
@@ -356,6 +389,9 @@ public class ItemWrenchSC extends Item implements IEnergyItemSC {
 
         if (!(level.getBlockEntity(pos) instanceof IDismantlableSC dismantlable)
                 || !dismantlable.canDismantle(player)) {
+            return false;
+        }
+        if (player != null && !canModifyBlock(level, pos, level.getBlockState(pos), player, false)) {
             return false;
         }
 
@@ -380,6 +416,9 @@ public class ItemWrenchSC extends Item implements IEnergyItemSC {
         ItemStack dropped = dismantlable.createDismantledStack();
 
         if (dropped.isEmpty()) {
+            return false;
+        }
+        if (player != null && !canModifyBlock(level, pos, level.getBlockState(pos), player, true)) {
             return false;
         }
 

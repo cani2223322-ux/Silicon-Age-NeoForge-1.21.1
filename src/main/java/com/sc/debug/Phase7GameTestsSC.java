@@ -110,6 +110,7 @@ public final class Phase7GameTestsSC {
     public static void drill3x3ChestplateFeedAndSawNaturalTreeFelling(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        player.getAbilities().mayBuild = true;
 
         // Build 3x3 stone wall inside plot (x=1..3, y=2..4, z=2)
         for (int x = 1; x <= 3; x++)
@@ -366,6 +367,7 @@ public final class Phase7GameTestsSC {
     public static void modularArmorHeliumCoreChipsSchemesAndStations(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        player.getAbilities().mayBuild = true;
 
         // 1. Mandatory Liquid Helium gate on NANO chestplate (and Nano now has real He tank!)
         ItemEnergyArmorSC nanoChestItem = SCContent7.armor(ArmorSuit.NANO, ArmorItem.Type.CHESTPLATE).get();
@@ -507,6 +509,7 @@ public final class Phase7GameTestsSC {
     public static void energyBowsModularChipsAndCombat(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        player.getAbilities().mayBuild = true;
 
         // 1. All 4 tiers: slot caps 3/5/7/9, base EU capacities, universal Capacitor & Cryo-Cooler
         ItemEnergyBowSC nanoItem = SCContent7.bow(BowType.NANO).get();

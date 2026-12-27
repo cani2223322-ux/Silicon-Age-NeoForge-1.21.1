@@ -51,6 +51,8 @@ public final class FactoryProcessEngineSC {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent ev) {
         clearRecipeCache();
+        com.sc.energy.ExplosionLogic.clearLogs();
+        com.sc.recipe.DynamicCrusherCompatSC.clearCache();
     }
 
     @SubscribeEvent

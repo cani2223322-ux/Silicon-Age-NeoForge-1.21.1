@@ -191,6 +191,15 @@ public final class RadiationSC {
         return player.getPersistentData().getInt("scRadProtection");
     }
 
+    public static float computeEffectiveLevelReadOnly(Player player) {
+        if (!player.isCreative() && !player.isSpectator()) {
+            return lastLevelOf(player);
+        }
+        float raw = Math.min(MAX_LEVEL, carriedLevel(player)
+                + fromSources(player.level(), player.getX(), player.getEyeY(), player.getZ()));
+        return raw * (1.0F - leadSuitParts(player) * LEAD_SUIT_PART_PCT / 100.0F);
+    }
+
     public static float computeEffectiveLevel(Player player) {
         float raw = Math.min(MAX_LEVEL, carriedLevel(player)
                 + fromSources(player.level(), player.getX(), player.getEyeY(), player.getZ()));
@@ -212,7 +221,17 @@ public final class RadiationSC {
                 speed.addTransientModifier(new AttributeModifier(WEIGHT, amount,
                         AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         }
-        if (!survival) return;
+        if (!survival) {
+            var data = player.getPersistentData();
+            data.putFloat("scRadLevel", 0F);
+            data.putInt("scRadProtection", 0);
+            player.removeEffect(MobEffects.CONFUSION);
+            player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            player.removeEffect(MobEffects.WEAKNESS);
+            player.removeEffect(MobEffects.HUNGER);
+            player.removeEffect(MobEffects.WITHER);
+            return;
+        }
         if (parts >= 4) {
             player.setSprinting(false);
             if (player.isInWater()) {
@@ -241,14 +260,25 @@ public final class RadiationSC {
     }
 
     @SubscribeEvent
+    public static void onPlayerClone(PlayerEvent.Clone e) {
+        if (e.isWasDeath()) return;
+        var src = e.getOriginal().getPersistentData();
+        var dst = e.getEntity().getPersistentData();
+        dst.putFloat("scRadDose", src.getFloat("scRadDose"));
+        dst.putFloat("scRadLevel", src.getFloat("scRadLevel"));
+        dst.putInt("scRadProtection", src.getInt("scRadProtection"));
+    }
+
+    @SubscribeEvent
     public static void onBreakSpeed(PlayerEvent.BreakSpeed e) {
-        if (leadSuitParts(e.getEntity()) >= 3)
+        Player p = e.getEntity();
+        if (!p.isCreative() && !p.isSpectator() && leadSuitParts(p) >= 3)
             e.setNewSpeed(e.getNewSpeed() * 0.75F);
     }
 
     @SubscribeEvent
     public static void onJump(LivingEvent.LivingJumpEvent e) {
-        if (e.getEntity() instanceof Player p && leadSuitParts(p) >= 4)
+        if (e.getEntity() instanceof Player p && !p.isCreative() && !p.isSpectator() && leadSuitParts(p) >= 4)
             p.setDeltaMovement(p.getDeltaMovement().multiply(1.0, 0.6, 1.0));
     }
 }

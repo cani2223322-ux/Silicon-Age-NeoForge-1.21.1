@@ -113,6 +113,10 @@ public class BlockEntityPipeSC extends BlockEntityBaseSC implements IPipeNodeSC 
         return bufferTank;
     }
 
+    public FluidTank getInternalBufferTank() {
+        return bufferTank;
+    }
+
     public int getCorrosionTicks() {
         return corrosionTicks;
     }

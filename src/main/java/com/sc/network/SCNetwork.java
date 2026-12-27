@@ -420,6 +420,7 @@ public final class SCNetwork {
                 || !(current instanceof ISyncedMenuSC menu)
                 || !Objects.equals(menu.getMenuBlockPos(), payload.pos())
                 || !sp.mayBuild()
+                || sp.isSpectator()
                 || !sp.level().isLoaded(payload.pos())
                 || !current.stillValid(sp)
                 || !(sp.distanceToSqr(Vec3.atCenterOf(payload.pos()))
@@ -451,6 +452,7 @@ public final class SCNetwork {
                 || !(current instanceof ISyncedMenuSC menu)
                 || !Objects.equals(menu.getMenuBlockPos(), pos)
                 || !sp.mayBuild()
+                || sp.isSpectator()
                 || !sp.level().isLoaded(pos)
                 || !current.stillValid(sp)
                 || !(sp.distanceToSqr(Vec3.atCenterOf(pos)) <= MAX_DISTANCE_SQR)
@@ -492,6 +494,7 @@ public final class SCNetwork {
                 || !(current instanceof ISyncedMenuSC menu)
                 || !Objects.equals(menu.getMenuBlockPos(), pos)
                 || !sp.mayBuild()
+                || sp.isSpectator()
                 || !sp.level().isLoaded(pos)
                 || !current.stillValid(sp)
                 || !(sp.distanceToSqr(Vec3.atCenterOf(pos)) <= MAX_DISTANCE_SQR)) {

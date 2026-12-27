@@ -109,6 +109,10 @@ public class CreativeFluidGeneratorMenu extends AbstractContainerMenu implements
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
+        if (index < 0 || index >= slots.size() || !stillValid(player)
+                || player.isSpectator() || !(player.isCreative() || player.hasPermissions(2))) {
+            return ItemStack.EMPTY;
+        }
         Slot slot = slots.get(index);
         if (!slot.hasItem()) return ItemStack.EMPTY;
         ItemStack stack = slot.getItem();

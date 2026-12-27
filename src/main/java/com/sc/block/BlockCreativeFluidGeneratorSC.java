@@ -103,6 +103,9 @@ public class BlockCreativeFluidGeneratorSC extends Block implements EntityBlock 
             ItemStack stack, BlockState state, Level level, BlockPos pos,
             Player player, InteractionHand hand, BlockHitResult hit) {
         if (level.getBlockEntity(pos) instanceof BlockEntityCreativeFluidGeneratorSC be) {
+            if (!player.isCreative() && !player.hasPermissions(2)) {
+                return ItemInteractionResult.FAIL;
+            }
             var contained = FluidUtil.getFluidContained(stack);
             if (contained.isPresent() && !contained.get().isEmpty()) {
                 if (!level.isClientSide) {
@@ -132,6 +135,9 @@ public class BlockCreativeFluidGeneratorSC extends Block implements EntityBlock 
     protected InteractionResult useWithoutItem(
             BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (menuOpener != null && level.getBlockEntity(pos) instanceof BlockEntityCreativeFluidGeneratorSC be) {
+            if (!player.isCreative() && !player.hasPermissions(2)) {
+                return InteractionResult.FAIL;
+            }
             if (player instanceof ServerPlayer sp) {
                 menuOpener.accept(sp, be);
             }

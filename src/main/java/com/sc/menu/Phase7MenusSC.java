@@ -190,10 +190,13 @@ public final class Phase7MenusSC {
 
         @Override public final BlockPos getMenuBlockPos() { return pos; }
 
+        protected boolean hasMenuAccess(Player player) { return true; }
+
         @Override public final boolean stillValid(Player player) {
             return player == owner && !be.isRemoved() && be.getLevel() == player.level()
                     && player.level().isLoaded(pos)
                     && player.level().getBlockEntity(pos) == be
+                    && hasMenuAccess(player)
                     && player.distanceToSqr(pos.getX() + .5, pos.getY() + .5,
                     pos.getZ() + .5) <= 64.0;
         }

@@ -30,7 +30,7 @@ import static com.sc.menu.Phase5MenusSC.FieldGeneratorMenu.*;
  * matching 1.7.10 full-height/short-height tab behavior (inventory only on Upgrades tab),
  * full 3D field look controls, and a calm, low-glare industrial palette.
  */
-public class FieldGeneratorViewSC extends AbstractContainerScreen<Phase5MenusSC.FieldGeneratorMenu> {
+public class FieldGeneratorViewSC extends ScaledContainerScreenSC<Phase5MenusSC.FieldGeneratorMenu> {
 
     private static final ResourceLocation TEX_DOME_ON =
             SiliconAgeMod.id("textures/gui/scenes/field_dome_on.png");
@@ -728,17 +728,15 @@ public class FieldGeneratorViewSC extends AbstractContainerScreen<Phase5MenusSC.
         }
     }
 
-    @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
+    @Override protected void renderScaled(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderScaled(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
         if (hoverTip != null && hoveredSlot == null) {
             g.renderTooltip(font, Component.literal(hoverTip), mouseX, mouseY);
         }
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    @Override protected boolean onScaledMouseClicked(double mouseX, double mouseY, int button) {
         double rx = mouseX - leftPos;
         double ry = mouseY - topPos;
         int shiftX = powerShiftX();
@@ -783,7 +781,7 @@ public class FieldGeneratorViewSC extends AbstractContainerScreen<Phase5MenusSC.
             }
         }
 
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.onScaledMouseClicked(mouseX, mouseY, button);
     }
 
     @Override

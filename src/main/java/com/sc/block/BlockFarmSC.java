@@ -73,8 +73,15 @@ public class BlockFarmSC extends Block implements EntityBlock {
         super.onRemove(s,l,p,n,moving);
     }
     @Override protected ItemInteractionResult useItemOn(ItemStack stack, BlockState s, Level l, BlockPos p, Player a, InteractionHand h, BlockHitResult hit) {
-        if (kind == FarmKind.AUTOFARM && l.getBlockEntity(p) instanceof FarmBlockEntity f
-                && FluidUtil.interactWithFluidHandler(a,h,f.water)) return ItemInteractionResult.sidedSuccess(l.isClientSide);
+        if (kind == FarmKind.AUTOFARM && l.getBlockEntity(p) instanceof FarmBlockEntity f) {
+            if (l.isClientSide) {
+                return net.neoforged.neoforge.fluids.FluidUtil.getFluidHandler(stack).isPresent()
+                        ? ItemInteractionResult.SUCCESS : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            }
+            if (FluidUtil.interactWithFluidHandler(a, h, f.water)) {
+                return ItemInteractionResult.CONSUME;
+            }
+        }
         return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }
     @Override protected InteractionResult useWithoutItem(BlockState s, Level l, BlockPos p, Player a, BlockHitResult hit) {

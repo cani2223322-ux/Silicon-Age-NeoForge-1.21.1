@@ -192,6 +192,9 @@ public final class BookRegistrySC {
                         || mr.byproducts().stream().anyMatch(o -> matchesStack(o.stack(), target))
                         || mr.itemInputs().stream().anyMatch(i -> i.ingredient().test(target));
             }
+            if (!hit && recipe instanceof com.sc.recipe.CrusherRecipe cr) {
+                hit = matchesStack(cr.secondaryOutput(), target);
+            }
             if (hit) matches.add(holder);
         }
         matches.sort((a, b) -> a.id().compareTo(b.id()));

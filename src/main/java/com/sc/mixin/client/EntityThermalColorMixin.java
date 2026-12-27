@@ -18,7 +18,7 @@ public class EntityThermalColorMixin {
     @Inject(method = "getTeamColor", at = @At("HEAD"), cancellable = true)
     private void siliconage$helmetVisionColor(CallbackInfoReturnable<Integer> cir) {
         Entity self = (Entity) (Object) this;
-        if (self.level() == null || !self.level().isClientSide || self.isCurrentlyGlowing()) return;
+        if (self.level() == null || !self.level().isClientSide || self.isCurrentlyGlowing() || self.getTeam() != null) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null) return;
         ArmorVisionHelperSC.VisionMode mode = ArmorVisionHelperSC.classifyTarget(mc.player, self);

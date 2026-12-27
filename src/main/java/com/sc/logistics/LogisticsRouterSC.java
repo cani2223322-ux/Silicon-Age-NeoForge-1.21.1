@@ -198,15 +198,24 @@ public final class LogisticsRouterSC {
             return 0;
         }
 
-        FluidStack sim = source.drain(maxMb, FluidAction.SIMULATE);
-        if (sim.isEmpty()
-                || (extractFilter != null && !extractFilter.test(sim))
-                || !startNode.allowsPipeFluid(extractSide, sim)) {
-            return 0;
+        int tanks = source.getTanks();
+        for (int t = 0; t < tanks; t++) {
+            FluidStack inTank = source.getFluidInTank(t);
+            if (inTank.isEmpty()) continue;
+            FluidStack req = inTank.copyWithAmount(Math.min(maxMb, inTank.getAmount()));
+            FluidStack sim = source.drain(req, FluidAction.SIMULATE);
+            if (sim.isEmpty()
+                    || (extractFilter != null && !extractFilter.test(sim))
+                    || !startNode.allowsPipeFluid(extractSide, sim)) {
+                continue;
+            }
+            int moved = distributeFluid(level, startPos, startNode, type, source,
+                    sourcePos, sourceFace, sim, maxMb, roundRobinSeed);
+            if (moved > 0) {
+                return moved;
+            }
         }
-
-        return distributeFluid(level, startPos, startNode, type, source,
-                sourcePos, sourceFace, sim, maxMb, roundRobinSeed);
+        return 0;
     }
 
     public static int pushInternalFluid(
@@ -249,6 +258,19 @@ public final class LogisticsRouterSC {
             if (target == source) {
                 continue;
             }
+            if (sourcePos != null) {
+                BlockPos targetPos = end.pos().relative(end.side());
+                if (targetPos.equals(sourcePos)) {
+                    continue;
+                }
+                if (level.getBlockEntity(sourcePos) instanceof com.sc.block.BlockFactoryPartSC.HatchBlockEntity sh
+                        && level.getBlockEntity(targetPos) instanceof com.sc.block.BlockFactoryPartSC.HatchBlockEntity th) {
+                    var sc = sh.resolveController();
+                    if (sc != null && sc == th.resolveController()) {
+                        continue;
+                    }
+                }
+            }
 
             FluidStack offered = sim.copyWithAmount(remaining);
             int accepted = Math.min(remaining,
@@ -274,8 +296,29 @@ public final class LogisticsRouterSC {
                     0, drained.getAmount());
 
             int remainder = drained.getAmount() - filled;
-            boolean restored = remainder == 0 || source.fill(
-                    drained.copyWithAmount(remainder), FluidAction.EXECUTE) == remainder;
+            boolean restored = remainder == 0;
+            if (!restored) {
+                FluidStack remStack = drained.copyWithAmount(remainder);
+                if (source instanceof FluidTank) {
+                    int back = source.fill(remStack, FluidAction.EXECUTE);
+                    remainder -= back;
+                    restored = remainder <= 0;
+                    remStack = remainder > 0 ? drained.copyWithAmount(remainder) : FluidStack.EMPTY;
+                }
+                if (!remStack.isEmpty()) {
+                    FluidTank buf = null;
+                    if (startNode instanceof com.sc.blockentity.BlockEntityConduitBundleSC b) {
+                        buf = b.getInternalPipeTank();
+                    } else if (startNode instanceof com.sc.blockentity.BlockEntityPipeSC p) {
+                        buf = p.getInternalBufferTank();
+                    }
+                    if (buf != null) {
+                        int stored = buf.fill(remStack, FluidAction.EXECUTE);
+                        remainder -= stored;
+                        restored = remainder <= 0;
+                    }
+                }
+            }
 
             if (filled > 0) {
                 total += filled;
@@ -332,6 +375,7 @@ public final class LogisticsRouterSC {
         }
 
         Network<ITubeNodeSC, IItemHandler> network = null;
+        java.util.HashSet<ItemStackKey> failedKeys = null;
         int total = 0;
 
         for (int slot = 0; slot < source.getSlots() && total < maxItems; slot++) {
@@ -340,6 +384,11 @@ public final class LogisticsRouterSC {
             if (candidate.isEmpty()
                     || (extractFilter != null && !extractFilter.test(candidate))
                     || !startNode.allowsTubeItem(extractSide, candidate)) {
+                continue;
+            }
+
+            ItemStackKey key = new ItemStackKey(candidate.getItem(), candidate.getComponentsPatch());
+            if (failedKeys != null && failedKeys.contains(key)) {
                 continue;
             }
 
@@ -352,6 +401,7 @@ public final class LogisticsRouterSC {
             }
 
             int remaining = Math.min(candidate.getCount(), maxItems - total);
+            int slotDelivered = 0;
 
             for (Endpoint<ITubeNodeSC, IItemHandler> end : network.endpoints()) {
                 if (remaining <= 0) {
@@ -393,12 +443,20 @@ public final class LogisticsRouterSC {
                 }
 
                 total += delivered;
+                slotDelivered += delivered;
                 remaining -= delivered;
+            }
+            if (slotDelivered == 0) {
+                if (failedKeys == null) failedKeys = new java.util.HashSet<>();
+                failedKeys.add(key);
             }
         }
 
         return total;
     }
+
+    private record ItemStackKey(net.minecraft.world.item.Item item,
+                                net.minecraft.core.component.DataComponentPatch patch) {}
 
     private static void restoreItems(ServerLevel level, BlockPos sourcePos,
                                      IItemHandler source, int slot, ItemStack stack) {

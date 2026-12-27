@@ -96,6 +96,10 @@ public class BlockEntityCableSC extends BlockEntityBaseSC implements ICableNodeS
         return (blockedSidesMask & (1 << side.ordinal())) != 0;
     }
 
+    public int getBlockedSidesMask() {
+        return blockedSidesMask;
+    }
+
     public void toggleSideBlocked(Direction side) {
         blockedSidesMask ^= 1 << side.ordinal();
 

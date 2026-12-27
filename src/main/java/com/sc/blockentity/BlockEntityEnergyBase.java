@@ -33,6 +33,7 @@ public abstract class BlockEntityEnergyBase extends BlockEntityBaseSC
     private boolean registeredInEnergyNet;
     private boolean loadingState;
     private long empJamUntilTick;
+    private int pendingEmpJamRem;
 
     protected BlockEntityEnergyBase(
             BlockEntityType<?> type,
@@ -72,6 +73,10 @@ public abstract class BlockEntityEnergyBase extends BlockEntityBaseSC
         if (level != null && !level.isClientSide && !registeredInEnergyNet) {
             EnergyNetSC.instance().addNode(level, worldPosition);
             registeredInEnergyNet = true;
+        }
+        if (level != null && !level.isClientSide && pendingEmpJamRem > 0) {
+            empJamUntilTick = level.getGameTime() + pendingEmpJamRem;
+            pendingEmpJamRem = 0;
         }
     }
 
@@ -272,7 +277,6 @@ public abstract class BlockEntityEnergyBase extends BlockEntityBaseSC
         long until = level.getGameTime() + ticks;
         if (until > empJamUntilTick) {
             empJamUntilTick = until;
-            getPersistentData().putInt("scEmpJam", ticks);
             markDirtyAndSync();
         }
     }
@@ -451,6 +455,10 @@ public abstract class BlockEntityEnergyBase extends BlockEntityBaseSC
         tag.putLong("Energy", energyStored);
         tag.putBoolean("PowerOn", powerOn);
         tag.putInt("RedstoneMode", redstoneMode);
+        int jamRem = getEmpJamTicksRemaining();
+        if (jamRem > 0) {
+            tag.putInt("EmpJamRem", jamRem);
+        }
     }
 
     @Override
@@ -489,6 +497,18 @@ public abstract class BlockEntityEnergyBase extends BlockEntityBaseSC
 
             // Chunk reloads and server restarts preserve the saved power state; fresh BEs start OFF.
             powerOn = tag.contains("PowerOn") && tag.getBoolean("PowerOn");
+            int jamRem = Math.max(0, tag.getInt("EmpJamRem"));
+            if (jamRem > 0) {
+                if (level != null) {
+                    empJamUntilTick = level.getGameTime() + jamRem;
+                    pendingEmpJamRem = 0;
+                } else {
+                    pendingEmpJamRem = jamRem;
+                }
+            } else {
+                empJamUntilTick = 0L;
+                pendingEmpJamRem = 0;
+            }
         } finally {
             loadingState = false;
         }

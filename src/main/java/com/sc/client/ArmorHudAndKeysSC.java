@@ -89,7 +89,27 @@ public final class ArmorHudAndKeysSC {
         @SubscribeEvent
         public static void onClientTick(ClientTickEvent.Post event) {
             Minecraft mc = Minecraft.getInstance();
-            if (mc.player == null || mc.screen != null) return;
+            if (mc.player == null) return;
+
+            // Client-side Water/Lava Walk physics sync (matches ArmorLogicHandlerSC to prevent flight kicks)
+            Player cp = mc.player;
+            if (!cp.isShiftKeyDown() && !cp.isSpectator() && !cp.getAbilities().flying) {
+                ItemStack boots = cp.getItemBySlot(EquipmentSlot.FEET);
+                if (boots.getItem() instanceof ItemEnergyArmorSC armor
+                        && armor.canUseChip(boots, ArmorChipKind.WATER_WALK)) {
+                    net.minecraft.core.BlockPos below = net.minecraft.core.BlockPos.containing(cp.getX(), cp.getY() - 0.15, cp.getZ());
+                    net.minecraft.world.level.material.FluidState fs = cp.level().getFluidState(below);
+                    if ((fs.is(net.minecraft.tags.FluidTags.WATER) || fs.is(net.minecraft.tags.FluidTags.LAVA))
+                            && cp.getDeltaMovement().y < 0.0) {
+                        double vy = cp.level().getFluidState(cp.blockPosition()).isEmpty() ? 0.0 : 0.06;
+                        cp.setDeltaMovement(cp.getDeltaMovement().x, vy, cp.getDeltaMovement().z);
+                        cp.setOnGround(true);
+                        cp.fallDistance = 0F;
+                    }
+                }
+            }
+
+            if (mc.screen != null) return;
 
             while (KEY_ARMOR_MENU.consumeClick()) {
                 mc.setScreen(new ArmorControlScreenSC());
@@ -105,6 +125,42 @@ public final class ArmorHudAndKeysSC {
                 }
             }
             ArmorKeyBindsSC.tick(mc);
+        }
+
+        @SubscribeEvent
+        public static void onPlaySound(net.neoforged.neoforge.client.event.sound.PlaySoundEvent event) {
+            var snd = event.getSound();
+            if (snd == null || !SiliconAgeMod.MODID.equals(snd.getLocation().getNamespace())) return;
+            if (!com.sc.config.SCConfig.machineSounds()) {
+                event.setSound(null);
+                return;
+            }
+            double mul = com.sc.config.SCConfig.soundVolume();
+            if (Math.abs(mul - 1.0) > 0.001) {
+                final float scale = (float) Math.clamp(mul, 0.0, 2.0);
+                event.setSound(new net.minecraft.client.resources.sounds.SoundInstance() {
+                    @Override public net.minecraft.resources.ResourceLocation getLocation() { return snd.getLocation(); }
+                    @Override public net.minecraft.client.sounds.WeighedSoundEvents resolve(net.minecraft.client.sounds.SoundManager m) { return snd.resolve(m); }
+                    @Override public net.minecraft.client.resources.sounds.Sound getSound() { return snd.getSound(); }
+                    @Override public net.minecraft.sounds.SoundSource getSource() { return snd.getSource(); }
+                    @Override public boolean isLooping() { return snd.isLooping(); }
+                    @Override public boolean isRelative() { return snd.isRelative(); }
+                    @Override public int getDelay() { return snd.getDelay(); }
+                    @Override public float getVolume() { return snd.getVolume() * scale; }
+                    @Override public float getPitch() { return snd.getPitch(); }
+                    @Override public double getX() { return snd.getX(); }
+                    @Override public double getY() { return snd.getY(); }
+                    @Override public double getZ() { return snd.getZ(); }
+                    @Override public Attenuation getAttenuation() { return snd.getAttenuation(); }
+                });
+            }
+        }
+
+        @SubscribeEvent
+        public static void onClientLogout(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+            com.sc.client.gui.Gui3DShowcaseSC.clearCache();
+            com.sc.client.gui.TokamakViewSC.resetScope();
+            com.sc.client.gui.PlantationViewSC.clearMenu();
         }
 
         @SubscribeEvent

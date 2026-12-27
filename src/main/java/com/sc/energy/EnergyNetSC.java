@@ -431,7 +431,9 @@ public final class EnergyNetSC {
             );
         }
 
-        invalidate(level);
+        if (com.sc.config.SCConfig.explosions() || !level.hasChunkAt(pos) || level.getBlockEntity(pos) == null) {
+            invalidate(level);
+        }
         return true;
     }
 

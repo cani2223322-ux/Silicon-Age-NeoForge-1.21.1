@@ -16,7 +16,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.Nullable;
 
-public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
+public class GeneratorScreen extends ScaledContainerScreenSC<GeneratorMenu> {
 
     private static final int[] TANK_X = {16, 29, 181};
     private static final int TANK_Y = 40;
@@ -431,13 +431,13 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
     }
 
     @Override
-    public void render(
+    protected void renderScaled(
             GuiGraphics g,
             int mouseX,
             int mouseY,
             float partialTick
     ) {
-        super.render(g, mouseX, mouseY, partialTick);
+        super.renderScaled(g, mouseX, mouseY, partialTick);
 
         renderTooltip(g, mouseX, mouseY);
 
@@ -665,7 +665,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
     }
 
     @Override
-    public boolean mouseClicked(
+    protected boolean onScaledMouseClicked(
             double mouseX,
             double mouseY,
             int button
@@ -684,7 +684,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             )) {
                 return true;
             }
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.onScaledMouseClicked(mouseX, mouseY, button);
         }
 
         GeneratorType clickType = menu.getSyncedGeneratorType();
@@ -698,7 +698,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             )) {
                 return true;
             }
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.onScaledMouseClicked(mouseX, mouseY, button);
         }
         if (SingularReactorViewSC.handles(clickType)) {
             if (SingularReactorViewSC.mouseClicked(menu, mouseX, mouseY, button, leftPos, topPos)) {
@@ -710,7 +710,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             )) {
                 return true;
             }
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.onScaledMouseClicked(mouseX, mouseY, button);
         }
         if (SolarPanelViewSC.handles(clickType)
                 || WaterWheelViewSC.handles(clickType)
@@ -721,7 +721,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             )) {
                 return true;
             }
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.onScaledMouseClicked(mouseX, mouseY, button);
         }
         if (TurbineGeneratorViewSC.handles(clickType)
                 || HvGeneratorViewSC.handles(clickType)
@@ -742,7 +742,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             )) {
                 return true;
             }
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.onScaledMouseClicked(mouseX, mouseY, button);
         }
 
         if (button == 0) {
@@ -785,7 +785,7 @@ public class GeneratorScreen extends AbstractContainerScreen<GeneratorMenu> {
             return true;
         }
 
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.onScaledMouseClicked(mouseX, mouseY, button);
     }
 
     private void sendButton(int buttonId) {

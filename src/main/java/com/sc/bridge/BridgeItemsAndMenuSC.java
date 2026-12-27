@@ -278,6 +278,10 @@ public final class BridgeItemsAndMenuSC {
             // 1.7.10 canon: spacious 420x300 controller console without player inventory clutter
         }
 
+        @Override protected boolean hasMenuAccess(Player player) {
+            return be.canAccess(player);
+        }
+
         private int countPlayerCoords() {
             int n = 0;
             if (be.getItemInventory().getStackInSlot(0).is(SCContent8.COORDINATOR.get())) n++;
@@ -368,6 +372,7 @@ public final class BridgeItemsAndMenuSC {
         }
 
         @Override protected boolean click(int button, int arg) {
+            if (!be.canAccess(owner())) return false;
             if (button >= BTN_CLEAR_GAS_BASE && button < BTN_CLEAR_GAS_BASE + 6) {
                 return arg == 0 && be.clearGas(button - BTN_CLEAR_GAS_BASE);
             }
@@ -390,7 +395,7 @@ public final class BridgeItemsAndMenuSC {
                 case BTN_TAKE_NEAR -> arg == 0 && (be.takeProbeNear() || be.setTargetToSelf());
                 case BTN_FROM_COORD -> arg == 0 && owner() instanceof ServerPlayer sp && be.loadFromCoordinator(sp);
                 case BTN_TO_COORD -> arg == 0 && owner() instanceof ServerPlayer sp && be.saveToCoordinator(sp);
-                case BTN_ACCESS -> arg == 0 && be.toggleAccess();
+                case BTN_ACCESS -> arg == 0 && be.isOwner(owner()) && be.toggleAccess();
                 case BTN_BM_SELECT -> be.selectBookmark(arg);
                 case BTN_BM_DELETE -> be.deleteBookmark(arg);
                 case BTN_ADJ_X -> arg != 0 && be.adjustTargetCoord(0, Math.clamp(arg, -10000, 10000));
@@ -401,6 +406,7 @@ public final class BridgeItemsAndMenuSC {
         }
 
         @Override protected void onExtraAction(ServerPlayer sp, int action, int slot, String text) {
+            if (!be.canAccess(sp)) return;
             switch (action) {
                 case ACT_SET_TARGET -> {
                     String[] parts = text.split(",");
@@ -418,7 +424,9 @@ public final class BridgeItemsAndMenuSC {
                 }
                 case ACT_BM_ADD -> be.addBookmark(text);
                 case ACT_BM_RENAME -> be.renameBookmark(slot, text);
-                case ACT_RENAME_BRIDGE -> be.setBridgeName(text);
+                case ACT_RENAME_BRIDGE -> {
+                    if (be.isOwner(sp)) be.setBridgeName(text);
+                }
                 default -> {}
             }
         }

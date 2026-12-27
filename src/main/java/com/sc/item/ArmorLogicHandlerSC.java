@@ -650,6 +650,15 @@ public final class ArmorLogicHandlerSC {
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         Player p = event.getEntity();
         if (p.level().isClientSide) return;
+        if (p.isSpectator()) {
+            syncAttribute(p, NeoForgeMod.CREATIVE_FLIGHT, MOD_FLIGHT, false, 1.0, AttributeModifier.Operation.ADD_VALUE);
+            syncAttribute(p, Attributes.MOVEMENT_SPEED, MOD_SPEED, false, 0.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+            syncAttribute(p, Attributes.STEP_HEIGHT, MOD_STEP, false, 0.0, AttributeModifier.Operation.ADD_VALUE);
+            WAS_FLYING.remove(p.getUUID());
+            SOFT_DESCENT_UNTIL.remove(p.getUUID());
+            FALL_TRACK.remove(p.getUUID());
+            return;
+        }
         long tick = p.level().getGameTime();
         boolean everySec = (tick % 20L) == 0L;
 
@@ -727,6 +736,7 @@ public final class ArmorLogicHandlerSC {
             } else if (p.getDeltaMovement().y < -0.22) {
                 p.setDeltaMovement(p.getDeltaMovement().x, -0.22, p.getDeltaMovement().z);
                 p.fallDistance = 0F;
+                p.hurtMarked = true;
             }
         }
 
@@ -1026,15 +1036,16 @@ public final class ArmorLogicHandlerSC {
         boolean allowFlight = false;
         // Grav Flight (Singular, He) takes priority over standard Flight (H2)
         boolean hasBooster = a.canUseChip(chest, ArmorChipKind.BOOSTER) && a.getGasMb(chest, "hydrogen") > 0;
+        boolean freeFly = p.getAbilities().instabuild;
         if (a.canUseChip(chest, ArmorChipKind.GRAV_FLIGHT)) {
             allowFlight = true;
-            if (p.getAbilities().flying) {
+            if (p.getAbilities().flying && !freeFly) {
                 a.discharge(chest, 16L, a.getSuit().chargeTier(), false);
                 if (everySec) drainHelium(chest, a, 2, tick);
             }
         } else if (a.canUseChip(chest, ArmorChipKind.FLIGHT)) {
             allowFlight = true;
-            if (p.getAbilities().flying) {
+            if (p.getAbilities().flying && !freeFly) {
                 a.discharge(chest, 8L, a.getSuit().chargeTier(), false);
                 if (everySec) {
                     drainGasWithCryo(chest, a, "hydrogen", 1, tick);
@@ -1044,7 +1055,7 @@ public final class ArmorLogicHandlerSC {
         }
         // Engine Booster (H2): doubles flight speed while flying + consumes extra H2 & EU
         // Grav Flight (Singular, He): x3 vanilla speed (0.15F), crisp hover
-        if (p instanceof ServerPlayer sp && sp.getAbilities().flying && allowFlight) {
+        if (p instanceof ServerPlayer sp && sp.getAbilities().flying && allowFlight && !freeFly) {
             float baseFly = a.canUseChip(chest, ArmorChipKind.GRAV_FLIGHT) ? 0.15F
                     : a.getSuit().isExoClass() ? 0.08F : 0.055F;
             float targetFly = hasBooster ? Math.min(0.24F, baseFly * 1.6F) : baseFly;
@@ -1056,7 +1067,7 @@ public final class ArmorLogicHandlerSC {
                 a.discharge(chest, ArmorChipKind.BOOSTER.euCost(), a.getSuit().chargeTier(), false);
                 drainGasWithCryo(chest, a, "hydrogen", 2, tick);
             }
-        } else if (p instanceof ServerPlayer sp && !sp.getAbilities().instabuild
+        } else if (p instanceof ServerPlayer sp && !freeFly
                 && Math.abs(sp.getAbilities().getFlyingSpeed() - 0.05F) > 0.002F) {
             sp.getAbilities().setFlyingSpeed(0.05F);
             sp.onUpdateAbilities();
@@ -1137,10 +1148,15 @@ public final class ArmorLogicHandlerSC {
     }
 
     private static void tickBoots(Player p, ItemStack feet, ItemEnergyArmorSC a, long tick, boolean everySec) {
-        // Track fall for Grav Strike
-        if (!p.onGround() && p.fallDistance > 3.5F) {
+        // Track fall for Grav Strike (clear stale distance when flying, swimming, or reset)
+        if (p.getAbilities().flying || p.isInWater() || p.fallDistance == 0F) {
+            if (!p.onGround()) {
+                FALL_TRACK.remove(p.getUUID());
+            }
+        } else if (!p.onGround() && p.fallDistance > 3.5F) {
             FALL_TRACK.put(p.getUUID(), p.fallDistance);
-        } else if (p.onGround()) {
+        }
+        if (p.onGround()) {
             Float peakFall = FALL_TRACK.remove(p.getUUID());
             if (peakFall != null && peakFall > 4.0F && a.canUseChip(feet, ArmorChipKind.GRAV_STRIKE)) {
                 long cost = ArmorChipKind.GRAV_STRIKE.euCost();
@@ -1167,12 +1183,13 @@ public final class ArmorLogicHandlerSC {
             drainHelium(feet, a, 1, tick);
         }
 
-        // Water & Lava Walk
+        // Water & Lava Walk (paired with client-side physics in ArmorHudAndKeysSC to avoid flight kicks)
         if (a.canUseChip(feet, ArmorChipKind.WATER_WALK) && !p.isShiftKeyDown()) {
             BlockPos below = BlockPos.containing(p.getX(), p.getY() - 0.15, p.getZ());
             FluidState fs = p.level().getFluidState(below);
             if ((fs.is(FluidTags.WATER) || fs.is(FluidTags.LAVA)) && p.getDeltaMovement().y < 0.0) {
-                p.setDeltaMovement(p.getDeltaMovement().x, 0.02, p.getDeltaMovement().z);
+                double vy = p.level().getFluidState(p.blockPosition()).isEmpty() ? 0.0 : 0.06;
+                p.setDeltaMovement(p.getDeltaMovement().x, vy, p.getDeltaMovement().z);
                 p.setOnGround(true);
                 p.fallDistance = 0F;
                 if (everySec) {
@@ -1182,11 +1199,19 @@ public final class ArmorLogicHandlerSC {
             }
         }
 
-        // Void Rescue passive antigrav slow fall (when not sneaking)
+        // Void Rescue passive antigrav slow fall (when not sneaking) — costs EU & He, synced to client
         if (a.canUseChip(feet, ArmorChipKind.VOID_RESCUE) && !p.onGround() && !p.isShiftKeyDown()
                 && !p.getAbilities().flying && p.getDeltaMovement().y < -0.25) {
-            p.setDeltaMovement(p.getDeltaMovement().x, -0.22, p.getDeltaMovement().z);
-            p.fallDistance = 0F;
+            long cost = Math.max(16L, ArmorChipKind.VOID_RESCUE.euCost() / 16L);
+            if (p.getAbilities().instabuild || a.discharge(feet, cost, a.getSuit().chargeTier(), true) >= cost) {
+                p.setDeltaMovement(p.getDeltaMovement().x, -0.22, p.getDeltaMovement().z);
+                p.fallDistance = 0F;
+                p.hurtMarked = true;
+                if (everySec && !p.getAbilities().instabuild) {
+                    a.discharge(feet, cost, a.getSuit().chargeTier(), false);
+                    drainHelium(feet, a, 1, tick);
+                }
+            }
         }
     }
 

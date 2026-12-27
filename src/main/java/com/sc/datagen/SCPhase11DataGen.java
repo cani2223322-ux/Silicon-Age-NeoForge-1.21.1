@@ -105,13 +105,13 @@ public final class SCPhase11DataGen {
                     "bridge", "bridge", "bridge_controller");
 
             var fusion = add(consumer, tierEV,
-                    "fusion", "fusion", "generator_fusion_reactor");
+                    "fusion", "fusion", "fusion_reactor");
             var tokamak = add(consumer, fusion,
-                    "tokamak", "tokamak", "generator_tokamak");
+                    "tokamak", "tokamak", "tokamak");
             var tokamakXV = add(consumer, tokamak,
-                    "tokamak_xv", "tokamakXV", "generator_tokamak_xv");
+                    "tokamak_xv", "tokamakXV", "tokamak_xv");
             add(consumer, tokamakXV,
-                    "singular_reactor", "singularReactor", "generator_singular_reactor");
+                    "singular_reactor", "singularReactor", "singular_reactor");
 
             var dosimeter = add(consumer, spark,
                     "dosimeter", "dosimeter", "dosimeter");

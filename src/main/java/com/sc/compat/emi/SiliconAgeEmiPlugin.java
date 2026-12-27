@@ -305,8 +305,12 @@ public final class SiliconAgeEmiPlugin implements EmiPlugin {
         private GeneratorEmiRecipe(EmiRecipeCategory category, SCGeneratorRecipeInfo info) {
             super(category, SiliconAgeMod.id("/generator_" + info.idSuffix()));
             this.info = info;
-            for (ItemStack s : info.fuelItems()) {
-                inputs.add(EmiStack.of(s));
+            if (info.type() == GeneratorType.SOLID_FUEL && !info.fuelItems().isEmpty()) {
+                inputs.add(EmiIngredient.of(info.fuelItems().stream().map(EmiStack::of).toList()));
+            } else {
+                for (ItemStack s : info.fuelItems()) {
+                    inputs.add(EmiStack.of(s));
+                }
             }
             for (FluidStack f : info.fuelFluids()) {
                 inputs.add(EmiStack.of(f.getFluid(), f.getAmount()));
@@ -319,16 +323,23 @@ public final class SiliconAgeEmiPlugin implements EmiPlugin {
             widgets.addDrawable(0, 0, SCRecipeViewRendererSC.W, SCRecipeViewRendererSC.H,
                     (g, mx, my, delta) -> SCRecipeViewRendererSC.drawGeneratorCard(g, info));
 
-            int fuelItems = Math.min(2, info.fuelItems().size());
-            for (int i = 0; i < fuelItems; i++) {
-                var p = SCRecipeViewRendererSC.genFuelItemPos(i, fuelItems);
-                widgets.addSlot(EmiStack.of(info.fuelItems().get(i)), p.x() - 1, p.y() - 1).drawBack(false);
+            boolean hasFuelItems = !info.fuelItems().isEmpty();
+            if (info.type() == GeneratorType.SOLID_FUEL && hasFuelItems) {
+                var p = SCRecipeViewRendererSC.genFuelItemPos(0, 1);
+                var alt = EmiIngredient.of(info.fuelItems().stream().map(EmiStack::of).toList());
+                widgets.addSlot(alt, p.x() - 1, p.y() - 1).drawBack(false);
+            } else {
+                int fuelItems = Math.min(2, info.fuelItems().size());
+                for (int i = 0; i < fuelItems; i++) {
+                    var p = SCRecipeViewRendererSC.genFuelItemPos(i, fuelItems);
+                    widgets.addSlot(EmiStack.of(info.fuelItems().get(i)), p.x() - 1, p.y() - 1).drawBack(false);
+                }
             }
 
             int fuelFluids = Math.min(2, info.fuelFluids().size());
             for (int i = 0; i < fuelFluids; i++) {
                 FluidStack fs = info.fuelFluids().get(i);
-                var p = SCRecipeViewRendererSC.genFuelTankPos(i, fuelItems > 0);
+                var p = SCRecipeViewRendererSC.genFuelTankPos(i, hasFuelItems);
                 widgets.addTank(EmiStack.of(fs.getFluid(), fs.getAmount()),
                         p.x() - 1, p.y() - 1, SCRecipeViewRendererSC.TANK_W + 2, SCRecipeViewRendererSC.TANK_H + 2,
                         Math.max(1000, fs.getAmount())).drawBack(false);

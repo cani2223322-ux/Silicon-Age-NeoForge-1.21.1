@@ -22,6 +22,7 @@ public final class ExplosionLogic {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int MAX_LOGS = 32;
     private static final List<String> LAST_LOGS = new ArrayList<>(MAX_LOGS);
+    private static final java.util.Map<String, Long> FIZZLE_COOLDOWN = new java.util.concurrent.ConcurrentHashMap<>();
 
     private ExplosionLogic() {
     }
@@ -46,6 +47,21 @@ public final class ExplosionLogic {
         synchronized (LAST_LOGS) {
             LAST_LOGS.clear();
         }
+        FIZZLE_COOLDOWN.clear();
+    }
+
+    private static boolean shouldFizzle(ServerLevel level, BlockPos pos) {
+        long now = level.getGameTime();
+        String key = level.dimension().location() + "@" + pos.asLong();
+        Long last = FIZZLE_COOLDOWN.get(key);
+        if (last != null && now >= last && now - last < 40L) {
+            return false;
+        }
+        if (FIZZLE_COOLDOWN.size() > 512) {
+            FIZZLE_COOLDOWN.clear();
+        }
+        FIZZLE_COOLDOWN.put(key, now);
+        return true;
     }
 
     public static boolean checkOvervoltageAndExplode(
@@ -64,17 +80,21 @@ public final class ExplosionLogic {
                 ? receiver.getClass().getSimpleName()
                 : "Unknown";
 
-        log("Overvoltage: %s at %s in %s, input=%s, packet=%s, excess=%d"
-                .formatted(machine, pos.toShortString(), level.dimension().location(),
-                        receiverInputTier, packetTier, excess));
+        boolean willExplode = SCConfig.explosions();
+        boolean fizzleNow = !willExplode && shouldFizzle(level, pos);
+        if (willExplode || fizzleNow) {
+            log("Overvoltage: %s at %s in %s, input=%s, packet=%s, excess=%d"
+                    .formatted(machine, pos.toShortString(), level.dimension().location(),
+                            receiverInputTier, packetTier, excess));
+        }
 
-        if (SCConfig.explosions()) {
+        if (willExplode) {
             level.removeBlock(pos, false);
             level.explode(null,
                     pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                     (EXPLOSION_BASE_POWER + excess) * (float) SCConfig.explosionPower(),
                     Level.ExplosionInteraction.NONE);
-        } else {
+        } else if (fizzleNow) {
             fizzle(level, pos);
         }
 

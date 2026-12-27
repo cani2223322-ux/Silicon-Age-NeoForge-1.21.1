@@ -171,6 +171,12 @@ public final class PoweredMiningToolsSC {
 
     private static List<ItemStack> computeModifiedDrops(ServerLevel l, BlockState state, BlockPos pos,
                                                         @Nullable Player p, ItemStack tool) {
+        return computeModifiedDrops(l, state, pos, null, p, tool);
+    }
+
+    private static List<ItemStack> computeModifiedDrops(ServerLevel l, BlockState state, BlockPos pos,
+                                                        @Nullable net.minecraft.world.level.block.entity.BlockEntity be,
+                                                        @Nullable Player p, ItemStack tool) {
         boolean silk = (tool.getItem() instanceof ItemDrillSC && ToolModulesSC.isChipActive(tool, ToolChipKind.DRILL_SILK))
                 || (tool.getItem() instanceof ItemSawSC && ToolModulesSC.isChipActive(tool, ToolChipKind.SAW_SHEARS));
         int fortune = 0;
@@ -179,7 +185,7 @@ public final class PoweredMiningToolsSC {
             fortune = tier >= 3 ? 5 : 3;
         }
         ItemStack lootTool = (silk || fortune > 0) ? virtualLootTool(l, tool, silk, fortune) : tool;
-        List<ItemStack> drops = Block.getDrops(state, l, pos, null, p, lootTool);
+        List<ItemStack> drops = Block.getDrops(state, l, pos, be, p, lootTool);
 
         if (!silk && ToolModulesSC.isChipActive(tool, ToolChipKind.AUTOSMELT)) {
             List<ItemStack> smelted = new ArrayList<>(drops.size());
@@ -231,7 +237,8 @@ public final class PoweredMiningToolsSC {
                                   int cost, Tier tier, int cap) {
         BlockState state = l.getBlockState(pos);
         if (state.isAir() || state.is(Blocks.BEDROCK) || state.hasBlockEntity() || getHeat(s) >= cap
-                || state.getDestroySpeed(l, pos) < 0 || p != null && !l.mayInteract(p, pos)) return false;
+                || state.getDestroySpeed(l, pos) < 0
+                || (p != null && (!p.getAbilities().mayBuild || !l.mayInteract(p, pos)))) return false;
         if (!spend(s, p, cost, tier, true)) return false;
         // Fire BreakEvent so territory/claim protections can cancel AoE / laser / tree-felling breaks
         if (p != null) {
@@ -308,6 +315,8 @@ public final class PoweredMiningToolsSC {
 
         public boolean fireLaser(ServerLevel l, Player p, ItemStack s) {
             if (!ToolModulesSC.isChipActive(s, ToolChipKind.DRILL_LASER)
+                    || !p.getAbilities().mayBuild
+                    || getHeat(s) >= type.heatCapacity()
                     || p.getCooldowns().isOnCooldown(this)) return false;
             int cost = ToolChipKind.DRILL_LASER.euCost();
             if (!trySpendEu(s, p, cost, type.chargeTier())) return false;
@@ -347,17 +356,21 @@ public final class PoweredMiningToolsSC {
                             break;
                         }
                     }
-                    if (torchSlot >= 0 && trySpendEu(s, p, ToolChipKind.DRILL_TORCH.euCost(), type.chargeTier())) {
+                    if (torchSlot >= 0) {
                         BlockPos placePos = ctx.getClickedPos().relative(ctx.getClickedFace());
-                        if (sl.isEmptyBlock(placePos) && sl.mayInteract(p, placePos)) {
-                            BlockState torchState = ctx.getClickedFace().getAxis().isHorizontal()
-                                    ? Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING, ctx.getClickedFace())
-                                    : Blocks.TORCH.defaultBlockState();
-                            if (torchState.canSurvive(sl, placePos)) {
-                                sl.setBlockAndUpdate(placePos, torchState);
-                                if (!p.getAbilities().instabuild) p.getInventory().getItem(torchSlot).shrink(1);
-                                return InteractionResult.CONSUME;
-                            }
+                        BlockState torchState = ctx.getClickedFace().getAxis().isHorizontal()
+                                ? Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING, ctx.getClickedFace())
+                                : Blocks.TORCH.defaultBlockState();
+                        if (p.mayUseItemAt(placePos, ctx.getClickedFace(), s)
+                                && sl.isEmptyBlock(placePos) && sl.mayInteract(p, placePos)
+                                && torchState.canSurvive(sl, placePos)
+                                && !NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
+                                        net.neoforged.neoforge.common.util.BlockSnapshot.create(sl.dimension(), sl, placePos),
+                                        Blocks.AIR.defaultBlockState(), p)).isCanceled()
+                                && trySpendEu(s, p, ToolChipKind.DRILL_TORCH.euCost(), type.chargeTier())) {
+                            sl.setBlockAndUpdate(placePos, torchState);
+                            if (!p.getAbilities().instabuild) p.getInventory().getItem(torchSlot).shrink(1);
+                            return InteractionResult.CONSUME;
                         }
                     }
                 }
@@ -411,7 +424,9 @@ public final class PoweredMiningToolsSC {
                 BlockState st = l.getBlockState(pos);
                 if (drainFluids && !st.getFluidState().isEmpty() && st.getBlock() instanceof LiquidBlock) {
                     int drainCost = Math.max(10, cost / 4);
-                    if ((p == null || l.mayInteract(p, pos)) && getHeat(s) < t.heatCapacity()
+                    if ((p == null || (p.getAbilities().mayBuild && l.mayInteract(p, pos)
+                            && !NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(l, pos, st, p)).isCanceled()))
+                            && getHeat(s) < t.heatCapacity()
                             && trySpendEu(s, p, drainCost, t.chargeTier())) {
                         l.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
                         addHeat(s, 1, t.heatCapacity());
@@ -526,6 +541,8 @@ public final class PoweredMiningToolsSC {
 
         public boolean fireLaser(ServerLevel l, Player p, ItemStack s) {
             if (!ToolModulesSC.isChipActive(s, ToolChipKind.SAW_LASER)
+                    || !p.getAbilities().mayBuild
+                    || getHeat(s) >= type.heatCapacity()
                     || p.getCooldowns().isOnCooldown(this)) return false;
             int cost = ToolChipKind.SAW_LASER.euCost();
             if (!trySpendEu(s, p, cost, type.chargeTier())) return false;
@@ -544,10 +561,13 @@ public final class PoweredMiningToolsSC {
                     last = pt;
                 }
             }
-            // Also extinguish nearby fire within 5 blocks
+            // Also extinguish nearby fire within 5 blocks (respecting claim/adventure protections)
             BlockPos center = p.blockPosition();
             for (BlockPos q : BlockPos.betweenClosed(center.offset(-5, -2, -5), center.offset(5, 4, 5))) {
-                if (l.hasChunkAt(q) && l.getBlockState(q).is(BlockTags.FIRE)) {
+                if (!l.hasChunkAt(q)) continue;
+                BlockState fst = l.getBlockState(q);
+                if (fst.is(BlockTags.FIRE) && p.getAbilities().mayBuild && l.mayInteract(p, q)
+                        && !NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(l, q, fst, p)).isCanceled()) {
                     l.setBlockAndUpdate(q, Blocks.AIR.defaultBlockState());
                 }
             }
@@ -569,12 +589,17 @@ public final class PoweredMiningToolsSC {
                             break;
                         }
                     }
-                    if (sapSlot >= 0 && trySpendEu(s, p, ToolChipKind.SAW_SAPLING.euCost(), type.chargeTier())) {
+                    if (sapSlot >= 0) {
                         ItemStack sap = p.getInventory().getItem(sapSlot);
                         if (sap.getItem() instanceof BlockItem bi) {
                             BlockPos above = ctx.getClickedPos().above();
                             BlockState st = bi.getBlock().defaultBlockState();
-                            if (sl.isEmptyBlock(above) && st.canSurvive(sl, above) && sl.mayInteract(p, above)) {
+                            if (p.mayUseItemAt(above, Direction.UP, s)
+                                    && sl.isEmptyBlock(above) && st.canSurvive(sl, above) && sl.mayInteract(p, above)
+                                    && !NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
+                                            net.neoforged.neoforge.common.util.BlockSnapshot.create(sl.dimension(), sl, above),
+                                            Blocks.AIR.defaultBlockState(), p)).isCanceled()
+                                    && trySpendEu(s, p, ToolChipKind.SAW_SAPLING.euCost(), type.chargeTier())) {
                                 sl.setBlockAndUpdate(above, st);
                                 if (!p.getAbilities().instabuild) sap.shrink(1);
                                 return InteractionResult.CONSUME;
@@ -684,5 +709,41 @@ public final class PoweredMiningToolsSC {
         }
 
         @Override public void inventoryTick(ItemStack s, Level l, Entity e, int i, boolean selected) { tick(s, l, type.heatDissipation()); }
+    }
+
+    @SubscribeEvent
+    public static void onBlockDrops(net.neoforged.neoforge.event.level.BlockDropsEvent ev) {
+        if (ACTIVE.get() || !(ev.getLevel() instanceof ServerLevel sl)) return;
+        if (!(ev.getBreaker() instanceof Player p) || p.getAbilities().instabuild) return;
+        ItemStack tool = ev.getTool();
+        if (jammed(tool)) return;
+        boolean isDrill = tool.getItem() instanceof ItemDrillSC d && d.matches(ev.getState());
+        boolean isSaw = tool.getItem() instanceof ItemSawSC sw && sw.matches(ev.getState());
+        if (!isDrill && !isSaw) return;
+        int euCost = isDrill
+                ? ((ItemDrillSC) tool.getItem()).effectiveEuPerBlock(tool)
+                : ((ItemSawSC) tool.getItem()).effectiveEuPerBlock(tool);
+        Tier toolTier = isDrill
+                ? ((ItemDrillSC) tool.getItem()).type.chargeTier()
+                : ((ItemSawSC) tool.getItem()).type.chargeTier();
+        if (!spend(tool, p, euCost, toolTier, true)) return;
+        boolean hasLootChip = ToolModulesSC.isChipActive(tool, ToolChipKind.DRILL_SILK)
+                || ToolModulesSC.isChipActive(tool, ToolChipKind.FORTUNE)
+                || ToolModulesSC.isChipActive(tool, ToolChipKind.AUTOSMELT)
+                || ToolModulesSC.isChipActive(tool, ToolChipKind.SAW_SHEARS)
+                || ToolModulesSC.isChipActive(tool, ToolChipKind.MAGNET);
+        if (!hasLootChip) return;
+        List<ItemStack> mod = computeModifiedDrops(sl, ev.getState(), ev.getPos(), ev.getBlockEntity(), p, tool);
+        ev.getDrops().clear();
+        if (ToolModulesSC.isChipActive(tool, ToolChipKind.MAGNET)) {
+            deliverDrops(sl, ev.getPos(), p, tool, mod);
+        } else {
+            BlockPos bp = ev.getPos();
+            for (ItemStack drop : mod) {
+                if (drop.isEmpty()) continue;
+                ev.getDrops().add(new net.minecraft.world.entity.item.ItemEntity(
+                        sl, bp.getX() + 0.5, bp.getY() + 0.5, bp.getZ() + 0.5, drop.copy()));
+            }
+        }
     }
 }

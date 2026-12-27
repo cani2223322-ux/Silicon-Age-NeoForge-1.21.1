@@ -664,8 +664,15 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
         for (int ci = 0; ci < candCount; ci++) {
             int height = candH[ci];
             int lat = candLat[ci]; {
-                BlockPos center = worldPosition.relative(in, side / 2).relative(right, side / 2 - lat).above(height / 2 - 1);
-                if (!lvl.isAreaLoaded(center, side)) continue;
+                BlockPos minC = minCorner(worldPosition, right, in, lat, side);
+                BlockPos maxC = minC.offset(side - 1, height - 1, side - 1);
+                if (!lvl.hasChunksAt(minC, maxC)) {
+                    if (formed && ci == 0) {
+                        scanDirty = true;
+                        return;
+                    }
+                    continue;
+                }
                 anyLoaded = true;
                 List<HatchBlockEntity> hs = new ArrayList<>();
                 List<SocketBlockEntity> ss = new ArrayList<>();

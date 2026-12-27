@@ -59,7 +59,7 @@ public final class RadiationItemsSC {
         public InteractionResultHolder<ItemStack> use(
                 Level level, Player player, InteractionHand hand) {
             if (!level.isClientSide) {
-                float effective = RadiationSC.computeEffectiveLevel(player);
+                float effective = RadiationSC.computeEffectiveLevelReadOnly(player);
                 float dose = RadiationSC.doseOf(player);
                 int protection = RadiationSC.leadSuitParts(player)
                         * RadiationSC.LEAD_SUIT_PART_PCT;
@@ -96,6 +96,7 @@ public final class RadiationItemsSC {
             ItemStack stack = player.getItemInHand(hand);
             // PersistentData игрока автоматически не синхронизируется с клиентом.
             if (!level.isClientSide && RadiationSC.doseOf(player) < 1.0F) {
+                player.stopUsingItem();
                 player.displayClientMessage(
                         Component.translatable("sc.radioprotector.nodose"), true);
                 return InteractionResultHolder.fail(stack);

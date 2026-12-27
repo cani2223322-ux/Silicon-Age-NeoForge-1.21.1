@@ -199,7 +199,7 @@ public final class SubstrateBlocksAndItemsSC {
             if (!(level instanceof ServerLevel)) return false;
             synchronized (LOADED) {
                 for (var core : LOADED) {
-                    if (core.level != level || core.isRemoved()) continue;
+                    if (core.level != level || core.isRemoved() || !core.hasEternalDome()) continue;
                     if (core.containsInDome(x, y, z)) return true;
                 }
             }
@@ -288,7 +288,7 @@ public final class SubstrateBlocksAndItemsSC {
         public static boolean isProtected(ServerLevel level, BlockPos pos) {
             synchronized (LOADED) {
                 for (var core : LOADED) {
-                    if (core.level != level || core.isRemoved()) continue;
+                    if (core.level != level || core.isRemoved() || !core.hasEternalDome()) continue;
                     BlockPos p = core.getBlockPos();
                     if (Math.abs(p.getX() - pos.getX()) <= 24 && Math.abs(p.getZ() - pos.getZ()) <= 24
                             && Math.abs(p.getY() - pos.getY()) <= 16) return true;
@@ -308,6 +308,23 @@ public final class SubstrateBlocksAndItemsSC {
         if (e.getLevel() instanceof ServerLevel sl && e.getEntity() instanceof Player p
                 && !p.isCreative() && !e.getPlacedBlock().is(SCContent9.SETTLEMENT_CORE.get())
                 && isProtected(sl, e.getPos())) e.setCanceled(true);
+    }
+    @SubscribeEvent public static void onExplosionDetonate(net.neoforged.neoforge.event.level.ExplosionEvent.Detonate e) {
+        if (e.getLevel() instanceof ServerLevel sl) {
+            e.getAffectedBlocks().removeIf(pos -> isProtected(sl, pos));
+        }
+    }
+    @SubscribeEvent public static void onFluidPlace(BlockEvent.FluidPlaceBlockEvent e) {
+        if (e.getLevel() instanceof ServerLevel sl && isProtected(sl, e.getPos())) {
+            e.setCanceled(true);
+        }
+    }
+    @SubscribeEvent public static void onToolModify(BlockEvent.BlockToolModificationEvent e) {
+        if (e.getLevel() instanceof ServerLevel sl
+                && (e.getPlayer() == null || !e.getPlayer().isCreative())
+                && isProtected(sl, e.getPos())) {
+            e.setCanceled(true);
+        }
     }
     @FunctionalInterface public interface BossEncounterHook {
         boolean start(ServerLevel level, BlockPos consolePos, @Nullable Player player, @Nullable BreachProtocolKind protocol);

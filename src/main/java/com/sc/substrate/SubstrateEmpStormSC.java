@@ -324,7 +324,7 @@ public final class SubstrateEmpStormSC {
         int phase = st.phase() == PHASE_CALM ? PHASE_STORM : st.phase();
         broadcast(sl, phase, st.remainingTicks(), true);
 
-        List<ServerPlayer> players = sl.players();
+        List<ServerPlayer> players = List.copyOf(sl.players());
         for (ServerPlayer sp : players) {
             applyPulseToPlayer(sl, sp);
             // Also stagger nearby exposed armored Renegades within 96 blocks

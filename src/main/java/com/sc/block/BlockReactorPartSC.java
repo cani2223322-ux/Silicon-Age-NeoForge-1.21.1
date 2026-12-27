@@ -133,6 +133,12 @@ public class BlockReactorPartSC extends Block implements EntityBlock {
                 if (bridge != null) {
                     if (level.isClientSide) return InteractionResult.SUCCESS;
                     if (player instanceof ServerPlayer sp) {
+                        bridge.ensureOwner(sp);
+                        if (!bridge.canAccess(sp)) {
+                            sp.displayClientMessage(Component.literal("Нет доступа к приватному мосту")
+                                    .withStyle(net.minecraft.ChatFormatting.RED), true);
+                            return InteractionResult.FAIL;
+                        }
                         sp.openMenu(new net.minecraft.world.SimpleMenuProvider(
                                 (id, inv, pl) -> new com.sc.bridge.BridgeItemsAndMenuSC.BridgeControllerMenu(id, inv, bridge),
                                 bridge.getBlockState().getBlock().getName()), bridge.getBlockPos());

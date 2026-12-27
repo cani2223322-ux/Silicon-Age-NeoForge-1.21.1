@@ -338,7 +338,12 @@ final class SolarPanelViewSC {
         int ih = h - 4;
         int accent = solarPalette(type)[2];
 
-        g.enableScissor(ix, iy, ix + iw, iy + ih);
+        var sm = g.pose().last().pose();
+        int sx0 = Math.round(sm.m00() * ix + sm.m30());
+        int sy0 = Math.round(sm.m11() * iy + sm.m31());
+        int sx1 = Math.round(sm.m00() * (ix + iw) + sm.m30());
+        int sy1 = Math.round(sm.m11() * (iy + ih) + sm.m31());
+        g.enableScissor(Math.min(sx0, sx1), Math.min(sy0, sy1), Math.max(sx0, sx1), Math.max(sy0, sy1));
         try {
             Gui25DSceneSC.drawStretch(g, "solar_panel", 176, 112,
                     ix, iy, iw, ih, generating && seesSky, true);

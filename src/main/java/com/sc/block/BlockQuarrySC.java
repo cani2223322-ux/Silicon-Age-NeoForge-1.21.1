@@ -682,10 +682,15 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         }
 
         @Override
+        public boolean canDismantle(@Nullable Player player) {
+            return player == null || hasAccess(player);
+        }
+
+        @Override
         public void setRemoved() {
+            if (level instanceof ServerLevel s) tickets(s, null);
             lastTicketActive = false;
             lastTicketTargetChunk = null;
-            if (level instanceof ServerLevel s) tickets(s, null);
             super.setRemoved();
         }
 
@@ -896,6 +901,13 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         }
 
         private boolean mine(ServerLevel s, BlockPos p, BlockState b, long cost) {
+            if (!isExo()) {
+                if (com.sc.substrate.EmbassyWorldGenSC.isInsideEmbassyCampus(s, p)
+                        || com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.isProtected(s, p)
+                        || BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isBlockChangeBlocked(s, p, null)) {
+                    return false;
+                }
+            }
             var f = b.getFluidState();
             boolean pump = !isExo() && b.getBlock() instanceof LiquidBlock;
             var fluid = pump ? new FluidStack(f.getType(), 1000) : FluidStack.EMPTY;
@@ -1038,14 +1050,20 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                             ? isModuleActive(PUMP) && b.getFluidState().isSource()
                             : h >= 0 && h <= head.maxHardness();
                     if (!b.isAir() && !p.equals(worldPosition) && dig) {
-                        if (energyStored < cost || !mine(s, p, b, cost)) {
-                            lastEuPerTick = tickEuAccum;
-                            return;
-                        }
-                        workProgress -= 1.0;
-                        if (!head.isUnbreakable()) {
-                            stack.setDamageValue(stack.getDamageValue() + 1);
-                            if (stack.getDamageValue() >= head.durability()) stack.shrink(1);
+                        if (!isExo() && (com.sc.substrate.EmbassyWorldGenSC.isInsideEmbassyCampus(s, p)
+                                || com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.isProtected(s, p)
+                                || BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isBlockChangeBlocked(s, p, null))) {
+                            // Skip protected block without stalling the quarry cursor
+                        } else {
+                            if (energyStored < cost || !mine(s, p, b, cost)) {
+                                lastEuPerTick = tickEuAccum;
+                                return;
+                            }
+                            workProgress -= 1.0;
+                            if (!head.isUnbreakable()) {
+                                stack.setDamageValue(stack.getDamageValue() + 1);
+                                if (stack.getDamageValue() >= head.durability()) stack.shrink(1);
+                            }
                         }
                     }
                 }
@@ -1207,7 +1225,25 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         @Override protected FluidStack exportSavedTank1() { return pumpTanks[0].getFluid().copy(); }
         @Override protected FluidStack exportSavedTank2() { return washTank.getFluid().copy(); }
         @Override protected void importSavedTanks(FluidStack a, FluidStack b) { pumpTanks[0].setFluid(a); washTank.setFluid(b); }
-        @Override protected void writeSavedExtra(CompoundTag t) { writeState(t); }
-        @Override protected void readSavedExtra(CompoundTag t) { readState(t); }
+        @Override protected void writeSavedExtra(CompoundTag t) {
+            writeState(t);
+            if (level != null) {
+                var r = level.registryAccess();
+                for (int i = 1; i < PUMP_TANK_COUNT; i++) {
+                    t.put("Pump" + i, pumpTanks[i].writeToNBT(r, new CompoundTag()));
+                }
+                t.put("FilterGhost", filterGhost.serializeNBT(r));
+            }
+        }
+        @Override protected void readSavedExtra(CompoundTag t) {
+            readState(t);
+            if (level != null) {
+                var r = level.registryAccess();
+                for (int i = 1; i < PUMP_TANK_COUNT; i++) {
+                    if (t.contains("Pump" + i)) pumpTanks[i].readFromNBT(r, t.getCompound("Pump" + i));
+                }
+                if (t.contains("FilterGhost")) filterGhost.deserializeNBT(r, t.getCompound("FilterGhost"));
+            }
+        }
     }
 }

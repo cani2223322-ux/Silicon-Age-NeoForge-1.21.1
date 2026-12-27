@@ -24,7 +24,7 @@ import org.jetbrains.annotations.Nullable;
  * Диспетчерский центр с 2.5D-разрезом и LCD-карточками телеметрии.
  * Батчинг через g.drawManaged, 100% русский интерфейс, shader-safe.
  */
-final class TokamakViewSC {
+public final class TokamakViewSC {
 
     private static final int CARD_BG = 0xFF07131C;
     private static final int CARD_BORDER = 0xFF28586E;
@@ -57,11 +57,19 @@ final class TokamakViewSC {
     private static final long[] SCOPE = new long[SCOPE_HISTORY];
     private static int scopeHead;
     private static long lastScopeMs;
+    private static net.minecraft.core.BlockPos lastScopePos;
 
     private static ItemStack ghostDeuterium = ItemStack.EMPTY;
     private static ItemStack ghostBlanket = ItemStack.EMPTY;
 
     private TokamakViewSC() {
+    }
+
+    public static void resetScope() {
+        java.util.Arrays.fill(SCOPE, 0L);
+        scopeHead = 0;
+        lastScopeMs = 0L;
+        lastScopePos = null;
     }
 
     static boolean handles(GeneratorType type) {
@@ -98,6 +106,11 @@ final class TokamakViewSC {
     ) {
         if (!handles(menu.getSyncedGeneratorType())) {
             return;
+        }
+        net.minecraft.core.BlockPos curPos = menu.getMenuBlockPos();
+        if (!java.util.Objects.equals(lastScopePos, curPos)) {
+            resetScope();
+            lastScopePos = curPos;
         }
 
         GuiBigSC.window(g, x, y, true, 4);

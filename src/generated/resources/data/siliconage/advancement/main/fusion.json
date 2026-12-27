@@ -5,7 +5,7 @@
       "conditions": {
         "items": [
           {
-            "items": "siliconage:manual"
+            "items": "siliconage:fusion_reactor"
           }
         ]
       },
@@ -18,7 +18,7 @@
     },
     "icon": {
       "count": 1,
-      "id": "siliconage:manual"
+      "id": "siliconage:fusion_reactor"
     },
     "title": {
       "translate": "achievement.siliconage.fusion"

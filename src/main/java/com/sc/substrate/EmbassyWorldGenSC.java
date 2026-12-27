@@ -121,11 +121,15 @@ public final class EmbassyWorldGenSC {
         List<Integer> dryHeights = new ArrayList<>();
         int wetCount = 0;
         int[] offsets = {-64, -32, 0, 32, 64};
+        int loadedSamples = 0;
         for (int ox : offsets) {
             for (int oz : offsets) {
                 int sx = baseCenter.getX() + ox;
                 int sz = baseCenter.getZ() + oz;
-                level.getChunk(sx >> 4, sz >> 4);
+                if (level.getChunkSource().getChunkNow(sx >> 4, sz >> 4) == null) {
+                    continue;
+                }
+                loadedSamples++;
                 int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
                 if (h <= level.getMinBuildHeight() + 4) continue;
                 var below = level.getBlockState(new BlockPos(sx, h - 1, sz));
@@ -137,6 +141,10 @@ public final class EmbassyWorldGenSC {
             }
         }
         int minSafe = level.getMinBuildHeight() + 6;
+        if (loadedSamples == 0) {
+            // Defer caching until at least one chunk near the center is already loaded (no sync 25-chunk gen!)
+            return Math.clamp(sea, minSafe, 160);
+        }
         int y;
         if (dryHeights.size() >= wetCount && !dryHeights.isEmpty()) {
             dryHeights.sort(Integer::compareTo);
@@ -503,6 +511,10 @@ public final class EmbassyWorldGenSC {
             BlockPos baseC = s.center();
             long id = cellId(baseC);
             if (data.cells.contains(id) || baseC.distSqr(player.blockPosition()) > 192.0 * 192.0) continue;
+            if (!data.cellY.containsKey(id)
+                    && level.getChunkSource().getChunkNow(baseC.getX() >> 4, baseC.getZ() >> 4) == null) {
+                continue;
+            }
             int floorY = resolveFloorY(level, baseC);
             BlockPos c = new BlockPos(baseC.getX(), floorY, baseC.getZ());
             registerEmbassyCampusBox(level, c, s.runwayAxis(), RUNWAY_HALF_LENGTH);
@@ -575,6 +587,9 @@ public final class EmbassyWorldGenSC {
                         }
                         EmbassySite s = nearestEmbassy(level.getSeed(), from);
                         BlockPos baseC = s.center();
+                        if (action.equals("build") || action.equals("tp")) {
+                            level.getChunk(baseC.getX() >> 4, baseC.getZ() >> 4);
+                        }
                         int floorY = resolveFloorY(level, baseC);
                         BlockPos c = new BlockPos(baseC.getX(), floorY, baseC.getZ());
                         String message;

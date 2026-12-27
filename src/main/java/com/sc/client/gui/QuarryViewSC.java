@@ -38,7 +38,7 @@ import static com.sc.menu.Phase5MenusSC.QuarryMenu.*;
  * Exo Drilling Rig (XV, Variant B), matching 1.7.10 full-height/short-height tab
  * layout, scrollable Exo ore probability + haul table, and soft low-glare industrial palette.
  */
-public class QuarryViewSC extends AbstractContainerScreen<Phase5MenusSC.QuarryMenu> {
+public class QuarryViewSC extends ScaledContainerScreenSC<Phase5MenusSC.QuarryMenu> {
 
     private static final ResourceLocation TEX_QUARRY_ON =
             SiliconAgeMod.id("textures/gui/scenes/quarry_pit_on.png");
@@ -1103,17 +1103,15 @@ public class QuarryViewSC extends AbstractContainerScreen<Phase5MenusSC.QuarryMe
         }
     }
 
-    @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
+    @Override protected void renderScaled(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderScaled(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
         if (hoverLines != null && !hoverLines.isEmpty() && hoveredSlot == null) {
             g.renderComponentTooltip(font, hoverLines, mouseX, mouseY);
         }
     }
 
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    @Override protected boolean onScaledMouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (exo() && menu.getActiveTab() == TAB_MAP_LENS && lensMaxScroll > 0) {
             double rx = mouseX - leftPos;
             double ry = mouseY - topPos;
@@ -1123,22 +1121,20 @@ public class QuarryViewSC extends AbstractContainerScreen<Phase5MenusSC.QuarryMe
                 return true;
             }
         }
-        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        return super.onScaledMouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
-    @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    @Override protected boolean onScaledMouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (draggingScroll && button == 0 && lensMaxScroll > 0) {
             updateScrollFromY(mouseY - topPos);
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.onScaledMouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
-    @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    @Override protected boolean onScaledMouseReleased(double mouseX, double mouseY, int button) {
         if (button == 0) draggingScroll = false;
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.onScaledMouseReleased(mouseX, mouseY, button);
     }
 
     private void updateScrollFromY(double localY) {
@@ -1148,8 +1144,7 @@ public class QuarryViewSC extends AbstractContainerScreen<Phase5MenusSC.QuarryMe
         lensScroll = Math.clamp((int) Math.round(rel * lensMaxScroll / range), 0, lensMaxScroll);
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    @Override protected boolean onScaledMouseClicked(double mouseX, double mouseY, int button) {
         double rx = mouseX - leftPos;
         double ry = mouseY - topPos;
         int shiftX = powerShiftX();
@@ -1236,7 +1231,7 @@ public class QuarryViewSC extends AbstractContainerScreen<Phase5MenusSC.QuarryMe
             }
         }
 
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.onScaledMouseClicked(mouseX, mouseY, button);
     }
 
     @Override

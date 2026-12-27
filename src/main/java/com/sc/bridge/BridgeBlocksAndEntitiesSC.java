@@ -102,6 +102,11 @@ public final class BridgeBlocksAndEntitiesSC {
             if (l.isClientSide) return InteractionResult.SUCCESS;
             if (player instanceof ServerPlayer sp) {
                 ctrl.ensureOwner(sp);
+                if (!ctrl.canAccess(sp)) {
+                    sp.displayClientMessage(net.minecraft.network.chat.Component.literal("Нет доступа к приватному мосту")
+                            .withStyle(net.minecraft.ChatFormatting.RED), true);
+                    return InteractionResult.FAIL;
+                }
                 sp.openMenu(new SimpleMenuProvider((id, inv, pl) ->
                         new BridgeItemsAndMenuSC.BridgeControllerMenu(id, inv, ctrl),
                         ctrl.getBlockState().getBlock().getName()), ctrl.getBlockPos());
@@ -287,6 +292,11 @@ public final class BridgeBlocksAndEntitiesSC {
         @Override protected InteractionResult useWithoutItem(BlockState s, Level l, BlockPos p, Player player, BlockHitResult hit) {
             if (player instanceof ServerPlayer sp && l.getBlockEntity(p) instanceof BridgeControllerBlockEntity c) {
                 c.ensureOwner(sp);
+                if (!c.canAccess(sp)) {
+                    sp.displayClientMessage(net.minecraft.network.chat.Component.literal("Нет доступа к приватному мосту")
+                            .withStyle(net.minecraft.ChatFormatting.RED), true);
+                    return InteractionResult.FAIL;
+                }
                 sp.openMenu(new SimpleMenuProvider((id, inv, pl) ->
                         new BridgeItemsAndMenuSC.BridgeControllerMenu(id, inv, c), getName()), p);
             }
@@ -420,6 +430,7 @@ public final class BridgeBlocksAndEntitiesSC {
         private String bridgeName = "";
         private String ownerName = "";
         private boolean accessPublic = true;
+        private long lastProbeTick = -100L;
         private String probeInfo = "";
         private @Nullable BlockPos probeNear;
         private final List<Bookmark> bookmarks = new ArrayList<>();
@@ -480,6 +491,16 @@ public final class BridgeBlocksAndEntitiesSC {
                 ownerName = player.getName().getString();
                 markDirtyAndSync();
             }
+        }
+
+        public boolean isOwner(@Nullable Player player) {
+            return ownerName.isEmpty() || player == null
+                    || ownerName.equalsIgnoreCase(player.getName().getString())
+                    || player.hasPermissions(2);
+        }
+
+        public boolean canAccess(@Nullable Player player) {
+            return accessPublic || isOwner(player);
         }
 
         private void logEvent(String msg) {
@@ -572,9 +593,9 @@ public final class BridgeBlocksAndEntitiesSC {
             GlobalPos cur = customTarget != null ? customTarget
                     : GlobalPos.of(sl.dimension(), worldPosition.offset(0, 2, 0));
             BlockPos p = cur.pos();
-            int nx = axis == 0 ? p.getX() + delta : p.getX();
+            int nx = axis == 0 ? Math.clamp(p.getX() + delta, -29_999_000, 29_999_000) : p.getX();
             int ny = axis == 1 ? Math.clamp(p.getY() + delta, -60, 310) : p.getY();
-            int nz = axis == 2 ? p.getZ() + delta : p.getZ();
+            int nz = axis == 2 ? Math.clamp(p.getZ() + delta, -29_999_000, 29_999_000) : p.getZ();
             customTarget = GlobalPos.of(cur.dimension(), new BlockPos(nx, ny, nz));
             if (axis == 1) targetAutoY = false;
             markDirtyAndSync();
@@ -621,6 +642,16 @@ public final class BridgeBlocksAndEntitiesSC {
 
         public boolean probeCurrentTarget() {
             if (!(level instanceof ServerLevel sl)) return false;
+            if (!isClientValid()) {
+                probeInfo = "ERR|Сначала соберите кольцо моста";
+                probeNear = null;
+                markDirtyAndSync();
+                return false;
+            }
+            long now = sl.getGameTime();
+            if (now - lastProbeTick < 20L) {
+                return false;
+            }
             GlobalPos t = getEffectiveTarget();
             if (t == null) {
                 probeInfo = "ERR|Задайте координаты цели";
@@ -637,6 +668,13 @@ public final class BridgeBlocksAndEntitiesSC {
             }
             int vSize = getSyncedKind() == SPACE ? 5 : 3;
             int tx = t.pos().getX(), tz = t.pos().getZ();
+            if (!dest.getWorldBorder().isWithinBounds(tx, tz)) {
+                probeInfo = "ERR|Цель вне границ мира";
+                probeNear = null;
+                markDirtyAndSync();
+                return true;
+            }
+            lastProbeTick = now;
             int ty = targetAutoY ? resolveAutoY(dest, tx, tz) : t.pos().getY();
             BlockPos checkPos = new BlockPos(tx, ty, tz);
             dest.getChunk(tx >> 4, tz >> 4);
@@ -1035,13 +1073,16 @@ public final class BridgeBlocksAndEntitiesSC {
             if (dest == null) return false;
 
             int bx = t.pos().getX(), bz = t.pos().getZ();
+            if (!dest.getWorldBorder().isWithinBounds(bx, bz)) {
+                logEvent("Ошибка: цель вне границ мира");
+                return false;
+            }
             int by = targetAutoY ? resolveAutoY(dest, bx, bz) : t.pos().getY();
             BlockPos destOrigin = new BlockPos(bx, by, bz);
             GlobalPos resolvedTarget = GlobalPos.of(dest.dimension(), destOrigin);
 
             // Load destination chunk and verify safe exit (no lava / void / solid wall) BEFORE spending EU & gases!
-            if (!dest.getWorldBorder().isWithinBounds(destOrigin)
-                    || dest.isOutsideBuildHeight(destOrigin)
+            if (dest.isOutsideBuildHeight(destOrigin)
                     || destOrigin.getY() <= dest.getMinBuildHeight()) {
                 logEvent("Ошибка: цель вне границ мира");
                 return false;

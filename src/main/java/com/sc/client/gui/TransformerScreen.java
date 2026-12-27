@@ -999,7 +999,7 @@ public class TransformerScreen extends AbstractContainerScreen<TransformerMenu> 
                 int a = switch (i) {
                     case 0 -> 1;
                     case 1 -> 2;
-                    case 2 -> menu.isSyncedStepUp() ? 1 : 4;
+                    case 2 -> 4;
                     default -> menu.isSyncedStepUp() ? 4 : 8;
                 };
                 g.renderComponentTooltip(font, List.of(

@@ -260,7 +260,7 @@ public final class Phase5GameTestsSC {
         h.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", batch = "quarry_isolated", timeoutTicks = 100)
     public static void autofarmQuarryToMinYAndExoRigOreLens(GameTestHelper h) {
         var l = h.getLevel();
         var f = place(h, new BlockPos(1, 2, 1), SCContent5.AUTOFARM.get(), FarmBlockEntity.class);

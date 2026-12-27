@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
  * - Right lower: interactive 1.7.10 offset controls X [-][v][+], Z [-][v][+] and buttons
  *   "[В центр]" and "[Показать]".
  */
-final class PlantationViewSC {
+public final class PlantationViewSC {
 
     private static final int VIEW_X = 81, VIEW_Y = 25, VIEW_W = 56, VIEW_H = 58;
     private static final Gui3DShowcaseSC.Rotation hevea3D =
@@ -36,6 +36,10 @@ final class PlantationViewSC {
     private static final int SHOW_X = 143, SHOW_W = 60;
 
     private PlantationViewSC() {
+    }
+
+    public static void clearMenu() {
+        currentMenu = new java.lang.ref.WeakReference<>(null);
     }
 
     static boolean handles(MachineType type) {

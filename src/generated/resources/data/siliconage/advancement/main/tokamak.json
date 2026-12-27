@@ -5,7 +5,7 @@
       "conditions": {
         "items": [
           {
-            "items": "siliconage:manual"
+            "items": "siliconage:tokamak"
           }
         ]
       },
@@ -18,7 +18,7 @@
     },
     "icon": {
       "count": 1,
-      "id": "siliconage:manual"
+      "id": "siliconage:tokamak"
     },
     "title": {
       "translate": "achievement.siliconage.tokamak"

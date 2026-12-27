@@ -41,7 +41,7 @@ public final class ArmorVisionHelperSC {
      * Determines whether {@code target} should be highlighted locally for {@code viewer}.
      */
     public static VisionMode classifyTarget(Player viewer, Entity target) {
-        if (viewer == null || target == null || target == viewer) return VisionMode.NONE;
+        if (viewer == null || target == null || target == viewer || target.level() != viewer.level()) return VisionMode.NONE;
         if (!(target instanceof LivingEntity) || !target.isAlive() || target.isSpectator()) {
             return VisionMode.NONE;
         }

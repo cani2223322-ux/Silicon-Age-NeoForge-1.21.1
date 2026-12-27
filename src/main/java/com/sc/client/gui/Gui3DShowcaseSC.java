@@ -65,6 +65,15 @@ public final class Gui3DShowcaseSC {
 
     private Gui3DShowcaseSC() {}
 
+    public static void clearCache() {
+        cachedLevel = null;
+        cachedStand = null;
+        cachedSheep = null;
+        cachedCow = null;
+        cachedPig = null;
+        cachedChicken = null;
+    }
+
     // -------------------------------------------------------------------------
     // 1. Autofarm LV — real 3D 5x5 block diorama
     // -------------------------------------------------------------------------

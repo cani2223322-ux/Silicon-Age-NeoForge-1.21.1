@@ -5,7 +5,7 @@
       "conditions": {
         "items": [
           {
-            "items": "siliconage:manual"
+            "items": "siliconage:singular_reactor"
           }
         ]
       },
@@ -19,7 +19,7 @@
     "frame": "challenge",
     "icon": {
       "count": 1,
-      "id": "siliconage:manual"
+      "id": "siliconage:singular_reactor"
     },
     "title": {
       "translate": "achievement.siliconage.singularReactor"
