@@ -631,7 +631,10 @@ public final class SettlementEconomyAndSquadsSC {
         public boolean stillValid(Player p) {
             if (p != owner) return false;
             if (entityId < 0) return true;
-            return p.level().getEntity(entityId) instanceof Mob m && m.isAlive() && p.distanceToSqr(m) <= 64.0;
+            return p.level().getEntity(entityId) instanceof Mob m
+                    && m.isAlive()
+                    && p.distanceToSqr(m) <= 64.0
+                    && !(p instanceof ServerPlayer sp && SettlementAggroSC.isHostileTo(sp, m));
         }
 
         @Override public ItemStack quickMoveStack(Player p, int index) { return ItemStack.EMPTY; }

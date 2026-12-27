@@ -139,7 +139,9 @@ public final class EnergyBowSC {
         boolean ownerMissing = v.ownerId != null && owner == null;
         AABB box = new AABB(v.center, v.center).inflate(5.2);
         List<LivingEntity> targets = sl.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e.isAlive() && (ownerMissing ? (e instanceof Enemy) : canHurtTarget(owner, e)));
+                e -> e.isAlive()
+                        && (ownerMissing ? (e instanceof Enemy) : canHurtTarget(owner, e))
+                        && !EnergyShieldSC.isProtectedByDomeFromAttacker(sl, e, owner));
         for (LivingEntity target : targets) {
             Vec3 toCenter = v.center.subtract(target.position().add(0.0, target.getBbHeight() * 0.4, 0.0));
             double dist = toCenter.length();
@@ -242,7 +244,8 @@ public final class EnergyBowSC {
     }
 
     public static boolean canHurtTarget(@Nullable LivingEntity shooter, LivingEntity target) {
-        if (target == null || !target.isAlive() || target == shooter) return false;
+        if (target == null || !target.isAlive() || target == shooter || target.isInvulnerable()) return false;
+        if (shooter != null && shooter.isAlliedTo(target)) return false;
         if (target instanceof Player tp) {
             if (tp.isSpectator() || tp.isCreative()) return false;
             if (shooter instanceof Player sp && !sp.canHarmPlayer(tp)) return false;
@@ -254,7 +257,8 @@ public final class EnergyBowSC {
                                              float splashDamage, BowType type, SingularScheme scheme) {
         AABB area = new AABB(center, center).inflate(3.5);
         for (LivingEntity target : sl.getEntitiesOfClass(LivingEntity.class, area,
-                e -> canHurtTarget(shooter, e))) {
+                e -> canHurtTarget(shooter, e)
+                        && !EnergyShieldSC.isProtectedByDomeFromAttacker(sl, e, shooter))) {
             double dist = target.position().distanceTo(center);
             if (dist > 3.6) continue;
             float falloff = (float) Math.clamp(1.0 - dist / 4.2, 0.35, 1.0);
@@ -618,28 +622,33 @@ public final class EnergyBowSC {
 
             int maxHits = (flags & FLAG_PIERCE) != 0 ? 4 : 1;
             Vec3 impactPoint = end;
+            boolean anyHit = false;
             for (int i = 0; i < Math.min(maxHits, hits.size()); i++) {
                 LivingEntity target = hits.get(i);
                 impactPoint = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
                 var dmgSrc = shooter instanceof Player p
                         ? sl.damageSources().playerAttack(p)
                         : sl.damageSources().mobAttack(shooter);
-                target.hurt(dmgSrc, damage);
-                if ((flags & FLAG_PIERCE) != 0 && target.getArmorValue() > 0) {
-                    target.hurt(sl.damageSources().indirectMagic(shooter, shooter), 4.0F + type.ordinal());
+                if (target.hurt(dmgSrc, damage)) {
+                    anyHit = true;
+                    if ((flags & FLAG_PIERCE) != 0 && target.getArmorValue() > 0) {
+                        target.hurt(sl.damageSources().indirectMagic(shooter, shooter), 4.0F + type.ordinal());
+                    }
+                    if ((flags & FLAG_IGNITE) != 0) target.igniteForSeconds(6.0F);
+                    if ((flags & FLAG_SHOCK) != 0) applyShockArc(sl, target, shooter, damage * 0.45F);
                 }
-                if ((flags & FLAG_IGNITE) != 0) target.igniteForSeconds(6.0F);
-                if ((flags & FLAG_SHOCK) != 0) applyShockArc(sl, target, shooter, damage * 0.45F);
                 if (i == maxHits - 1) {
                     end = impactPoint;
                 }
             }
 
-            if ((flags & FLAG_EXPLOSIVE) != 0) {
-                applyPlasmaExplosion(sl, impactPoint, shooter, damage * 0.55F, type, scheme);
-            }
-            if ((flags & FLAG_VORTEX) != 0) {
-                spawnVortex(sl, impactPoint, shooter, 4.0F);
+            if (hits.isEmpty() || anyHit) {
+                if ((flags & FLAG_EXPLOSIVE) != 0) {
+                    applyPlasmaExplosion(sl, impactPoint, shooter, damage * 0.55F, type, scheme);
+                }
+                if ((flags & FLAG_VORTEX) != 0) {
+                    spawnVortex(sl, impactPoint, shooter, 4.0F);
+                }
             }
             if ((flags & FLAG_TELEPORT) != 0) {
                 Vec3 safe = blockHit.getType() != HitResult.Type.MISS && hits.isEmpty()
@@ -829,10 +838,31 @@ public final class EnergyBowSC {
         }
 
         @Override
+        protected boolean canHitEntity(Entity entity) {
+            if (!super.canHitEntity(entity)) return false;
+            LivingEntity shooter = getOwner() instanceof LivingEntity le ? le : null;
+            if (entity instanceof LivingEntity target) {
+                return canHurtTarget(shooter, target) && !piercedEntityIds.contains(target.getId());
+            }
+            if (entity instanceof net.neoforged.neoforge.entity.PartEntity<?> part
+                    && part.getParent() instanceof LivingEntity parent) {
+                return canHurtTarget(shooter, parent) && !piercedEntityIds.contains(parent.getId());
+            }
+            return true;
+        }
+
+        @Override
         protected void onHitEntity(EntityHitResult hit) {
             Entity raw = hit.getEntity();
             LivingEntity shooter = getOwner() instanceof LivingEntity le ? le : null;
-            if (raw instanceof LivingEntity target) {
+            LivingEntity target = null;
+            if (raw instanceof LivingEntity le) {
+                target = le;
+            } else if (raw instanceof net.neoforged.neoforge.entity.PartEntity<?> part
+                    && part.getParent() instanceof LivingEntity parent) {
+                target = parent;
+            }
+            if (target != null) {
                 if (!piercedEntityIds.add(target.getId())) {
                     return;
                 }
@@ -844,7 +874,8 @@ public final class EnergyBowSC {
                     var src = sl.damageSources().arrow(this, shooter != null ? shooter : this);
                     float dmg = exactDamage;
                     if (isCritArrow()) dmg *= 1.15F;
-                    if (target.hurt(src, dmg)) {
+                    boolean hitOk = raw.hurt(src, dmg);
+                    if (hitOk) {
                         if (hasFlag(FLAG_PIERCE) && target.getArmorValue() > 0) {
                             target.hurt(sl.damageSources().indirectMagic(this, shooter),
                                     3.0F + getBowType().ordinal());
@@ -855,8 +886,8 @@ public final class EnergyBowSC {
                         if (hasFlag(FLAG_SHOCK)) {
                             applyShockArc(sl, target, shooter, exactDamage * 0.45F);
                         }
+                        triggerAreaEffectsOnce(sl, hit.getLocation(), null, shooter);
                     }
-                    triggerAreaEffectsOnce(sl, hit.getLocation(), null, shooter);
                 }
                 if (remainingPierces <= 0) {
                     discard();

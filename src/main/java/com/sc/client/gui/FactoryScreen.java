@@ -132,6 +132,7 @@ public final class FactoryScreen extends ScaledContainerScreenSC<FactoryMenu> {
     }
 
     private boolean isLineTooStrong() {
+        if (menu.acceptsSyncedAnyVoltage()) return false;
         Tier line = menu.getSyncedLineTier();
         Tier in = menu.getSyncedInputTier();
         return line != null && in != null && in.excessTiersOf(line) > 0;

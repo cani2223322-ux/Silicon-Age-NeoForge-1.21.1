@@ -667,6 +667,12 @@ public final class BridgeBlocksAndEntitiesSC {
                 return true;
             }
             int vSize = getSyncedKind() == SPACE ? 5 : 3;
+            if (getSyncedKind() != SPACE && !t.dimension().equals(sl.dimension())) {
+                probeInfo = "ERR|Наземный мост работает только в своём измерении";
+                probeNear = null;
+                markDirtyAndSync();
+                return true;
+            }
             int tx = t.pos().getX(), tz = t.pos().getZ();
             if (!dest.getWorldBorder().isWithinBounds(tx, tz)) {
                 probeInfo = "ERR|Цель вне границ мира";
@@ -784,6 +790,9 @@ public final class BridgeBlocksAndEntitiesSC {
             if (coord.isEmpty()) return false;
             var link = coord.get(SCDataComponents.LINK_TARGET.get());
             if (link == null) return false;
+            if (getSyncedKind() != SPACE && level != null && !link.target().dimension().equals(level.dimension())) {
+                return false;
+            }
             customTarget = link.target();
             targetAutoY = false;
             targetLabel = link.label() == null ? "" : link.label();
@@ -1034,7 +1043,7 @@ public final class BridgeBlocksAndEntitiesSC {
             var site = com.sc.substrate.SubstrateDimensionSC.siteForCell(sl.getSeed(), 0, 0);
             this.customTarget = GlobalPos.of(
                     com.sc.substrate.SubstrateDimensionSC.SUBSTRATE_LEVEL,
-                    site.center().above()
+                    site.center().offset(0, 1, 8)
             );
             this.targetAutoY = false;
             this.targetLabel = "Поселение Подложки";
@@ -1061,6 +1070,30 @@ public final class BridgeBlocksAndEntitiesSC {
                 gases[i] = Math.max(gases[i], 100_000);
             }
             return openBridge();
+        }
+
+        public boolean openBridgeWithOverride(@Nullable GlobalPos target, @Nullable String label) {
+            if (target == null) {
+                return openBridge();
+            }
+            if (getSyncedKind() != SPACE && level != null && !target.dimension().equals(level.dimension())) {
+                return false;
+            }
+            GlobalPos prevTarget = this.customTarget;
+            String prevLabel = this.targetLabel;
+            boolean prevAutoY = this.targetAutoY;
+            this.customTarget = target;
+            this.targetAutoY = false;
+            this.targetLabel = label == null ? "" : label;
+            if (!openBridge()) {
+                this.customTarget = prevTarget;
+                this.targetLabel = prevLabel;
+                this.targetAutoY = prevAutoY;
+                markDirtyAndSync();
+                return false;
+            }
+            markDirtyAndSync();
+            return true;
         }
 
         public boolean openBridge() {

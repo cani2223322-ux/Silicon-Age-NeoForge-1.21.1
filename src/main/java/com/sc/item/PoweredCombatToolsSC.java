@@ -286,6 +286,20 @@ public final class PoweredCombatToolsSC {
             return performAction(l, p, s, getSelectedAction(s));
         }
 
+        private static boolean canCombatTarget(@Nullable Player attacker, LivingEntity e) {
+            if (e == null || e == attacker || !e.isAlive() || e.isSpectator() || e.isInvulnerable()) {
+                return false;
+            }
+            if (attacker != null && attacker.isAlliedTo(e)) {
+                return false;
+            }
+            if (e instanceof Player ep) {
+                if (ep.isCreative()) return false;
+                if (attacker != null && !attacker.canHarmPlayer(ep)) return false;
+            }
+            return true;
+        }
+
         public boolean performAction(ServerLevel l, @Nullable Player p, ItemStack s, @Nullable BladeFeature f) {
             if (s.getItem() != this || !isActive(s) || isOverheated(s) || f == null || !f.isAction()
                 || !isFeatureEnabled(s, f)
@@ -322,7 +336,7 @@ public final class PoweredCombatToolsSC {
                     Vec3 a = p.getEyePosition(), b = a.add(dash.scale(6.0));
                     float dmg = (type.onDamage() + riposteAdd) * parryMul;
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(1.2))) {
-                        if (e != p && e.isAlive() && !p.isAlliedTo(e) && hit(l, p, e, dmg)) {
+                        if (canCombatTarget(p, e) && hit(l, p, e, dmg)) {
                             landedHit = true;
                         }
                     }
@@ -337,7 +351,7 @@ public final class PoweredCombatToolsSC {
                     float waveDmg = (type.onDamage() + riposteAdd) * parryMul
                             * EnergyShieldSC.consumeHorizonWaveMultiplier(p);
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(0.75)))
-                        if (e != p && e.isAlive() && !p.isAlliedTo(e)
+                        if (canCombatTarget(p, e)
                                 && e.getBoundingBox().inflate(0.75).clip(a, b).isPresent()
                                 && hit(l, p, e, waveDmg)) {
                             landedHit = true;
@@ -347,7 +361,7 @@ public final class PoweredCombatToolsSC {
                     Vec3 anchor = p.position().add(0.0, 1.0, 0.0);
                     float tetherDmg = (type.onDamage() * 0.5F + riposteAdd) * parryMul;
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(8.0))) {
-                        if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > 64.0) continue;
+                        if (!canCombatTarget(p, e) || e.distanceToSqr(p) > 64.0) continue;
                         if (!(e instanceof Enemy) && !(e instanceof Player)) continue;
                         Vec3 pull = anchor.subtract(e.position());
                         if (pull.lengthSqr() > 0.25) {
@@ -367,7 +381,7 @@ public final class PoweredCombatToolsSC {
                             Vec3 a = p.getEyePosition(), b = endpoint(l, p, 6.5);
                             beam(l, a, b);
                             for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(0.8))) {
-                                if (e == p || !e.isAlive() || p.isAlliedTo(e)
+                                if (!canCombatTarget(p, e)
                                         || !e.getBoundingBox().inflate(0.8).clip(a, b).isPresent()) continue;
                                 float spearDmg = base * 1.25F + (e.getArmorValue() > 0 ? 6.0F : 0.0F);
                                 if (hit(l, p, e, spearDmg)) landedHit = true;
@@ -376,7 +390,7 @@ public final class PoweredCombatToolsSC {
                         case WHIP -> {
                             Vec3 look = p.getLookAngle().normalize();
                             for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(5.0))) {
-                                if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > 25.0) continue;
+                                if (!canCombatTarget(p, e) || e.distanceToSqr(p) > 25.0) continue;
                                 Vec3 dir = e.position().subtract(p.position());
                                 if (dir.lengthSqr() > 1e-4 && look.dot(dir.normalize()) > 0.25) {
                                     if (hit(l, p, e, base * 0.85F)) {
@@ -390,7 +404,7 @@ public final class PoweredCombatToolsSC {
                         case SHIELD -> {
                             p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 80, 1));
                             for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(3.5))) {
-                                if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > 12.25) continue;
+                                if (!canCombatTarget(p, e) || e.distanceToSqr(p) > 12.25) continue;
                                 Vec3 away = e.position().subtract(p.position());
                                 if (away.lengthSqr() > 1e-4) {
                                     e.setDeltaMovement(away.normalize().scale(1.0).add(0.0, 0.3, 0.0));
@@ -401,14 +415,14 @@ public final class PoweredCombatToolsSC {
                         }
                         case SCYTHE -> {
                             for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4.5))) {
-                                if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > 20.25) continue;
+                                if (!canCombatTarget(p, e) || e.distanceToSqr(p) > 20.25) continue;
                                 if (hit(l, p, e, base * 1.25F)) landedHit = true;
                             }
                         }
                         case SINGULAR -> {
                             Vec3 center = p.position().add(p.getLookAngle().normalize().scale(3.0));
                             for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(center, center).inflate(5.0))) {
-                                if (e == p || !e.isAlive() || p.isAlliedTo(e)) continue;
+                                if (!canCombatTarget(p, e)) continue;
                                 Vec3 pull = center.subtract(e.position());
                                 if (pull.lengthSqr() > 0.2) {
                                     e.setDeltaMovement(pull.normalize().scale(0.65));
@@ -419,7 +433,7 @@ public final class PoweredCombatToolsSC {
                         }
                         default -> {
                             for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(3.5))) {
-                                if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > 12.25) continue;
+                                if (!canCombatTarget(p, e) || e.distanceToSqr(p) > 12.25) continue;
                                 if (hit(l, p, e, base)) landedHit = true;
                             }
                         }
@@ -429,7 +443,7 @@ public final class PoweredCombatToolsSC {
                     double r = f == BladeFeature.GRAV_PULL ? 10.0 : 3.5;
                     float dmg = (type.onDamage() + riposteAdd) * parryMul;
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(r))) {
-                        if (e == p || !e.isAlive() || p.isAlliedTo(e) || e.distanceToSqr(p) > r * r) continue;
+                        if (!canCombatTarget(p, e) || e.distanceToSqr(p) > r * r) continue;
                         if (f == BladeFeature.GRAV_PULL) {
                             if (e instanceof Enemy) {
                                 e.setDeltaMovement(p.position().subtract(e.position()).normalize().scale(1.1));
@@ -611,7 +625,7 @@ public final class PoweredCombatToolsSC {
             Vec3 a = p.getEyePosition(), b = endpoint(l, p, type.range()), end = b;
             List<Map.Entry<Double, LivingEntity>> hits = new ArrayList<>();
             for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(0.6))) {
-                if (e == p || !e.isAlive() || e.isSpectator() || !e.isPickable()) continue;
+                if (!ItemBladeSC.canCombatTarget(p, e) || !e.isPickable()) continue;
                 AABB box = e.getBoundingBox().inflate(0.6);
                 Vec3 q = box.contains(a) ? a : box.clip(a, b).orElse(null);
                 if (q != null) hits.add(Map.entry(q.distanceToSqr(a), e));

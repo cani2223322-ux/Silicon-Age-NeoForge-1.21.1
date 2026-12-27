@@ -38,7 +38,10 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -94,6 +97,8 @@ public final class ArmorLogicHandlerSC {
         UUID id = ev.getEntity().getUUID();
         LAST_SAFE_POS.remove(id);
         FALL_TRACK.remove(id);
+        TIME_SLOW_UNTIL.remove(id);
+        GRAV_DOME_UNTIL.remove(id);
     }
 
     @SubscribeEvent
@@ -197,7 +202,6 @@ public final class ArmorLogicHandlerSC {
 
         long cost = ArmorChipKind.DASH.euCost();
         if (a.getEnergy(legs) < cost) return false;
-        long paid = a.discharge(legs, cost, a.getSuit().chargeTier(), false);
         Vec3 look = player.getLookAngle().normalize();
         ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
         boolean boosted = chest.getItem() instanceof ItemEnergyArmorSC ca
@@ -215,11 +219,27 @@ public final class ArmorLogicHandlerSC {
                     ? target
                     : hit.getLocation().subtract(look.scale(0.8));
             phaseDest = new Vec3(raw.x, Math.max(player.level().getMinBuildHeight() + 2, raw.y), raw.z);
+            ServerLevel sl = player.serverLevel();
+            BlockPos destPos = BlockPos.containing(phaseDest);
+            if (!sl.getWorldBorder().isWithinBounds(destPos) || sl.isOutsideBuildHeight(destPos)) {
+                return false;
+            }
+            AABB destBox = player.getBoundingBox().move(phaseDest.subtract(player.position()));
+            if (!sl.noCollision(player, destBox)) {
+                Vec3 upDest = phaseDest.add(0.0, 1.0, 0.0);
+                BlockPos upPos = BlockPos.containing(upDest);
+                AABB upBox = player.getBoundingBox().move(upDest.subtract(player.position()));
+                if (sl.isOutsideBuildHeight(upPos) || !sl.noCollision(player, upBox)) {
+                    return false;
+                }
+                phaseDest = upDest;
+            }
             if (com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
-                    .isTeleportBlocked(player.serverLevel(), player, phaseDest.x, phaseDest.y, phaseDest.z, true)) {
+                    .isTeleportBlocked(sl, player, phaseDest.x, phaseDest.y, phaseDest.z, true)) {
                 return false;
             }
         }
+        long paid = a.discharge(legs, cost, a.getSuit().chargeTier(), false);
         if (paid < cost) return false;
         refundRecuperator(legs, a, paid);
         drainHelium(legs, a, 2, now);
@@ -350,6 +370,21 @@ public final class ArmorLogicHandlerSC {
 
     // ---- Incoming Damage: Physical shell always stays; EU barrier + protective chips require EU + He ----
 
+    private static Vec3 resolveSafeOverworldSpawn(ServerLevel ow) {
+        BlockPos spawn = ow.getSharedSpawnPos();
+        ow.getChunk(spawn.getX() >> 4, spawn.getZ() >> 4);
+        int y = ow.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawn.getX(), spawn.getZ());
+        BlockPos cand = new BlockPos(spawn.getX(), Math.clamp(y, ow.getMinBuildHeight() + 2, ow.getMaxBuildHeight() - 3), spawn.getZ());
+        for (int dy = 0; dy < 16; dy++) {
+            BlockPos p = cand.above(dy);
+            if (ow.isOutsideBuildHeight(p) || ow.isOutsideBuildHeight(p.above())) break;
+            if (!ow.getBlockState(p).blocksMotion() && !ow.getBlockState(p.above()).blocksMotion()) {
+                return Vec3.atBottomCenterOf(p);
+            }
+        }
+        return Vec3.atBottomCenterOf(cand);
+    }
+
     @SubscribeEvent
     public static void onDamage(LivingIncomingDamageEvent event) {
         LivingEntity entity = event.getEntity();
@@ -370,7 +405,9 @@ public final class ArmorLogicHandlerSC {
                     ItemStack boots = sp.getItemBySlot(EquipmentSlot.FEET);
                     if (boots.getItem() instanceof ItemEnergyArmorSC ba && ba.canUseChip(boots, ArmorChipKind.VOID_RESCUE)) {
                         long cost = ArmorChipKind.VOID_RESCUE.euCost();
-                        if (ba.getEnergy(boots) >= cost && ba.drainGas(boots, "singular_matter", 10, false) > 0) {
+                        if (ba.getEnergy(boots) >= cost
+                                && ba.getGasMb(boots, "singular_matter") >= 10
+                                && ba.drainGas(boots, "singular_matter", 10, false) >= 10) {
                             ba.discharge(boots, cost, ba.getSuit().chargeTier(), false);
                             drainHelium(boots, ba, 5, gameTick);
                             SafePos safeRec = LAST_SAFE_POS.get(sp.getUUID());
@@ -383,11 +420,18 @@ public final class ArmorLogicHandlerSC {
                                     safe = safeRec.pos();
                                 }
                             }
-                            if (safe == null) {
-                                BlockPos spawn = sp.serverLevel().getSharedSpawnPos();
-                                safe = Vec3.atBottomCenterOf(spawn.above());
+                            if (safe != null) {
+                                sp.teleportTo(safe.x, safe.y, safe.z);
+                            } else if (sp.level().dimension().equals(Level.OVERWORLD)) {
+                                Vec3 safeOw = resolveSafeOverworldSpawn(sp.serverLevel());
+                                sp.teleportTo(safeOw.x, safeOw.y, safeOw.z);
+                            } else {
+                                ServerLevel ow = sp.getServer().overworld();
+                                Vec3 safeOw = resolveSafeOverworldSpawn(ow);
+                                sp.changeDimension(new DimensionTransition(
+                                        ow, safeOw, Vec3.ZERO, sp.getYRot(), sp.getXRot(),
+                                        DimensionTransition.DO_NOTHING));
                             }
-                            sp.teleportTo(safe.x, safe.y + 1.0, safe.z);
                             sp.setDeltaMovement(Vec3.ZERO);
                             sp.fallDistance = 0F;
                             event.setCanceled(true);
@@ -414,12 +458,14 @@ public final class ArmorLogicHandlerSC {
             ItemStack boots = entity.getItemBySlot(EquipmentSlot.FEET);
             if (boots.getItem() instanceof ItemEnergyArmorSC ba && ba.canUseChip(boots, ArmorChipKind.FALL_DAMPING)) {
                 long cost = (long) Math.ceil(damage * ArmorChipKind.FALL_DAMPING.euCost());
-                long paid = ba.discharge(boots, cost, ba.getSuit().chargeTier(), false);
-                if (paid >= cost) {
-                    refundRecuperator(boots, ba, paid);
-                    drainHelium(boots, ba, 1, gameTick);
-                    event.setCanceled(true);
-                    return;
+                if (ba.getEnergy(boots) >= cost) {
+                    long paid = ba.discharge(boots, cost, ba.getSuit().chargeTier(), false);
+                    if (paid >= cost) {
+                        refundRecuperator(boots, ba, paid);
+                        drainHelium(boots, ba, 1, gameTick);
+                        event.setCanceled(true);
+                        return;
+                    }
                 }
             }
         }
@@ -427,13 +473,15 @@ public final class ArmorLogicHandlerSC {
         // 3. Fire & Lava Barrier (Chestplate + Argon)
         if (src.is(DamageTypeTags.IS_FIRE) && chestItem != null && chestItem.canUseChip(chest, ArmorChipKind.FIRE_BARRIER)) {
             long cost = 40L;
-            long paid = chestItem.discharge(chest, cost, chestItem.getSuit().chargeTier(), false);
-            if (paid >= cost) {
-                drainGasWithCryo(chest, chestItem, "argon", 1, gameTick);
-                drainHelium(chest, chestItem, 1, gameTick);
-                entity.clearFire();
-                event.setCanceled(true);
-                return;
+            if (chestItem.getEnergy(chest) >= cost) {
+                long paid = chestItem.discharge(chest, cost, chestItem.getSuit().chargeTier(), false);
+                if (paid >= cost) {
+                    drainGasWithCryo(chest, chestItem, "argon", 1, gameTick);
+                    drainHelium(chest, chestItem, 1, gameTick);
+                    entity.clearFire();
+                    event.setCanceled(true);
+                    return;
+                }
             }
         }
 
@@ -477,17 +525,19 @@ public final class ArmorLogicHandlerSC {
         // 6. Projectile Shield (Chestplate — reflects arrows/fireballs)
         if (src.is(DamageTypeTags.IS_PROJECTILE) && chestItem != null && chestItem.canUseChip(chest, ArmorChipKind.PROJECTILE_SHIELD)) {
             long cost = ArmorChipKind.PROJECTILE_SHIELD.euCost();
-            long paid = chestItem.discharge(chest, cost, chestItem.getSuit().chargeTier(), false);
-            if (paid >= cost) {
-                refundRecuperator(chest, chestItem, paid);
-                drainHelium(chest, chestItem, 1, gameTick);
-                Entity direct = src.getDirectEntity();
-                if (direct instanceof Projectile proj) {
-                    proj.setDeltaMovement(proj.getDeltaMovement().scale(-1.15));
-                    proj.hurtMarked = true;
+            if (chestItem.getEnergy(chest) >= cost) {
+                long paid = chestItem.discharge(chest, cost, chestItem.getSuit().chargeTier(), false);
+                if (paid >= cost) {
+                    refundRecuperator(chest, chestItem, paid);
+                    drainHelium(chest, chestItem, 1, gameTick);
+                    Entity direct = src.getDirectEntity();
+                    if (direct instanceof Projectile proj) {
+                        proj.setDeltaMovement(proj.getDeltaMovement().scale(-1.15));
+                        proj.hurtMarked = true;
+                    }
+                    event.setCanceled(true);
+                    return;
                 }
-                event.setCanceled(true);
-                return;
             }
         }
 
@@ -636,8 +686,8 @@ public final class ArmorLogicHandlerSC {
         if (entity.level().isClientSide) return;
         ItemStack legs = entity.getItemBySlot(EquipmentSlot.LEGS);
         if (legs.getItem() instanceof ItemEnergyArmorSC a && a.canUseChip(legs, ArmorChipKind.GRAV_ANCHOR)) {
-            long paid = a.discharge(legs, ArmorChipKind.GRAV_ANCHOR.euCost(), a.getSuit().chargeTier(), false);
-            if (paid > 0L) {
+            long cost = ArmorChipKind.GRAV_ANCHOR.euCost();
+            if (a.getEnergy(legs) >= cost && a.discharge(legs, cost, a.getSuit().chargeTier(), false) >= cost) {
                 drainGasWithCryo(legs, a, "heavy_water", 1, entity.level().getGameTime());
                 event.setCanceled(true);
             }
@@ -650,13 +700,15 @@ public final class ArmorLogicHandlerSC {
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         Player p = event.getEntity();
         if (p.level().isClientSide) return;
-        if (p.isSpectator()) {
+        if (p.isSpectator() || !p.isAlive()) {
             syncAttribute(p, NeoForgeMod.CREATIVE_FLIGHT, MOD_FLIGHT, false, 1.0, AttributeModifier.Operation.ADD_VALUE);
             syncAttribute(p, Attributes.MOVEMENT_SPEED, MOD_SPEED, false, 0.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
             syncAttribute(p, Attributes.STEP_HEIGHT, MOD_STEP, false, 0.0, AttributeModifier.Operation.ADD_VALUE);
             WAS_FLYING.remove(p.getUUID());
             SOFT_DESCENT_UNTIL.remove(p.getUUID());
             FALL_TRACK.remove(p.getUUID());
+            TIME_SLOW_UNTIL.remove(p.getUUID());
+            GRAV_DOME_UNTIL.remove(p.getUUID());
             return;
         }
         long tick = p.level().getGameTime();
@@ -720,6 +772,9 @@ public final class ArmorLogicHandlerSC {
         boolean allowFlight = false;
         if (chestItem != null) {
             allowFlight = tickChestplate(p, chest, chestItem, tick, everySec);
+        } else {
+            TIME_SLOW_UNTIL.remove(p.getUUID());
+            GRAV_DOME_UNTIL.remove(p.getUUID());
         }
         boolean wasFly = Boolean.TRUE.equals(WAS_FLYING.get(p.getUUID()));
         if (wasFly && !allowFlight && !p.onGround()) {
@@ -1074,7 +1129,9 @@ public final class ArmorLogicHandlerSC {
         }
         // Active Time Slow field (6s)
         if (tick < TIME_SLOW_UNTIL.getOrDefault(p.getUUID(), 0L)) {
-            if (tick % 4L == 0L) {
+            if (!a.canUseChip(chest, ArmorChipKind.TIME_SLOW)) {
+                TIME_SLOW_UNTIL.remove(p.getUUID());
+            } else if (tick % 4L == 0L) {
                 for (LivingEntity mob : p.level().getEntitiesOfClass(LivingEntity.class,
                         p.getBoundingBox().inflate(16.0), e -> e != p && e instanceof Enemy && e.isAlive())) {
                     mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 4, true, false, false));
@@ -1087,7 +1144,9 @@ public final class ArmorLogicHandlerSC {
         }
         // Active Gravitational Dome (8s)
         if (tick < GRAV_DOME_UNTIL.getOrDefault(p.getUUID(), 0L)) {
-            if (tick % 2L == 0L) {
+            if (!a.canUseChip(chest, ArmorChipKind.GRAV_DOME)) {
+                GRAV_DOME_UNTIL.remove(p.getUUID());
+            } else if (tick % 2L == 0L) {
                 for (LivingEntity mob : p.level().getEntitiesOfClass(LivingEntity.class,
                         p.getBoundingBox().inflate(5.0), e -> e != p && e instanceof Enemy && e.isAlive())) {
                     Vec3 out = mob.position().subtract(p.position()).normalize().scale(0.75);
@@ -1160,7 +1219,7 @@ public final class ArmorLogicHandlerSC {
             Float peakFall = FALL_TRACK.remove(p.getUUID());
             if (peakFall != null && peakFall > 4.0F && a.canUseChip(feet, ArmorChipKind.GRAV_STRIKE)) {
                 long cost = ArmorChipKind.GRAV_STRIKE.euCost();
-                if (a.discharge(feet, cost, a.getSuit().chargeTier(), false) >= cost) {
+                if (a.getEnergy(feet) >= cost && a.discharge(feet, cost, a.getSuit().chargeTier(), false) >= cost) {
                     float aoeDmg = Math.min(24.0F, peakFall * 1.5F);
                     for (LivingEntity mob : p.level().getEntitiesOfClass(LivingEntity.class,
                             p.getBoundingBox().inflate(5.0), e -> e != p && e instanceof Enemy && e.isAlive())) {

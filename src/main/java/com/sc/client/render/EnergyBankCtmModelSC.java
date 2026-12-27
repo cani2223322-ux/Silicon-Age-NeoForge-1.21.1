@@ -40,23 +40,37 @@ public final class EnergyBankCtmModelSC extends BakedModelWrapper<BakedModel> {
     // Packed: 0 = not formed; else (1) | (corner << 1) | (glassHideMask << 2)
     private static final ModelProperty<Integer> BANK_DATA = new ModelProperty<>();
 
+    private record Sprites(
+            TextureAtlasSprite casingEdge,
+            TextureAtlasSprite casingCorner,
+            TextureAtlasSprite glassClear
+    ) {}
+
     private final Role role;
-    private TextureAtlasSprite casingEdge, casingCorner, glassClear;
-    private boolean resolved;
+    private volatile Sprites sprites;
 
     public EnergyBankCtmModelSC(BakedModel original, Role role) {
         super(original);
         this.role = role;
     }
 
-    private void ensureSprites() {
-        if (resolved) return;
-        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        String p = "block/energy_bank_ctm/";
-        casingEdge = atlas.apply(SiliconAgeMod.id(p + "casing_edge"));
-        casingCorner = atlas.apply(SiliconAgeMod.id(p + "casing_corner"));
-        glassClear = atlas.apply(SiliconAgeMod.id(p + "glass_clear"));
-        resolved = true;
+    private Sprites sprites() {
+        Sprites s = this.sprites;
+        if (s != null) return s;
+        synchronized (this) {
+            s = this.sprites;
+            if (s == null) {
+                var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+                String p = "block/energy_bank_ctm/";
+                s = new Sprites(
+                        atlas.apply(SiliconAgeMod.id(p + "casing_edge")),
+                        atlas.apply(SiliconAgeMod.id(p + "casing_corner")),
+                        atlas.apply(SiliconAgeMod.id(p + "glass_clear"))
+                );
+                this.sprites = s;
+            }
+            return s;
+        }
     }
 
     @Override
@@ -124,7 +138,7 @@ public final class EnergyBankCtmModelSC extends BakedModelWrapper<BakedModel> {
         boolean corner = ((packed >> 1) & 1) != 0;
         int hideMask = (packed >> 2) & 0x3F;
 
-        ensureSprites();
+        Sprites s = sprites();
 
         List<BakedQuad> out = new ArrayList<>(base.size());
         for (BakedQuad quad : base) {
@@ -133,8 +147,8 @@ public final class EnergyBankCtmModelSC extends BakedModelWrapper<BakedModel> {
                 continue;
             }
             TextureAtlasSprite target = role == Role.GLASS
-                    ? glassClear
-                    : (corner ? casingCorner : casingEdge);
+                    ? s.glassClear()
+                    : (corner ? s.casingCorner() : s.casingEdge());
             out.add(remapQuad(quad, target));
         }
         return out;

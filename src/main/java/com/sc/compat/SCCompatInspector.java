@@ -143,7 +143,11 @@ public final class SCCompatInspector {
 
             if (pipe != null) {
                 tag.putString("scBundlePipe", pipe.name());
-                putPipeData(tag, pipe, bundle.getPipeFluid(), pipe.throughput());
+                IFluidHandler pipeHandler = bundle.getFluidCapability(null);
+                int pipeCap = (pipeHandler != null && pipeHandler.getTanks() > 0)
+                        ? pipeHandler.getTankCapacity(0)
+                        : pipe.throughput();
+                putPipeData(tag, pipe, bundle.getPipeFluid(), pipeCap);
 
                 if (hitSide != null) {
                     putBundleSideData(tag, bundle, ConduitKind.PIPE, hitSide);

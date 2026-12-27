@@ -32,29 +32,41 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class TransformerModelSC extends BakedModelWrapper<BakedModel> {
 
+    private record Sprites(
+            TextureAtlasSprite highDown,
+            TextureAtlasSprite highUp,
+            TextureAtlasSprite low,
+            TextureAtlasSprite off
+    ) {}
+
     private final String pairSlug;
-    private TextureAtlasSprite sprHighDown;
-    private TextureAtlasSprite sprHighUp;
-    private TextureAtlasSprite sprLow;
-    private TextureAtlasSprite sprOff;
-    private boolean spritesResolved;
+    private volatile Sprites sprites;
 
     public TransformerModelSC(BakedModel original, String pairSlug) {
         super(original);
         this.pairSlug = pairSlug;
     }
 
-    private void ensureSprites() {
-        if (spritesResolved) {
-            return;
+    private Sprites sprites() {
+        Sprites s = this.sprites;
+        if (s != null) {
+            return s;
         }
-        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        String p = "block/transformer_" + pairSlug + "_";
-        sprHighDown = atlas.apply(SiliconAgeMod.id(p + "front_down"));
-        sprHighUp = atlas.apply(SiliconAgeMod.id(p + "front_up"));
-        sprLow = atlas.apply(SiliconAgeMod.id(p + "side"));
-        sprOff = atlas.apply(SiliconAgeMod.id(p + "off"));
-        spritesResolved = true;
+        synchronized (this) {
+            s = this.sprites;
+            if (s == null) {
+                var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+                String p = "block/transformer_" + pairSlug + "_";
+                s = new Sprites(
+                        atlas.apply(SiliconAgeMod.id(p + "front_down")),
+                        atlas.apply(SiliconAgeMod.id(p + "front_up")),
+                        atlas.apply(SiliconAgeMod.id(p + "side")),
+                        atlas.apply(SiliconAgeMod.id(p + "off"))
+                );
+                this.sprites = s;
+            }
+            return s;
+        }
     }
 
     @Override
@@ -64,6 +76,9 @@ public final class TransformerModelSC extends BakedModelWrapper<BakedModel> {
             @NotNull BlockState state,
             @NotNull ModelData modelData
     ) {
+        if (modelData.has(BlockEntityTransformerSC.PROP_SIDE_MASK)) {
+            return modelData;
+        }
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof BlockEntityTransformerSC tr) {
             return tr.getModelData();
@@ -89,16 +104,16 @@ public final class TransformerModelSC extends BakedModelWrapper<BakedModel> {
         }
         int mask = maskObj;
         boolean stepUp = Boolean.TRUE.equals(extraData.get(BlockEntityTransformerSC.PROP_STEP_UP));
-        ensureSprites();
+        Sprites s = sprites();
 
         List<BakedQuad> out = new ArrayList<>(base.size());
         for (BakedQuad quad : base) {
             Direction face = quad.getDirection();
             int role = BlockEntityTransformerSC.unpackSideRole(mask, face);
             TextureAtlasSprite target = switch (role) {
-                case BlockEntityTransformerSC.ROLE_HIGH -> stepUp ? sprHighUp : sprHighDown;
-                case BlockEntityTransformerSC.ROLE_OFF -> sprOff;
-                default -> sprLow;
+                case BlockEntityTransformerSC.ROLE_HIGH -> stepUp ? s.highUp() : s.highDown();
+                case BlockEntityTransformerSC.ROLE_OFF -> s.off();
+                default -> s.low();
             };
             out.add(remapQuad(quad, target));
         }

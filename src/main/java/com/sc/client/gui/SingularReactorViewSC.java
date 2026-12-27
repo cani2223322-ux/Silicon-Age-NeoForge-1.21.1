@@ -345,7 +345,7 @@ final class SingularReactorViewSC {
 
             drawCheckRow(g, font, c1x + 4, topY + 16, formed, "Корпус 7x5x7");
             drawCheckRow(g, font, c1x + 4, topY + 27, coilsOk, "Грави: " + Integer.bitCount(menu.getSyncedSingCoilMask()) + "/16");
-            drawCheckRow(g, font, c1x + 4, topY + 38, storeOk, "Порты EU IV+");
+            drawCheckRow(g, font, c1x + 4, topY + 38, storeOk, "Порты EU SV+");
             drawCheckRow(g, font, c1x + 4, topY + 49, heOk, "He >= 8 000");
             drawCheckRow(g, font, c1x + 4, topY + 60, dOk, "D >= 50 000");
             drawCheckRow(g, font, c1x + 4, topY + 71, capOk, "Капсула мат.");
@@ -524,7 +524,7 @@ final class SingularReactorViewSC {
         drawCheckRow(g, font, infoX + 6, infoY + 42, coils == 16, "Грави-катушки: " + coils + "/16");
         drawCheckRow(g, font, infoX + 6, infoY + 54, chamberClean, chamberClean ? "Камера чиста" : "Посторонний блок!");
         drawCheckRow(g, font, infoX + 6, infoY + 66, stores > 0 && weak == 0,
-                weak > 0 ? "Накопит. < IV!" : "Накопит. IV+: " + stores + "/4");
+                weak > 0 ? "Накопит. < SV!" : "Накопит. SV+: " + stores + "/4");
         drawCheckRow(g, font, infoX + 6, infoY + 78, menu.getSyncedSingPortTanks() > 0,
                 "Баки: " + menu.getSyncedSingPortTanks() + "/8 | Капс.: " + menu.getSyncedSingCapsulePorts());
         drawCheckRow(g, font, infoX + 6, infoY + 90, menu.isSyncedSingPermitted(),
@@ -587,7 +587,7 @@ final class SingularReactorViewSC {
         int stores = menu.getSyncedSingPortStores();
         long have = menu.getSyncedSingStoresHave();
         long max = menu.getSyncedSingStoresMax();
-        TextFitSC.draw(g, font, "Порты EU: " + stores + " / 4 (IV+)", rx0 + 5, ty + 18, 114,
+        TextFitSC.draw(g, font, "Порты EU: " + stores + " / 4 (SV+)", rx0 + 5, ty + 18, 114,
                 stores > 0 ? SOFT_GREEN : SOFT_RED);
         TextFitSC.draw(g, font, "Заряд: " + shortEu(have) + " / " + shortEu(max), rx0 + 5, ty + 30, 114, TEXT_MAIN);
         TextFitSC.draw(g, font, "Возврат при стопе: 20%", rx0 + 5, ty + 42, 114, SOFT_AMBER);

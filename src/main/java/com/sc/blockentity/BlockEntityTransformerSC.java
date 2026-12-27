@@ -69,6 +69,8 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
     private final long[] sideTickInAcc = new long[6];
     private final long[] sideLastIn = new long[6];
     private int lastRedstoneSignal = -1;
+    private volatile int cachedSideRolesMask;
+    private volatile boolean cachedStepUp;
 
     public BlockEntityTransformerSC(
             BlockEntityType<?> type,
@@ -86,6 +88,23 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
         this.powerOn = false;
         Arrays.fill(sideRoles, ROLE_LOW);
         sideRoles[getFacing().ordinal()] = ROLE_HIGH;
+        refreshCachedModelData(isBaseStepUp());
+    }
+
+    private void refreshCachedModelData(boolean effectiveStepUp) {
+        cachedSideRolesMask = packSideRolesMask();
+        cachedStepUp = effectiveStepUp;
+    }
+
+    @Override
+    public void setBlockState(BlockState state) {
+        super.setBlockState(state);
+        cachedSideRolesMask = packSideRolesMask();
+        if (level != null && !level.isClientSide) {
+            cachedStepUp = isStepUp();
+        } else if (getRedstoneMode() != REDSTONE_FLIP_MODE) {
+            cachedStepUp = isBaseStepUp();
+        }
     }
 
     private static Tier resolveLowTier(BlockState state) {
@@ -117,7 +136,10 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
 
     public boolean isStepUp() {
         boolean base = isBaseStepUp();
-        if (getRedstoneMode() == REDSTONE_FLIP_MODE && level != null && level.hasNeighborSignal(worldPosition)) {
+        if (getRedstoneMode() == REDSTONE_FLIP_MODE
+                && level != null
+                && level.isAreaLoaded(worldPosition, 1)
+                && level.hasNeighborSignal(worldPosition)) {
             return !base;
         }
         return base;
@@ -253,6 +275,7 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
             return;
         }
         this.redstoneMode = clamped;
+        refreshCachedModelData(isStepUp());
         if (level != null && !level.isClientSide) {
             EnergyNetSC.instance().invalidate(level);
         }
@@ -265,14 +288,14 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
 
     @Override
     public boolean isEffectivePowerOn() {
-        if (!powerOn) {
+        if (!powerOn || isEmpJammed()) {
             return false;
         }
         int mode = getRedstoneMode();
         if (mode == REDSTONE_IGNORE || mode == REDSTONE_FLIP_MODE || level == null) {
             return true;
         }
-        boolean powered = level.hasNeighborSignal(worldPosition);
+        boolean powered = level.isAreaLoaded(worldPosition, 1) && level.hasNeighborSignal(worldPosition);
         return mode == REDSTONE_HIGH ? powered : !powered;
     }
 
@@ -310,9 +333,18 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
         if (level.isClientSide) {
             return;
         }
+        if (!level.isAreaLoaded(pos, 1)) {
+            return;
+        }
         int sig = level.hasNeighborSignal(pos) ? 1 : 0;
         if (be.lastRedstoneSignal < 0) {
+            boolean prevStepUp = be.cachedStepUp;
             be.lastRedstoneSignal = sig;
+            be.refreshCachedModelData(be.isStepUp());
+            if (be.cachedStepUp != prevStepUp) {
+                EnergyNetSC.instance().invalidate(level);
+                be.markDirtyAndSync();
+            }
         } else if (be.lastRedstoneSignal != sig) {
             be.onRedstoneChanged();
         }
@@ -476,6 +508,14 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
     }
 
     private void invalidateGridAndVisuals() {
+        if (level != null && !level.isClientSide) {
+            refreshCachedModelData(isStepUp());
+        } else {
+            cachedSideRolesMask = packSideRolesMask();
+            if (getRedstoneMode() != REDSTONE_FLIP_MODE) {
+                cachedStepUp = isBaseStepUp();
+            }
+        }
         if (level != null) {
             level.invalidateCapabilities(worldPosition);
             if (!level.isClientSide) {
@@ -496,14 +536,15 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
     @Override
     public ModelData getModelData() {
         return ModelData.builder()
-                .with(PROP_SIDE_MASK, packSideRolesMask())
-                .with(PROP_STEP_UP, isStepUp())
+                .with(PROP_SIDE_MASK, cachedSideRolesMask)
+                .with(PROP_STEP_UP, cachedStepUp)
                 .build();
     }
 
     @Override
     public void onLoad() {
         super.onLoad();
+        cachedSideRolesMask = packSideRolesMask();
         if (level != null && level.isClientSide) {
             requestModelDataUpdate();
         }
@@ -550,6 +591,7 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
         tag.putBoolean("BreakerTripped", breakerTripped);
         tag.putInt("TrippedTier", trippedTierOrd);
         tag.putInt("TrRedstoneMode", this.redstoneMode);
+        tag.putBoolean("EffectiveStepUp", cachedStepUp);
     }
 
     private void readTransformerTag(CompoundTag tag) {
@@ -569,6 +611,8 @@ public class BlockEntityTransformerSC extends BlockEntityEnergyBase {
         breakerEnabled = !tag.contains("BreakerOn") || tag.getBoolean("BreakerOn");
         breakerTripped = tag.getBoolean("BreakerTripped");
         trippedTierOrd = tag.contains("TrippedTier") ? tag.getInt("TrippedTier") : -1;
+        cachedSideRolesMask = packSideRolesMask();
+        cachedStepUp = tag.contains("EffectiveStepUp") ? tag.getBoolean("EffectiveStepUp") : isBaseStepUp();
     }
 
     @Override

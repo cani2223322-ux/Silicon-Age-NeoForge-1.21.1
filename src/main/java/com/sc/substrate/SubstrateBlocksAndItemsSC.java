@@ -339,10 +339,20 @@ public final class SubstrateBlocksAndItemsSC {
                 return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
             if (stack.getItem() instanceof ItemBreachProtocolSC proto) {
                 if (l instanceof ServerLevel) {
-                    be.activeProtocol = proto.getKind();
-                    be.setChanged();
-                    player.displayClientMessage(Component.literal("✓ ").append(stack.getHoverName()), true);
-                    consume(player, stack);
+                    if (be.activeProtocol == proto.getKind()) {
+                        player.displayClientMessage(Component.literal("✓ ").append(stack.getHoverName()), true);
+                    } else {
+                        if (be.activeProtocol != null) {
+                            ItemStack prev = new ItemStack(SCContent9.breachProtocol(be.activeProtocol).get());
+                            if (!player.getInventory().add(prev)) {
+                                player.drop(prev, false);
+                            }
+                        }
+                        be.activeProtocol = proto.getKind();
+                        be.setChanged();
+                        player.displayClientMessage(Component.literal("✓ ").append(stack.getHoverName()), true);
+                        consume(player, stack);
+                    }
                 }
             } else if (stack.is(SCContent9.relic(RelicKind.BREAKDOWN_KEY).get())) {
                 if (l instanceof ServerLevel sl) be.activateEncounter(sl, player, stack);

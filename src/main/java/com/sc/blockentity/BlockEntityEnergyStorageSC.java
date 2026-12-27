@@ -90,6 +90,10 @@ public class BlockEntityEnergyStorageSC extends BlockEntityEnergyBase {
     private int comparatorTicks;
     private int lastComparator = -1;
 
+    @Nullable
+    private Tier adaptiveOutTier;
+    private int adaptiveScanTicks;
+
     /*
      * Остаток FE обеспечивает сохранение энергии, если сторонний
      * обработчик принимает или отдаёт некратное количество FE.
@@ -255,7 +259,61 @@ public class BlockEntityEnergyStorageSC extends BlockEntityEnergyBase {
         invalidateOutputs();
     }
 
+    @Override
+    public Tier outputTier() {
+        Tier base = super.outputTier();
+        if (upgradeCount(UpgradeType.ADAPTIVE_TRANSFORMER) > 0
+                && adaptiveOutTier != null
+                && adaptiveOutTier.ordinal() > base.ordinal()) {
+            return adaptiveOutTier;
+        }
+        return base;
+    }
+
+    private void refreshAdaptiveTier(ServerLevel sl) {
+        if (upgradeCount(UpgradeType.ADAPTIVE_TRANSFORMER) <= 0) {
+            if (adaptiveOutTier != null) {
+                adaptiveOutTier = null;
+                EnergyNetSC.instance().invalidate(sl);
+                setChanged();
+            }
+            return;
+        }
+        Tier capTier = Tier.byOrdinal(Math.min(Tier.SV.ordinal(), baseTier.ordinal() + 2));
+        Tier resolved = null;
+        for (Direction d : Direction.values()) {
+            if (!isOutputFace(d)) {
+                continue;
+            }
+            if (!sl.hasChunkAt(worldPosition.relative(d))) {
+                resolved = null;
+                break;
+            }
+            boolean hasModCable = EnergyNetSC.instance().hasModCableOnFace(sl, worldPosition, d);
+            Tier faceTier = EnergyNetSC.instance().weakestConnectedConsumerTier(sl, worldPosition, d);
+            if (faceTier == null) {
+                if (hasModCable) {
+                    resolved = null;
+                    break;
+                }
+                continue;
+            }
+            if (resolved == null || faceTier.ordinal() < resolved.ordinal()) {
+                resolved = faceTier;
+            }
+        }
+        if (resolved != null && resolved.ordinal() > capTier.ordinal()) {
+            resolved = capTier;
+        }
+        if (resolved != adaptiveOutTier) {
+            adaptiveOutTier = resolved;
+            EnergyNetSC.instance().invalidate(sl);
+            setChanged();
+        }
+    }
+
     private void invalidateOutputs() {
+        adaptiveScanTicks = 0;
         if (level != null && !level.isClientSide) {
             level.invalidateCapabilities(worldPosition);
             EnergyNetSC.instance().invalidate(level);
@@ -267,6 +325,10 @@ public class BlockEntityEnergyStorageSC extends BlockEntityEnergyBase {
     @Override
     protected void onUpgradesChanged() {
         trimExtraOutputMask();
+        adaptiveScanTicks = 0;
+        if (upgradeCount(UpgradeType.ADAPTIVE_TRANSFORMER) <= 0) {
+            adaptiveOutTier = null;
+        }
 
         /*
          * При снятии расширителя сохраняем уже накопленную энергию.
@@ -547,6 +609,8 @@ public class BlockEntityEnergyStorageSC extends BlockEntityEnergyBase {
             be.previousEnergy = be.energyStored;
             be.flowInitialized = true;
         }
+
+        be.refreshAdaptiveTier(serverLevel);
 
         if (be.isEffectivePowerOn()) {
             int packets = be.packetsPerTick();

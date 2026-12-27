@@ -1114,4 +1114,95 @@ public final class EnergyNetSC {
 
         return strongest;
     }
+
+    /**
+     * Inspects a single output face for ADAPTIVE_TRANSFORMER:
+     * returns the weakest consumer input tier (clamped by cable tier), or null if no consumers exist.
+     */
+    @Nullable
+    public Tier weakestConnectedConsumerTier(Level level, BlockPos sourcePos, Direction outFace) {
+        BlockPos neighbor = sourcePos.relative(outFace);
+        if (!level.hasChunkAt(neighbor)) {
+            return null;
+        }
+        Direction opposite = outFace.getOpposite();
+        if (findCable(level, neighbor) == null) {
+            IEnergyHandlerSC direct = energy(level, neighbor, opposite);
+            if (direct != null && direct.canConnectEnergy(opposite) && direct.isEnergySink(opposite)) {
+                return direct.acceptsAnyVoltage() ? Tier.max() : direct.inputTier();
+            }
+            return null;
+        }
+        ICableNodeSC start = cable(level, neighbor, opposite);
+        if (start == null || !start.canCableConnect(opposite)) {
+            return null;
+        }
+        CableType type = start.getCableType();
+        Set<BlockPos> visited = new HashSet<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        visited.add(neighbor);
+        queue.addLast(neighbor);
+        Tier weakest = null;
+
+        while (!queue.isEmpty()) {
+            BlockPos pos = queue.removeFirst();
+            if (!level.hasChunkAt(pos)) {
+                return null;
+            }
+            for (Direction dir : DIRECTIONS) {
+                BlockPos nextPos = pos.relative(dir);
+                if (nextPos.equals(sourcePos)) {
+                    continue;
+                }
+                if (!level.hasChunkAt(nextPos)) {
+                    return null;
+                }
+                ICableNodeSC current = cable(level, pos, dir);
+                if (current == null || current.getCableType() != type || !current.canCableConnect(dir)) {
+                    continue;
+                }
+                Direction opp = dir.getOpposite();
+                ICableNodeSC nextCable = cable(level, nextPos, opp);
+                if (nextCable != null) {
+                    if (nextCable.getCableType() == type && nextCable.canCableConnect(opp)) {
+                        if (!visited.contains(nextPos)) {
+                            if (visited.size() >= MAX_LINE_SCAN_CABLES) {
+                                return null;
+                            }
+                            visited.add(nextPos);
+                            queue.addLast(nextPos);
+                        }
+                    }
+                    continue;
+                }
+                if (findCable(level, nextPos) != null) {
+                    continue;
+                }
+                IEnergyHandlerSC handler = energy(level, nextPos, opp);
+                if (handler == null || !handler.canConnectEnergy(opp) || !handler.isEnergySink(opp)) {
+                    continue;
+                }
+                Tier candidate = handler.acceptsAnyVoltage() ? Tier.max() : handler.inputTier();
+                if (weakest == null || candidate.ordinal() < weakest.ordinal()) {
+                    weakest = candidate;
+                }
+            }
+        }
+        if (weakest == null) {
+            return null;
+        }
+        return type.tier.ordinal() < weakest.ordinal() ? type.tier : weakest;
+    }
+
+    /**
+     * Returns true if {@code sourcePos.relative(outFace)} hosts a Silicon Age cable connecting to {@code outFace}.
+     */
+    public boolean hasModCableOnFace(Level level, BlockPos sourcePos, Direction outFace) {
+        BlockPos neighbor = sourcePos.relative(outFace);
+        if (!level.hasChunkAt(neighbor)) {
+            return false;
+        }
+        ICableNodeSC node = cable(level, neighbor, outFace.getOpposite());
+        return node != null && node.canCableConnect(outFace.getOpposite());
+    }
 }

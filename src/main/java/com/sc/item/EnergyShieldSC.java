@@ -512,6 +512,8 @@ public final class EnergyShieldSC {
             int jam = data(s).getInt(KEY_JAM);
             if (jam > 0) putInt(s, KEY_JAM, jam - 1);
             boolean held = entity instanceof Player pl
+                    && pl.isAlive()
+                    && !pl.isSpectator()
                     && (pl.getMainHandItem() == s || pl.getOffhandItem() == s);
             if (!held && data(s).getBoolean(KEY_FIELD_LIVE)) {
                 setEnergyFieldLive(s, false);
@@ -542,6 +544,9 @@ public final class EnergyShieldSC {
         ItemStack fieldStack = findHeldFieldShield(p);
         deactivateUnusedHeldFields(p, fieldStack);
         if (fieldStack.isEmpty() || p.isSpectator() || !p.isAlive()) {
+            if (!fieldStack.isEmpty()) {
+                setEnergyFieldLive(fieldStack, false);
+            }
             removePlayerActiveFields(p.getUUID());
         } else {
             tickShieldEnergyField(sl, p, fieldStack, (ItemEnergyShieldSC) fieldStack.getItem());
@@ -656,6 +661,7 @@ public final class EnergyShieldSC {
                 proj.hurtMarked = true;
                 proj.hasImpulse = true;
             } else if (priv && e instanceof Player other && !other.isCreative() && !other.isSpectator()
+                    && sl.getServer().isPvpAllowed() && p.canHarmPlayer(other)
                     && !isTrustedForField(stack, p, other)) {
                 Vec3 flat = new Vec3(out.x, 0, out.z);
                 Vec3 dir = flat.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : flat.normalize();
@@ -672,7 +678,43 @@ public final class EnergyShieldSC {
         }
     }
 
-    /** Protects all allies inside an active Shield Energy Field dome from hostile mobs and projectiles. */
+    /** Read-only check whether {@code defender} is sheltered inside an active Shield Energy Field dome from {@code attacker}. */
+    public static boolean isProtectedByDomeFromAttacker(
+            ServerLevel sl, LivingEntity defender, @Nullable Entity attacker
+    ) {
+        if (defender instanceof Enemy) return false;
+        var fields = ACTIVE_FIELDS.get(sl.dimension());
+        if (fields == null || fields.isEmpty()) return false;
+        long now = sl.getGameTime();
+        Vec3 defPos = defender.position().add(0.0, defender.getBbHeight() * 0.5, 0.0);
+
+        for (var entry : fields.values()) {
+            if (now - entry.updatedTick() > 4L) continue;
+            double rSq = (double) entry.radius() * (double) entry.radius();
+            if (defPos.distanceToSqr(entry.center()) > rSq) continue;
+
+            Player owner = sl.getServer().getPlayerList().getPlayer(entry.ownerId());
+            if (owner == null || !owner.isAlive()) continue;
+            ItemStack shield = findHeldFieldShield(owner);
+            if (shield.isEmpty() || !(shield.getItem() instanceof ItemEnergyShieldSC)) continue;
+            if (!isEnergyFieldLive(shield) || isFieldOverheated(shield) || isJammed(shield)) continue;
+
+            if (defender instanceof Player defPl && entry.privateZone()
+                    && !isTrustedForField(shield, owner, defPl)) {
+                continue;
+            }
+            if (attacker instanceof Player attPl) {
+                if (isTrustedForField(shield, owner, attPl)) continue;
+                if (!entry.privateZone()) continue;
+            }
+            if (attacker instanceof Enemy || attacker == null || attacker instanceof Player) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Protects all allies inside an active Shield Energy Field dome from hostile mobs, projectiles, explosions, and hostile magic. */
     private static boolean isProtectedByActiveShieldField(LivingEntity defender, net.minecraft.world.damagesource.DamageSource src) {
         if (!(defender.level() instanceof ServerLevel sl)) return false;
         var fields = ACTIVE_FIELDS.get(sl.dimension());
@@ -682,7 +724,8 @@ public final class EnergyShieldSC {
         Entity direct = src.getDirectEntity();
         boolean isHostileMob = attacker instanceof Enemy || direct instanceof Enemy;
         boolean isProjectile = src.is(DamageTypeTags.IS_PROJECTILE) || direct instanceof Projectile;
-        if (!isHostileMob && !isProjectile) return false;
+        boolean isBlastOrMagic = src.is(DamageTypeTags.IS_EXPLOSION) || FieldGeneratorBlockEntity.isMagicDamage(src);
+        if (!isHostileMob && !isProjectile && !isBlastOrMagic) return false;
 
         long now = sl.getGameTime();
         Vec3 defPos = defender.position().add(0.0, defender.getBbHeight() * 0.5, 0.0);
@@ -696,6 +739,7 @@ public final class EnergyShieldSC {
             if (owner == null || !owner.isAlive()) continue;
             ItemStack shield = findHeldFieldShield(owner);
             if (shield.isEmpty() || !(shield.getItem() instanceof ItemEnergyShieldSC sh)) continue;
+            if (!isEnergyFieldLive(shield) || isFieldOverheated(shield) || isJammed(shield)) continue;
 
             // Check if defender is allowed to be protected by this dome
             if (defender instanceof Enemy) continue;
@@ -703,8 +747,8 @@ public final class EnergyShieldSC {
                     && !isTrustedForField(shield, owner, defPl)) {
                 continue;
             }
-            // If projectile came from owner or trusted player, don't block friendly fire/self
-            if (isProjectile && attacker instanceof Player attPl) {
+            // If projectile/blast/magic came from owner or trusted player, don't block friendly fire/self
+            if ((isProjectile || isBlastOrMagic) && attacker instanceof Player attPl) {
                 if (isTrustedForField(shield, owner, attPl)) continue;
                 if (!entry.privateZone()) continue;
             }

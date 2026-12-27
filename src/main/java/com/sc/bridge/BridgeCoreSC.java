@@ -61,7 +61,7 @@ public final class BridgeCoreSC {
         return axis == Direction.Axis.X ? p.offset(u, v, d) : p.offset(d, v, u);
     }
 
-    private static boolean clear(BlockState s) {
+    static boolean clear(BlockState s) {
         return s.isAir() || s.is(SCContent8.BRIDGE_VORTEX.get())
                 || (!s.blocksMotion() && s.getFluidState().isEmpty());
     }

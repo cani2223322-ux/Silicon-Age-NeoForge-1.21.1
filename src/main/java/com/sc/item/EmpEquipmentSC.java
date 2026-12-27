@@ -402,6 +402,31 @@ public final class EmpEquipmentSC {
             return fire(level, shooter, gun, null, targetPos, Vec3.atCenterOf(targetPos));
         }
 
+        private static boolean isValidEmpTarget(@Nullable Player shooter, LivingEntity e) {
+            if (e == null || e == shooter || !e.isAlive() || e.isSpectator() || e.isInvulnerable()) {
+                return false;
+            }
+            if (e instanceof Player ep) {
+                if (ep.isCreative()) return false;
+                if (shooter != null && !shooter.canHarmPlayer(ep)) return false;
+            }
+            return shooter == null || !shooter.isAlliedTo(e);
+        }
+
+        private static boolean hasClearEmpLos(ServerLevel level, Vec3 origin,
+                                              @Nullable BlockPos ignoredBlock, LivingEntity e) {
+            Vec3 dest = e.getBoundingBox().getCenter();
+            Vec3 start = origin;
+            if (ignoredBlock != null && BlockPos.containing(start).equals(ignoredBlock)) {
+                Vec3 dir = dest.subtract(start);
+                if (dir.lengthSqr() > 1e-4) start = start.add(dir.normalize().scale(0.6));
+            }
+            BlockHitResult hit = level.clip(new ClipContext(
+                    start, dest, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, e));
+            if (hit.getType() == HitResult.Type.MISS) return true;
+            return ignoredBlock != null && hit.getBlockPos().equals(ignoredBlock);
+        }
+
         public boolean fireAtLook(ServerLevel level, Player shooter, ItemStack gun) {
             Vec3 start = shooter.getEyePosition();
             double range = getMode(gun).range * (hasModule(gun, EmpModuleKind.FOCUS) ? 1.5 : 1.0);
@@ -410,8 +435,8 @@ public final class EmpEquipmentSC {
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shooter));
             end = block.getLocation();
             EntityHitResult hit = ProjectileUtil.getEntityHitResult(shooter, start, end,
-                    new AABB(start, end).inflate(1.0), e -> e instanceof LivingEntity
-                            && e.isAlive() && !e.isSpectator() && e.isPickable(),
+                    new AABB(start, end).inflate(1.0), e -> e instanceof LivingEntity le
+                            && isValidEmpTarget(shooter, le) && e.isPickable(),
                     start.distanceToSqr(end));
             if (hit != null) {
                 return fire(level, shooter, gun, (LivingEntity) hit.getEntity(), null, hit.getLocation());
@@ -431,13 +456,17 @@ public final class EmpEquipmentSC {
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shooter));
             end = block.getLocation();
             EntityHitResult entHit = ProjectileUtil.getEntityHitResult(shooter, eye, end,
-                    new AABB(eye, end).inflate(1.0), e -> e instanceof LivingEntity
-                            && e.isAlive() && !e.isSpectator() && e.isPickable(),
+                    new AABB(eye, end).inflate(1.0), e -> e instanceof LivingEntity le
+                            && isValidEmpTarget(shooter, le) && e.isPickable(),
                     eye.distanceToSqr(end));
 
             LivingEntity target = entHit != null ? (LivingEntity) entHit.getEntity() : null;
             BlockPos pos = (target == null && block.getType() == HitResult.Type.BLOCK) ? block.getBlockPos() : null;
             Vec3 hitPos = entHit != null ? entHit.getLocation() : end;
+            if (target != null && !isValidEmpTarget(shooter, target)) {
+                target = null;
+                pos = null;
+            }
 
             // Check if blocked by Force Field EMP Screen or Shield EMP Screen (do NOT drain target shield before shooter pays!)
             boolean blockedByField = false;
@@ -512,14 +541,14 @@ public final class EmpEquipmentSC {
         private FireOutcome executeFire(ServerLevel level, @Nullable Player shooter, ItemStack gun,
                                         @Nullable LivingEntity target, @Nullable BlockPos pos,
                                         Vec3 hit, Vec3 muzzle) {
-            if (target != null && (target == shooter || target.level() != level
-                    || !target.isAlive() || target.isSpectator())) {
+            if (target != null && (target.level() != level || !isValidEmpTarget(shooter, target))) {
                 return new FireOutcome(false, false);
             }
             if (pos != null && !level.hasChunkAt(pos)) {
                 return new FireOutcome(false, false);
             }
             EmpMode mode = getMode(gun);
+            final BlockPos losIgnorePos = pos;
             if (pos != null && com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
                     .isProtectedByEmpScreen(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)) {
                 pos = null;
@@ -541,11 +570,12 @@ public final class EmpEquipmentSC {
             boolean wide = hasModule(gun, EmpModuleKind.WIDE);
             if (wide) {
                 for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
-                        new AABB(hit, hit).inflate(3.5), e -> e != shooter && e != target
-                                && e.isAlive() && !e.isSpectator() && e.distanceToSqr(hit) <= 12.25
+                        new AABB(hit, hit).inflate(3.5), e -> e != target
+                                && e.distanceToSqr(hit) <= 12.25
+                                && isValidEmpTarget(shooter, e)
+                                && hasClearEmpLos(level, hit, losIgnorePos, e)
                                 && !com.sc.block.BlockFieldGeneratorSC.FieldGeneratorBlockEntity
-                                        .isProtectedByEmpScreen(level, e.getX(), e.getY(), e.getZ())
-                                && (!(shooter != null && e instanceof Player ep) || shooter.canHarmPlayer(ep)))) {
+                                        .isProtectedByEmpScreen(level, e.getX(), e.getY(), e.getZ()))) {
                     if (EnergyShieldSC.canShieldBlockEmp(e)) {
                         shieldBlockers.add(e);
                     } else {

@@ -37,25 +37,41 @@ public final class BridgeCtmModelSC extends BakedModelWrapper<BakedModel> {
     private static final int HIDE_VORTEX = -2;
     private static final ModelProperty<Integer> BRIDGE_INFO = new ModelProperty<>();
 
+    private record Sprites(
+            TextureAtlasSprite ringArmor,
+            TextureAtlasSprite emitterOff,
+            TextureAtlasSprite emitterOn,
+            TextureAtlasSprite podiumPanel,
+            TextureAtlasSprite podiumTop
+    ) {}
+
     private final Role role;
-    private TextureAtlasSprite ringArmor, emitterOff, emitterOn, podiumPanel, podiumTop;
-    private boolean resolved;
+    private volatile Sprites sprites;
 
     public BridgeCtmModelSC(BakedModel original, Role role) {
         super(original);
         this.role = role;
     }
 
-    private void ensureSprites() {
-        if (resolved) return;
-        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        String base = "block/bridge_ctm/";
-        ringArmor = atlas.apply(SiliconAgeMod.id(base + "ring_armor"));
-        emitterOff = atlas.apply(SiliconAgeMod.id(base + "emitter_off"));
-        emitterOn = atlas.apply(SiliconAgeMod.id(base + "emitter_on"));
-        podiumPanel = atlas.apply(SiliconAgeMod.id(base + "podium_panel"));
-        podiumTop = atlas.apply(SiliconAgeMod.id(base + "podium_top"));
-        resolved = true;
+    private Sprites sprites() {
+        Sprites s = this.sprites;
+        if (s != null) return s;
+        synchronized (this) {
+            s = this.sprites;
+            if (s == null) {
+                var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+                String base = "block/bridge_ctm/";
+                s = new Sprites(
+                        atlas.apply(SiliconAgeMod.id(base + "ring_armor")),
+                        atlas.apply(SiliconAgeMod.id(base + "emitter_off")),
+                        atlas.apply(SiliconAgeMod.id(base + "emitter_on")),
+                        atlas.apply(SiliconAgeMod.id(base + "podium_panel")),
+                        atlas.apply(SiliconAgeMod.id(base + "podium_top"))
+                );
+                this.sprites = s;
+            }
+            return s;
+        }
     }
 
     @Override
@@ -135,7 +151,7 @@ public final class BridgeCtmModelSC extends BakedModelWrapper<BakedModel> {
         int innerMask = packed & 63;
         boolean vortexOpen = (packed & 64) != 0;
 
-        ensureSprites();
+        Sprites s = sprites();
 
         List<BakedQuad> out = new ArrayList<>(base.size());
         for (BakedQuad quad : base) {
@@ -153,17 +169,17 @@ public final class BridgeCtmModelSC extends BakedModelWrapper<BakedModel> {
                     out.add(quad);
                     continue;
                 }
-                out.add(remapQuad(quad, face == Direction.UP ? podiumTop : podiumPanel));
+                out.add(remapQuad(quad, face == Direction.UP ? s.podiumTop() : s.podiumPanel()));
             } else if (role == Role.FOCUSER) {
                 TextureAtlasSprite target = (face == Direction.UP || face == Direction.DOWN)
-                        ? (vortexOpen ? emitterOn : emitterOff)
-                        : ringArmor;
+                        ? (vortexOpen ? s.emitterOn() : s.emitterOff())
+                        : s.ringArmor();
                 out.add(remapQuad(quad, target));
             } else {
                 boolean isInner = (innerMask & (1 << face.get3DDataValue())) != 0;
                 TextureAtlasSprite target = isInner
-                        ? (vortexOpen ? emitterOn : emitterOff)
-                        : ringArmor;
+                        ? (vortexOpen ? s.emitterOn() : s.emitterOff())
+                        : s.ringArmor();
                 out.add(remapQuad(quad, target));
             }
         }

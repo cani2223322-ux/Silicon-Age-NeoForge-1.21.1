@@ -38,34 +38,55 @@ public final class TokamakCtmModelSC extends BakedModelWrapper<BakedModel> {
     private static final ModelProperty<Integer> RING_SLOT = new ModelProperty<>();
     private static final ModelProperty<Boolean> RING_LIT = new ModelProperty<>();
 
+    private record Sprites(
+            TextureAtlasSprite coreTopOff,
+            TextureAtlasSprite coreTopOn,
+            TextureAtlasSprite coreSideOff,
+            TextureAtlasSprite coreSideOn,
+            TextureAtlasSprite coilTopEdgeOff,
+            TextureAtlasSprite coilTopEdgeOn,
+            TextureAtlasSprite coilTopCornerOff,
+            TextureAtlasSprite coilTopCornerOn,
+            TextureAtlasSprite coilSideEdgeOff,
+            TextureAtlasSprite coilSideEdgeOn,
+            TextureAtlasSprite coilSideCornerOff,
+            TextureAtlasSprite coilSideCornerOn
+    ) {}
+
     private final Role role;
-    private TextureAtlasSprite coreTopOff, coreTopOn, coreSideOff, coreSideOn;
-    private TextureAtlasSprite coilTopEdgeOff, coilTopEdgeOn, coilTopCornerOff, coilTopCornerOn;
-    private TextureAtlasSprite coilSideEdgeOff, coilSideEdgeOn, coilSideCornerOff, coilSideCornerOn;
-    private boolean resolved;
+    private volatile Sprites sprites;
 
     public TokamakCtmModelSC(BakedModel original, Role role) {
         super(original);
         this.role = role;
     }
 
-    private void ensureSprites() {
-        if (resolved) return;
-        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        String p = "block/tokamak_ctm/";
-        coreTopOff = atlas.apply(SiliconAgeMod.id(p + "core_top_off"));
-        coreTopOn = atlas.apply(SiliconAgeMod.id(p + "core_top_on"));
-        coreSideOff = atlas.apply(SiliconAgeMod.id(p + "core_side_off"));
-        coreSideOn = atlas.apply(SiliconAgeMod.id(p + "core_side_on"));
-        coilTopEdgeOff = atlas.apply(SiliconAgeMod.id(p + "coil_top_edge_off"));
-        coilTopEdgeOn = atlas.apply(SiliconAgeMod.id(p + "coil_top_edge_on"));
-        coilTopCornerOff = atlas.apply(SiliconAgeMod.id(p + "coil_top_corner_off"));
-        coilTopCornerOn = atlas.apply(SiliconAgeMod.id(p + "coil_top_corner_on"));
-        coilSideEdgeOff = atlas.apply(SiliconAgeMod.id(p + "coil_side_edge_off"));
-        coilSideEdgeOn = atlas.apply(SiliconAgeMod.id(p + "coil_side_edge_on"));
-        coilSideCornerOff = atlas.apply(SiliconAgeMod.id(p + "coil_side_corner_off"));
-        coilSideCornerOn = atlas.apply(SiliconAgeMod.id(p + "coil_side_corner_on"));
-        resolved = true;
+    private Sprites sprites() {
+        Sprites s = this.sprites;
+        if (s != null) return s;
+        synchronized (this) {
+            s = this.sprites;
+            if (s == null) {
+                var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+                String p = "block/tokamak_ctm/";
+                s = new Sprites(
+                        atlas.apply(SiliconAgeMod.id(p + "core_top_off")),
+                        atlas.apply(SiliconAgeMod.id(p + "core_top_on")),
+                        atlas.apply(SiliconAgeMod.id(p + "core_side_off")),
+                        atlas.apply(SiliconAgeMod.id(p + "core_side_on")),
+                        atlas.apply(SiliconAgeMod.id(p + "coil_top_edge_off")),
+                        atlas.apply(SiliconAgeMod.id(p + "coil_top_edge_on")),
+                        atlas.apply(SiliconAgeMod.id(p + "coil_top_corner_off")),
+                        atlas.apply(SiliconAgeMod.id(p + "coil_top_corner_on")),
+                        atlas.apply(SiliconAgeMod.id(p + "coil_side_edge_off")),
+                        atlas.apply(SiliconAgeMod.id(p + "coil_side_edge_on")),
+                        atlas.apply(SiliconAgeMod.id(p + "coil_side_corner_off")),
+                        atlas.apply(SiliconAgeMod.id(p + "coil_side_corner_on"))
+                );
+                this.sprites = s;
+            }
+            return s;
+        }
     }
 
     private static boolean isTokamakCore(BlockAndTintGetter level, BlockPos pos) {
@@ -124,7 +145,7 @@ public final class TokamakCtmModelSC extends BakedModelWrapper<BakedModel> {
         }
         int slot = slotObj;
         boolean lit = Boolean.TRUE.equals(extraData.get(RING_LIT));
-        ensureSprites();
+        Sprites s = sprites();
 
         int dx = (slot % 3) - 1;
         int dz = (slot / 3) - 1;
@@ -138,14 +159,14 @@ public final class TokamakCtmModelSC extends BakedModelWrapper<BakedModel> {
 
             if (role == Role.CORE) {
                 if (face == Direction.UP) {
-                    target = lit ? coreTopOn : coreTopOff;
+                    target = lit ? s.coreTopOn() : s.coreTopOff();
                 } else if (face.getAxis().isHorizontal()) {
-                    target = lit ? coreSideOn : coreSideOff;
+                    target = lit ? s.coreSideOn() : s.coreSideOff();
                 }
             } else {
                 if (face == Direction.UP) {
                     if (corner) {
-                        target = lit ? coilTopCornerOn : coilTopCornerOff;
+                        target = lit ? s.coilTopCornerOn() : s.coilTopCornerOff();
                         // Canonical corner texture is NW (dx=-1, dz=-1):
                         // NW -> 0, NE (1,-1) -> 1 (90 CW), SE (1,1) -> 2 (180), SW (-1,1) -> 3 (270)
                         if (dx == -1 && dz == -1) rotQuarter = 0;
@@ -153,14 +174,14 @@ public final class TokamakCtmModelSC extends BakedModelWrapper<BakedModel> {
                         else if (dx == 1 && dz == 1) rotQuarter = 2;
                         else rotQuarter = 3;
                     } else {
-                        target = lit ? coilTopEdgeOn : coilTopEdgeOff;
+                        target = lit ? s.coilTopEdgeOn() : s.coilTopEdgeOff();
                         // Canonical edge texture runs East-West (for N/S edges dx=0, dz=+-1); rotate 90 for W/E edges
                         rotQuarter = (dz == 0) ? 1 : 0;
                     }
                 } else if (face.getAxis().isHorizontal()) {
                     target = corner
-                            ? (lit ? coilSideCornerOn : coilSideCornerOff)
-                            : (lit ? coilSideEdgeOn : coilSideEdgeOff);
+                            ? (lit ? s.coilSideCornerOn() : s.coilSideCornerOff())
+                            : (lit ? s.coilSideEdgeOn() : s.coilSideEdgeOff());
                 }
             }
 

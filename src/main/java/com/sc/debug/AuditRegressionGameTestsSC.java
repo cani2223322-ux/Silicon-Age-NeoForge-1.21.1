@@ -1046,4 +1046,275 @@ public final class AuditRegressionGameTestsSC {
                 "Non-death Clone must preserve scRadDose, got " + com.sc.radiation.RadiationSC.doseOf(newP));
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 120, batch = "round3_embassy")
+    public static void auditRound3ReactorPortsAndEmbassyBridge(GameTestHelper h) {
+        ServerLevel sl = h.getLevel();
+        BlockPos center = new BlockPos(4, 2, 4);
+        for (int y = -1; y <= 1; y++) {
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    if (dx == 0 && y == 0 && dz == 0) continue;
+                    int cheb = Math.max(Math.abs(dx), Math.abs(dz));
+                    if (Math.abs(y) == 1 || cheb == 3) {
+                        h.setBlock(center.offset(dx, y, dz), SCContent1.LEAD_BLOCK.get());
+                    } else {
+                        h.setBlock(center.offset(dx, y, dz), SCContent5.TOKAMAK_COIL.get());
+                    }
+                }
+            }
+        }
+        // IV storage must be rejected by TOKAMAK_XV (requires XV+ or Universal Transformer)
+        BlockPos storePos = center.offset(3, 0, 0);
+        h.setBlock(storePos, SCContent2.ENERGY_STORAGES.get(Tier.IV).get());
+        h.setBlock(center, SCContent4.generatorBlock(GeneratorType.TOKAMAK_XV).get());
+        var xv = (BlockEntityGeneratorSC) h.getBlockEntity(center);
+        h.assertTrue(xv != null, "TOKAMAK_XV BE missing");
+        com.sc.blockentity.MultiblockReactorsSC.invalidateWallCache();
+        boolean ivValid = com.sc.blockentity.MultiblockReactorsSC.validate(xv);
+        h.assertTrue(xv.getXvWeakStores() == 1 && !ivValid,
+                "TOKAMAK_XV must reject IV storage as weakStore (weak=" + xv.getXvWeakStores()
+                        + ", stores=" + xv.getXvPortStores() + ", valid=" + ivValid + ")");
+
+        // Replace with XV storage -> structure forms cleanly
+        h.setBlock(storePos, SCContent2.ENERGY_STORAGES.get(Tier.XV).get());
+        com.sc.blockentity.MultiblockReactorsSC.invalidateWallCache();
+        xv.serverTick();
+        h.assertTrue(xv.getXvWeakStores() == 0 && xv.isStructureValid(),
+                "TOKAMAK_XV must accept XV storage and form (weak=" + xv.getXvWeakStores()
+                        + ", valid=" + xv.isStructureValid() + ", coils=" + Integer.bitCount(xv.getXvCoilMask())
+                        + ", walls=" + Integer.bitCount(xv.getXvWallMask()) + ", capMiss=" + xv.getXvCapMissing() + ")");
+
+        // Direct cable energy input must be rejected on both TOKAMAK_XV and SINGULAR_REACTOR
+        xv.setPowerOn(true);
+        h.assertFalse(xv.isEnergySink(Direction.NORTH), "TOKAMAK_XV must not be a direct energy sink");
+        h.assertTrue(xv.receiveEnergy(Direction.NORTH, Tier.XV.getVoltage(), 10_000L, false) == 0L,
+                "TOKAMAK_XV must reject direct receiveEnergy");
+
+        BlockPos srPos = new BlockPos(10, 2, 4);
+        h.setBlock(srPos, SCContent4.generatorBlock(GeneratorType.SINGULAR_REACTOR).get());
+        var sr = (BlockEntityGeneratorSC) h.getBlockEntity(srPos);
+        sr.setPowerOn(true);
+        h.assertFalse(sr.isEnergySink(Direction.NORTH), "SINGULAR_REACTOR must not be a direct energy sink");
+        h.assertTrue(sr.receiveEnergy(Direction.NORTH, Tier.SV.getVoltage(), 10_000L, false) == 0L,
+                "SINGULAR_REACTOR must reject direct receiveEnergy");
+
+        // Embassy Space Bridge part must block Trust = 0 players and target Landing Dock offset(0, 1, 8)
+        BlockPos embCenter = h.absolutePos(new BlockPos(20, 2, 20));
+        com.sc.substrate.EmbassyWorldGenSC.registerEmbassyCampusBox(sl, embCenter, Direction.Axis.X, 16);
+        BlockPos partRel = new BlockPos(20, 2, 20);
+        h.setBlock(partRel, com.sc.init.SCContent8.BRIDGE_GAS_PORT.get());
+        var lowTrust = net.neoforged.neoforge.common.util.FakePlayerFactory.get(
+                sl, new com.mojang.authlib.GameProfile(UUID.randomUUID(), "low_trust_r3"));
+        com.sc.substrate.SettlementEconomyAndSquadsSC.SettlementEconomySavedData.get(sl)
+                .setTrust(lowTrust.getUUID(), 0);
+        var clickEv = new net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock(
+                lowTrust, InteractionHand.MAIN_HAND, embCenter,
+                new net.minecraft.world.phys.BlockHitResult(
+                        net.minecraft.world.phys.Vec3.atCenterOf(embCenter), Direction.UP, embCenter, false));
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(clickEv);
+        h.assertTrue(clickEv.isCanceled(),
+                "EmbassyAccessSC must block Trust=0 player clicking BlockBridgePartSC inside Embassy");
+
+        var site0 = com.sc.substrate.SubstrateDimensionSC.siteForCell(sl.getSeed(), 0, 0);
+        h.assertTrue(!site0.center().offset(0, 1, 8).equals(site0.center().above()),
+                "Landing Dock offset(0,1,8) must differ from solid SETTLEMENT_CORE above()");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void auditRound3EmpCreativeAndCombatGuards(GameTestHelper h) {
+        ServerLevel sl = h.getLevel();
+        // 1. Creative player must NOT lose EU or get EMP-jammed by PE-1M
+        var creative = h.makeMockPlayer(GameType.CREATIVE);
+        var helmItem = SCContent7.armor(com.sc.equipment.ArmorSuit.EXO, net.minecraft.world.item.ArmorItem.Type.HELMET).get();
+        ItemStack helm = new ItemStack(helmItem);
+        helmItem.chargeInternal(helm, helmItem.getMaxEnergy(helm));
+        long fullEu = helmItem.getEnergy(helm);
+        creative.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, helm);
+        var gunItem = SCContent7.EMP_GUN_M.get();
+        ItemStack gun = new ItemStack(gunItem);
+        gunItem.charge(gun, gunItem.getMaxEnergy(gun), Tier.EV, false);
+        h.assertFalse(gunItem.fireAtEntity(sl, null, gun, creative),
+                "PE-1M must not hit Creative player");
+        h.assertTrue(helmItem.getEnergy(helm) == fullEu
+                        && com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.getJamTicks(helm) == 0,
+                "Creative player armor must not lose EU or get jammed by EMP");
+
+        // 2. EnergyBowSC.canHurtTarget blocks invulnerable and allied targets
+        var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(sl);
+        h.assertTrue(zombie != null, "Failed to create zombie");
+        zombie.setInvulnerable(true);
+        h.assertFalse(com.sc.item.EnergyBowSC.canHurtTarget(creative, zombie),
+                "EnergyBowSC must reject invulnerable target");
+        zombie.setInvulnerable(false);
+        var sb = sl.getScoreboard();
+        var team = sb.getPlayerTeam("r3_ally_team");
+        if (team == null) team = sb.addPlayerTeam("r3_ally_team");
+        sb.addPlayerToTeam(creative.getScoreboardName(), team);
+        sb.addPlayerToTeam(zombie.getStringUUID(), team);
+        h.assertFalse(com.sc.item.EnergyBowSC.canHurtTarget(creative, zombie),
+                "EnergyBowSC must reject allied target");
+
+        // 3. BreakdownWardenBossSC blocks duplicate spawn & cleans up coils when discarded
+        BlockPos consolePos = h.absolutePos(new BlockPos(4, 2, 4));
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -3; dz <= 3; dz++) {
+                h.setBlock(new BlockPos(4 + dx, 2, 4 + dz), Blocks.AIR);
+                h.setBlock(new BlockPos(4 + dx, 3, 4 + dz), Blocks.AIR);
+                h.setBlock(new BlockPos(4 + dx, 4, 4 + dz), Blocks.AIR);
+            }
+        }
+        h.assertTrue(com.sc.substrate.SubstrateEntitiesSC.BreakdownWardenBossSC
+                .startEncounter(sl, consolePos, null, null), "First boss encounter must start");
+        h.assertFalse(com.sc.substrate.SubstrateEntitiesSC.BreakdownWardenBossSC
+                .startEncounter(sl, consolePos, null, null), "Second concurrent boss encounter must be blocked");
+        var bossBox = new net.minecraft.world.phys.AABB(consolePos).inflate(16.0);
+        var bosses = sl.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.BreakdownWardenBossSC.class, bossBox);
+        h.assertTrue(bosses.size() == 1, "Expected 1 boss, got " + bosses.size());
+        var boss = bosses.getFirst();
+        var coilsBefore = sl.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.ContainmentCoilEntitySC.class, bossBox,
+                c -> boss.getUUID().equals(c.ownerBossUuid));
+        h.assertTrue(!coilsBefore.isEmpty(), "Boss must spawn linked containment coils");
+        boss.discard();
+        var coilsAfter = sl.getEntitiesOfClass(
+                com.sc.substrate.SubstrateEntitiesSC.ContainmentCoilEntitySC.class, bossBox,
+                c -> boss.getUUID().equals(c.ownerBossUuid));
+        h.assertTrue(coilsAfter.isEmpty(), "Discarding boss must discard its linked coils");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void auditRound3StationsFarmAndQuarryLimits(GameTestHelper h) {
+        ServerLevel sl = h.getLevel();
+        // 1. ARMOR_STATION preserves upgrades, EU, and gases on saveToItemStack -> setPlacedBy
+        BlockPos stPos = new BlockPos(1, 1, 1);
+        h.setBlock(stPos, SCContent7.ARMOR_STATION.get());
+        var st = (com.sc.block.ArmorStationsAndBlocksSC.ArmorStationBlockEntity) h.getBlockEntity(stPos);
+        st.getUpgradeInventory().setStackInSlot(0,
+                new ItemStack(SCContent0.UPGRADES.get(UpgradeType.ENERGY_STORAGE).get(), 1));
+        st.setEnergyStoredDirect(50_000L);
+        st.fillGas("liquid_helium", 1_500, false);
+        st.setPowerOn(true);
+        ItemStack dropped = new ItemStack(SCContent7.ARMOR_STATION.get());
+        st.saveToItemStack(dropped);
+
+        BlockPos stPos2 = new BlockPos(3, 1, 1);
+        h.setBlock(stPos2, SCContent7.ARMOR_STATION.get());
+        var st2 = (com.sc.block.ArmorStationsAndBlocksSC.ArmorStationBlockEntity) h.getBlockEntity(stPos2);
+        st2.getBlockState().getBlock().setPlacedBy(sl, h.absolutePos(stPos2), st2.getBlockState(), null, dropped);
+        h.assertTrue(st2.upgradeCount(UpgradeType.ENERGY_STORAGE) == 1,
+                "ARMOR_STATION must restore ENERGY_STORAGE upgrade via setPlacedBy");
+        h.assertTrue(st2.getEnergyStored() == 50_000L,
+                "ARMOR_STATION must restore EU via setPlacedBy, got " + st2.getEnergyStored());
+        h.assertTrue(st2.getGasAmount("liquid_helium") == 1_500,
+                "ARMOR_STATION must restore liquid_helium via setPlacedBy, got " + st2.getGasAmount("liquid_helium"));
+        h.assertFalse(st2.isPowerOn(), "Re-placed ARMOR_STATION must start powered OFF");
+
+        // 2. Quarry LV clamps ItemAreaCardSC to maxAreaSize (8) and range (64)
+        BlockPos qPos = new BlockPos(5, 2, 1);
+        h.setBlock(qPos, SCContent5.QUARRY_LV.get());
+        var q = (com.sc.block.BlockQuarrySC.QuarryBlockEntity) h.getBlockEntity(qPos);
+        BlockPos qAbs = h.absolutePos(qPos);
+        ItemStack card = com.sc.item.QuarryItemsSC.ItemAreaCardSC.createWithArea(
+                SCContent5.AREA_CARD.get(), sl.dimension(),
+                qAbs.offset(200, -5, 200), qAbs.offset(700, 0, 700));
+        q.getItemInventory().setStackInSlot(com.sc.block.BlockQuarrySC.QuarryBlockEntity.SLOT_CARD, card);
+        int[] b = q.computeEffectiveBounds(sl);
+        h.assertTrue(b[2] <= 8 && b[3] <= 8,
+                "LV Quarry must clamp AreaCard dx/dz <= 8, got " + b[2] + "x" + b[3]);
+        h.assertTrue(Math.abs(b[0] - qAbs.getX()) <= 64 && Math.abs(b[1] - qAbs.getZ()) <= 64,
+                "LV Quarry must clamp AreaCard offset <= 64");
+
+        // 3. Livestock farm does not shear sheep without shears and skips named sheep even with shears
+        BlockPos farmPos = new BlockPos(4, 2, 5);
+        h.setBlock(farmPos, SCContent5.LIVESTOCK.get());
+        var farm = (com.sc.block.BlockFarmSC.FarmBlockEntity) h.getBlockEntity(farmPos);
+        farm.setMode(0);
+        farm.setEnergyStoredDirect(10_000L);
+        farm.setPowerOn(true);
+        var sheep = net.minecraft.world.entity.EntityType.SHEEP.create(sl);
+        h.assertTrue(sheep != null, "Failed to create sheep");
+        net.minecraft.world.phys.Vec3 sheepPos = net.minecraft.world.phys.Vec3.atBottomCenterOf(h.absolutePos(farmPos.above()));
+        sheep.moveTo(sheepPos);
+        sheep.setSheared(false);
+        sl.addFreshEntity(sheep);
+
+        h.runAfterDelay(25, () -> {
+            h.assertFalse(sheep.isSheared(), "LIVESTOCK farm must NOT shear sheep without shears");
+            sheep.setCustomName(net.minecraft.network.chat.Component.literal("Dolly"));
+            farm.getItemInventory().setStackInSlot(
+                    com.sc.block.BlockFarmSC.FarmBlockEntity.SLOT_EXTRA_0,
+                    new ItemStack(net.minecraft.world.item.Items.SHEARS));
+            h.runAfterDelay(25, () -> {
+                h.assertFalse(sheep.isSheared(), "LIVESTOCK farm must NOT shear named sheep even with shears");
+                sheep.discard();
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditRound3ChargePadWirelessAndSodium(GameTestHelper h) {
+        ServerLevel sl = h.getLevel();
+        // 1. ChargePad ownerOnly blocks stranger GUI, menu stillValid, and ItemHandler insert
+        var owner = h.makeMockPlayer(GameType.SURVIVAL);
+        var stranger = net.neoforged.neoforge.common.util.FakePlayerFactory.get(
+                sl, new com.mojang.authlib.GameProfile(UUID.randomUUID(), "stranger_r3"));
+        BlockPos cpPos = new BlockPos(1, 1, 1);
+        h.setBlock(cpPos, SCContent2.CHARGE_PADS.get(Tier.LV).get());
+        var pad = (com.sc.blockentity.BlockEntityChargePadSC) h.getBlockEntity(cpPos);
+        pad.setOwner(owner);
+        pad.setOwnerOnly(true);
+        h.assertTrue(pad.canAccessGui(owner), "Owner must access own ownerOnly ChargePad");
+        h.assertFalse(pad.canAccessGui(stranger), "Stranger must be denied ownerOnly ChargePad GUI");
+        var menu = new com.sc.menu.EnergyStorageMenu(
+                SCContent2.ENERGY_STORAGE_MENU.get(), 1, stranger.getInventory(), pad);
+        h.assertFalse(menu.stillValid(stranger), "EnergyStorageMenu.stillValid must reject stranger on ownerOnly ChargePad");
+        var padCap = sl.getCapability(Capabilities.ItemHandler.BLOCK, h.absolutePos(cpPos), Direction.UP);
+        ItemStack bat = new ItemStack(SCContent2.BATTERIES.values().iterator().next().get());
+        h.assertTrue(padCap != null && !padCap.insertItem(0, bat, false).isEmpty(),
+                "ownerOnly ChargePad must reject external ItemHandler insertion");
+
+        // 2. BlockWirelessSC.onRemove unlinks partner cleanly
+        BlockPos txPos = new BlockPos(3, 1, 1);
+        BlockPos rxPos = new BlockPos(5, 1, 1);
+        h.setBlock(txPos, SCContent2.WIRELESS_TX.get(Tier.LV).get());
+        h.setBlock(rxPos, SCContent2.WIRELESS_RX.get(Tier.LV).get());
+        var tx = (com.sc.blockentity.BlockEntityWirelessSC) h.getBlockEntity(txPos);
+        var rx = (com.sc.blockentity.BlockEntityWirelessSC) h.getBlockEntity(rxPos);
+        tx.onLoad();
+        rx.onLoad();
+        com.sc.blockentity.BlockEntityWirelessSC.link(tx, rx);
+        h.assertTrue(tx.isLinkedTo(rx) && rx.isLinkedTo(tx),
+                "Wireless pair must link (txId=" + tx.getNodeId() + ", rxId=" + rx.getNodeId() + ")");
+        h.setBlock(txPos, Blocks.AIR);
+        h.assertTrue(rx.getPartnerId() == 0, "Removing Wireless TX must unlink RX immediately");
+
+        // 3. Multiblock non-BE casing/glass blocks resist pistons
+        for (var b : new net.minecraft.world.level.block.Block[]{
+                SCContent1.LEAD_BLOCK.get(),
+                SCContent1.LEAD_GLASS.get(),
+                SCContent2.ENERGY_BANK_CASING.get(),
+                SCContent2.ENERGY_BANK_GLASS.get(),
+                SCContent2.ENERGY_BANK_CELL4.get(),
+                SCContent2.ENERGY_BANK_CELL16.get()
+        }) {
+            h.assertTrue(b.defaultBlockState().getPistonPushReaction()
+                            == net.minecraft.world.level.material.PushReaction.BLOCK,
+                    "Block must have PushReaction.BLOCK: " + b);
+        }
+
+        // 4. Transformer respects EMP jam
+        BlockPos trPos = new BlockPos(1, 1, 3);
+        h.setBlock(trPos, SCContent2.TRANSFORMERS.get(Tier.LV).get());
+        var tr = (BlockEntityTransformerSC) h.getBlockEntity(trPos);
+        tr.setPowerOn(true);
+        h.assertTrue(tr.isEffectivePowerOn(), "Transformer should be ON before EMP jam");
+        tr.applyEmpJam(100);
+        h.assertFalse(tr.isEffectivePowerOn(), "Transformer must be OFF while EMP-jammed");
+        h.succeed();
+    }
 }

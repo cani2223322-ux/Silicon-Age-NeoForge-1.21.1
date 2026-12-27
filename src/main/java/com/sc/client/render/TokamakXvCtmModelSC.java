@@ -43,38 +43,58 @@ public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
     private static final ModelProperty<Integer> REACTOR_POS = new ModelProperty<>();
     private static final ModelProperty<Integer> GLASS_HIDE_MASK = new ModelProperty<>();
 
+    private record Sprites(
+            TextureAtlasSprite xvWallPanel,
+            TextureAtlasSprite xvWallRib,
+            TextureAtlasSprite xvWallCorner,
+            TextureAtlasSprite xvWallGlass,
+            TextureAtlasSprite xvRoofPanel,
+            TextureAtlasSprite xvRoofEdge,
+            TextureAtlasSprite sgWallPanel,
+            TextureAtlasSprite sgWallHazard,
+            TextureAtlasSprite sgWallCorner,
+            TextureAtlasSprite sgWallTrim,
+            TextureAtlasSprite sgWallGlass,
+            TextureAtlasSprite sgRoofPanel,
+            TextureAtlasSprite sgRoofEdge
+    ) {}
+
     private final Role role;
-    // Tokamak XV sprites
-    private TextureAtlasSprite xvWallPanel, xvWallRib, xvWallCorner, xvWallGlass, xvRoofPanel, xvRoofEdge;
-    // Singular Reactor ("Crimson Cube") sprites
-    private TextureAtlasSprite sgWallPanel, sgWallHazard, sgWallCorner, sgWallTrim, sgWallGlass, sgRoofPanel, sgRoofEdge;
-    private boolean resolved;
+    private volatile Sprites sprites;
 
     public TokamakXvCtmModelSC(BakedModel original, Role role) {
         super(original);
         this.role = role;
     }
 
-    private void ensureSprites() {
-        if (resolved) return;
-        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        String pXv = "block/tokamak_xv_ctm/";
-        xvWallPanel = atlas.apply(SiliconAgeMod.id(pXv + "wall_panel"));
-        xvWallRib = atlas.apply(SiliconAgeMod.id(pXv + "wall_rib"));
-        xvWallCorner = atlas.apply(SiliconAgeMod.id(pXv + "wall_corner"));
-        xvWallGlass = atlas.apply(SiliconAgeMod.id(pXv + "wall_glass"));
-        xvRoofPanel = atlas.apply(SiliconAgeMod.id(pXv + "roof_panel"));
-        xvRoofEdge = atlas.apply(SiliconAgeMod.id(pXv + "roof_edge"));
-
-        String pSg = "block/singular_ctm/";
-        sgWallPanel = atlas.apply(SiliconAgeMod.id(pSg + "wall_panel"));
-        sgWallHazard = atlas.apply(SiliconAgeMod.id(pSg + "wall_hazard"));
-        sgWallCorner = atlas.apply(SiliconAgeMod.id(pSg + "wall_corner"));
-        sgWallTrim = atlas.apply(SiliconAgeMod.id(pSg + "wall_trim"));
-        sgWallGlass = atlas.apply(SiliconAgeMod.id(pSg + "wall_glass"));
-        sgRoofPanel = atlas.apply(SiliconAgeMod.id(pSg + "roof_panel"));
-        sgRoofEdge = atlas.apply(SiliconAgeMod.id(pSg + "roof_edge"));
-        resolved = true;
+    private Sprites sprites() {
+        Sprites s = this.sprites;
+        if (s != null) return s;
+        synchronized (this) {
+            s = this.sprites;
+            if (s == null) {
+                var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+                String pXv = "block/tokamak_xv_ctm/";
+                String pSg = "block/singular_ctm/";
+                s = new Sprites(
+                        atlas.apply(SiliconAgeMod.id(pXv + "wall_panel")),
+                        atlas.apply(SiliconAgeMod.id(pXv + "wall_rib")),
+                        atlas.apply(SiliconAgeMod.id(pXv + "wall_corner")),
+                        atlas.apply(SiliconAgeMod.id(pXv + "wall_glass")),
+                        atlas.apply(SiliconAgeMod.id(pXv + "roof_panel")),
+                        atlas.apply(SiliconAgeMod.id(pXv + "roof_edge")),
+                        atlas.apply(SiliconAgeMod.id(pSg + "wall_panel")),
+                        atlas.apply(SiliconAgeMod.id(pSg + "wall_hazard")),
+                        atlas.apply(SiliconAgeMod.id(pSg + "wall_corner")),
+                        atlas.apply(SiliconAgeMod.id(pSg + "wall_trim")),
+                        atlas.apply(SiliconAgeMod.id(pSg + "wall_glass")),
+                        atlas.apply(SiliconAgeMod.id(pSg + "roof_panel")),
+                        atlas.apply(SiliconAgeMod.id(pSg + "roof_edge"))
+                );
+                this.sprites = s;
+            }
+            return s;
+        }
     }
 
     private static int findPackedReactorPos(BlockAndTintGetter level, BlockPos pos) {
@@ -173,7 +193,7 @@ public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
         int kind = (packed >> 9) & 3;
         int hideMask = extraData.get(GLASS_HIDE_MASK) != null ? extraData.get(GLASS_HIDE_MASK) : 0;
 
-        ensureSprites();
+        Sprites s = sprites();
 
         boolean corner = Math.abs(dx) == 3 && Math.abs(dz) == 3;
         boolean rib = (Math.abs(dx) == 3 && Math.abs(dz) == 2) || (Math.abs(dz) == 3 && Math.abs(dx) == 2);
@@ -188,31 +208,31 @@ public final class TokamakXvCtmModelSC extends BakedModelWrapper<BakedModel> {
             TextureAtlasSprite target;
             if (kind == KIND_SINGULAR) {
                 if (role == Role.LEAD_GLASS) {
-                    target = sgWallGlass;
+                    target = s.sgWallGlass();
                 } else if (dy == 2 && face == Direction.UP) {
-                    target = (corner || outerEdge) ? sgRoofEdge : sgRoofPanel;
+                    target = (corner || outerEdge) ? s.sgRoofEdge() : s.sgRoofPanel();
                 } else if (face.getAxis().isHorizontal()) {
                     if (corner) {
-                        target = Math.abs(dy) == 1 ? sgWallHazard : sgWallCorner;
+                        target = Math.abs(dy) == 1 ? s.sgWallHazard() : s.sgWallCorner();
                     } else if (Math.abs(dy) == 2 && rib) {
-                        target = sgWallTrim;
+                        target = s.sgWallTrim();
                     } else {
-                        target = sgWallPanel;
+                        target = s.sgWallPanel();
                     }
                 } else {
-                    target = sgRoofPanel;
+                    target = s.sgRoofPanel();
                 }
             } else {
                 if (role == Role.LEAD_GLASS) {
-                    target = xvWallGlass;
+                    target = s.xvWallGlass();
                 } else if (dy == 1 && face == Direction.UP) {
-                    target = (corner || outerEdge) ? xvRoofEdge : xvRoofPanel;
+                    target = (corner || outerEdge) ? s.xvRoofEdge() : s.xvRoofPanel();
                 } else if (face.getAxis().isHorizontal()) {
-                    if (corner) target = xvWallCorner;
-                    else if (rib) target = xvWallRib;
-                    else target = xvWallPanel;
+                    if (corner) target = s.xvWallCorner();
+                    else if (rib) target = s.xvWallRib();
+                    else target = s.xvWallPanel();
                 } else {
-                    target = xvRoofPanel;
+                    target = s.xvRoofPanel();
                 }
             }
             out.add(remapQuad(quad, target));

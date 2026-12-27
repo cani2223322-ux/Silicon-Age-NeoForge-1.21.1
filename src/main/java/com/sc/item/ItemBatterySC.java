@@ -135,7 +135,8 @@ public class ItemBatterySC extends Item implements IEnergyItemSC {
             Tier chargerTier,
             boolean simulate
     ) {
-        if (maxReceive <= 0L
+        if (stack.getCount() != 1
+                || maxReceive <= 0L
                 || chargerTier == null
                 || chargerTier.ordinal() < batteryTier.tier().ordinal()) {
             return 0L;
@@ -158,7 +159,8 @@ public class ItemBatterySC extends Item implements IEnergyItemSC {
             Tier targetTier,
             boolean simulate
     ) {
-        if (maxExtract <= 0L
+        if (stack.getCount() != 1
+                || maxExtract <= 0L
                 || targetTier == null
                 || targetTier.ordinal() < batteryTier.tier().ordinal()) {
             return 0L;
@@ -233,6 +235,7 @@ public class ItemBatterySC extends Item implements IEnergyItemSC {
             boolean isSelected
     ) {
         if (level.isClientSide
+                || stack.getCount() != 1
                 || level.getGameTime() % 10L != 0L
                 || !(entity instanceof Player player)) {
             return;

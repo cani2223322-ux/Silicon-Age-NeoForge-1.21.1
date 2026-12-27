@@ -51,6 +51,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
@@ -154,6 +155,14 @@ public final class ArmorStationsAndBlocksSC {
 
         @Override protected BlockState rotate(BlockState s, Rotation r) { return s.setValue(FACING, r.rotate(s.getValue(FACING))); }
         @Override protected BlockState mirror(BlockState s, Mirror m) { return s.rotate(m.getRotation(s.getValue(FACING))); }
+
+        @Override
+        public void setPlacedBy(Level l, BlockPos p, BlockState s, @org.jetbrains.annotations.Nullable LivingEntity placer, ItemStack stack) {
+            super.setPlacedBy(l, p, s, placer, stack);
+            if (!l.isClientSide && l.getBlockEntity(p) instanceof StationBE be) {
+                be.applyPlacedFromItem(stack);
+            }
+        }
 
         @Override protected ItemInteractionResult useItemOn(ItemStack stack, BlockState s, Level l, BlockPos pos,
                 Player player, InteractionHand hand, BlockHitResult hit) {
@@ -960,6 +969,12 @@ public final class ArmorStationsAndBlocksSC {
             Arrays.fill(drawnGases, 0);
             active(false);
             markDirtyAndSync();
+        }
+
+        @Override
+        public void saveToItemStack(ItemStack stack) {
+            cancelProcess();
+            super.saveToItemStack(stack);
         }
 
         public boolean cancelProcess() {

@@ -28,6 +28,7 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.TransparentBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -57,7 +58,8 @@ public final class SCContent1 {
                     () -> new BlockLeadShellSC(BlockBehaviour.Properties.of()
                             .strength(5.0F, 12.0F)
                             .sound(SoundType.METAL)
-                            .requiresCorrectToolForDrops()),
+                            .requiresCorrectToolForDrops()
+                            .pushReaction(PushReaction.BLOCK)),
                     "radiation.lead"
             );
 
@@ -69,7 +71,8 @@ public final class SCContent1 {
                             .sound(SoundType.GLASS)
                             .noOcclusion()
                             .isViewBlocking((s, g, p) -> false)
-                            .isSuffocating((s, g, p) -> false)),
+                            .isSuffocating((s, g, p) -> false)
+                            .pushReaction(PushReaction.BLOCK)),
                     "radiation.lead"
             );
 

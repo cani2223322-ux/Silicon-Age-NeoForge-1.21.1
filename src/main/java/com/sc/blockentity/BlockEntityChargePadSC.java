@@ -92,7 +92,14 @@ public class BlockEntityChargePadSC extends BlockEntityEnergyStorageSC {
             return;
         }
         ownerOnly = on;
+        if (level != null) {
+            level.invalidateCapabilities(worldPosition);
+        }
         markDirtyAndSync();
+    }
+
+    public boolean canAccessGui(Player player) {
+        return !ownerOnly || !hasOwner() || isOwner(player) || player.isCreative();
     }
 
     public boolean mayCharge(Player player) {

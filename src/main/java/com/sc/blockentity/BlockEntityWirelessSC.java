@@ -289,9 +289,33 @@ public class BlockEntityWirelessSC extends BlockEntityEnergyBase {
         } else if (be.kind == WirelessKind.QUANTUM) {
             be.status = be.quantum(sl);
         } else if (be.lastFlowTick != sl.getGameTime()) {
-            be.status = be.partnerId == 0 ? ST_NO_LINK
-                    : findLoaded(sl.getServer(), be.partnerId) == null
-                    ? ST_UNLOADED : ST_IDLE;
+            if (be.partnerId == 0) {
+                be.status = ST_NO_LINK;
+            } else {
+                var tx = findLoaded(sl.getServer(), be.partnerId);
+                if (tx == null) {
+                    if (be.partnerPos == null) {
+                        be.clearLink();
+                        be.markDirtyAndSync();
+                        be.status = ST_NO_LINK;
+                    } else {
+                        ServerLevel pDim = sl.getServer().getLevel(be.partnerPos.dimension());
+                        if (pDim != null && pDim.isLoaded(be.partnerPos.pos())) {
+                            be.clearLink();
+                            be.markDirtyAndSync();
+                            be.status = ST_NO_LINK;
+                        } else {
+                            be.status = ST_UNLOADED;
+                        }
+                    }
+                } else if (tx.kind != WirelessKind.TRANSMITTER || !tx.isLinkedTo(be)) {
+                    be.clearLink();
+                    be.markDirtyAndSync();
+                    be.status = ST_NO_LINK;
+                } else {
+                    be.status = ST_IDLE;
+                }
+            }
         }
     }
 
@@ -309,9 +333,21 @@ public class BlockEntityWirelessSC extends BlockEntityEnergyBase {
         if (partnerId == 0 || partnerPos == null) return ST_NO_LINK;
         if (!partnerPos.dimension().equals(sl.dimension())) return ST_OTHER_DIM;
         var rx = findLoaded(sl.getServer(), partnerId);
-        if (rx == null) return ST_UNLOADED;
+        if (rx == null) {
+            ServerLevel pDim = sl.getServer().getLevel(partnerPos.dimension());
+            if (pDim != null && pDim.isLoaded(partnerPos.pos())) {
+                clearLink();
+                markDirtyAndSync();
+                return ST_NO_LINK;
+            }
+            return ST_UNLOADED;
+        }
         if (rx.level != sl) return ST_OTHER_DIM;
-        if (rx.kind != WirelessKind.RECEIVER || !isLinkedTo(rx)) return ST_NO_LINK;
+        if (rx.kind != WirelessKind.RECEIVER || !isLinkedTo(rx)) {
+            clearLink();
+            markDirtyAndSync();
+            return ST_NO_LINK;
+        }
         Tier t = getTier().ordinal() <= rx.getTier().ordinal() ? getTier() : rx.getTier();
         double d = Math.sqrt(worldPosition.distSqr(rx.worldPosition));
         distance = rx.distance = (int) Math.ceil(d);

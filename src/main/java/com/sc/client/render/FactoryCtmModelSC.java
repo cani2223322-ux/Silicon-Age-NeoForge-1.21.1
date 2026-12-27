@@ -36,14 +36,15 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
     private static final ModelProperty<boolean[]> FACE_HIDDEN = new ModelProperty<>();
     private static final Direction[] DIRECTIONS = Direction.values();
 
+    private record Sprites(
+            TextureAtlasSprite[] wallSprites,
+            TextureAtlasSprite[] roofSprites,
+            TextureAtlasSprite[] advExtraSprites
+    ) {}
+
     private final PlantKind plantKind;
     private final PlantPartKind partKind;
-    private final TextureAtlasSprite[] wallSprites = new TextureAtlasSprite[16];
-    private final TextureAtlasSprite[] roofSprites = new TextureAtlasSprite[16];
-    // Height-adaptive sprites for ORES_ADV (7x3x7, 7x4x7, 7x5x7):
-    // 0=win_mid, 1=win_left, 2=win_right, 3=win_single, 4=pipe_15, 5=panel_15
-    private final TextureAtlasSprite[] advExtraSprites = new TextureAtlasSprite[6];
-    private boolean spritesResolved;
+    private volatile Sprites sprites;
 
     public FactoryCtmModelSC(BakedModel original, PlantKind plantKind, PlantPartKind partKind) {
         super(original);
@@ -51,33 +52,46 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
         this.partKind = partKind;
     }
 
-    private void ensureSprites() {
-        if (spritesResolved) return;
-        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        String prefix = plantKind.prefix();
-        for (int mask = 0; mask < 16; mask++) {
-            ResourceLocation wId = SiliconAgeMod.id("block/factory_ctm/" + prefix + "/wall_" + mask);
-            ResourceLocation rId = SiliconAgeMod.id("block/factory_ctm/" + prefix + "/roof_" + mask);
-            wallSprites[mask] = atlas.apply(wId);
-            roofSprites[mask] = atlas.apply(rId);
-        }
-        if (plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.CHEMISTRY
-                || plantKind == PlantKind.CHEMISTRY_ADV
-                || plantKind == PlantKind.ELECTRONICS || plantKind == PlantKind.ELECTRONICS_ADV) {
-            String base = "block/factory_ctm/" + prefix + "/";
-            advExtraSprites[0] = atlas.apply(SiliconAgeMod.id(base + "wall_win_mid"));
-            advExtraSprites[1] = atlas.apply(SiliconAgeMod.id(base + "wall_win_left"));
-            advExtraSprites[2] = atlas.apply(SiliconAgeMod.id(base + "wall_win_right"));
-            advExtraSprites[3] = atlas.apply(SiliconAgeMod.id(base + "wall_win_single"));
-            if (plantKind == PlantKind.ORES_ADV) {
-                advExtraSprites[4] = atlas.apply(SiliconAgeMod.id(base + "wall_pipe_15"));
-                advExtraSprites[5] = atlas.apply(SiliconAgeMod.id(base + "wall_panel_15"));
-            } else if (plantKind == PlantKind.ELECTRONICS_ADV || plantKind == PlantKind.CHEMISTRY_ADV) {
-                advExtraSprites[4] = atlas.apply(SiliconAgeMod.id(base + "wall_belt_15"));
-                advExtraSprites[5] = atlas.apply(SiliconAgeMod.id(base + "wall_panel_15"));
+    private Sprites sprites() {
+        Sprites s = this.sprites;
+        if (s != null) return s;
+        synchronized (this) {
+            s = this.sprites;
+            if (s == null) {
+                var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+                String prefix = plantKind.prefix();
+                TextureAtlasSprite[] walls = new TextureAtlasSprite[16];
+                TextureAtlasSprite[] roofs = new TextureAtlasSprite[16];
+                for (int mask = 0; mask < 16; mask++) {
+                    ResourceLocation wId = SiliconAgeMod.id("block/factory_ctm/" + prefix + "/wall_" + mask);
+                    ResourceLocation rId = SiliconAgeMod.id("block/factory_ctm/" + prefix + "/roof_" + mask);
+                    walls[mask] = atlas.apply(wId);
+                    roofs[mask] = atlas.apply(rId);
+                }
+                // Height-adaptive sprites for ORES_ADV (7x3x7, 7x4x7, 7x5x7):
+                // 0=win_mid, 1=win_left, 2=win_right, 3=win_single, 4=pipe_15/belt_15, 5=panel_15
+                TextureAtlasSprite[] extras = new TextureAtlasSprite[6];
+                if (plantKind == PlantKind.ORES_ADV || plantKind == PlantKind.CHEMISTRY
+                        || plantKind == PlantKind.CHEMISTRY_ADV
+                        || plantKind == PlantKind.ELECTRONICS || plantKind == PlantKind.ELECTRONICS_ADV) {
+                    String base = "block/factory_ctm/" + prefix + "/";
+                    extras[0] = atlas.apply(SiliconAgeMod.id(base + "wall_win_mid"));
+                    extras[1] = atlas.apply(SiliconAgeMod.id(base + "wall_win_left"));
+                    extras[2] = atlas.apply(SiliconAgeMod.id(base + "wall_win_right"));
+                    extras[3] = atlas.apply(SiliconAgeMod.id(base + "wall_win_single"));
+                    if (plantKind == PlantKind.ORES_ADV) {
+                        extras[4] = atlas.apply(SiliconAgeMod.id(base + "wall_pipe_15"));
+                        extras[5] = atlas.apply(SiliconAgeMod.id(base + "wall_panel_15"));
+                    } else if (plantKind == PlantKind.ELECTRONICS_ADV || plantKind == PlantKind.CHEMISTRY_ADV) {
+                        extras[4] = atlas.apply(SiliconAgeMod.id(base + "wall_belt_15"));
+                        extras[5] = atlas.apply(SiliconAgeMod.id(base + "wall_panel_15"));
+                    }
+                }
+                s = new Sprites(walls, roofs, extras);
+                this.sprites = s;
             }
+            return s;
         }
-        spritesResolved = true;
     }
 
     private boolean connects(BlockAndTintGetter level, BlockPos pos) {
@@ -225,7 +239,7 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
                 ? state.getValue(BlockFactoryPartSC.FACING)
                 : null;
 
-        ensureSprites();
+        Sprites s = sprites();
         List<BakedQuad> out = new ArrayList<>(base.size());
         for (BakedQuad quad : base) {
             Direction face = quad.getDirection();
@@ -240,13 +254,13 @@ public final class FactoryCtmModelSC extends BakedModelWrapper<BakedModel> {
             TextureAtlasSprite target;
             if (face.getAxis().isHorizontal()) {
                 int ex = extras != null ? extras[face.ordinal()] : -1;
-                if (ex >= 0 && ex < advExtraSprites.length && advExtraSprites[ex] != null) {
-                    target = advExtraSprites[ex];
+                if (ex >= 0 && ex < s.advExtraSprites().length && s.advExtraSprites()[ex] != null) {
+                    target = s.advExtraSprites()[ex];
                 } else {
-                    target = wallSprites[mask];
+                    target = s.wallSprites()[mask];
                 }
             } else {
-                target = roofSprites[mask];
+                target = s.roofSprites()[mask];
             }
             if (target == null) {
                 out.add(quad);

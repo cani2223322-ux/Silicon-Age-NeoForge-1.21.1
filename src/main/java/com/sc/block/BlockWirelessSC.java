@@ -2,6 +2,7 @@ package com.sc.block;
 
 import com.sc.blockentity.BlockEntityWirelessSC;
 import com.sc.blockentity.BlockEntityWirelessSC.WirelessKind;
+import com.sc.energy.EnergyNetSC;
 import com.sc.energy.Tier;
 import com.sc.item.ItemLinkCardSC;
 import com.sc.item.ItemWrenchSC;
@@ -146,9 +147,12 @@ public class BlockWirelessSC extends Block implements EntityBlock {
     ) {
         if (!state.is(newState.getBlock()) && !level.isClientSide) {
             if (level.getBlockEntity(pos) instanceof BlockEntityWirelessSC w) {
+                w.unlink();
                 w.dropLooseWorkingInventory(level, pos);
             }
             level.updateNeighbourForOutputSignal(pos, this);
+            level.invalidateCapabilities(pos);
+            EnergyNetSC.instance().invalidate(level);
         }
 
         super.onRemove(state, level, pos, newState, movedByPiston);
@@ -177,6 +181,7 @@ public class BlockWirelessSC extends Block implements EntityBlock {
                         Block.UPDATE_ALL
                 );
                 level.invalidateCapabilities(pos);
+                EnergyNetSC.instance().invalidate(level);
             }
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }

@@ -365,7 +365,7 @@ final class TokamakXvViewSC {
 
             drawCheckRow(g, font, c1x + 5, topY + 16, wallsOk, "Оболочка 7x3x7");
             drawCheckRow(g, font, c1x + 5, topY + 28, coilsOk, "Катушки " + Integer.bitCount(menu.getSyncedXvCoilMask()) + "/24");
-            drawCheckRow(g, font, c1x + 5, topY + 40, storeOk, "Порты EU (IV+)");
+            drawCheckRow(g, font, c1x + 5, topY + 40, storeOk, "Порты EU (XV+)");
             drawCheckRow(g, font, c1x + 5, topY + 52, heOk, "Гелий >= 1000");
             drawCheckRow(g, font, c1x + 5, topY + 64, blOk, "Li-Бланкет");
             drawCheckRow(g, font, c1x + 5, topY + 76, dOk, "Дейтерий");
@@ -539,7 +539,7 @@ final class TokamakXvViewSC {
         drawCheckRow(g, font, infoX + 6, infoY + 42, walls == 24, "Стены (0): " + walls + "/24");
         drawCheckRow(g, font, infoX + 6, infoY + 54, coils == 24, "Катушки: " + coils + "/24");
         drawCheckRow(g, font, infoX + 6, infoY + 66, stores > 0 && weak == 0,
-                weak > 0 ? "Накопит. < IV!" : "Накопит. IV+: " + stores + "/4");
+                weak > 0 ? "Накопит. < XV!" : "Накопит. XV+: " + stores + "/4");
         drawCheckRow(g, font, infoX + 6, infoY + 78, tanks > 0, "Баки-порты: " + tanks + "/8");
         drawCheckRow(g, font, infoX + 6, infoY + 90, menu.isSyncedXvPermitted(),
                 "Порты данн.: " + menu.getSyncedXvDataPorts());
@@ -606,7 +606,7 @@ final class TokamakXvViewSC {
         int stores = menu.getSyncedXvPortStores();
         long have = menu.getSyncedXvStoresHave();
         long max = menu.getSyncedXvStoresMax();
-        TextFitSC.draw(g, font, "Порты EU: " + stores + " / 4 (IV+)", rx0 + 5, ty + 18, 114,
+        TextFitSC.draw(g, font, "Порты EU: " + stores + " / 4 (XV+)", rx0 + 5, ty + 18, 114,
                 stores > 0 ? SOFT_GREEN : SOFT_RED);
         TextFitSC.draw(g, font, "Заряд: " + shortEu(have) + " / " + shortEu(max), rx0 + 5, ty + 30, 114, TEXT_MAIN);
         TextFitSC.draw(g, font, "Вывод: " + menu.getSyncedOutputTier().name()

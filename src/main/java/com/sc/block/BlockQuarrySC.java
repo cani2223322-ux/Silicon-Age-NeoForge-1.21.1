@@ -189,7 +189,7 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         private int colorPlane = PALETTE[2];
         private int bottomY = Integer.MIN_VALUE;
         private int layerY = Integer.MIN_VALUE;
-        private int cursor;
+        private long cursor;
         private boolean running = true, done, loading;
         private int powerMode = 1; // 0 = eco, 1 = std, 2 = turbo
         private int storedXp;
@@ -566,12 +566,16 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         }
 
         private void resize() {
-            maxAreaSize = switch (baseTier) {
+            int nextMax = switch (baseTier) {
                 case LV -> 8;
                 case MV -> 16;
                 case HV -> 32;
                 default -> 64;
             } + 8 * moduleCount(RADIUS);
+            if (nextMax < maxAreaSize) {
+                cursor = 0L;
+            }
+            maxAreaSize = nextMax;
             int cap = 32000 * (1 + moduleCount(TANK));
             for (FluidTank t : pumpTanks) {
                 if (t != null) t.setCapacity(cap);
@@ -583,10 +587,23 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             var area = lvl != null ? ItemAreaCardSC.getArea(items.getStackInSlot(SLOT_CARD), lvl.dimension()) : null;
             int sx = getEffectiveSizeX();
             int sz = getEffectiveSizeZ();
-            int minX = area == null ? worldPosition.getX() - sx / 2 + offX : area.minX();
-            int minZ = area == null ? worldPosition.getZ() - sz / 2 + offZ : area.minZ();
-            int dx = area == null ? sx : Math.max(1, area.maxX() - minX + 1);
-            int dz = area == null ? sz : Math.max(1, area.maxZ() - minZ + 1);
+            int minX;
+            int minZ;
+            int dx;
+            int dz;
+            if (area == null) {
+                minX = worldPosition.getX() - sx / 2 + offX;
+                minZ = worldPosition.getZ() - sz / 2 + offZ;
+                dx = sx;
+                dz = sz;
+            } else {
+                int limit = Math.max(1, maxAreaSize);
+                int maxRange = Math.max(64, limit * 2);
+                minX = Math.clamp(area.minX(), worldPosition.getX() - maxRange, worldPosition.getX() + maxRange);
+                minZ = Math.clamp(area.minZ(), worldPosition.getZ() - maxRange, worldPosition.getZ() + maxRange);
+                dx = (int) Math.clamp((long) area.maxX() - minX + 1L, 1L, (long) limit);
+                dz = (int) Math.clamp((long) area.maxZ() - minZ + 1L, 1L, (long) limit);
+            }
             int worldMin = lvl != null ? lvl.getMinBuildHeight() : -64;
             int worldMax = lvl != null ? lvl.getMaxBuildHeight() - 1 : 319;
             int minY = Math.max(worldMin, Math.max(bottomY, area == null ? Integer.MIN_VALUE : area.minY()));
@@ -1033,8 +1050,8 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             double rx = Math.max(0.5, dx * 0.5);
             double rz = Math.max(0.5, dz * 0.5);
             for (int limit = 0; limit < 256 && layerY >= min; limit++) {
-                int bx = x + cursor % dx;
-                int bz = z + cursor / dx;
+                int bx = x + (int) (cursor % dx);
+                int bz = z + (int) (cursor / dx);
                 var p = new BlockPos(bx, layerY, bz);
                 tickets(s, p);
                 if (!s.hasChunkAt(p) || workProgress < 1.0) {
@@ -1086,7 +1103,7 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         private void writeState(CompoundTag t) {
             t.putInt("Bottom", bottomY);
             t.putInt("Layer", layerY);
-            t.putInt("Cursor", cursor);
+            t.putLong("Cursor", cursor);
             t.putLong("Mined", minedCount);
             t.putDouble("Progress", workProgress);
             t.putBoolean("Running", running);
@@ -1128,7 +1145,7 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         private void readState(CompoundTag t) {
             bottomY = t.contains("Bottom") ? t.getInt("Bottom") : Integer.MIN_VALUE;
             layerY = t.contains("Layer") ? t.getInt("Layer") : Integer.MIN_VALUE;
-            cursor = t.getInt("Cursor");
+            cursor = Math.max(0L, t.getLong("Cursor"));
             minedCount = t.getLong("Mined");
             workProgress = t.getDouble("Progress");
             running = !t.contains("Running") || t.getBoolean("Running");

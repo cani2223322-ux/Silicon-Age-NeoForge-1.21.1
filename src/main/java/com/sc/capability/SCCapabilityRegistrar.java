@@ -16,6 +16,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandler;
 
 @EventBusSubscriber(modid = SiliconAgeMod.MODID)
@@ -92,7 +94,18 @@ public final class SCCapabilityRegistrar {
         event.registerBlockEntity(
                 Capabilities.FluidHandler.BLOCK,
                 SCContent0.TANK_BE.get(),
-                (be, side) -> be.getTank()
+                (be, side) -> {
+                    IFluidHandler inner = be.getTank();
+                    return new IFluidHandler() {
+                        @Override public int getTanks() { return inner.getTanks(); }
+                        @Override public FluidStack getFluidInTank(int tank) { return inner.getFluidInTank(tank).copy(); }
+                        @Override public int getTankCapacity(int tank) { return inner.getTankCapacity(tank); }
+                        @Override public boolean isFluidValid(int tank, FluidStack stack) { return inner.isFluidValid(tank, stack); }
+                        @Override public int fill(FluidStack resource, FluidAction action) { return inner.fill(resource, action); }
+                        @Override public FluidStack drain(FluidStack resource, FluidAction action) { return inner.drain(resource, action); }
+                        @Override public FluidStack drain(int maxDrain, FluidAction action) { return inner.drain(maxDrain, action); }
+                    };
+                }
         );
 
         event.registerItem(
@@ -167,7 +180,23 @@ public final class SCCapabilityRegistrar {
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
                 SCContent2.CHARGE_PAD_BE.get(),
-                (be, side) -> insertOnly(be.getItemInventory())
+                (be, side) -> {
+                    IItemHandler inner = be.getItemInventory();
+                    return new IItemHandler() {
+                        @Override public int getSlots() { return inner.getSlots(); }
+                        @Override public ItemStack getStackInSlot(int slot) { return inner.getStackInSlot(slot); }
+                        @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+                            return be.isOwnerOnly() ? stack : inner.insertItem(slot, stack, simulate);
+                        }
+                        @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                            return ItemStack.EMPTY;
+                        }
+                        @Override public int getSlotLimit(int slot) { return inner.getSlotLimit(slot); }
+                        @Override public boolean isItemValid(int slot, ItemStack stack) {
+                            return !be.isOwnerOnly() && inner.isItemValid(slot, stack);
+                        }
+                    };
+                }
         );
 
         event.registerBlockEntity(

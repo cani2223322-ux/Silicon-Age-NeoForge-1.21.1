@@ -224,5 +224,8 @@ public class BlockEntityTankSC extends BlockEntityBaseSC {
 
         tank.setFluid(restored);
         markDirtyAndSync();
+        if (level != null && !level.isClientSide) {
+            level.updateNeighbourForOutputSignal(worldPosition, getBlockState().getBlock());
+        }
     }
 }

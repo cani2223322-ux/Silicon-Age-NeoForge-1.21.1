@@ -481,6 +481,7 @@ public class EnergyStorageMenu extends AbstractContainerMenu
                 && storage.getLevel() == player.level()
                 && player.level().hasChunkAt(pos)
                 && player.level().getBlockEntity(pos) == storage
+                && (!(storage instanceof BlockEntityChargePadSC pad) || pad.canAccessGui(player))
                 && player.distanceToSqr(Vec3.atCenterOf(pos))
                         <= MAX_DISTANCE_SQR;
     }

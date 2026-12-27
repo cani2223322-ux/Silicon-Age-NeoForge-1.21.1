@@ -3,6 +3,9 @@ package com.sc.block;
 import java.util.function.Supplier;
 
 import com.sc.item.ItemHeveaTapSC;
+import com.sc.substrate.EmbassyWorldGenSC;
+import com.sc.substrate.SubstrateBlocksAndItemsSC;
+import net.neoforged.neoforge.common.util.FakePlayer;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -152,8 +155,20 @@ public class BlockHeveaCutSC extends Block {
             return super.useItemOn(stack, state, level, pos, player, hand, hit);
         }
 
+        if (player.isSpectator() || !player.mayBuild() || !level.mayInteract(player, pos)) {
+            return ItemInteractionResult.FAIL;
+        }
+
         if (level.isClientSide) {
             return ItemInteractionResult.SUCCESS;
+        }
+
+        if (level instanceof ServerLevel sl && (!player.isCreative() || player instanceof FakePlayer)) {
+            if (EmbassyWorldGenSC.isInsideEmbassyCampus(sl, pos)
+                    || SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity.isProtected(sl, pos)
+                    || BlockFieldGeneratorSC.FieldGeneratorBlockEntity.isBlockChangeBlocked(sl, pos, player)) {
+                return ItemInteractionResult.FAIL;
+            }
         }
 
         int n = harvest(level, pos, level.random);

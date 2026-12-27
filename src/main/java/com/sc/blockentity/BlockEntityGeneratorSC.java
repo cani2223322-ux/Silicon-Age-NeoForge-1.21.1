@@ -515,10 +515,18 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     }
 
     @Override public boolean isEnergySink(@Nullable Direction side) {
+        if (generatorType == GeneratorType.TOKAMAK_XV
+                || generatorType == GeneratorType.SINGULAR_REACTOR) {
+            return false;
+        }
         return generatorType.needsIgnition() && !ignited;
     }
 
     @Override public boolean isEnergySource(@Nullable Direction side) {
+        if (generatorType == GeneratorType.TOKAMAK_XV
+                || generatorType == GeneratorType.SINGULAR_REACTOR) {
+            return ignited;
+        }
         return !isEnergySink(side);
     }
 
@@ -943,6 +951,11 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             if (isEffectivePowerOn()) {
                 chargeBattery();
             }
+        } else if (generatorType == GeneratorType.TOKAMAK_XV && tokamakXvTicker != null) {
+            lastOutputEu = Math.max(0L, tokamakXvTicker.applyAsLong(server, this));
+            if (isEffectivePowerOn()) {
+                chargeBattery();
+            }
         } else if (isEffectivePowerOn()) {
             chargeBattery();
             long rated = (long) generatorType.euPerTick()
@@ -950,8 +963,6 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             if (generatorType == GeneratorType.CREATIVE) {
                 if (energyStored != getMaxEnergyStored()) setEnergyStoredDirect(getMaxEnergyStored());
                 lastOutputEu = creativeTier.getVoltage();
-            } else if (generatorType == GeneratorType.TOKAMAK_XV && tokamakXvTicker != null) {
-                lastOutputEu = reactor(server, rated);
             } else if (generatorType.kind() == GeneratorType.Kind.FUSION
                     || generatorType.kind() == GeneratorType.Kind.EXO) {
                 long generated = reactor(server, rated);
@@ -983,7 +994,8 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
             setChanged();
         }
         boolean lit = lastOutputEu > 0
-                || (generatorType == GeneratorType.SINGULAR_REACTOR && singularState.isChamberLit());
+                || (generatorType == GeneratorType.SINGULAR_REACTOR && singularState.isChamberLit())
+                || (generatorType == GeneratorType.TOKAMAK_XV && ignited);
         if (state.hasProperty(BlockGeneratorSC.LIT) && state.getValue(BlockGeneratorSC.LIT) != lit)
             server.setBlock(pos, state.setValue(BlockGeneratorSC.LIT, lit), 3);
         if (generatorType == GeneratorType.TOKAMAK_XV) {

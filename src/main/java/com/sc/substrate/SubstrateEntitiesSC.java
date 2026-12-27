@@ -660,7 +660,18 @@ public final class SubstrateEntitiesSC {
         @Override protected Component getTypeName() { return Component.translatable(kind.legacyTranslationKey()); }
         @Override public boolean removeWhenFarAway(double d) { return false; }
         @Override public boolean isPushable() { return false; }
-        @Override public void tick() { setDeltaMovement(Vec3.ZERO); super.tick(); setDeltaMovement(Vec3.ZERO); }
+        @Override public void tick() {
+            setDeltaMovement(Vec3.ZERO);
+            super.tick();
+            setDeltaMovement(Vec3.ZERO);
+            if (level() instanceof ServerLevel sl && tickCount > 40 && tickCount % 40 == 0 && ownerBossUuid != null) {
+                if (sl.getEntity(ownerBossUuid) == null
+                        && sl.getEntitiesOfClass(BreakdownWardenBossSC.class,
+                                getBoundingBox().inflate(64.0), Mob::isAlive).isEmpty()) {
+                    discard();
+                }
+            }
+        }
         @Override public void addAdditionalSaveData(CompoundTag t) {
             super.addAdditionalSaveData(t);
             if (ownerBossUuid != null) t.putUUID("scOwnerBoss", ownerBossUuid);
@@ -674,6 +685,7 @@ public final class SubstrateEntitiesSC {
     public static class BreakdownWardenBossSC extends SubstrateHostileMobSC {
         private final ServerBossEvent bar;
         @Nullable public BreachProtocolKind protocol;
+        @Nullable private BlockPos arenaOrigin;
 
         public BreakdownWardenBossSC(EntityType<Mob> type, Level level, SubstrateMobKind kind) {
             super(type, level, kind);
@@ -683,12 +695,50 @@ public final class SubstrateEntitiesSC {
 
         @Override public void startSeenByPlayer(ServerPlayer p) { super.startSeenByPlayer(p); bar.addPlayer(p); }
         @Override public void stopSeenByPlayer(ServerPlayer p) { super.stopSeenByPlayer(p); bar.removePlayer(p); }
-        @Override protected void customServerAiStep() { super.customServerAiStep(); bar.setProgress(getHealth() / getMaxHealth()); }
+        @Override protected void customServerAiStep() {
+            super.customServerAiStep();
+            bar.setProgress(getHealth() / getMaxHealth());
+            if (arenaOrigin != null && distanceToSqr(Vec3.atCenterOf(arenaOrigin)) > 28.0 * 28.0) {
+                teleportTo(arenaOrigin.getX() + 0.5, arenaOrigin.getY(), arenaOrigin.getZ() + 0.5);
+                setDeltaMovement(Vec3.ZERO);
+            }
+        }
+
+        private void discardOwnedCoils() {
+            if (!(level() instanceof ServerLevel sl)) return;
+            for (ContainmentCoilEntitySC c : sl.getEntitiesOfClass(
+                    ContainmentCoilEntitySC.class, getBoundingBox().inflate(64.0),
+                    e -> getUUID().equals(e.ownerBossUuid))) {
+                c.discard();
+            }
+            if (arenaOrigin != null) {
+                for (ContainmentCoilEntitySC c : sl.getEntitiesOfClass(
+                        ContainmentCoilEntitySC.class, new net.minecraft.world.phys.AABB(arenaOrigin).inflate(64.0),
+                        e -> getUUID().equals(e.ownerBossUuid))) {
+                    c.discard();
+                }
+            }
+        }
+
+        @Override
+        public void die(DamageSource src) {
+            discardOwnedCoils();
+            super.die(src);
+        }
+
+        @Override
+        public void remove(RemovalReason reason) {
+            if (reason.shouldDestroy()) {
+                discardOwnedCoils();
+            }
+            super.remove(reason);
+        }
 
         @Override
         public void addAdditionalSaveData(CompoundTag t) {
             super.addAdditionalSaveData(t);
             if (protocol != null) t.putString("scProtocol", protocol.name());
+            if (arenaOrigin != null) t.putLong("scArenaOrigin", arenaOrigin.asLong());
         }
 
         @Override
@@ -700,6 +750,7 @@ public final class SubstrateEntitiesSC {
                     if (k.name().equals(t.getString("scProtocol"))) protocol = k;
                 }
             }
+            arenaOrigin = t.contains("scArenaOrigin") ? BlockPos.of(t.getLong("scArenaOrigin")) : null;
         }
 
         @Override
@@ -711,15 +762,33 @@ public final class SubstrateEntitiesSC {
                             && (c.ownerBossUuid == null || c.ownerBossUuid.equals(getUUID()))
                             && distanceToSqr(c) <= 1024.0
             ).isEmpty();
+            if (!hasActiveCoil && arenaOrigin != null) {
+                hasActiveCoil = !level().getEntitiesOfClass(
+                        ContainmentCoilEntitySC.class,
+                        new net.minecraft.world.phys.AABB(arenaOrigin).inflate(16.0),
+                        c -> c.isAlive() && getUUID().equals(c.ownerBossUuid)
+                ).isEmpty();
+            }
             if (hasActiveCoil) amount *= 0.5F;
             return super.hurt(src, amount);
         }
 
         public static boolean startEncounter(ServerLevel level, BlockPos consolePos,
                                              @Nullable Player player, @Nullable BreachProtocolKind protocol) {
+            if (!level.getEntitiesOfClass(
+                    BreakdownWardenBossSC.class,
+                    new net.minecraft.world.phys.AABB(consolePos).inflate(48.0),
+                    Mob::isAlive).isEmpty()) {
+                if (player != null) {
+                    player.displayClientMessage(Component.literal("Босс уже активен поблизости!")
+                            .withStyle(ChatFormatting.RED), true);
+                }
+                return false;
+            }
             Mob created = SCContent10.entityType(SubstrateMobKind.BREAKDOWN_WARDEN).create(level);
             if (!(created instanceof BreakdownWardenBossSC boss)) return false;
-            boss.moveTo(Vec3.atBottomCenterOf(consolePos.above()));
+            boss.arenaOrigin = consolePos.above().immutable();
+            boss.moveTo(Vec3.atBottomCenterOf(boss.arenaOrigin));
             boss.protocol = protocol;
             if (player != null && !player.isCreative() && !player.isSpectator()) boss.setTarget(player);
             if (!level.addFreshEntity(boss)) return false;

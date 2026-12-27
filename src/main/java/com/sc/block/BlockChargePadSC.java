@@ -5,9 +5,12 @@ import com.sc.blockentity.BlockEntityEnergyStorageSC;
 import com.sc.energy.Tier;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -21,6 +24,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 public class BlockChargePadSC extends BlockEnergyStorageSC {
@@ -99,5 +103,26 @@ public class BlockChargePadSC extends BlockEnergyStorageSC {
                 && level.getBlockEntity(pos) instanceof BlockEntityChargePadSC pad) {
             pad.setOwner(player);
         }
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            BlockHitResult hitResult
+    ) {
+        if (!level.isClientSide
+                && level.getBlockEntity(pos) instanceof BlockEntityChargePadSC pad
+                && !pad.canAccessGui(player)) {
+            player.displayClientMessage(
+                    Component.literal("Зарядная плита: доступ только для владельца")
+                            .withStyle(ChatFormatting.RED),
+                    true
+            );
+            return InteractionResult.FAIL;
+        }
+        return super.useWithoutItem(state, level, pos, player, hitResult);
     }
 }

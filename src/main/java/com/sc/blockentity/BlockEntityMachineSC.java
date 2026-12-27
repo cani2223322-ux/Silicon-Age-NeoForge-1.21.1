@@ -1,5 +1,6 @@
 package com.sc.blockentity;
 
+import com.sc.block.BlockFieldGeneratorSC;
 import com.sc.block.BlockHeveaCutSC;
 import com.sc.block.BlockLatexCupSC;
 import com.sc.block.BlockMachineSC;
@@ -22,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -663,6 +665,11 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
                 int maxY = plantationColumnTopY(level, cx, cz, minY);
                 for (int y = minY; y <= maxY; y++) {
                     cursor.setY(y);
+                    if (level instanceof ServerLevel sl
+                            && BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                                    .isBlockChangeBlockedByOtherField(sl, worldPosition, cursor)) {
+                        continue;
+                    }
                     BlockState state = level.getBlockState(cursor);
                     if (state.getBlock() instanceof BlockHeveaCutSC && state.getValue(BlockHeveaCutSC.FRESH)) {
                         int maxYield = state.getValue(BlockHeveaCutSC.BIG) ? 4 : 3;
@@ -679,6 +686,11 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
             }
         }
         for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, area)) {
+            if (level instanceof ServerLevel sl
+                    && BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                            .isBlockChangeBlockedByOtherField(sl, worldPosition, entity.blockPosition())) {
+                continue;
+            }
             if (entity.isAlive() && !entity.getItem().isEmpty()
                     && insertOutputs(List.of(entity.getItem()), true)) {
                 return true;
@@ -731,6 +743,11 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
                 int maxY = plantationColumnTopY(level, cx, cz, minY);
                 for (int y = minY; y <= maxY; y++) {
                     cursor.setY(y);
+                    if (level instanceof ServerLevel sl
+                            && BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                                    .isBlockChangeBlockedByOtherField(sl, worldPosition, cursor)) {
+                        continue;
+                    }
                     BlockState state = level.getBlockState(cursor);
                     if (state.getBlock() instanceof BlockHeveaCutSC) {
                         if (!state.getValue(BlockHeveaCutSC.FRESH)) continue;
@@ -766,6 +783,11 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
             }
         }
         for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, area)) {
+            if (level instanceof ServerLevel sl
+                    && BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                            .isBlockChangeBlockedByOtherField(sl, worldPosition, entity.blockPosition())) {
+                continue;
+            }
             if (entity.isAlive() && !entity.getItem().isEmpty()
                     && insertOutputs(List.of(entity.getItem()), false)) {
                 entity.discard();

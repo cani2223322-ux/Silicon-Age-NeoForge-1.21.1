@@ -21,8 +21,11 @@ import com.sc.block.BlockSolidFuelGeneratorSC;
 import com.sc.block.BlockTankSC;
 import com.sc.block.BlockTransformerSC;
 import com.sc.block.BlockWirelessSC;
+import com.sc.bridge.BridgeBlocksAndEntitiesSC;
 import com.sc.bridge.BridgeBlocksAndEntitiesSC.BlockBridgeControllerSC;
+import com.sc.bridge.BridgeBlocksAndEntitiesSC.BlockBridgePartSC;
 import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity;
+import com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgePartKind;
 import com.sc.init.SCContent9;
 import com.sc.machine.PlantKind;
 import com.sc.substrate.SettlementEconomyAndSquadsSC.SettlementEconomySavedData;
@@ -37,12 +40,15 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.piston.PistonStructureResolver;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.level.PistonEvent;
 
 /**
  * Total Embassy Campus protection & Trust-gated equipment access:
@@ -170,6 +176,30 @@ public final class EmbassyAccessSC {
         }
     }
 
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onPiston(PistonEvent.Pre e) {
+        if (!(e.getLevel() instanceof ServerLevel sl)) return;
+        if (isProtected(sl, e.getPos()) || isProtected(sl, e.getFaceOffsetPos())) {
+            e.setCanceled(true);
+            return;
+        }
+        PistonStructureResolver resolver = e.getStructureHelper();
+        if (resolver != null && resolver.resolve()) {
+            for (BlockPos bp : resolver.getToPush()) {
+                if (isProtected(sl, bp) || isProtected(sl, bp.relative(e.getDirection()))) {
+                    e.setCanceled(true);
+                    return;
+                }
+            }
+            for (BlockPos bp : resolver.getToDestroy()) {
+                if (isProtected(sl, bp)) {
+                    e.setCanceled(true);
+                    return;
+                }
+            }
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock e) {
         if (!(e.getLevel() instanceof ServerLevel sl)) return;
@@ -191,9 +221,39 @@ public final class EmbassyAccessSC {
 
         Block block = sl.getBlockState(pos).getBlock();
 
-        // Special handling for the Embassy Space Bridge Terminal!
+        // Special handling for the Embassy Space Bridge Terminal & all adjacent Bridge Parts!
         if (block instanceof BlockBridgeControllerSC) {
             handleEmbassyBridgeClick(e, sl, pos, player);
+            return;
+        }
+        if (block instanceof BlockBridgePartSC part) {
+            int trust = SettlementEconomySavedData.get(sl).getTrust(player.getUUID());
+            if (trust >= TRUST_FREE_BRIDGE) {
+                return;
+            }
+            if (part.getKind() == BridgePartKind.GAS_PORT
+                    && e.getItemStack().getCapability(Capabilities.FluidHandler.ITEM) != null) {
+                e.setCanceled(true);
+                e.setCancellationResult(InteractionResult.FAIL);
+                if (player instanceof ServerPlayer sp) {
+                    sp.displayClientMessage(Component.literal(
+                            "Газовые порты Звёздного моста доступны с Доверия " + TRUST_FREE_BRIDGE + "+."
+                    ).withStyle(ChatFormatting.GOLD), true);
+                }
+                return;
+            }
+            BridgeControllerBlockEntity ctl = BridgeBlocksAndEntitiesSC.findFormedBridgeContaining(sl, pos);
+            if (ctl != null && !player.isShiftKeyDown()) {
+                handleEmbassyBridgeClick(e, sl, ctl.getBlockPos(), player);
+                return;
+            }
+            e.setCanceled(true);
+            e.setCancellationResult(InteractionResult.FAIL);
+            if (player instanceof ServerPlayer sp) {
+                sp.displayClientMessage(Component.literal(
+                        "Узлы Звёздного моста доступны с Доверия " + TRUST_FREE_BRIDGE + "+."
+                ).withStyle(ChatFormatting.GOLD), true);
+            }
             return;
         }
 
@@ -259,7 +319,7 @@ public final class EmbassyAccessSC {
         }
 
         var site0 = SubstrateDimensionSC.siteForCell(sl.getSeed(), 0, 0);
-        GlobalPos target = GlobalPos.of(SubstrateDimensionSC.SUBSTRATE_LEVEL, site0.center().above());
+        GlobalPos target = GlobalPos.of(SubstrateDimensionSC.SUBSTRATE_LEVEL, site0.center().offset(0, 1, 8));
         if (ctl.openEmbassyShuttleTo(sl, target)) {
             sp.displayClientMessage(Component.literal(
                     "Рейс в Поселение Подложки открыт (списано " + BRIDGE_SHUTTLE_CHIPS

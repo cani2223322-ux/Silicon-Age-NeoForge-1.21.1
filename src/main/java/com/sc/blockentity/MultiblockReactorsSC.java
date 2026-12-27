@@ -118,10 +118,11 @@ public final class MultiblockReactorsSC {
                 || part(state, PartKind.DATA_PORT);
     }
 
-    private static boolean validStorage(BlockEntityEnergyStorageSC storage) {
-        return storage.outputTier().ordinal() >= Tier.IV.ordinal()
-                && !BuiltInRegistries.BLOCK.getKey(storage.getBlockState().getBlock())
-                        .getPath().startsWith("charge_pad_");
+    private static boolean validStorage(BlockEntityEnergyStorageSC storage, Tier minInputTier) {
+        boolean isChargePad = BuiltInRegistries.BLOCK.getKey(storage.getBlockState().getBlock())
+                .getPath().startsWith("charge_pad_");
+        return !isChargePad
+                && (storage.acceptsAnyVoltage() || storage.inputTier().ordinal() >= minInputTier.ordinal());
     }
 
     public static int wallIndex(int dx, int dz) {
@@ -334,7 +335,7 @@ public final class MultiblockReactorsSC {
                         }
                     } else if (be instanceof BlockEntityEnergyStorageSC storage) {
                         mem[wi] = null;
-                        if (validStorage(storage)) {
+                        if (validStorage(storage, Tier.XV)) {
                             if (walls.storages.size() < 4) {
                                 walls.storages.add(storage);
                                 wallMask |= (1 << wi);
@@ -475,10 +476,12 @@ public final class MultiblockReactorsSC {
 
     private static long pushEnergyToPorts(BlockEntityGeneratorSC gen, Walls walls, long eu) {
         if (eu <= 0L) return 0L;
-        int voltage = gen.outputTier().getVoltage();
+        Tier outTier = gen.outputTier();
+        int voltage = outTier.getVoltage();
         long remaining = eu;
         for (var storage : walls.storages) {
             if (remaining <= 0L) break;
+            if (!storage.acceptsAnyVoltage() && storage.inputTier().excessTiersOf(outTier) > 0) continue;
             long accepted = storage.receiveEnergy(null, voltage, remaining, false);
             if (accepted > 0L) {
                 remaining -= Math.min(remaining, accepted);
@@ -496,11 +499,12 @@ public final class MultiblockReactorsSC {
         if (!level.isAreaLoaded(c, 3)) return 0L;
         Walls walls = getOrScanXvWalls(level, c, gen);
         boolean ready = gen.isStructureValid();
+        boolean powerOn = gen.isEffectivePowerOn();
 
         // 1. Not ignited: cool down, draw ignition EU from port storages, auto-ignite once ready!
         if (!gen.isIgnited()) {
             gen.setHeatInternal(gen.getHeat() - 5);
-            if (!ready || gen.getXvEvent() != BlockEntityGeneratorSC.EVENT_NONE) {
+            if (!powerOn || !ready || gen.getXvEvent() != BlockEntityGeneratorSC.EVENT_NONE) {
                 return 0L;
             }
             chargeXvFromPorts(gen, walls);
@@ -656,9 +660,9 @@ public final class MultiblockReactorsSC {
         long rated = gen.getRatedOutputEu();
         double h2Mul = gen.isXvH2Short() ? BlockEntityGeneratorSC.BIG_NO_H2_OUTPUT : 1.0D;
         long produced = Math.max(1L, Math.round(rated * (newRamp / (double) BlockEntityGeneratorSC.RAMP_FULL) * h2Mul));
-        long delivered = pushEnergyToPorts(gen, walls, produced);
+        long delivered = powerOn ? pushEnergyToPorts(gen, walls, produced) : 0L;
         // If all port storages + internal buffer are completely full, throttle gently
-        if (delivered <= 0L) {
+        if (powerOn && delivered <= 0L) {
             gen.setRampInternal(Math.max(BlockEntityGeneratorSC.RAMP_FULL / 10, newRamp - 3));
         }
         return delivered;
@@ -805,7 +809,7 @@ public final class MultiblockReactorsSC {
                             }
                         } else if (be instanceof BlockEntityEnergyStorageSC storage) {
                             st.portMem[cell] = null;
-                            if (validStorage(storage)) {
+                            if (validStorage(storage, Tier.SV)) {
                                 if (walls.storages.size() < 4) {
                                     walls.storages.add(storage);
                                     wl[l] |= (1 << wi);

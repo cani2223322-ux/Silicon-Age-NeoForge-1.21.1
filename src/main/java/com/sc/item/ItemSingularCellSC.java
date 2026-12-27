@@ -1,13 +1,16 @@
 package com.sc.item;
 
+import com.sc.block.BlockFieldGeneratorSC;
 import com.sc.fluid.SCFluidId;
 import com.sc.fluid.SCFluids;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
@@ -85,6 +88,17 @@ public final class ItemSingularCellSC extends Item {
         var level = context.getLevel();
         var stack = context.getItemInHand();
         if (stack.getCount() != 1) return InteractionResult.PASS;
+        Player player = context.getPlayer();
+        if (player != null) {
+            if (player.isSpectator() || !player.mayBuild() || !level.mayInteract(player, context.getClickedPos())) {
+                return InteractionResult.FAIL;
+            }
+            if (level instanceof ServerLevel sl
+                    && BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                            .isPrivateInteractionBlocked(sl, context.getClickedPos(), player)) {
+                return InteractionResult.FAIL;
+            }
+        }
 
         IFluidHandler block = level.getCapability(
                 Capabilities.FluidHandler.BLOCK,

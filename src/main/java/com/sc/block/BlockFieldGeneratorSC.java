@@ -841,6 +841,21 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
             return false;
         }
 
+        /** Returns true if {@code target} is blocked by an active field that does NOT contain {@code machinePos}. */
+        public static boolean isBlockChangeBlockedByOtherField(ServerLevel sl, BlockPos machinePos, BlockPos target) {
+            double mx = machinePos.getX() + 0.5, my = machinePos.getY() + 0.5, mz = machinePos.getZ() + 0.5;
+            double tx = target.getX() + 0.5, ty = target.getY() + 0.5, tz = target.getZ() + 0.5;
+            for (BlockPos pos : ACTIVE.getOrDefault(sl.dimension(), Set.of())) {
+                var g = at(sl, pos);
+                if (g == null) continue;
+                if (g.magicShieldMode == MAGIC_OFF && !g.privateZone) continue;
+                if (g.containsPoint(tx, ty, tz) && !g.containsPoint(mx, my, mz)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public static boolean isPrivateInteractionBlocked(ServerLevel sl, BlockPos p, Player pl) {
             if (pl.isCreative()) return false;
             double x = p.getX() + 0.5, y = p.getY() + 0.5, z = p.getZ() + 0.5;

@@ -8,9 +8,11 @@ import com.sc.energy.IEnergyItemSC;
 import com.sc.energy.Tier;
 import com.sc.init.SCContent8;
 import com.sc.menu.Phase7MenusSC;
+import com.sc.substrate.SubstrateDimensionSC;
 import java.util.ArrayList;
 import java.util.List;
 import javax.annotation.Nullable;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
@@ -37,6 +39,8 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.fluids.SimpleFluidContent;
 
@@ -166,8 +170,21 @@ public final class BridgeItemsAndMenuSC {
             if (player == null || !player.isShiftKeyDown() || !ctx.getLevel()
                     .getBlockState(ctx.getClickedPos()).is(SCContent8.BRIDGE_CONTROLLER.get()))
                 return InteractionResult.PASS;
-            if (ctx.getLevel() instanceof ServerLevel sl)
+            if (ctx.getLevel() instanceof ServerLevel sl) {
+                if (!(sl.getBlockEntity(ctx.getClickedPos()) instanceof BridgeControllerBlockEntity ctl)
+                        || ctl.isRemoved()) {
+                    return InteractionResult.FAIL;
+                }
+                ctl.ensureOwner(player);
+                if (!ctl.canAccess(player)) {
+                    player.displayClientMessage(
+                            Component.literal("Нет доступа к приватному мосту").withStyle(ChatFormatting.RED),
+                            true
+                    );
+                    return InteractionResult.FAIL;
+                }
                 bindController(ctx.getItemInHand(), sl, ctx.getClickedPos());
+            }
             return InteractionResult.sidedSuccess(ctx.getLevel().isClientSide);
         }
 
@@ -181,10 +198,22 @@ public final class BridgeItemsAndMenuSC {
             if (world == null || !world.isLoaded(pos.pos())
                     || !(world.getBlockEntity(pos.pos()) instanceof BridgeControllerBlockEntity ctl)
                     || ctl.isRemoved()) return false;
-            LinkTarget dest = getRemoteDestination(remote);
-            if (dest != null) ctl.setCustomTarget(dest.target(), dest.label());
-            if (ctl.isVortexOpen()) ctl.closeBridge(true);
-            else if (!ctl.openBridge()) return false;
+            if (player != null) {
+                ctl.ensureOwner(player);
+                if (!ctl.canAccess(player)) {
+                    return false;
+                }
+            }
+            if (ctl.isVortexOpen()) {
+                ctl.closeBridge(true);
+            } else {
+                LinkTarget dest = getRemoteDestination(remote);
+                if (!ctl.openBridgeWithOverride(
+                        dest != null ? dest.target() : null,
+                        dest != null ? dest.label() : null)) {
+                    return false;
+                }
+            }
             item.discharge(remote, COST, Tier.EV, false);
             return true;
         }
@@ -237,17 +266,51 @@ public final class BridgeItemsAndMenuSC {
             return InteractionResult.sidedSuccess(ctx.getLevel().isClientSide);
         }
 
+        private static Vec3 safeSurfacePos(ServerLevel sl, BlockPos origin) {
+            sl.getChunk(origin.getX() >> 4, origin.getZ() >> 4);
+            int y = sl.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, origin.getX(), origin.getZ());
+            BlockPos cand = new BlockPos(origin.getX(), Math.clamp(y, sl.getMinBuildHeight() + 2, sl.getMaxBuildHeight() - 3), origin.getZ());
+            for (int dy = 0; dy < 16; dy++) {
+                BlockPos p = cand.above(dy);
+                if (sl.isOutsideBuildHeight(p) || sl.isOutsideBuildHeight(p.above())) break;
+                if (BridgeCoreSC.clear(sl.getBlockState(p)) && BridgeCoreSC.clear(sl.getBlockState(p.above()))) {
+                    return Vec3.atBottomCenterOf(p);
+                }
+            }
+            return Vec3.atBottomCenterOf(cand);
+        }
+
         public static boolean activate(ServerLevel level, ServerPlayer player, ItemStack stack) {
             if (stack.isEmpty() || !(stack.getItem() instanceof ItemReturnCapsuleSC)) return false;
             LinkTarget link = stack.get(SCDataComponents.LINK_TARGET.get());
-            ServerLevel dest = level.getServer().getLevel(link != null
-                    ? link.target().dimension() : player.getRespawnDimension());
-            BlockPos pos = link != null ? link.target().pos() : player.getRespawnPosition();
-            if (dest == null || pos == null) {
-                dest = level.getServer().overworld();
-                pos = dest.getSharedSpawnPos();
+            ServerLevel dest;
+            Vec3 destPos;
+            if (link != null) {
+                dest = level.getServer().getLevel(link.target().dimension());
+                if (dest == null) {
+                    dest = level.getServer().overworld();
+                    destPos = safeSurfacePos(dest, dest.getSharedSpawnPos());
+                } else {
+                    destPos = Vec3.atBottomCenterOf(link.target().pos());
+                }
+            } else {
+                DimensionTransition respawn = player.findRespawnPositionAndUseSpawnBlock(false, DimensionTransition.DO_NOTHING);
+                dest = respawn.newLevel();
+                destPos = respawn.pos();
+                if (level.dimension().equals(SubstrateDimensionSC.SUBSTRATE_LEVEL)
+                        && dest.dimension().equals(SubstrateDimensionSC.SUBSTRATE_LEVEL)) {
+                    dest = level.getServer().overworld();
+                    destPos = safeSurfacePos(dest, dest.getSharedSpawnPos());
+                } else {
+                    BlockPos bp = BlockPos.containing(destPos);
+                    dest.getChunk(bp.getX() >> 4, bp.getZ() >> 4);
+                    if (!BridgeCoreSC.clear(dest.getBlockState(bp)) || !BridgeCoreSC.clear(dest.getBlockState(bp.above()))) {
+                        dest = level.getServer().overworld();
+                        destPos = safeSurfacePos(dest, dest.getSharedSpawnPos());
+                    }
+                }
             }
-            if (BridgeCoreSC.teleport(player, dest, Vec3.atBottomCenterOf(pos), player.getYRot()) == null)
+            if (BridgeCoreSC.teleport(player, dest, destPos, player.getYRot()) == null)
                 return false;
             BridgeCoreSC.startSoftLanding(player);
             if (!player.isCreative()) stack.shrink(1);
@@ -269,8 +332,17 @@ public final class BridgeItemsAndMenuSC {
 
     public static final class BridgeControllerMenu extends Phase7MenusSC.Base<BridgeControllerBlockEntity> {
 
+        private static BridgeControllerBlockEntity readBridgeBE(Inventory inv, FriendlyByteBuf buf) {
+            BlockPos pos = buf.readBlockPos();
+            var be = inv.player.level().getBlockEntity(pos);
+            if (!(be instanceof BridgeControllerBlockEntity ctl)) {
+                throw new IllegalStateException("Invalid bridge controller block entity at " + pos);
+            }
+            return ctl;
+        }
+
         public BridgeControllerMenu(int id, Inventory inv, FriendlyByteBuf buf) {
-            this(id, inv, (BridgeControllerBlockEntity) inv.player.level().getBlockEntity(buf.readBlockPos()));
+            this(id, inv, readBridgeBE(inv, buf));
         }
 
         public BridgeControllerMenu(int id, Inventory inv, BridgeControllerBlockEntity be) {

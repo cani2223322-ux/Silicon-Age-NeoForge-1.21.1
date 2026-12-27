@@ -191,6 +191,18 @@ public class BlockFarmSC extends Block implements EntityBlock {
                 }
             }
         }
+        private boolean isProtectedTarget(ServerLevel l, BlockPos p) {
+            return BlockFieldGeneratorSC.FieldGeneratorBlockEntity
+                    .isBlockChangeBlockedByOtherField(l, worldPosition, p);
+        }
+        private boolean isValidLivestockTarget(ServerLevel l, Animal a) {
+            return a.isAlive()
+                    && !a.hasCustomName()
+                    && !a.isLeashed()
+                    && !a.isVehicle()
+                    && !a.isInvulnerable()
+                    && !isProtectedTarget(l, a.blockPosition());
+        }
         private void tick(ServerLevel l) {
             long time=l.getGameTime();
             if(time%10==0) push(l);
@@ -202,7 +214,7 @@ public class BlockFarmSC extends Block implements EntityBlock {
                 if(getFarmKind()==FarmKind.LIVESTOCK) active=animals(l,new AABB(c).inflate(r,3,r));
                 else {
                     boolean tree=getFarmKind()==FarmKind.TREEFARM;
-                    if(!tree && water.getFluidAmount()>=1000 && l.hasChunkAt(c)) {
+                    if(!tree && water.getFluidAmount()>=1000 && l.hasChunkAt(c) && !isProtectedTarget(l,c)) {
                         BlockState g=l.getBlockState(c);
                         if((g.is(Blocks.DIRT)||g.is(Blocks.GRASS_BLOCK)||g.is(Blocks.FARMLAND)||g.isAir())
                                 && l.setBlockAndUpdate(c,Blocks.WATER.defaultBlockState())) { water.drain(1000,FluidAction.EXECUTE); active=paid(0); }
@@ -210,7 +222,7 @@ public class BlockFarmSC extends Block implements EntityBlock {
                     for(int i=0;i<n*n && !active;i++) {
                         int k=Math.floorMod(cursor++,n*n), x=k%n-r,z=k/n-r;
                         BlockPos p=c.offset(x,1,z);
-                        if(l.hasChunkAt(p) && !p.equals(worldPosition)) active=tree ? tree(l,p,x,z) : crop(l,p);
+                        if(l.hasChunkAt(p) && !p.equals(worldPosition) && !isProtectedTarget(l,p)) active=tree ? tree(l,p,x,z) : crop(l,p);
                     }
                 }
             }
@@ -231,7 +243,12 @@ public class BlockFarmSC extends Block implements EntityBlock {
         }
         private boolean crop(ServerLevel l,BlockPos p) {
             BlockState b=l.getBlockState(p),g=l.getBlockState(p.below());
-            if(b.is(Blocks.SUGAR_CANE) && l.getBlockState(p.above()).is(Blocks.SUGAR_CANE)) { p=p.above(); b=l.getBlockState(p); }
+            int caneSteps = 0;
+            while(caneSteps++ < 4 && b.is(Blocks.SUGAR_CANE) && l.getBlockState(p.above()).is(Blocks.SUGAR_CANE)) {
+                p=p.above();
+                b=l.getBlockState(p);
+            }
+            if(isProtectedTarget(l,p)) return false;
             boolean cane=b.is(Blocks.SUGAR_CANE) && l.getBlockState(p.below()).is(Blocks.SUGAR_CANE);
             if(energyStored>=30 && (cane || b.getBlock() instanceof CropBlock crop && crop.isMaxAge(b))) {
                 List<ItemStack> drops=Block.getDrops(b,l,p,null);
@@ -257,7 +274,7 @@ public class BlockFarmSC extends Block implements EntityBlock {
             final BlockPos target=p;
             int i=find(s->seed(s) && Block.byItem(s.getItem()).defaultBlockState().canSurvive(l,target));
             if(i>=0 && l.setBlockAndUpdate(p,Block.byItem(items.getStackInSlot(i).getItem()).defaultBlockState())) { items.extractItem(i,1,false); return paid(20); }
-            return energyStored>=50 && (g.is(Blocks.DIRT)||g.is(Blocks.GRASS_BLOCK)) && l.setBlockAndUpdate(p.below(),Blocks.FARMLAND.defaultBlockState()) && paid(50);
+            return energyStored>=50 && !isProtectedTarget(l,p.below()) && (g.is(Blocks.DIRT)||g.is(Blocks.GRASS_BLOCK)) && l.setBlockAndUpdate(p.below(),Blocks.FARMLAND.defaultBlockState()) && paid(50);
         }
         private boolean tree(ServerLevel l,BlockPos base,int x,int z) {
             int maxY = Math.min(l.getMaxBuildHeight() - 1,
@@ -268,6 +285,7 @@ public class BlockFarmSC extends Block implements EntityBlock {
                 cursorPos.setY(base.getY() + y);
                 BlockState b=l.getBlockState(cursorPos);
                 if(b.isAir() || b.is(SCContent1.HEVEA_LOG.get()) || b.is(SCContent1.HEVEA_LEAVES.get())) continue;
+                if(isProtectedTarget(l, cursorPos)) continue;
                 if(b.getBlock() instanceof BlockHeveaCutSC) {
                     if(energyStored>=20 && upgradeCount(UpgradeType.TREE_TAP)>0) {
                         BlockPos p = cursorPos.immutable();
@@ -283,6 +301,7 @@ public class BlockFarmSC extends Block implements EntityBlock {
                     if(l.removeBlock(p,false)) { drops.forEach(s->output(l,s)); return paid(cost); }
                 }
             }
+            if(isProtectedTarget(l, base)) return false;
             BlockState b=l.getBlockState(base);
             if(b.getBlock() instanceof SaplingBlock || b.is(SCContent1.HEVEA_SAPLING.get())) return meal(l,base);
             if(!b.isAir() || ((x|z)&1)!=0 || energyStored<20) return false;
@@ -292,6 +311,7 @@ public class BlockFarmSC extends Block implements EntityBlock {
         }
         private void collect(ServerLevel l,AABB box) {
             for(ItemEntity e:l.getEntitiesOfClass(ItemEntity.class,box)) {
+                if(isProtectedTarget(l,e.blockPosition())) continue;
                 ItemStack rest=insert(e.getItem().copy(),6,15);
                 if(rest.isEmpty()) e.discard(); else e.setItem(rest);
             }
@@ -299,20 +319,25 @@ public class BlockFarmSC extends Block implements EntityBlock {
         private boolean animals(ServerLevel l,AABB box) {
             collect(l,box);
             var fake=FakePlayerFactory.getMinecraft(l);
-            List<Animal> herd=l.getEntitiesOfClass(Animal.class,box,a->a.isAlive() && switch(mode) {
+            List<Animal> herd=l.getEntitiesOfClass(Animal.class,box,a->a.isAlive() && !isProtectedTarget(l,a.blockPosition()) && switch(mode) {
                 case 0 -> a instanceof Sheep; case 1 -> a instanceof Cow; case 2 -> a instanceof Pig; default -> a instanceof Chicken;
             });
             inZoneCount = herd.size();
             List<Animal> adults=herd.stream().filter(a->!a.isBaby()).toList();
-            for(Animal a:adults) if(a instanceof Sheep sheep && sheep.readyForShearing() && energyStored>=200) {
-                sheep.shear(SoundSource.BLOCKS);
-                int i = items.getStackInSlot(SLOT_EXTRA_0).is(Items.SHEARS) ? SLOT_EXTRA_0 : find(s->s.is(Items.SHEARS));
-                if(i>=0) items.getStackInSlot(i).hurtAndBreak(1,l,fake,item->{});
-                collect(l,box); return paid(200);
+            int shearsSlot = items.getStackInSlot(SLOT_EXTRA_0).is(Items.SHEARS) ? SLOT_EXTRA_0 : find(s->s.is(Items.SHEARS));
+            if(shearsSlot>=0 && energyStored>=200) {
+                for(Animal a:adults) if(a instanceof Sheep sheep && sheep.readyForShearing() && isValidLivestockTarget(l,sheep)) {
+                    sheep.shear(SoundSource.BLOCKS);
+                    items.getStackInSlot(shearsSlot).hurtAndBreak(1,l,fake,item->{});
+                    collect(l,box); return paid(200);
+                }
             }
             if((mode!=0 || fatten) && adults.size()>Math.max(2,herdLimit) && energyStored>=600) {
-                Animal a=adults.getLast();
-                if(a.hurt(l.damageSources().playerAttack(fake),100.0F)) { collect(l,box); return paid(600); }
+                for(int idx=adults.size()-1; idx>=0; idx--) {
+                    Animal a=adults.get(idx);
+                    if(!isValidLivestockTarget(l,a)) continue;
+                    if(a.hurt(l.damageSources().playerAttack(fake),100.0F)) { collect(l,box); return paid(600); }
+                }
             }
             if(energyStored<400 || herd.size()>=herdLimit+(fatten?8:0)) return false;
             var pair=adults.stream().filter(a->a.getAge()==0 && !a.isInLove()).limit(2).toList();

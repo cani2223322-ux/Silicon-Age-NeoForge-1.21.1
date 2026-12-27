@@ -48,6 +48,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -93,6 +94,7 @@ public final class SCContent2 {
                                     .strength(4.0F, 10.0F)
                                     .sound(SoundType.METAL)
                                     .requiresCorrectToolForDrops()
+                                    .pushReaction(PushReaction.BLOCK)
                     ),
                     "energy.bank"
             );
@@ -108,6 +110,7 @@ public final class SCContent2 {
                                     .strength(3.0F, 8.0F)
                                     .sound(SoundType.GLASS)
                                     .requiresCorrectToolForDrops()
+                                    .pushReaction(PushReaction.BLOCK)
                     ),
                     "energy.bank"
             );
@@ -123,6 +126,7 @@ public final class SCContent2 {
                                     .strength(4.0F, 10.0F)
                                     .sound(SoundType.METAL)
                                     .requiresCorrectToolForDrops()
+                                    .pushReaction(PushReaction.BLOCK)
                     ),
                     "energy.bank"
             );
@@ -138,6 +142,7 @@ public final class SCContent2 {
                                     .strength(4.5F, 12.0F)
                                     .sound(SoundType.METAL)
                                     .requiresCorrectToolForDrops()
+                                    .pushReaction(PushReaction.BLOCK)
                     ),
                     "energy.bank"
             );

@@ -413,12 +413,13 @@ public class ItemWrenchSC extends Item implements IEnergyItemSC {
             }
         }
 
+        if (player != null && !canModifyBlock(level, pos, level.getBlockState(pos), player, true)) {
+            return false;
+        }
+
         ItemStack dropped = dismantlable.createDismantledStack();
 
         if (dropped.isEmpty()) {
-            return false;
-        }
-        if (player != null && !canModifyBlock(level, pos, level.getBlockState(pos), player, true)) {
             return false;
         }
 
