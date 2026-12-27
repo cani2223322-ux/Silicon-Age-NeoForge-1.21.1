@@ -272,7 +272,7 @@ public class BlockQuarrySC extends Block implements EntityBlock {
             @Override public ItemStack getStackInSlot(int i) { return i >= 0 && i < 27 ? items.getStackInSlot(i) : ItemStack.EMPTY; }
             @Override public ItemStack insertItem(int i, ItemStack s, boolean sim) { return s; }
             @Override public ItemStack extractItem(int i, int n, boolean sim) {
-                return !inMineTransaction && i >= 0 && i < 27 ? items.extractItem(i, n, sim) : ItemStack.EMPTY;
+                return n > 0 && !inMineTransaction && i >= 0 && i < 27 ? items.extractItem(i, n, sim) : ItemStack.EMPTY;
             }
             @Override public int getSlotLimit(int i) { return 64; }
             @Override public boolean isItemValid(int i, ItemStack s) { return false; }
@@ -1215,9 +1215,9 @@ public class BlockQuarrySC extends Block implements EntityBlock {
         protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
             loading = true;
             try {
-                if (t.contains("Items")) items.deserializeNBT(r, t.getCompound("Items"));
-                if (t.contains("Battery")) batteryInventory.deserializeNBT(r, t.getCompound("Battery"));
-                if (t.contains("FilterGhost")) filterGhost.deserializeNBT(r, t.getCompound("FilterGhost"));
+                if (t.contains("Items")) BlockEntityEnergyBase.deserializeFixedInventory(items, r, t.getCompound("Items"));
+                if (t.contains("Battery")) BlockEntityEnergyBase.deserializeFixedInventory(batteryInventory, r, t.getCompound("Battery"));
+                if (t.contains("FilterGhost")) BlockEntityEnergyBase.deserializeFixedInventory(filterGhost, r, t.getCompound("FilterGhost"));
                 resize();
                 super.loadAdditional(t, r);
                 readState(t);
@@ -1259,7 +1259,7 @@ public class BlockQuarrySC extends Block implements EntityBlock {
                 for (int i = 1; i < PUMP_TANK_COUNT; i++) {
                     if (t.contains("Pump" + i)) pumpTanks[i].readFromNBT(r, t.getCompound("Pump" + i));
                 }
-                if (t.contains("FilterGhost")) filterGhost.deserializeNBT(r, t.getCompound("FilterGhost"));
+                if (t.contains("FilterGhost")) BlockEntityEnergyBase.deserializeFixedInventory(filterGhost, r, t.getCompound("FilterGhost"));
             }
         }
     }

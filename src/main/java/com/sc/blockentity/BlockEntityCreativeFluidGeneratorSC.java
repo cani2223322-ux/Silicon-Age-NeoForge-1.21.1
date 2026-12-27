@@ -353,7 +353,7 @@ public class BlockEntityCreativeFluidGeneratorSC extends BlockEntityBaseSC {
             }
         }
         if (tag.contains("BucketSlot")) {
-            bucketSlot.deserializeNBT(registries, tag.getCompound("BucketSlot"));
+            BlockEntityEnergyBase.deserializeFixedInventory(bucketSlot, registries, tag.getCompound("BucketSlot"));
         }
     }
 

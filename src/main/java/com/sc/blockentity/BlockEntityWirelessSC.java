@@ -217,6 +217,24 @@ public class BlockEntityWirelessSC extends BlockEntityEnergyBase {
         }
     }
 
+    public static void clearForLevel(Level level) {
+        if (!(level instanceof ServerLevel sl)) return;
+        var server = sl.getServer();
+        var nodes = LOADED.get(server);
+        if (nodes != null) {
+            nodes.values().removeIf(be -> be == null || be.level == sl || be.isRemoved());
+            if (nodes.isEmpty()) LOADED.remove(server);
+        }
+    }
+
+    public static void clearForServer(MinecraftServer server) {
+        LOADED.remove(server);
+    }
+
+    public static void clearAllLoaded() {
+        LOADED.clear();
+    }
+
     @Override public void setRemoved() { forceChunk(false); unregisterFromLoaded(); super.setRemoved(); }
     @Override public void onChunkUnloaded() { unregisterFromLoaded(); super.onChunkUnloaded(); }
 
@@ -493,7 +511,7 @@ public class BlockEntityWirelessSC extends BlockEntityEnergyBase {
         chunkTicketVerified = false;
         linkedAt = tag.contains("LinkedAt") ? tag.getLong("LinkedAt") : -1L;
         if (tag.contains("WirelessSlots"))
-            slots.deserializeNBT(registries, tag.getCompound("WirelessSlots"));
+            BlockEntityEnergyBase.deserializeFixedInventory(slots, registries, tag.getCompound("WirelessSlots"));
         clearLink();
         ResourceLocation dim = ResourceLocation.tryParse(tag.getString("PartnerDim"));
         if (kind != WirelessKind.QUANTUM && dim != null && tag.getLong("PartnerId") > 0) {

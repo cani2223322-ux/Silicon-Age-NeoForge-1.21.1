@@ -98,6 +98,9 @@ public class BlockEnergyConverterSC extends Block implements EntityBlock, IWrenc
             if (stack.getItem() instanceof com.sc.item.ItemWrenchSC) {
                 return net.minecraft.world.ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
             }
+            if (!level.isClientSide && !com.sc.item.ItemWrenchSC.canModifyBlock(level, pos, state, player, false)) {
+                return net.minecraft.world.ItemInteractionResult.FAIL;
+            }
             onWrenchUse(state, level, pos, player, hit.getDirection());
             return net.minecraft.world.ItemInteractionResult.sidedSuccess(level.isClientSide);
         }

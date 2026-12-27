@@ -187,6 +187,9 @@ public class BlockTransformerSC extends Block
             if (stack.getItem() instanceof ItemWrenchSC) {
                 return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
             }
+            if (!level.isClientSide && !ItemWrenchSC.canModifyBlock(level, pos, state, player, false)) {
+                return ItemInteractionResult.FAIL;
+            }
 
             onWrenchUse(
                     state,

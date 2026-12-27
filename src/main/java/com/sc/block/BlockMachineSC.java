@@ -119,9 +119,15 @@ public class BlockMachineSC extends Block implements EntityBlock {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
 
         if (stack.is(WRENCHES)) {
+            if (stack.getItem() instanceof com.sc.item.ItemWrenchSC) {
+                return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            }
             if (player.isShiftKeyDown())
                 return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
             if (!level.isClientSide) {
+                if (!com.sc.item.ItemWrenchSC.canModifyBlock(level, pos, state, player, false)) {
+                    return ItemInteractionResult.FAIL;
+                }
                 Direction facing = state.getValue(FACING).getClockWise();
                 level.setBlock(pos, state.setValue(FACING, facing), Block.UPDATE_ALL);
                 level.invalidateCapabilities(pos);

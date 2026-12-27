@@ -360,7 +360,7 @@ public final class SCNetwork {
                             BlockPos.STREAM_CODEC.encode(buf, p.pos);
                             ByteBufCodecs.VAR_INT.encode(buf, p.action);
                             ByteBufCodecs.VAR_INT.encode(buf, p.slot);
-                            ByteBufCodecs.STRING_UTF8.encode(buf, p.text);
+                            ByteBufCodecs.stringUtf8(MAX_STRING_LEN).encode(buf, p.text);
                             ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, p.sample);
                         },
                         buf -> {
@@ -368,7 +368,7 @@ public final class SCNetwork {
                             BlockPos p = BlockPos.STREAM_CODEC.decode(buf);
                             int a = ByteBufCodecs.VAR_INT.decode(buf);
                             int s = ByteBufCodecs.VAR_INT.decode(buf);
-                            String t = ByteBufCodecs.STRING_UTF8.decode(buf);
+                            String t = ByteBufCodecs.stringUtf8(MAX_STRING_LEN).decode(buf);
                             if (t.length() > MAX_STRING_LEN) t = t.substring(0, MAX_STRING_LEN);
                             ItemStack st = ItemStack.OPTIONAL_STREAM_CODEC.decode(buf);
                             return new MenuExtraActionPayload(cid, p, a, s, t, st);

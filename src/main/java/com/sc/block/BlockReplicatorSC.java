@@ -187,7 +187,7 @@ public class BlockReplicatorSC extends Block implements EntityBlock {
 
             @Override
             public ItemStack extractItem(int slot, int amount, boolean simulate) {
-                return slot == SLOT_OUTPUT || slot == SLOT_CELL_OUT
+                return amount > 0 && (slot == SLOT_OUTPUT || slot == SLOT_CELL_OUT)
                         ? itemInventory.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
             }
         };

@@ -100,7 +100,7 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
             return isItemValid(slot, stack) ? itemInventory.insertItem(slot, stack, simulate) : stack;
         }
         public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            return slot >= 3 && slot < 3 + activeOutputSlots()
+            return amount > 0 && slot >= 3 && slot < 3 + activeOutputSlots()
                     ? itemInventory.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
         }
     };
@@ -121,8 +121,12 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
 
     private final IFluidHandler automationFluids = new IFluidHandler() {
         public int getTanks() { return 4; }
-        public FluidStack getFluidInTank(int i) { return tanks[i].getFluid().copy(); }
-        public int getTankCapacity(int i) { return tanks[i].getCapacity(); }
+        public FluidStack getFluidInTank(int i) {
+            return (i < 0 || i >= tanks.length) ? FluidStack.EMPTY : tanks[i].getFluid().copy();
+        }
+        public int getTankCapacity(int i) {
+            return (i < 0 || i >= tanks.length) ? 0 : tanks[i].getCapacity();
+        }
         public boolean isFluidValid(int i, FluidStack fluid) {
             return i >= 0 && i < 2 && tanks[i].isFluidValid(fluid);
         }
@@ -957,7 +961,7 @@ public class BlockEntityMachineSC extends BlockEntityEnergyBase {
     @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         resizeTanks();
-        if (tag.contains("Inventory")) itemInventory.deserializeNBT(registries, tag.getCompound("Inventory"));
+        if (tag.contains("Inventory")) BlockEntityEnergyBase.deserializeFixedInventory(itemInventory, registries, tag.getCompound("Inventory"));
         for (int i = 0; i < 4; i++)
             tanks[i].readFromNBT(registries, tag.getCompound("Tank" + i));
         progress = Math.max(0, tag.getInt("Progress"));

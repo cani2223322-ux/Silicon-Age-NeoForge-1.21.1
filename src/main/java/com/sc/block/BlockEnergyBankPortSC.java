@@ -174,6 +174,9 @@ public class BlockEnergyBankPortSC extends Block
             if (player.isShiftKeyDown()) {
                 return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
             }
+            if (!level.isClientSide && !ItemWrenchSC.canModifyBlock(level, pos, state, player, false)) {
+                return ItemInteractionResult.FAIL;
+            }
 
             if (onWrenchUse(
                     state,

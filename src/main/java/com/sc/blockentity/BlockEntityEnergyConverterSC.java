@@ -335,7 +335,7 @@ public class BlockEntityEnergyConverterSC extends BlockEntityEnergyBase {
             sideBuffers[i] = buffers.length == 6 ? Math.clamp(buffers[i], 0, 2) : BUF_AUTO;
         }
         conversionDir = Math.clamp(tag.getInt("ConversionDir"), 0, 2);
-        if (tag.contains("Modules")) moduleInventory.deserializeNBT(registries, tag.getCompound("Modules"));
+        if (tag.contains("Modules")) BlockEntityEnergyBase.deserializeFixedInventory(moduleInventory, registries, tag.getCompound("Modules"));
         feStored = Math.clamp(tag.getLong("FE"), 0L, getMaxFeStored());
     }
 
@@ -350,7 +350,7 @@ public class BlockEntityEnergyConverterSC extends BlockEntityEnergyBase {
         try {
             readConverter(tag, registries);
             super.loadAdditional(tag, registries);
-            if (tag.contains("Charge")) chargeInventory.deserializeNBT(registries, tag.getCompound("Charge"));
+            if (tag.contains("Charge")) BlockEntityEnergyBase.deserializeFixedInventory(chargeInventory, registries, tag.getCompound("Charge"));
         } finally { restoring = false; }
     }
 

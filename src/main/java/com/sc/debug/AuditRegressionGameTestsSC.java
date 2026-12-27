@@ -1317,4 +1317,154 @@ public final class AuditRegressionGameTestsSC {
         h.assertFalse(tr.isEffectivePowerOn(), "Transformer must be OFF while EMP-jammed");
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditMiniAuditWrenchSecurityAndDismantle(GameTestHelper h) {
+        ServerLevel sl = h.getLevel();
+        var owner = h.makeMockPlayer(GameType.SURVIVAL);
+        var strangerFake = net.neoforged.neoforge.common.util.FakePlayerFactory.get(
+                sl, new com.mojang.authlib.GameProfile(UUID.randomUUID(), "stranger_mini_audit"));
+        strangerFake.getAbilities().instabuild = true;
+        strangerFake.setGameMode(GameType.CREATIVE);
+
+        // 1. ownerOnly ChargePad blocks dismantle & wrench rotation by stranger/FakePlayer (even creative)
+        BlockPos cpPos = new BlockPos(1, 1, 1);
+        h.setBlock(cpPos, SCContent2.CHARGE_PADS.get(Tier.LV).get());
+        var pad = (com.sc.blockentity.BlockEntityChargePadSC) h.getBlockEntity(cpPos);
+        pad.setOwner(owner);
+        pad.setOwnerOnly(true);
+        h.assertTrue(pad.canDismantle(owner), "Owner must be able to dismantle own ChargePad");
+        h.assertFalse(pad.canDismantle(strangerFake), "Creative FakePlayer must NOT dismantle ownerOnly ChargePad");
+        var cpBlock = (com.sc.block.BlockEnergyStorageSC) pad.getBlockState().getBlock();
+        h.assertFalse(cpBlock.onWrenchUse(pad.getBlockState(), sl, h.absolutePos(cpPos), strangerFake, Direction.EAST),
+                "Creative FakePlayer must NOT wrench-rotate ownerOnly ChargePad");
+        var beforeState = pad.getBlockState();
+        var wrenchStack = new ItemStack(SCContent0.WRENCH.get());
+        var wrenchCtx = new net.minecraft.world.item.context.UseOnContext(
+                sl, strangerFake, InteractionHand.MAIN_HAND, wrenchStack,
+                new net.minecraft.world.phys.BlockHitResult(
+                        net.minecraft.world.phys.Vec3.atCenterOf(h.absolutePos(cpPos)),
+                        Direction.EAST, h.absolutePos(cpPos), false));
+        h.assertTrue(SCContent0.WRENCH.get().onItemUseFirst(wrenchStack, wrenchCtx) == net.minecraft.world.InteractionResult.FAIL,
+                "ItemWrenchSC.onItemUseFirst must FAIL instead of falling through to generic rotate on ownerOnly ChargePad");
+        h.assertTrue(sl.getBlockState(h.absolutePos(cpPos)).equals(beforeState),
+                "ownerOnly ChargePad state must stay unchanged after rejected wrench use");
+
+        // 2. Space Bridge Controller ignores FakePlayer in ensureOwner and blocks dismantle by stranger/FakePlayer
+        BlockPos brPos = new BlockPos(3, 1, 1);
+        h.setBlock(brPos, com.sc.init.SCContent8.BRIDGE_CONTROLLER.get());
+        var br = (com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity) h.getBlockEntity(brPos);
+        br.ensureOwner(strangerFake);
+        h.assertTrue(br.getOwnerName().isEmpty(), "FakePlayer must NOT claim ownership of Bridge Controller");
+        br.ensureOwner(owner);
+        h.assertTrue(br.canDismantle(owner), "Owner must be able to dismantle own Bridge Controller");
+        h.assertFalse(br.canDismantle(strangerFake), "FakePlayer must NOT dismantle another player's Bridge Controller");
+
+        // 3. ItemWrenchSC.canModifyBlock blocks stranger/FakePlayer inside active private FieldGenerator
+        BlockPos fgPos = new BlockPos(2, 1, 4);
+        BlockPos insidePos = new BlockPos(3, 1, 4);
+        h.setBlock(fgPos, SCContent5.FIELD_GENERATOR.get());
+        h.setBlock(insidePos, Blocks.STONE);
+        var fg = (BlockFieldGeneratorSC.FieldGeneratorBlockEntity) h.getBlockEntity(fgPos);
+        fg.setPlacedOwnerForTest(owner.getUUID(), owner.getScoreboardName());
+        fg.setPrivateZone(true);
+        fg.setRange(6);
+        fg.setEnergyStoredDirect(1_000_000L);
+        fg.setPowerOn(true);
+        fg.serverTick();
+        h.assertFalse(com.sc.item.ItemWrenchSC.canModifyBlock(
+                        sl, h.absolutePos(insidePos), sl.getBlockState(h.absolutePos(insidePos)), strangerFake, false),
+                "ItemWrenchSC.canModifyBlock must block FakePlayer inside active private FieldGenerator");
+        // Remove FieldGenerator before testing SettlementCore so hasEternalDome() is true
+        h.setBlock(fgPos, Blocks.AIR);
+
+        // 4. Substrate Settlement protection handles null player safely and blocks creative FakePlayer
+        BlockPos corePos = new BlockPos(3, 1, 3);
+        h.setBlock(corePos, com.sc.init.SCContent9.SETTLEMENT_CORE.get());
+        var core = (com.sc.substrate.SubstrateBlocksAndItemsSC.SettlementCoreBlockEntity) h.getBlockEntity(corePos);
+        core.onLoad();
+        h.assertTrue(core.hasEternalDome(), "Standalone SettlementCore must have eternal dome for protection test");
+        BlockPos targetPos = h.absolutePos(new BlockPos(4, 1, 3));
+        var breakFake = new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(
+                sl, targetPos, Blocks.STONE.defaultBlockState(), strangerFake);
+        com.sc.substrate.SubstrateBlocksAndItemsSC.onBreak(breakFake);
+        h.assertTrue(breakFake.isCanceled(), "Creative FakePlayer must be blocked by SettlementCore protection");
+        var breakNull = new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(
+                sl, targetPos, Blocks.STONE.defaultBlockState(), null);
+        com.sc.substrate.SubstrateBlocksAndItemsSC.onBreak(breakNull);
+        h.assertTrue(breakNull.isCanceled(), "Null player BreakEvent must be canceled without NPE by SettlementCore protection");
+        h.setBlock(corePos, Blocks.AIR);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void auditMiniAuditCapabilitiesNbtAndCaches(GameTestHelper h) {
+        ServerLevel sl = h.getLevel();
+        var regs = sl.registryAccess();
+
+        // 1. deserializeFixedInventory clamps corrupted Size (-1 and 0) without crashing or resizing
+        var fixed = new net.neoforged.neoforge.items.ItemStackHandler(4);
+        net.minecraft.nbt.CompoundTag negTag = new net.minecraft.nbt.CompoundTag();
+        negTag.putInt("Size", -1);
+        com.sc.blockentity.BlockEntityEnergyBase.deserializeFixedInventory(fixed, regs, negTag);
+        h.assertTrue(fixed.getSlots() == 4, "Fixed ItemStackHandler must keep 4 slots after Size=-1 NBT");
+        net.minecraft.nbt.CompoundTag zeroTag = new net.minecraft.nbt.CompoundTag();
+        zeroTag.putInt("Size", 0);
+        com.sc.blockentity.BlockEntityEnergyBase.deserializeFixedInventory(fixed, regs, zeroTag);
+        h.assertTrue(fixed.getSlots() == 4, "Fixed ItemStackHandler must keep 4 slots after Size=0 NBT");
+
+        // 2. Generator automation IFluidHandler returns defensive copy & guards OOB tank indices
+        BlockPos genPos = new BlockPos(1, 1, 1);
+        h.setBlock(genPos, SCContent4.generatorBlock(com.sc.energy.GeneratorType.COMBUSTION).get());
+        var gen = (com.sc.blockentity.BlockEntityGeneratorSC) h.getBlockEntity(genPos);
+        gen.getFuelTankA().setFluid(new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 500));
+        var genFluids = gen.getAutomationFluidHandler();
+        net.neoforged.neoforge.fluids.FluidStack copy = genFluids.getFluidInTank(0);
+        copy.setAmount(1);
+        h.assertTrue(gen.getFuelTankA().getFluidAmount() == 500,
+                "Generator getFluidInTank(0) must return a defensive copy");
+        h.assertTrue(genFluids.getFluidInTank(-1).isEmpty(), "Generator getFluidInTank(-1) must be EMPTY");
+        h.assertTrue(genFluids.getFluidInTank(99).isEmpty(), "Generator getFluidInTank(99) must be EMPTY");
+        h.assertTrue(genFluids.getTankCapacity(99) == 0, "Generator getTankCapacity(99) must be 0");
+        h.assertFalse(genFluids.isFluidValid(-1, new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1)), "Generator isFluidValid(-1) must be false");
+        h.assertFalse(genFluids.isFluidValid(2, new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1)), "Generator isFluidValid(2) must be false");
+        h.assertFalse(genFluids.isFluidValid(99, new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1)), "Generator isFluidValid(99) must be false");
+
+        // 3. Machine IFluidHandler OOB guards and IItemHandler non-positive extractItem guard
+        BlockPos machPos = new BlockPos(3, 1, 1);
+        h.setBlock(machPos, SCContent4.machineBlock(com.sc.machine.MachineType.CHEM_REACTOR).get());
+        var mach = (com.sc.blockentity.BlockEntityMachineSC) h.getBlockEntity(machPos);
+        var machFluids = mach.getAutomationFluidHandler();
+        h.assertTrue(machFluids.getFluidInTank(-1).isEmpty() && machFluids.getFluidInTank(99).isEmpty(),
+                "Machine getFluidInTank OOB must return EMPTY");
+        h.assertTrue(machFluids.getTankCapacity(-1) == 0 && machFluids.getTankCapacity(99) == 0,
+                "Machine getTankCapacity OOB must return 0");
+        var machItems = mach.getAutomationItemHandler();
+        h.assertTrue(machItems.extractItem(3, -1, false).isEmpty() && machItems.extractItem(3, 0, false).isEmpty(),
+                "Machine extractItem with non-positive amount must return EMPTY");
+
+        // 4. Bridge Controller IFluidHandler OOB guards
+        BlockPos brPos = new BlockPos(5, 1, 1);
+        h.setBlock(brPos, com.sc.init.SCContent8.BRIDGE_CONTROLLER.get());
+        var br = (com.sc.bridge.BridgeBlocksAndEntitiesSC.BridgeControllerBlockEntity) h.getBlockEntity(brPos);
+        var brFluids = br.getFluidHandler();
+        h.assertTrue(brFluids.getFluidInTank(-1).isEmpty() && brFluids.getFluidInTank(99).isEmpty(),
+                "Bridge getFluidInTank OOB must return EMPTY");
+        h.assertTrue(brFluids.getTankCapacity(-1) == 0 && brFluids.getTankCapacity(99) == 0,
+                "Bridge getTankCapacity OOB must return 0");
+        h.assertFalse(brFluids.isFluidValid(-1, new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1))
+                        || brFluids.isFluidValid(99, new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1)),
+                "Bridge isFluidValid OOB must return false");
+
+        // 5. Server update profiler resets cleanly (do not call BlockEntityWirelessSC.clearAllLoaded() on shared GameTest server)
+        com.sc.manual.HandbookAndCommandsSC.startUpdateProfiler();
+        h.assertTrue(com.sc.manual.HandbookAndCommandsSC.isUpdateProfilerRunning(),
+                "Update profiler must report running after startUpdateProfiler()");
+        com.sc.manual.HandbookAndCommandsSC.resetUpdateProfiler();
+        h.assertFalse(com.sc.manual.HandbookAndCommandsSC.isUpdateProfilerRunning(),
+                "Update profiler must stop after resetUpdateProfiler()");
+        com.sc.blockentity.MultiblockReactorsSC.invalidateWallCache();
+        com.sc.util.SCTooltipProviderSC.clearCache();
+        h.succeed();
+    }
 }

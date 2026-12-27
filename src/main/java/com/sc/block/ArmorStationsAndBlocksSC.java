@@ -243,6 +243,7 @@ public final class ArmorStationsAndBlocksSC {
                 @Override public int getSlotLimit(int i) { return isEquipmentSlotIndex(i) ? 1 : 64; }
 
                 @Override public boolean isItemValid(int i, ItemStack stack) {
+                    if (i < 0 || i >= getSlots()) return false;
                     if (i < 4) return !locked() && isArmorSlotValid(stack);
                     if (i == 4) return isModuleSlotValid(stack);
                     if (i == 5) return FluidUtil.getFluidHandler(stack).isPresent();

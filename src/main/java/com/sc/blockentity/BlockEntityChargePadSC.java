@@ -99,7 +99,18 @@ public class BlockEntityChargePadSC extends BlockEntityEnergyStorageSC {
     }
 
     public boolean canAccessGui(Player player) {
-        return !ownerOnly || !hasOwner() || isOwner(player) || player.isCreative();
+        if (!ownerOnly || !hasOwner()) {
+            return true;
+        }
+        if (player instanceof net.neoforged.neoforge.common.util.FakePlayer) {
+            return false;
+        }
+        return isOwner(player) || player.isCreative();
+    }
+
+    @Override
+    public boolean canDismantle(@Nullable Player player) {
+        return player == null || canAccessGui(player);
     }
 
     public boolean mayCharge(Player player) {

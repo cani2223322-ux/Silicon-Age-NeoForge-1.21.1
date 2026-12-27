@@ -115,7 +115,7 @@ public class BlockFarmSC extends Block implements EntityBlock {
                 return (i == SLOT_EXTRA_0 || i == SLOT_EXTRA_1) && s.is(Items.BONE_MEAL);
             }
             public ItemStack insertItem(int i, ItemStack s, boolean sim) { return isItemValid(i,s) ? items.insertItem(i,s,sim) : s; }
-            public ItemStack extractItem(int i,int n,boolean sim) { return i>=6 && i<15 ? items.extractItem(i,n,sim) : ItemStack.EMPTY; }
+            public ItemStack extractItem(int i,int n,boolean sim) { return n>0 && i>=6 && i<15 ? items.extractItem(i,n,sim) : ItemStack.EMPTY; }
         };
         private final FluidTank water = new FluidTank(8000, f -> f.getFluid()==Fluids.WATER) {
             @Override protected void onContentsChanged() { setChanged(); }

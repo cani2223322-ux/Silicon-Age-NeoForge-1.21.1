@@ -301,13 +301,23 @@ public final class SubstrateBlocksAndItemsSC {
         return SettlementCoreBlockEntity.isProtected(level, pos);
     }
     @SubscribeEvent public static void onBreak(BlockEvent.BreakEvent e) {
-        if (e.getLevel() instanceof ServerLevel sl && !e.getPlayer().isCreative()
-                && isProtected(sl, e.getPos())) e.setCanceled(true);
+        if (e.getLevel() instanceof ServerLevel sl && isProtected(sl, e.getPos())) {
+            Player p = e.getPlayer();
+            if (p == null || !p.isCreative() || p instanceof net.neoforged.neoforge.common.util.FakePlayer) {
+                e.setCanceled(true);
+            }
+        }
     }
     @SubscribeEvent public static void onPlace(BlockEvent.EntityPlaceEvent e) {
-        if (e.getLevel() instanceof ServerLevel sl && e.getEntity() instanceof Player p
-                && !p.isCreative() && !e.getPlacedBlock().is(SCContent9.SETTLEMENT_CORE.get())
-                && isProtected(sl, e.getPos())) e.setCanceled(true);
+        if (e.getLevel() instanceof ServerLevel sl
+                && !e.getPlacedBlock().is(SCContent9.SETTLEMENT_CORE.get())
+                && isProtected(sl, e.getPos())) {
+            if (e.getEntity() instanceof Player p && p.isCreative()
+                    && !(p instanceof net.neoforged.neoforge.common.util.FakePlayer)) {
+                return;
+            }
+            e.setCanceled(true);
+        }
     }
     @SubscribeEvent public static void onExplosionDetonate(net.neoforged.neoforge.event.level.ExplosionEvent.Detonate e) {
         if (e.getLevel() instanceof ServerLevel sl) {

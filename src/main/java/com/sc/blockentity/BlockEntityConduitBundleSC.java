@@ -595,6 +595,43 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
         return pipeBlacklist[d] ? !matched : matched;
     }
 
+    private final IFluidHandler pipeCapabilityAll = new IFluidHandler() {
+        @Override
+        public int getTanks() {
+            return pipeTank.getTanks();
+        }
+
+        @Override
+        public FluidStack getFluidInTank(int tank) {
+            return tank == 0 ? pipeTank.getFluid().copy() : FluidStack.EMPTY;
+        }
+
+        @Override
+        public int getTankCapacity(int tank) {
+            return tank == 0 ? pipeTank.getCapacity() : 0;
+        }
+
+        @Override
+        public boolean isFluidValid(int tank, FluidStack stack) {
+            return tank == 0 && pipeTank.isFluidValid(stack);
+        }
+
+        @Override
+        public int fill(FluidStack resource, FluidAction action) {
+            return pipeTank.fill(resource, action);
+        }
+
+        @Override
+        public FluidStack drain(FluidStack resource, FluidAction action) {
+            return pipeTank.drain(resource, action);
+        }
+
+        @Override
+        public FluidStack drain(int maxDrain, FluidAction action) {
+            return pipeTank.drain(maxDrain, action);
+        }
+    };
+
     @Nullable
     public IFluidHandler getFluidCapability(@Nullable Direction side) {
         if (pipe == null
@@ -603,7 +640,7 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
         }
 
         if (side == null) {
-            return pipeTank;
+            return pipeCapabilityAll;
         }
 
         return new IFluidHandler() {
@@ -614,17 +651,18 @@ public class BlockEntityConduitBundleSC extends BlockEntityBaseSC
 
             @Override
             public FluidStack getFluidInTank(int tank) {
-                return pipeTank.getFluidInTank(tank);
+                return tank == 0 ? pipeTank.getFluid().copy() : FluidStack.EMPTY;
             }
 
             @Override
             public int getTankCapacity(int tank) {
-                return pipeTank.getTankCapacity(tank);
+                return tank == 0 ? pipeTank.getCapacity() : 0;
             }
 
             @Override
             public boolean isFluidValid(int tank, FluidStack stack) {
-                return pipe != null
+                return tank == 0
+                        && pipe != null
                         && getPipeMode(side).inserts(PIPE)
                         && allowsPipeFluid(side, stack)
                         && pipeTank.isFluidValid(tank, stack);

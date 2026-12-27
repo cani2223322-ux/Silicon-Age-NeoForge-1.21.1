@@ -105,7 +105,7 @@ public class BlockEntityCrusherSC extends BlockEntityEnergyBase {
                 int amount,
                 boolean simulate
         ) {
-            if (!isOutputSlot(slot)) {
+            if (amount <= 0 || !isOutputSlot(slot)) {
                 return ItemStack.EMPTY;
             }
 

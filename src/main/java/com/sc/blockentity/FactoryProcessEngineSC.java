@@ -53,6 +53,17 @@ public final class FactoryProcessEngineSC {
         clearRecipeCache();
         com.sc.energy.ExplosionLogic.clearLogs();
         com.sc.recipe.DynamicCrusherCompatSC.clearCache();
+        BlockEntityWirelessSC.clearAllLoaded();
+        MultiblockReactorsSC.invalidateWallCache();
+        com.sc.manual.HandbookAndCommandsSC.resetUpdateProfiler();
+    }
+
+    @SubscribeEvent
+    public static void onLevelUnload(net.neoforged.neoforge.event.level.LevelEvent.Unload ev) {
+        if (ev.getLevel() instanceof net.minecraft.world.level.Level level && !level.isClientSide) {
+            BlockEntityWirelessSC.clearForLevel(level);
+            MultiblockReactorsSC.clearWallsForLevel(level);
+        }
     }
 
     @SubscribeEvent

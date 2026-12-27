@@ -285,7 +285,7 @@ public class BlockShowerSC extends Block implements EntityBlock {
                 importSavedTanks(waterTank.getFluid().copy(), FluidStack.EMPTY);
             }
             if (tag.contains("Battery")) {
-                batteryInv.deserializeNBT(registries, tag.getCompound("Battery"));
+                BlockEntityEnergyBase.deserializeFixedInventory(batteryInv, registries, tag.getCompound("Battery"));
             } else {
                 batteryInv.setStackInSlot(0, ItemStack.EMPTY);
             }

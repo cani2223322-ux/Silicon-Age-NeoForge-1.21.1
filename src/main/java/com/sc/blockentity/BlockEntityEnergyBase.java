@@ -461,6 +461,16 @@ public abstract class BlockEntityEnergyBase extends BlockEntityBaseSC
         }
     }
 
+    public static void deserializeFixedInventory(
+            ItemStackHandler handler,
+            HolderLookup.Provider registries,
+            CompoundTag tag
+    ) {
+        CompoundTag copy = tag.copy();
+        copy.putInt("Size", handler.getSlots());
+        handler.deserializeNBT(registries, copy);
+    }
+
     @Override
     protected void loadAdditional(
             CompoundTag tag,
@@ -477,7 +487,8 @@ public abstract class BlockEntityEnergyBase extends BlockEntityBaseSC
 
             // Restore capacity-affecting upgrades before stored energy.
             if (tag.contains("Upgrades")) {
-                upgradeInventory.deserializeNBT(
+                deserializeFixedInventory(
+                        upgradeInventory,
                         registries,
                         tag.getCompound("Upgrades")
                 );

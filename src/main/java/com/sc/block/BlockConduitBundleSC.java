@@ -515,10 +515,16 @@ public class BlockConduitBundleSC extends Block
 
         if (stack.is(SCTags.WRENCHES)) {
             if (player != null && player.isShiftKeyDown()) {
+                if (!level.isClientSide && !ItemWrenchSC.canModifyBlock(level, pos, state, player, true)) {
+                    return ItemInteractionResult.FAIL;
+                }
                 if (dismantleAimedChannel(state, level, pos, player, hit.getLocation())) {
                     return ItemInteractionResult.sidedSuccess(level.isClientSide);
                 }
                 return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            }
+            if (!level.isClientSide && !ItemWrenchSC.canModifyBlock(level, pos, state, player, false)) {
+                return ItemInteractionResult.FAIL;
             }
             if (onWrenchUse(state, level, pos, player, hit.getDirection())) {
                 return ItemInteractionResult.sidedSuccess(level.isClientSide);
@@ -606,6 +612,9 @@ public class BlockConduitBundleSC extends Block
 
         if (level instanceof ServerLevel sl) {
             if (player != null && player.isShiftKeyDown()) {
+                if (!ItemWrenchSC.canModifyBlock(level, pos, state, player, true)) {
+                    return false;
+                }
                 return dismantleAimedChannel(state, level, pos, player, null);
             }
 

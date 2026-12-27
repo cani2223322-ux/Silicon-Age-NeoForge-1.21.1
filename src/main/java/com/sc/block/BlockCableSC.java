@@ -387,10 +387,14 @@ public class BlockCableSC extends Block implements EntityBlock, SimpleWaterlogge
             BlockHitResult hitResult
     ) {
         if (stack.is(SCTags.WRENCHES) && !player.isShiftKeyDown()) {
-            if (!level.isClientSide
-                    && level.getBlockEntity(pos) instanceof BlockEntityCableSC cable) {
-                cable.toggleSideBlocked(hitResult.getDirection());
-                refreshConnections(level, pos);
+            if (!level.isClientSide) {
+                if (!com.sc.item.ItemWrenchSC.canModifyBlock(level, pos, state, player, false)) {
+                    return ItemInteractionResult.FAIL;
+                }
+                if (level.getBlockEntity(pos) instanceof BlockEntityCableSC cable) {
+                    cable.toggleSideBlocked(hitResult.getDirection());
+                    refreshConnections(level, pos);
+                }
             }
 
             return ItemInteractionResult.sidedSuccess(level.isClientSide);

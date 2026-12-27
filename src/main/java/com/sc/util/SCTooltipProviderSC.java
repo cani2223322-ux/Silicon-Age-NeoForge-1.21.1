@@ -116,6 +116,11 @@ public final class SCTooltipProviderSC {
     private static final Map<ResourceLocation, String> MADE_IN_CACHE = new ConcurrentHashMap<>();
     private static volatile @Nullable RecipeManager cachedRecipeManager;
 
+    public static void clearCache() {
+        MADE_IN_CACHE.clear();
+        cachedRecipeManager = null;
+    }
+
     private static final Map<String, String> SIMPLE_COMPONENT_CAMEL = Map.ofEntries(
             Map.entry("al_foil", "alFoil"),
             Map.entry("al_frame", "alFrame"),

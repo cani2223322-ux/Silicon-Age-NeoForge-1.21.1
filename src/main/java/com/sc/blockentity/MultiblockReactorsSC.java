@@ -77,6 +77,10 @@ public final class MultiblockReactorsSC {
         SAME_TICK_WALLS.clear();
     }
 
+    public static void clearWallsForLevel(Level level) {
+        SAME_TICK_WALLS.keySet().removeIf(gen -> gen == null || gen.getLevel() == level || gen.isRemoved());
+    }
+
     private static Walls getOrScanXvWalls(Level level, BlockPos c, BlockEntityGeneratorSC gen) {
         long now = level.getGameTime();
         CachedWalls cw = SAME_TICK_WALLS.get(gen);

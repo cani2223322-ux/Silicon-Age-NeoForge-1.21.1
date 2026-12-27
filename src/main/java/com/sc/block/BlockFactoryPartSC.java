@@ -219,14 +219,19 @@ public class BlockFactoryPartSC extends Block implements EntityBlock {
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level,
             BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (partKind.isHatch() && stack.is(SCTags.WRENCHES)) {
-            if (!level.isClientSide && level.getBlockEntity(pos) instanceof HatchBlockEntity hatch) {
-                hatch.cycleMode();
-                String mode = switch (hatch.getMode()) {
-                    case HatchBlockEntity.MODE_IN -> "Режим люка: Вход";
-                    case HatchBlockEntity.MODE_OUT -> "Режим люка: Выход";
-                    default -> "Режим люка: Авто";
-                };
-                player.displayClientMessage(Component.literal(mode), true);
+            if (!level.isClientSide) {
+                if (!com.sc.item.ItemWrenchSC.canModifyBlock(level, pos, state, player, false)) {
+                    return ItemInteractionResult.FAIL;
+                }
+                if (level.getBlockEntity(pos) instanceof HatchBlockEntity hatch) {
+                    hatch.cycleMode();
+                    String mode = switch (hatch.getMode()) {
+                        case HatchBlockEntity.MODE_IN -> "Режим люка: Вход";
+                        case HatchBlockEntity.MODE_OUT -> "Режим люка: Выход";
+                        default -> "Режим люка: Авто";
+                    };
+                    player.displayClientMessage(Component.literal(mode), true);
+                }
             }
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }

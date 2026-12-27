@@ -1277,7 +1277,7 @@ public class BlockFieldGeneratorSC extends Block implements EntityBlock {
         @Override protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
             super.loadAdditional(t, r);
             readSavedExtra(t);
-            if (t.contains("Battery")) batteryInventory.deserializeNBT(r, t.getCompound("Battery"));
+            if (t.contains("Battery")) BlockEntityEnergyBase.deserializeFixedInventory(batteryInventory, r, t.getCompound("Battery"));
             ownerId = t.hasUUID("OwnerId") ? t.getUUID("OwnerId") : null;
             ownerName = t.getString("OwnerName");
             trusted.clear();

@@ -290,7 +290,8 @@ public class BlockEntitySolidFuelGeneratorSC extends BlockEntityEnergyBase {
         super.loadAdditional(tag, registries);
 
         if (tag.contains("Fuel")) {
-            fuelInventory.deserializeNBT(
+            BlockEntityEnergyBase.deserializeFixedInventory(
+                    fuelInventory,
                     registries,
                     tag.getCompound("Fuel")
             );

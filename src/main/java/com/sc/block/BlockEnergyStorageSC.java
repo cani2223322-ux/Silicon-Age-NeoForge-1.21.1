@@ -178,6 +178,12 @@ public class BlockEnergyStorageSC extends Block
             return false;
         }
 
+        if (storage instanceof com.sc.blockentity.BlockEntityChargePadSC pad
+                && player != null
+                && !pad.canAccessGui(player)) {
+            return false;
+        }
+
         DirectionProperty property = facingProperty();
         Direction current = state.getValue(property);
 
@@ -233,6 +239,9 @@ public class BlockEnergyStorageSC extends Block
         if (stack.is(SCTags.WRENCHES)) {
             if (player.isShiftKeyDown()) {
                 return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            }
+            if (!level.isClientSide && !ItemWrenchSC.canModifyBlock(level, pos, state, player, false)) {
+                return ItemInteractionResult.FAIL;
             }
 
             boolean handled = onWrenchUse(

@@ -224,6 +224,12 @@ public final class HandbookAndCommandsSC {
         UPDATE_COUNTS.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
     }
 
+    public static synchronized void resetUpdateProfiler() {
+        profilingUpdates = false;
+        UPDATE_COUNTS.clear();
+        profileStartMs = 0L;
+    }
+
     public static synchronized void startUpdateProfiler() {
         profilingUpdates = false;
         UPDATE_COUNTS.clear();

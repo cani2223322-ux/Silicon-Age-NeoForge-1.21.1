@@ -168,6 +168,9 @@ public class BlockSolidFuelGeneratorSC extends Block implements EntityBlock {
         if (stack.is(SCTags.WRENCHES)) {
             if (!(stack.getItem() instanceof ItemWrenchSC)) {
                 if (!level.isClientSide) {
+                    if (!ItemWrenchSC.canModifyBlock(level, pos, state, player, false)) {
+                        return ItemInteractionResult.FAIL;
+                    }
                     level.setBlock(
                             pos,
                             rotate(state, Rotation.CLOCKWISE_90),

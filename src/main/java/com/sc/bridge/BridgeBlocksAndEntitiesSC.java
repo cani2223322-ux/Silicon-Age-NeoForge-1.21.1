@@ -487,20 +487,27 @@ public final class BridgeBlocksAndEntitiesSC {
         public int getMaxBookmarks() { return hasNav() ? MAX_BOOKMARKS_NAV : MAX_BOOKMARKS_BASE; }
 
         public void ensureOwner(Player player) {
-            if (ownerName.isEmpty() && player != null) {
+            if (ownerName.isEmpty() && player != null
+                    && !(player instanceof net.neoforged.neoforge.common.util.FakePlayer)) {
                 ownerName = player.getName().getString();
                 markDirtyAndSync();
             }
         }
 
         public boolean isOwner(@Nullable Player player) {
-            return ownerName.isEmpty() || player == null
-                    || ownerName.equalsIgnoreCase(player.getName().getString())
+            if (ownerName.isEmpty() || player == null) return true;
+            if (player instanceof net.neoforged.neoforge.common.util.FakePlayer) return false;
+            return ownerName.equalsIgnoreCase(player.getName().getString())
                     || player.hasPermissions(2);
         }
 
         public boolean canAccess(@Nullable Player player) {
             return accessPublic || isOwner(player);
+        }
+
+        @Override
+        public boolean canDismantle(@Nullable Player player) {
+            return player == null || isOwner(player);
         }
 
         private void logEvent(String msg) {
@@ -560,6 +567,9 @@ public final class BridgeBlocksAndEntitiesSC {
             ResourceKey<Level> dim = (getSyncedKind() == SPACE && dimIdx >= 0 && dimIdx < TARGET_DIMS.size()
                     && sl.getServer().getLevel(TARGET_DIMS.get(dimIdx)) != null)
                     ? TARGET_DIMS.get(dimIdx) : sl.dimension();
+            ServerLevel dest = sl.getServer().getLevel(dim);
+            if (dest == null) dest = sl;
+            if (!dest.getWorldBorder().isWithinBounds(cx, cz)) return false;
             customTarget = GlobalPos.of(dim, new BlockPos(cx, cy, cz));
             targetAutoY = auto;
             markDirtyAndSync();
@@ -809,6 +819,7 @@ public final class BridgeBlocksAndEntitiesSC {
             if (coord.isEmpty()) return false;
             ServerLevel dest = sl.getServer().getLevel(t.dimension());
             if (dest == null) dest = sl;
+            if (!dest.getWorldBorder().isWithinBounds(t.pos().getX(), t.pos().getZ())) return false;
             int ty = targetAutoY ? resolveAutoY(dest, t.pos().getX(), t.pos().getZ()) : t.pos().getY();
             BlockPos p = new BlockPos(t.pos().getX(), ty, t.pos().getZ());
             BridgeItemsAndMenuSC.ItemCoordinatorSC.recordTarget(coord, dest, p,
@@ -855,11 +866,14 @@ public final class BridgeBlocksAndEntitiesSC {
 
         private final IFluidHandler handler = new IFluidHandler() {
             public int getTanks() { return 6; }
-            public int getTankCapacity(int i) { return tankCapacity(i, boundGasPorts); }
+            public int getTankCapacity(int i) { return (i < 0 || i >= 6) ? 0 : tankCapacity(i, boundGasPorts); }
             public FluidStack getFluidInTank(int i) {
+                if (i < 0 || i >= 6) return FluidStack.EMPTY;
                 return gases[i] <= 0 || fluid(i) == Fluids.EMPTY ? FluidStack.EMPTY : new FluidStack(fluid(i), gases[i]);
             }
-            public boolean isFluidValid(int i, FluidStack f) { return !f.isEmpty() && f.getFluid() == fluid(i); }
+            public boolean isFluidValid(int i, FluidStack f) {
+                return i >= 0 && i < 6 && !f.isEmpty() && f.getFluid() == fluid(i);
+            }
             public int fill(FluidStack f, FluidAction a) {
                 for (int i = 0; i < 6; i++) if (isFluidValid(i, f)) return fillGas(BRIDGE_GASES.get(i), f.getAmount(), a.simulate());
                 return 0;
@@ -1487,7 +1501,7 @@ public final class BridgeBlocksAndEntitiesSC {
         @Override protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
             readSavedExtra(t);
             super.loadAdditional(t, r);
-            if (t.contains("Items")) items.deserializeNBT(r, t.getCompound("Items"));
+            if (t.contains("Items")) BlockEntityEnergyBase.deserializeFixedInventory(items, r, t.getCompound("Items"));
             vortexOpen = t.getBoolean("Open");
             openId = t.getLong("OpenId");
             remainingLife = t.getInt("Life");

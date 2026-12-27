@@ -251,4 +251,15 @@ public final class ClientMultiblockRegistrySC {
         BANKS.clear();
         BRIDGES.clear();
     }
+
+    @SubscribeEvent
+    public static void onLevelUnload(net.neoforged.neoforge.event.level.LevelEvent.Unload event) {
+        if (event.getLevel() instanceof Level lvl && lvl.isClientSide
+                && (activeDim == null || lvl.dimension() == activeDim)) {
+            activeDim = null;
+            REACTORS.clear();
+            BANKS.clear();
+            BRIDGES.clear();
+        }
+    }
 }

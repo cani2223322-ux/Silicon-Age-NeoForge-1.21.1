@@ -152,6 +152,7 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     private final ItemStackHandler itemInventory = new ItemStackHandler(TOTAL_SLOTS) {
         @Override protected void onContentsChanged(int slot) { setChanged(); }
         @Override public boolean isItemValid(int slot, ItemStack stack) {
+            if (slot < 0 || slot >= TOTAL_SLOTS) return false;
             if (slot < 24) return true;
             if (slot < REAGENT_START) return stack.getItem() instanceof ItemToolSC;
             if (slot < SPARE_TOOL_START) {
@@ -450,10 +451,14 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
     public IItemHandler getHatchItemHandler(int mode) {
         return new IItemHandler() {
             public int getSlots() { return TOTAL_SLOTS; }
-            public ItemStack getStackInSlot(int i) { return itemInventory.getStackInSlot(i); }
-            public int getSlotLimit(int i) { return itemInventory.getSlotLimit(i); }
+            public ItemStack getStackInSlot(int i) {
+                return (i < 0 || i >= TOTAL_SLOTS) ? ItemStack.EMPTY : itemInventory.getStackInSlot(i);
+            }
+            public int getSlotLimit(int i) {
+                return (i < 0 || i >= TOTAL_SLOTS) ? 0 : itemInventory.getSlotLimit(i);
+            }
             public boolean isItemValid(int i, ItemStack s) {
-                if (!formed || mode == 2) return false;
+                if (!formed || mode == 2 || i < 0 || i >= TOTAL_SLOTS) return false;
                 if (i < 12) return true;
                 if (i >= 24 && i < REAGENT_START) return s.getItem() instanceof ItemToolSC;
                 if (i >= REAGENT_START && i < SPARE_TOOL_START) {
@@ -466,7 +471,7 @@ public class BlockEntityFactoryControllerSC extends BlockEntityEnergyBase {
                 return isItemValid(i, s) ? itemInventory.insertItem(i, s, sim) : s;
             }
             public ItemStack extractItem(int i, int n, boolean sim) {
-                return formed && mode != 1 && i >= 12 && i < 24 ? itemInventory.extractItem(i, n, sim) : ItemStack.EMPTY;
+                return n > 0 && formed && mode != 1 && i >= 12 && i < 24 ? itemInventory.extractItem(i, n, sim) : ItemStack.EMPTY;
             }
         };
     }

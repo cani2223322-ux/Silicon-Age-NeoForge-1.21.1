@@ -140,19 +140,23 @@ public class BlockGeneratorSC extends Block implements EntityBlock {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
 
         if (stack.is(WRENCHES)) {
+            if (stack.getItem() instanceof com.sc.item.ItemWrenchSC) {
+                return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            }
             if (level.isClientSide) return ItemInteractionResult.SUCCESS;
-            if (!player.mayBuild()) return ItemInteractionResult.FAIL;
 
             if (player.isShiftKeyDown()) {
-                ItemStack machine = new ItemStack(this);
-                be.saveToItemStack(machine);
-                if (level.removeBlock(pos, false)) {
-                    if (!player.getInventory().add(machine)) player.drop(machine, false);
-                }
-            } else {
-                level.setBlock(pos, state.setValue(FACING,
-                        state.getValue(FACING).getClockWise()), Block.UPDATE_ALL);
+                return com.sc.item.ItemWrenchSC.dismantleBlock(level, pos, player, stack)
+                        ? ItemInteractionResult.CONSUME
+                        : ItemInteractionResult.FAIL;
             }
+            if (!com.sc.item.ItemWrenchSC.canModifyBlock(level, pos, state, player, false)) {
+                return ItemInteractionResult.FAIL;
+            }
+            level.setBlock(pos, state.setValue(FACING,
+                    state.getValue(FACING).getClockWise()), Block.UPDATE_ALL);
+            level.invalidateCapabilities(pos);
+            com.sc.energy.EnergyNetSC.instance().invalidate(level);
             return ItemInteractionResult.CONSUME;
         }
 

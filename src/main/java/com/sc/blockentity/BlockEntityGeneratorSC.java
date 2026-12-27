@@ -161,10 +161,14 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
         }
 
         @Override public int getTanks() { return 3; }
-        @Override public FluidStack getFluidInTank(int i) { return tank(i).getFluid(); }
-        @Override public int getTankCapacity(int i) { return tank(i).getCapacity(); }
+        @Override public FluidStack getFluidInTank(int i) {
+            return (i < 0 || i >= 3) ? FluidStack.EMPTY : tank(i).getFluid().copy();
+        }
+        @Override public int getTankCapacity(int i) {
+            return (i < 0 || i >= 3) ? 0 : tank(i).getCapacity();
+        }
         @Override public boolean isFluidValid(int i, FluidStack s) {
-            return i != 2 && tank(i).isFluidValid(s);
+            return i >= 0 && i < 2 && tank(i).isFluidValid(s);
         }
 
         @Override
@@ -1178,7 +1182,7 @@ public class BlockEntityGeneratorSC extends BlockEntityEnergyBase {
     @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         resizeTanks();
-        if (tag.contains("Inventory")) inventory.deserializeNBT(registries, tag.getCompound("Inventory"));
+        if (tag.contains("Inventory")) BlockEntityEnergyBase.deserializeFixedInventory(inventory, registries, tag.getCompound("Inventory"));
         fuelTankA.readFromNBT(registries, tag.getCompound("FuelA"));
         fuelTankB.readFromNBT(registries, tag.getCompound("FuelB"));
         owedBuckets = Math.max(0, tag.getInt("OwedBuckets"));

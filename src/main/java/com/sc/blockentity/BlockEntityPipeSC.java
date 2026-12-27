@@ -104,13 +104,50 @@ public class BlockEntityPipeSC extends BlockEntityBaseSC implements IPipeNodeSC 
         return next;
     }
 
+    private final IFluidHandler capabilityHandler = new IFluidHandler() {
+        @Override
+        public int getTanks() {
+            return 1;
+        }
+
+        @Override
+        public FluidStack getFluidInTank(int tank) {
+            return tank == 0 ? bufferTank.getFluid().copy() : FluidStack.EMPTY;
+        }
+
+        @Override
+        public int getTankCapacity(int tank) {
+            return tank == 0 ? bufferTank.getCapacity() : 0;
+        }
+
+        @Override
+        public boolean isFluidValid(int tank, FluidStack stack) {
+            return tank == 0 && bufferTank.isFluidValid(stack);
+        }
+
+        @Override
+        public int fill(FluidStack resource, FluidAction action) {
+            return bufferTank.fill(resource, action);
+        }
+
+        @Override
+        public FluidStack drain(FluidStack resource, FluidAction action) {
+            return bufferTank.drain(resource, action);
+        }
+
+        @Override
+        public FluidStack drain(int maxDrain, FluidAction action) {
+            return bufferTank.drain(maxDrain, action);
+        }
+    };
+
     @Nullable
     public IFluidHandler getFluidCapability(@Nullable Direction side) {
         if (side != null && !getPipeMode(side).isConnected()) {
             return null;
         }
 
-        return bufferTank;
+        return capabilityHandler;
     }
 
     public FluidTank getInternalBufferTank() {

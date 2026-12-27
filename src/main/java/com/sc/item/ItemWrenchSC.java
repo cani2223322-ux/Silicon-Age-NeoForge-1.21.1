@@ -332,15 +332,16 @@ public class ItemWrenchSC extends Item implements IEnergyItemSC {
             if (!level.isClientSide && player != null && !canModifyBlock(level, pos, state, player, false)) {
                 return InteractionResult.FAIL;
             }
-            if (isActionBlock
-                    && ((IWrenchActionBlockSC) state.getBlock()).onWrenchUse(
-                            state,
-                            level,
-                            pos,
-                            player,
-                            context.getClickedFace()
-                    )) {
-                return InteractionResult.sidedSuccess(level.isClientSide);
+            if (isActionBlock) {
+                return ((IWrenchActionBlockSC) state.getBlock()).onWrenchUse(
+                                state,
+                                level,
+                                pos,
+                                player,
+                                context.getClickedFace()
+                        )
+                        ? InteractionResult.sidedSuccess(level.isClientSide)
+                        : InteractionResult.FAIL;
             }
             if (rotated != state) {
                 if (!level.isClientSide) {
@@ -356,11 +357,11 @@ public class ItemWrenchSC extends Item implements IEnergyItemSC {
         return InteractionResult.PASS;
     }
 
-    private static boolean canModifyBlock(Level level, BlockPos pos, BlockState state, @Nullable Player player) {
+    public static boolean canModifyBlock(Level level, BlockPos pos, BlockState state, @Nullable Player player) {
         return canModifyBlock(level, pos, state, player, true);
     }
 
-    private static boolean canModifyBlock(Level level, BlockPos pos, BlockState state,
+    public static boolean canModifyBlock(Level level, BlockPos pos, BlockState state,
                                           @Nullable Player player, boolean postBreakEvent) {
         if (player == null) return true;
         if (!player.getAbilities().mayBuild || !level.mayInteract(player, pos)) return false;

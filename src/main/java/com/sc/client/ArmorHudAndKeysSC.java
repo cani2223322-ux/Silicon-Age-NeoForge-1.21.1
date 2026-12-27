@@ -161,6 +161,14 @@ public final class ArmorHudAndKeysSC {
             com.sc.client.gui.Gui3DShowcaseSC.clearCache();
             com.sc.client.gui.TokamakViewSC.resetScope();
             com.sc.client.gui.PlantationViewSC.clearMenu();
+            com.sc.util.SCTooltipProviderSC.clearCache();
+        }
+
+        @SubscribeEvent
+        public static void onClientLevelUnload(net.neoforged.neoforge.event.level.LevelEvent.Unload event) {
+            if (event.getLevel() instanceof net.minecraft.world.level.Level lvl && lvl.isClientSide) {
+                com.sc.util.SCTooltipProviderSC.clearCache();
+            }
         }
 
         @SubscribeEvent
