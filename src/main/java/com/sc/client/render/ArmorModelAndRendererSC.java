@@ -25,7 +25,6 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.entity.ArmorStandRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
@@ -252,16 +251,7 @@ public final class ArmorModelAndRendererSC {
                 pr.addLayer(new ArmorGlowLayerSC(pr));
             }
         }
-        var standRenderer = event.getRenderer(EntityType.ARMOR_STAND);
-        if (standRenderer instanceof ArmorStandRenderer asr) {
-            asr.addLayer(new ArmorGlowLayerSC(asr));
-        }
-        // Also support all vanilla armor-wearing humanoid mobs
-        for (EntityType<?> type : List.of(
-                EntityType.ZOMBIE, EntityType.SKELETON, EntityType.HUSK, EntityType.STRAY,
-                EntityType.DROWNED, EntityType.ZOMBIE_VILLAGER, EntityType.WITHER_SKELETON,
-                EntityType.BOGGED, EntityType.PIGLIN, EntityType.PIGLIN_BRUTE,
-                EntityType.ZOMBIFIED_PIGLIN, EntityType.GIANT)) {
+        for (EntityType<?> type : event.getEntityTypes()) {
             var r = event.getRenderer((EntityType) type);
             if (r instanceof LivingEntityRenderer ler && ler.getModel() instanceof HumanoidModel<?>) {
                 ler.addLayer(new ArmorGlowLayerSC(ler));
@@ -392,7 +382,8 @@ public final class ArmorModelAndRendererSC {
             r = g = b = k;
         }
 
-        if (!isMannequin && !jammed && hasHe && charge > 0F && allToggleableChipsOff(stack)) {
+        if (!isMannequin && !jammed && hasHe && charge > 0F
+                && !ItemEnergyArmorSC.isOverheated(stack) && allToggleableChipsOff(stack)) {
             fullBright = false;
             r *= 0.25F; g *= 0.25F; b *= 0.25F;
         }
@@ -462,6 +453,10 @@ public final class ArmorModelAndRendererSC {
                 // Pass 1: base armor sleeve texture
                 VertexConsumer baseVc = buffer.getBuffer(RenderType.armorCutoutNoCull(baseLayerTexture(chest, false)));
                 armPart.render(poseStack, baseVc, packedLight, OverlayTexture.NO_OVERLAY);
+                if (chest.hasFoil()) {
+                    armPart.render(poseStack, buffer.getBuffer(RenderType.armorEntityGlint()),
+                            packedLight, OverlayTexture.NO_OVERLAY);
+                }
 
                 // Pass 2: live animated glow layer
                 long time = player.level() != null ? player.level().getGameTime() : 0L;
@@ -483,13 +478,10 @@ public final class ArmorModelAndRendererSC {
 
     @net.neoforged.fml.common.EventBusSubscriber(modid = SiliconAgeMod.MODID, value = net.neoforged.api.distmarker.Dist.CLIENT)
     public static final class FirstPersonEmptyArmHook {
-        private static boolean rendering;
-
         private FirstPersonEmptyArmHook() {}
 
-        @net.neoforged.bus.api.SubscribeEvent
+        @net.neoforged.bus.api.SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
         public static void onRenderArm(net.neoforged.neoforge.client.event.RenderArmEvent event) {
-            if (rendering) return;
             AbstractClientPlayer player = event.getPlayer();
             ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
             if (chest.isEmpty() || !(chest.getItem() instanceof ItemEnergyArmorSC)) return;
@@ -500,17 +492,34 @@ public final class ArmorModelAndRendererSC {
             if (!(renderer instanceof PlayerRenderer pr)) return;
 
             event.setCanceled(true);
-            rendering = true;
-            try {
-                if (arm == HumanoidArm.RIGHT) {
-                    pr.renderRightHand(event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), player);
-                } else {
-                    pr.renderLeftHand(event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), player);
+            var pm = pr.getModel();
+            pm.setAllVisible(true);
+            pm.attackTime = 0.0F;
+            pm.crouching = false;
+            pm.swimAmount = 0.0F;
+            pm.setupAnim(player, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F);
+            ModelPart srcArm = (arm == HumanoidArm.RIGHT) ? pm.rightArm : pm.leftArm;
+            ModelPart srcSleeve = (arm == HumanoidArm.RIGHT) ? pm.rightSleeve : pm.leftSleeve;
+            srcArm.xRot = 0.0F;
+            srcSleeve.xRot = 0.0F;
+
+            // In 2D mode, draw vanilla bare arm + sleeve underneath; in 3D mode, the 3D gauntlet + undersleeve
+            // fully encloses the arm so skipping vanilla hand avoids overdraw and rightSleeve bleed-through.
+            if (!com.sc.config.SCConfig.armor3dModels()) {
+                ResourceLocation skinTex = player.getSkin().texture();
+                srcArm.render(event.getPoseStack(),
+                        event.getMultiBufferSource().getBuffer(RenderType.entitySolid(skinTex)),
+                        event.getPackedLight(), OverlayTexture.NO_OVERLAY);
+                net.minecraft.world.entity.player.PlayerModelPart sleevePart = (arm == HumanoidArm.RIGHT)
+                        ? net.minecraft.world.entity.player.PlayerModelPart.RIGHT_SLEEVE
+                        : net.minecraft.world.entity.player.PlayerModelPart.LEFT_SLEEVE;
+                if (player.isModelPartShown(sleevePart)) {
+                    srcSleeve.render(event.getPoseStack(),
+                            event.getMultiBufferSource().getBuffer(RenderType.entityTranslucent(skinTex)),
+                            event.getPackedLight(), OverlayTexture.NO_OVERLAY);
                 }
-            } finally {
-                rendering = false;
             }
-            ModelPart srcArm = (arm == HumanoidArm.RIGHT) ? pr.getModel().rightArm : pr.getModel().leftArm;
+
             renderFirstPersonArmorArm(event.getPoseStack(), event.getMultiBufferSource(),
                     event.getPackedLight(), player, arm, slim, srcArm);
         }

@@ -149,15 +149,33 @@ public final class SubstrateEntitiesSC {
      * Toggles the mob's mainhand Energy Blade activation state (glowing blade_active = 1.0F)
      * and replaces the EquipmentSlot stack via a copy so ClientboundSetEquipmentPacket syncs immediately.
      */
+    private static void equipOverheatedQuantum(Mob mob, Item hand) {
+        for (ArmorItem.Type slot : SLOTS) {
+            ItemStack armorStack = new ItemStack(SCContent7.armor(ArmorSuit.QUANTUM, slot).get());
+            if (armorStack.getItem() instanceof com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC armorItem) {
+                armorItem.setHeat(armorStack, armorItem.getMaxHeat(armorStack));
+            }
+            mob.setItemSlot(slot.getSlot(), armorStack);
+            mob.setDropChance(slot.getSlot(), 0.0F);
+        }
+        ItemStack handStack = new ItemStack(hand);
+        if (handStack.getItem() instanceof IEnergyItemSC eu) {
+            eu.charge(handStack, eu.getMaxEnergy(handStack), eu.getTier(handStack), false);
+        }
+        mob.setItemSlot(EquipmentSlot.MAINHAND, handStack);
+        mob.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
+    }
+
     private static void tickStackEmpJam(ItemStack s) {
         if (s.isEmpty() || !s.has(DataComponents.CUSTOM_DATA)) return;
         int jam = s.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getInt("scEmpJam");
         if (jam > 0) {
-            CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt("scEmpJam", jam - 1));
+            CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt("scEmpJam", Math.max(0, jam - 10)));
         }
     }
 
     public static void tickMobEmpJam(Mob mob) {
+        if (mob.tickCount % 10 != 0) return;
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             tickStackEmpJam(mob.getItemBySlot(slot));
         }
@@ -311,6 +329,10 @@ public final class SubstrateEntitiesSC {
         public NpcProfessionKind getRank() { return NpcProfessionKind.byOrdinal(entityData.get(RANK_ORD)); }
 
         public void setRank(NpcProfessionKind r) {
+            setRankInternal(r, true);
+        }
+
+        private void setRankInternal(NpcProfessionKind r, boolean equip) {
             if (!r.isGuard()) r = NpcProfessionKind.SENTRY;
             entityData.set(RANK_ORD, r.ordinal());
             ArmorSuit suit = switch (r) {
@@ -319,7 +341,7 @@ public final class SubstrateEntitiesSC {
                 case COMMANDANT -> ArmorSuit.SINGULAR;
                 default -> ArmorSuit.NANO;
             };
-            if (!level().isClientSide) equipSuit(this, suit, blade(suit), true);
+            if (equip && !level().isClientSide) equipSuit(this, suit, blade(suit), true);
         }
 
         @Override public void addAdditionalSaveData(CompoundTag t) {
@@ -335,7 +357,11 @@ public final class SubstrateEntitiesSC {
 
         @Override public void readAdditionalSaveData(CompoundTag t) {
             super.readAdditionalSaveData(t);
-            if (t.contains("scRank")) setRank(NpcProfessionKind.byOrdinal(t.getInt("scRank")));
+            if (t.contains("scRank")) {
+                boolean needsEquip = !t.contains("ArmorItems", net.minecraft.nbt.Tag.TAG_LIST)
+                        || getItemBySlot(EquipmentSlot.CHEST).isEmpty();
+                setRankInternal(NpcProfessionKind.byOrdinal(t.getInt("scRank")), needsEquip);
+            }
             if (t.contains("scHomePos")) {
                 homeCenter = BlockPos.of(t.getLong("scHomePos"));
                 patrolRadius = t.contains("scPatrolR") ? Math.max(8.0D, t.getDouble("scPatrolR")) : 20.5D;
@@ -367,6 +393,9 @@ public final class SubstrateEntitiesSC {
             super.aiStep();
             if (!level().isClientSide) {
                 tickMobEmpJam(this);
+                if (tickCount % 20 == 0) {
+                    com.sc.item.ArmorLogicHandlerSC.coolMobArmorThermal(this, level().getGameTime());
+                }
                 LivingEntity cur = getTarget();
                 if (cur != null && cur.isAlive()) {
                     bladeSheatheTicks = 60;
@@ -582,13 +611,16 @@ public final class SubstrateEntitiesSC {
             if (loadoutEquipped) return;
             loadoutEquipped = true;
             if (getItemBySlot(EquipmentSlot.CHEST).isEmpty()) {
-                equipSuit(this, suit(), switch (kind) {
-                    case JAMMER -> SCContent7.EMP_GUN.get();
-                    case SENTINEL -> SCContent7.EMP_GUN_M.get();
-                    case TROOPER -> SCContent7.WEAPONS.get(WeaponType.PULSE_EMITTER).get();
-                    case OVERHEATED -> SCContent7.WEAPONS.get(WeaponType.PLASMA_RIFLE).get();
-                    default -> blade(suit());
-                });
+                if (kind == SubstrateMobKind.OVERHEATED) {
+                    equipOverheatedQuantum(this, SCContent7.WEAPONS.get(WeaponType.PLASMA_RIFLE).get());
+                } else {
+                    equipSuit(this, suit(), switch (kind) {
+                        case JAMMER -> SCContent7.EMP_GUN.get();
+                        case SENTINEL -> SCContent7.EMP_GUN_M.get();
+                        case TROOPER -> SCContent7.WEAPONS.get(WeaponType.PULSE_EMITTER).get();
+                        default -> blade(suit());
+                    });
+                }
             }
         }
 
@@ -606,6 +638,9 @@ public final class SubstrateEntitiesSC {
             if (!level().isClientSide) {
                 if (!loadoutEquipped) ensureEquipped();
                 tickMobEmpJam(this);
+                if (kind != SubstrateMobKind.OVERHEATED && tickCount % 20 == 0) {
+                    com.sc.item.ArmorLogicHandlerSC.coolMobArmorThermal(this, level().getGameTime());
+                }
                 LivingEntity cur = getTarget();
                 if (cur != null && cur.isAlive()) {
                     bladeSheatheTicks = 60;

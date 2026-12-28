@@ -303,7 +303,7 @@ public final class Gui3DShowcaseSC {
                     scale,
                     translate,
                     poseQuat,
-                    camQuat.conjugate(),
+                    camQuat,
                     animal
             );
             g.flush();
@@ -429,13 +429,19 @@ public final class Gui3DShowcaseSC {
 
         g.fill(vx + 1, vy + 1, vx + vw - 1, vy + vh - 1, 0xFF061622);
         int cx = vx + vw / 2;
-        g.fill(cx - 20, vy + 4, cx + 20, vy + vh - 9, 0x1622B8D8);
-        g.fill(cx - 12, vy + 6, cx + 12, vy + vh - 9, 0x1834DCFF);
+        int maxHalf = Math.max(4, vw / 2 - 2);
+        int aura1 = Math.min(20, maxHalf);
+        int aura2 = Math.min(12, Math.max(3, maxHalf - 4));
+        g.fill(cx - aura1, vy + 4, cx + aura1, vy + vh - 9, 0x1622B8D8);
+        g.fill(cx - aura2, vy + 6, cx + aura2, vy + vh - 9, 0x1834DCFF);
 
         int pedY = vy + vh - 10;
-        g.fill(cx - 22, pedY, cx + 23, pedY + 2, 0xFF144256);
-        g.fill(cx - 18, pedY + 2, cx + 19, pedY + 5, 0xFF1E647C);
-        g.fill(cx - 14, pedY + 1, cx + 15, pedY + 2, powerOn ? 0xFF6CF2FF : 0xFF2D6E84);
+        int p1 = Math.min(22, maxHalf);
+        int p2 = Math.min(18, Math.max(3, p1 - 3));
+        int p3 = Math.min(14, Math.max(2, p2 - 3));
+        g.fill(cx - p1, pedY, cx + p1 + 1, pedY + 2, 0xFF144256);
+        g.fill(cx - p2, pedY + 2, cx + p2 + 1, pedY + 5, 0xFF1E647C);
+        g.fill(cx - p3, pedY + 1, cx + p3 + 1, pedY + 2, powerOn ? 0xFF6CF2FF : 0xFF2D6E84);
 
         ArmorStand stand = acquireArmorStand(mc.level);
         if (liveHudState) {
@@ -491,7 +497,7 @@ public final class Gui3DShowcaseSC {
                     scale,
                     translate,
                     poseQuat,
-                    camQuat.conjugate(),
+                    camQuat,
                     stand
             );
             g.flush();

@@ -701,6 +701,10 @@ public final class ArmorLogicHandlerSC {
         Player p = event.getEntity();
         if (p.level().isClientSide) return;
         if (p.isSpectator() || !p.isAlive()) {
+            ItemStack deadChest = p.getItemBySlot(EquipmentSlot.CHEST);
+            if (deadChest.getItem() instanceof ItemEnergyArmorSC) {
+                ItemEnergyArmorSC.setFlightVisualActive(deadChest, false);
+            }
             syncAttribute(p, NeoForgeMod.CREATIVE_FLIGHT, MOD_FLIGHT, false, 1.0, AttributeModifier.Operation.ADD_VALUE);
             syncAttribute(p, Attributes.MOVEMENT_SPEED, MOD_SPEED, false, 0.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
             syncAttribute(p, Attributes.STEP_HEIGHT, MOD_STEP, false, 0.0, AttributeModifier.Operation.ADD_VALUE);
@@ -713,16 +717,19 @@ public final class ArmorLogicHandlerSC {
         }
         long tick = p.level().getGameTime();
         boolean everySec = (tick % 20L) == 0L;
+        boolean everyHalfSec = (tick % 10L) == 0L;
 
         UUID prev = CURRENT_PLAYER_ID.get();
         CURRENT_PLAYER_ID.set(p.getUUID());
         try {
-            // 1. Migrate & tick EMP jam counters on all worn armor
+            // 1. Migrate & tick EMP jam counters on all worn armor (throttled to 2 Hz to avoid 20 Hz packet spam)
         for (ItemStack s : p.getArmorSlots()) {
             if (!(s.getItem() instanceof ItemEnergyArmorSC)) continue;
             ItemEnergyArmorSC.ensureMigrated(s);
-            int jam = ItemEnergyArmorSC.getJamTicks(s);
-            if (jam > 0) ItemEnergyArmorSC.setJamTicks(s, jam - 1);
+            if (everyHalfSec) {
+                int jam = ItemEnergyArmorSC.getJamTicks(s);
+                if (jam > 0) ItemEnergyArmorSC.setJamTicks(s, Math.max(0, jam - 10));
+            }
         }
 
         // Track safe ground position (dimension-aware!) for Void Rescue & fall distance for Grav Strike
@@ -743,13 +750,13 @@ public final class ArmorLogicHandlerSC {
         // 2. Chestplate Energy Core (Deuterium Micro-Reactor) — can start at 0 EU!
         boolean coreGenerated = false;
         if (chestItem != null && chestItem.canCoreOperate(chest)) {
-            coreGenerated = tickChestplateCore(p, chest, chestItem, tick);
+            coreGenerated = tickChestplateCore(p, chest, chestItem, tick, everyHalfSec);
         }
 
-        // 3. Chestplate internal power distribution to held/hotbar energy tools
-        if (chestItem != null && chestItem.canOperate(chest)) {
+        // 3. Chestplate internal power distribution to held/hotbar energy tools (throttled to 2 Hz)
+        if (everyHalfSec && chestItem != null && chestItem.canOperate(chest)) {
             long budget = chestItem.getSuit().chargeTier().getVoltage()
-                    * (ItemEnergyArmorSC.hasChip(chest, ArmorChipKind.POWER) ? 2L : 1L);
+                    * (ItemEnergyArmorSC.hasChip(chest, ArmorChipKind.POWER) ? 2L : 1L) * 10L;
             for (int i = -2; i < 9 && budget > 0; i++) {
                 if (i == p.getInventory().selected) continue;
                 ItemStack target = i == -2 ? p.getMainHandItem()
@@ -771,7 +778,8 @@ public final class ArmorLogicHandlerSC {
         // 5. CHESTPLATE chips (Flight, Grav Flight, Utility Magnet/Autofeed, Regeneration, Fire)
         boolean allowFlight = false;
         if (chestItem != null) {
-            allowFlight = tickChestplate(p, chest, chestItem, tick, everySec);
+            allowFlight = tickChestplate(p, chest, chestItem, tick, everySec, everyHalfSec);
+            ItemEnergyArmorSC.setFlightVisualActive(chest, p.getAbilities().flying);
         } else {
             TIME_SLOW_UNTIL.remove(p.getUUID());
             GRAV_DOME_UNTIL.remove(p.getUUID());
@@ -841,7 +849,8 @@ public final class ArmorLogicHandlerSC {
         }
     }
 
-    private static boolean tickChestplateCore(Player p, ItemStack chest, ItemEnergyArmorSC chestItem, long tick) {
+    private static boolean tickChestplateCore(Player p, ItemStack chest, ItemEnergyArmorSC chestItem,
+                                              long tick, boolean everyHalfSec) {
         ArmorCoreKind core = ItemEnergyArmorSC.getCore(chest);
         if (core == null) return false;
         int mode = ItemEnergyArmorSC.getCoreMode(chest);
@@ -868,9 +877,13 @@ public final class ArmorLogicHandlerSC {
         if (tick % core.deuteriumIntervalTicks() == 0L) {
             if (chestItem.drainGas(chest, "deuterium", 1, false) <= 0) return false;
             drainHelium(chest, chestItem, 1, tick);
+        } else if (chestItem.getGasMb(chest, "deuterium") <= 0) {
+            return false;
         }
 
-        long remaining = core.euPerTick();
+        if (!everyHalfSec && chestItem.getEnergy(chest) > 0L) return true;
+
+        long remaining = everyHalfSec ? (core.euPerTick() * 10L) : core.euPerTick();
         // Distribute evenly across all worn armor pieces needing charge so all 4 pieces charge in parallel!
         int needCount = 0;
         for (ItemStack s : p.getArmorSlots()) {
@@ -981,6 +994,23 @@ public final class ArmorLogicHandlerSC {
         }
     }
 
+    /** Per-second passive + water + Liquid Helium cooling for armored mobs (Wardens & Renegades). */
+    public static void coolMobArmorThermal(net.minecraft.world.entity.Mob mob, long tick) {
+        boolean wet = mob.isInWaterRainOrBubble();
+        for (ItemStack s : mob.getArmorSlots()) {
+            if (!(s.getItem() instanceof ItemEnergyArmorSC a)) continue;
+            int curHeat = a.getHeat(s);
+            if (curHeat <= 0 && !ItemEnergyArmorSC.isOverheated(s)) continue;
+            int cool = a.getSuit().heatDissipation() * 2 + (wet ? 6 : 0);
+            if (a.getGasMb(s, "liquid_helium") > 0) {
+                int heCool = a.getSuit().heatDissipation() * 4;
+                cool += heCool;
+                a.drainGas(s, "liquid_helium", curHeat > a.getMaxHeat(s) / 2 ? 2 : 1, false);
+            }
+            a.addHeat(s, -cool);
+        }
+    }
+
     private static void tickHelmet(Player p, ItemStack head, ItemEnergyArmorSC a, long tick, boolean everySec) {
         // Night Vision (SENSOR + Krypton) — instant off when disabled or out of Kr/He/EU!
         if (a.canUseChip(head, ArmorChipKind.SENSOR)) {
@@ -1087,7 +1117,8 @@ public final class ArmorLogicHandlerSC {
         }
     }
 
-    private static boolean tickChestplate(Player p, ItemStack chest, ItemEnergyArmorSC a, long tick, boolean everySec) {
+    private static boolean tickChestplate(Player p, ItemStack chest, ItemEnergyArmorSC a,
+                                          long tick, boolean everySec, boolean everyHalfSec) {
         boolean allowFlight = false;
         // Grav Flight (Singular, He) takes priority over standard Flight (H2)
         boolean hasBooster = a.canUseChip(chest, ArmorChipKind.BOOSTER) && a.getGasMb(chest, "hydrogen") > 0;
@@ -1095,13 +1126,13 @@ public final class ArmorLogicHandlerSC {
         if (a.canUseChip(chest, ArmorChipKind.GRAV_FLIGHT)) {
             allowFlight = true;
             if (p.getAbilities().flying && !freeFly) {
-                a.discharge(chest, 16L, a.getSuit().chargeTier(), false);
+                if (everyHalfSec) a.discharge(chest, 160L, a.getSuit().chargeTier(), false);
                 if (everySec) drainHelium(chest, a, 2, tick);
             }
         } else if (a.canUseChip(chest, ArmorChipKind.FLIGHT)) {
             allowFlight = true;
             if (p.getAbilities().flying && !freeFly) {
-                a.discharge(chest, 8L, a.getSuit().chargeTier(), false);
+                if (everyHalfSec) a.discharge(chest, 80L, a.getSuit().chargeTier(), false);
                 if (everySec) {
                     drainGasWithCryo(chest, a, "hydrogen", 1, tick);
                     drainHelium(chest, a, 1, tick);

@@ -1508,6 +1508,48 @@ public final class AuditRegressionGameTestsSC {
                         "Warden " + eq + " armor must spawn with liquid_helium > 0");
             }
         }
+        // Regression test for Bug #11: OVERHEATED renegade must spawn dry-boiled (0 EU, 0 He, overheated)
+        var overheated = com.sc.init.SCContent10.ENTITIES
+                .get(com.sc.substrate.SubstrateMobEnumsSC.SubstrateMobKind.OVERHEATED).get().create(h.getLevel());
+        h.assertTrue(overheated != null, "OVERHEATED entity must be creatable in GameTest level");
+        overheated.tick();
+        ItemStack ovChest = overheated.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
+        h.assertTrue(ovChest.getItem() instanceof com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC,
+                "OVERHEATED must wear Quantum chestplate");
+        var ovArmor = (com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC) ovChest.getItem();
+        h.assertTrue(ovArmor.getEnergy(ovChest) == 0L
+                        && ovArmor.getGasMb(ovChest, "liquid_helium") == 0
+                        && com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.isOverheated(ovChest)
+                        && !ovArmor.canOperate(ovChest),
+                "OVERHEATED must spawn with 0 EU, 0 He, overheated=true, canOperate=false");
+
+        // Regression test for Bug #12: SettlementWardenEntitySC save/load must preserve drained EU
+        ItemStack wChest = warden.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
+        var wArmor = (com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC) wChest.getItem();
+        long halfEu = wArmor.getEnergy(wChest) / 2L;
+        wArmor.discharge(wChest, halfEu, wArmor.getSuit().chargeTier(), false);
+        long expectedEu = wArmor.getEnergy(wChest);
+        net.minecraft.nbt.CompoundTag nbt = new net.minecraft.nbt.CompoundTag();
+        warden.saveWithoutId(nbt);
+        var reloaded = com.sc.init.SCContent10.ENTITIES
+                .get(com.sc.substrate.SubstrateMobEnumsSC.SubstrateMobKind.WARDEN).get().create(h.getLevel());
+        h.assertTrue(reloaded != null, "Reloaded WARDEN must be creatable");
+        reloaded.load(nbt);
+        ItemStack rChest = reloaded.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
+        h.assertTrue(wArmor.getEnergy(rChest) == expectedEu,
+                "Reloaded WARDEN chestplate EU must be preserved: expected=" + expectedEu + " actual=" + wArmor.getEnergy(rChest));
+
+        // Regression test for Bug #13: Armored mobs cool down via coolMobArmorThermal
+        int maxHeat = wArmor.getMaxHeat(wChest);
+        wArmor.setHeat(wChest, maxHeat);
+        h.assertTrue(com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.isOverheated(wChest),
+                "Warden chestplate must enter overheat at maxHeat");
+        for (int i = 0; i < 20; i++) {
+            com.sc.item.ArmorLogicHandlerSC.coolMobArmorThermal(warden, 20L + i * 20L);
+        }
+        h.assertTrue(wArmor.getHeat(wChest) < maxHeat
+                        && !com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.isOverheated(wChest),
+                "Warden chestplate must cool down below overheat after cooling ticks");
         h.succeed();
     }
 }

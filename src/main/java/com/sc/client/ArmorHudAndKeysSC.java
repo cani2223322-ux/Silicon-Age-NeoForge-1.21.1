@@ -167,6 +167,8 @@ public final class ArmorHudAndKeysSC {
         @SubscribeEvent
         public static void onClientLevelUnload(net.neoforged.neoforge.event.level.LevelEvent.Unload event) {
             if (event.getLevel() instanceof net.minecraft.world.level.Level lvl && lvl.isClientSide) {
+                com.sc.client.gui.Gui3DShowcaseSC.clearCache();
+                com.sc.client.gui.PlantationViewSC.clearMenu();
                 com.sc.util.SCTooltipProviderSC.clearCache();
             }
         }
@@ -347,9 +349,10 @@ public final class ArmorHudAndKeysSC {
         if (wearingAny) {
             if (compact) {
                 int h = 23; // EU / He / Heat compact row
+                int limit1 = core != null ? 2 : 3;
                 if (anyJam || core != null || !extraList.isEmpty()) {
                     h += 11;
-                    if (extraList.size() > 3) h += 10;
+                    if (extraList.size() > limit1) h += 10;
                 }
                 armorPanelH = h + 3;
             } else {

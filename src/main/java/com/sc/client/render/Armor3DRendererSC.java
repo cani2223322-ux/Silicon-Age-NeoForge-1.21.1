@@ -133,10 +133,14 @@ public final class Armor3DRendererSC {
                 && entity.distanceToSqr(mc.gameRenderer.getMainCamera().getPosition()) < HIGH_DETAIL_DIST_SQ);
 
         LivingEntity stateEntity = (liveHudDoll && mc.player != null) ? mc.player : entity;
+        ItemStack flyChest = stateEntity.getItemBySlot(EquipmentSlot.CHEST);
+        boolean syncedFly = flyChest.getItem() instanceof ItemEnergyArmorSC
+                && ItemEnergyArmorSC.isFlightVisualActive(flyChest);
         boolean airborne = (!isStand || liveHudDoll)
                 && !stateEntity.isPassenger()
                 && !stateEntity.onClimbable()
                 && ((!stateEntity.onGround() && !stateEntity.isInWater())
+                || syncedFly
                 || (stateEntity instanceof Player p && p.getAbilities().flying));
 
         boolean slim = stateEntity instanceof AbstractClientPlayer acp
@@ -224,21 +228,21 @@ public final class Armor3DRendererSC {
             poseStack.scale(PIXEL_SCALE, PIXEL_SCALE, PIXEL_SCALE);
 
             VertexConsumer solidVc = bufferSource.getBuffer(RenderType.entitySolid(WHITE_TEX));
-            renderArmUndersleeve(Pass.SOLID, solidVc, poseStack.last(), st, right, slim, -2.10F, 5.35F, packedLight, overlay);
-            renderForearmGauntlet(Pass.SOLID, solidVc, poseStack, st, right, slim, true, time, packedLight, overlay);
+            renderArmUndersleeve(Pass.SOLID, solidVc, poseStack.last(), st, right, slim, -2.28F, 5.35F, packedLight, overlay);
+            renderForearmGauntlet(Pass.SOLID, solidVc, poseStack, st, right, slim, true, true, time, packedLight, overlay);
 
             VertexConsumer glowVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
-            renderForearmGauntlet(Pass.GLOW, glowVc, poseStack, st, right, slim, true, time, packedLight, overlay);
+            renderForearmGauntlet(Pass.GLOW, glowVc, poseStack, st, right, slim, true, true, time, packedLight, overlay);
 
             if (st.hasFoil()) {
                 VertexConsumer glintVc = bufferSource.getBuffer(RenderType.armorEntityGlint());
-                renderArmUndersleeve(Pass.SOLID, glintVc, poseStack.last(), st, right, slim, -2.10F, 5.35F, packedLight, overlay);
-                renderForearmGauntlet(Pass.SOLID, glintVc, poseStack, st, right, slim, true, time, packedLight, overlay);
+                renderArmUndersleeve(Pass.SOLID, glintVc, poseStack.last(), st, right, slim, -2.28F, 5.35F, packedLight, overlay);
+                renderForearmGauntlet(Pass.SOLID, glintVc, poseStack, st, right, slim, true, true, time, packedLight, overlay);
             }
 
             if (st.fullBright()) {
                 VertexConsumer transVc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
-                renderForearmGauntlet(Pass.TRANS, transVc, poseStack, st, right, slim, true, time, packedLight, overlay);
+                renderForearmGauntlet(Pass.TRANS, transVc, poseStack, st, right, slim, true, true, time, packedLight, overlay);
             }
         } finally {
             poseStack.popPose();
@@ -292,7 +296,7 @@ public final class Armor3DRendererSC {
             glowRgb = scaleRgb(glowRgb, flicker < 4 ? 0.35F : 0.90F);
         }
 
-        if (!showcaseMannequin && !jammed && hasHe && charge > 0.0F && allToggleableChipsOff(stack)) {
+        if (!showcaseMannequin && !jammed && !warningPulse && hasHe && charge > 0.0F && allToggleableChipsOff(stack)) {
             glowRgb = scaleRgb(glowRgb, 0.35F);
             glowLight = packedLight;
             fullBright = false;
@@ -490,19 +494,19 @@ public final class Armor3DRendererSC {
 
         switch (st.suit()) {
             case NANO -> {
-                // Full-coverage matte tactical helmet extending down to +0.42F
-                box(pass, vc, p, -4.60F, -8.80F, -4.70F, 4.60F, -5.95F, 4.70F, NANO_BODY, light, overlay);
+                // Full-coverage matte tactical helmet sealed past hat (y1=0.50F, x=+-4.50F)
+                box(pass, vc, p, -4.68F, -8.80F, -4.70F, 4.68F, -5.95F, 4.70F, NANO_BODY, light, overlay);
                 box(pass, vc, p, -3.20F, -9.20F, -4.15F, 3.20F, -8.68F, 4.15F, NANO_TRIM, light, overlay);
                 box(pass, vc, p, -4.85F, -6.10F, -5.00F, 4.85F, -5.35F, -3.95F, NANO_DARK, light, overlay);
                 // Side & back shell with staggered bottom planes (zero Z-fighting) and sealed visor sides
-                box(pass, vc, p, -4.70F, -5.95F, -4.45F, -3.95F, 0.40F, 4.65F, NANO_BODY, light, overlay);
-                box(pass, vc, p, 3.95F, -5.95F, -4.45F, 4.70F, 0.40F, 4.65F, NANO_BODY, light, overlay);
-                box(pass, vc, p, -4.65F, -5.95F, 3.85F, 4.65F, 0.42F, 4.80F, NANO_BODY, light, overlay);
-                // Chin / respirator guard sealed down to +0.44F
-                box(pass, vc, p, -4.45F, -3.95F, -4.90F, 4.45F, 0.44F, -3.70F, NANO_DARK, light, overlay);
+                box(pass, vc, p, -4.70F, -5.95F, -4.45F, -3.95F, 0.52F, 4.65F, NANO_BODY, light, overlay);
+                box(pass, vc, p, 3.95F, -5.95F, -4.45F, 4.70F, 0.52F, 4.65F, NANO_BODY, light, overlay);
+                box(pass, vc, p, -4.65F, -5.95F, 3.85F, 4.65F, 0.54F, 4.80F, NANO_BODY, light, overlay);
+                // Chin / respirator guard sealed past hat (+-4.56F, y1=0.57F)
+                box(pass, vc, p, -4.56F, -3.95F, -4.90F, 4.56F, 0.57F, -3.70F, NANO_DARK, light, overlay);
                 box(pass, vc, p, -2.50F, -2.65F, -5.18F, 2.50F, -0.45F, -4.70F, NANO_BODY, light, overlay);
-                // Horizontal glowing cyan visor slit
-                boxGlow(pass, vc, p, -4.15F, -5.30F, -4.95F, 4.15F, -4.00F, -4.45F, gRgb, gLight, overlay);
+                // Horizontal glowing cyan visor slit (overlaps brow -5.35F and chin -3.95F)
+                boxGlow(pass, vc, p, -4.15F, -5.40F, -4.95F, 4.15F, -3.90F, -4.45F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, -3.50F, -4.90F, -5.05F, 3.50F, -4.40F, -4.85F, cRgb, gLight, overlay);
                 if (highDetail) {
                     boxTrans(pass, vc, p, -4.45F, -5.55F, -5.22F, 4.45F, -3.75F, -4.80F, gRgb, st.visionBoost() ? 130 : 85, overlay);
@@ -513,23 +517,23 @@ public final class Armor3DRendererSC {
                 boxGlow(pass, vc, p, -5.36F, -5.70F, -1.45F, -5.18F, -4.90F, -0.40F, gRgb, gLight, overlay);
             }
             case QUANTUM -> {
-                // Sculpted pearl-white titanium shell with staggered bottom planes (zero Z-fighting)
+                // Sculpted pearl-white titanium shell sealed past hat (y1 >= 0.52F) & sealed temples
                 box(pass, vc, p, -4.70F, -8.80F, -4.75F, 4.70F, -5.90F, 4.75F, Q_BODY, light, overlay);
-                box(pass, vc, p, -4.75F, -5.90F, -3.55F, -3.95F, 0.40F, 4.75F, Q_BODY, light, overlay);
-                box(pass, vc, p, 3.95F, -5.90F, -3.55F, 4.75F, 0.40F, 4.75F, Q_BODY, light, overlay);
-                box(pass, vc, p, -4.70F, -5.90F, 3.85F, 4.70F, 0.42F, 4.88F, Q_BODY, light, overlay);
+                box(pass, vc, p, -4.75F, -5.90F, -3.85F, -3.95F, 0.52F, 4.75F, Q_BODY, light, overlay);
+                box(pass, vc, p, 3.95F, -5.90F, -3.85F, 4.75F, 0.52F, 4.75F, Q_BODY, light, overlay);
+                box(pass, vc, p, -4.70F, -5.90F, 3.85F, 4.70F, 0.54F, 4.88F, Q_BODY, light, overlay);
                 // Warm gold central crest & brow trim
                 box(pass, vc, p, -1.10F, -9.40F, -5.00F, 1.10F, -5.70F, 3.90F, Q_GOLD, light, overlay);
                 box(pass, vc, p, -4.90F, -6.10F, -5.05F, 4.90F, -5.35F, -3.65F, Q_GOLD, light, overlay);
                 // Gold outer cheek trim + sealed inner white cheeks + chin guard (staggered bottom y1)
-                box(pass, vc, p, -4.80F, -5.35F, -4.92F, -3.45F, 0.43F, -3.50F, Q_GOLD, light, overlay);
-                box(pass, vc, p, 3.45F, -5.35F, -4.92F, 4.80F, 0.43F, -3.50F, Q_GOLD, light, overlay);
+                box(pass, vc, p, -4.80F, -5.35F, -4.92F, -3.45F, 0.55F, -3.50F, Q_GOLD, light, overlay);
+                box(pass, vc, p, 3.45F, -5.35F, -4.92F, 4.80F, 0.55F, -3.50F, Q_GOLD, light, overlay);
                 box(pass, vc, p, -3.55F, -3.85F, -4.88F, -1.20F, -2.00F, -3.70F, Q_BODY, light, overlay);
                 box(pass, vc, p, 1.20F, -3.85F, -4.88F, 3.55F, -2.00F, -3.70F, Q_BODY, light, overlay);
-                box(pass, vc, p, -3.55F, -2.10F, -4.95F, 3.55F, 0.45F, -3.70F, Q_DARK, light, overlay);
-                // Sky-cyan T-visor (y0 overlaps brow -5.35F -> zero slit)
+                box(pass, vc, p, -3.55F, -2.10F, -4.95F, 3.55F, 0.57F, -3.70F, Q_DARK, light, overlay);
+                // Sky-cyan T-visor (y0 overlaps brow -5.35F -> zero slit; visorV z-offset from visorH)
                 boxGlow(pass, vc, p, -3.55F, -5.40F, -4.96F, 3.55F, -3.75F, -4.40F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -1.25F, -3.85F, -4.96F, 1.25F, -2.08F, -4.40F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -1.25F, -3.85F, -4.95F, 1.25F, -2.08F, -4.38F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, -2.95F, -4.92F, -5.05F, 2.95F, -4.22F, -4.80F, cRgb, gLight, overlay);
                 if (highDetail) {
                     boxTrans(pass, vc, p, -3.80F, -5.50F, -5.22F, 3.80F, -3.55F, -4.80F, gRgb, st.visionBoost() ? 135 : 90, overlay);
@@ -543,25 +547,25 @@ public final class Armor3DRendererSC {
                 }
             }
             case EXO -> {
-                // Deep indigo-slate angular stealth helm with staggered bottom planes (zero Z-fighting)
+                // Deep indigo-slate angular stealth helm sealed past hat (y1 >= 0.52F) & sealed temples
                 box(pass, vc, p, -4.70F, -8.85F, -4.80F, 4.70F, -5.95F, 4.80F, EXO_BODY, light, overlay);
-                box(pass, vc, p, -4.80F, -5.95F, -3.50F, -3.95F, 0.40F, 4.80F, EXO_BODY, light, overlay);
-                box(pass, vc, p, 3.95F, -5.95F, -3.50F, 4.80F, 0.40F, 4.80F, EXO_BODY, light, overlay);
-                box(pass, vc, p, -4.70F, -5.95F, 3.85F, 4.70F, 0.42F, 4.88F, EXO_DARK, light, overlay);
+                box(pass, vc, p, -4.80F, -5.95F, -3.85F, -3.95F, 0.52F, 4.80F, EXO_BODY, light, overlay);
+                box(pass, vc, p, 3.95F, -5.95F, -3.85F, 4.80F, 0.52F, 4.80F, EXO_BODY, light, overlay);
+                box(pass, vc, p, -4.70F, -5.95F, 3.85F, 4.70F, 0.54F, 4.88F, EXO_DARK, light, overlay);
                 // Gold forehead, crown line & outer cheek trim
                 box(pass, vc, p, -1.05F, -9.25F, -4.92F, 1.05F, -6.05F, 4.30F, EXO_GOLD, light, overlay);
                 box(pass, vc, p, -4.90F, -6.15F, -5.10F, 4.90F, -5.45F, -3.65F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, -4.80F, -5.45F, -4.98F, -3.10F, 0.43F, -3.50F, EXO_GOLD_D, light, overlay);
-                box(pass, vc, p, 3.10F, -5.45F, -4.98F, 4.80F, 0.43F, -3.50F, EXO_GOLD_D, light, overlay);
+                box(pass, vc, p, -4.80F, -5.45F, -4.98F, -3.10F, 0.55F, -3.50F, EXO_GOLD_D, light, overlay);
+                box(pass, vc, p, 3.10F, -5.45F, -4.98F, 4.80F, 0.55F, -3.50F, EXO_GOLD_D, light, overlay);
                 // Sealed inner indigo cheek plates & chin bar (staggered bottom y1)
-                box(pass, vc, p, -3.20F, -3.70F, -4.90F, -1.10F, 0.41F, -3.65F, EXO_BODY, light, overlay);
-                box(pass, vc, p, 1.10F, -3.70F, -4.90F, 3.20F, 0.41F, -3.65F, EXO_BODY, light, overlay);
-                box(pass, vc, p, -1.20F, -1.05F, -4.94F, 1.20F, 0.45F, -3.65F, EXO_DARK, light, overlay);
+                box(pass, vc, p, -3.20F, -3.70F, -4.90F, -1.10F, 0.53F, -3.65F, EXO_BODY, light, overlay);
+                box(pass, vc, p, 1.10F, -3.70F, -4.90F, 3.20F, 0.53F, -3.65F, EXO_BODY, light, overlay);
+                box(pass, vc, p, -1.20F, -1.05F, -4.94F, 1.20F, 0.57F, -3.65F, EXO_DARK, light, overlay);
                 // Crown glowing iridescent seam
                 boxGlow(pass, vc, p, -0.45F, -9.40F, -4.40F, 0.45F, -9.12F, 3.80F, gRgb, gLight, overlay);
-                // Iridescent T-visor (y0 overlaps brow -5.45F -> zero slit)
-                boxGlow(pass, vc, p, -3.15F, -5.50F, -4.98F, 3.15F, -3.65F, -4.45F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -1.15F, -3.70F, -4.98F, 1.15F, -1.02F, -4.45F, gRgb, gLight, overlay);
+                // Iridescent T-visor (recessed from cheekOut z0=-4.98F to prevent Z-fighting)
+                boxGlow(pass, vc, p, -3.15F, -5.50F, -4.94F, 3.15F, -3.65F, -4.45F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -1.15F, -3.70F, -4.95F, 1.15F, -1.02F, -4.42F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, -2.60F, -4.98F, -5.08F, 2.60F, -4.22F, -4.85F, cRgb, gLight, overlay);
                 if (highDetail) {
                     boxTrans(pass, vc, p, -3.45F, -5.60F, -5.26F, 3.45F, -3.45F, -4.85F, gRgb, st.visionBoost() ? 140 : 95, overlay);
@@ -575,15 +579,15 @@ public final class Armor3DRendererSC {
                 }
             }
             case SINGULAR -> {
-                // Obsidian faceted stealth helm with staggered bottom planes (zero Z-fighting)
+                // Obsidian faceted stealth helm sealed past hat (y1 >= 0.52F) & sealed side slits (z0=-4.45F)
                 box(pass, vc, p, -4.70F, -8.85F, -4.80F, 4.70F, -5.75F, 4.80F, SING_BODY, light, overlay);
-                box(pass, vc, p, -4.80F, -5.75F, -3.55F, -3.95F, 0.40F, 4.80F, SING_DARK, light, overlay);
-                box(pass, vc, p, 3.95F, -5.75F, -3.55F, 4.80F, 0.40F, 4.80F, SING_DARK, light, overlay);
-                box(pass, vc, p, -4.70F, -5.75F, 3.85F, 4.70F, 0.42F, 4.85F, SING_DARK, light, overlay);
+                box(pass, vc, p, -4.80F, -5.75F, -4.45F, -3.95F, 0.52F, 4.80F, SING_DARK, light, overlay);
+                box(pass, vc, p, 3.95F, -5.75F, -4.45F, 4.80F, 0.52F, 4.80F, SING_DARK, light, overlay);
+                box(pass, vc, p, -4.70F, -5.75F, 3.85F, 4.70F, 0.54F, 4.85F, SING_DARK, light, overlay);
                 // Beveled center brow & cheek plates (staggered bottom y1)
-                box(pass, vc, p, -1.15F, -9.20F, -5.12F, 1.15F, 0.45F, -3.70F, SING_BODY, light, overlay);
-                box(pass, vc, p, -4.80F, -5.75F, -5.00F, -1.10F, 0.43F, -3.75F, SING_EDGE, light, overlay);
-                box(pass, vc, p, 1.10F, -5.75F, -5.00F, 4.80F, 0.43F, -3.75F, SING_EDGE, light, overlay);
+                box(pass, vc, p, -1.15F, -9.20F, -5.12F, 1.15F, 0.57F, -3.70F, SING_BODY, light, overlay);
+                box(pass, vc, p, -4.80F, -5.75F, -5.00F, -1.10F, 0.55F, -3.75F, SING_EDGE, light, overlay);
+                box(pass, vc, p, 1.10F, -5.75F, -5.00F, 4.80F, 0.55F, -3.75F, SING_EDGE, light, overlay);
                 // Twin fierce glowing eye slits
                 boxGlow(pass, vc, p, -3.95F, -5.20F, -5.12F, -1.35F, -4.00F, -4.70F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, 1.35F, -5.20F, -5.12F, 3.95F, -4.00F, -4.70F, gRgb, gLight, overlay);
@@ -624,9 +628,9 @@ public final class Armor3DRendererSC {
             case EXO -> EXO_DARK;
             case SINGULAR -> SING_DARK;
         };
-        // Full opaque core wrap covering sides, top shoulders & back + inset lower midriff wrap
+        // Full opaque core wrap covering sides, top shoulders & back + inset lower midriff wrap (seals jacket 0.25F)
         box(pass, vc, p, -4.45F, -0.40F, -2.48F, 4.45F, 10.00F, 2.48F, wrapCol, light, overlay);
-        box(pass, vc, p, -4.18F, 9.95F, -2.26F, 4.18F, 12.16F, 2.26F, wrapCol, light, overlay);
+        box(pass, vc, p, -4.28F, 9.95F, -2.28F, 4.28F, 12.28F, 2.28F, wrapCol, light, overlay);
 
         switch (st.suit()) {
             case NANO -> {
@@ -829,9 +833,10 @@ public final class Armor3DRendererSC {
             case SINGULAR -> SING_DARK;
         };
         float side = right ? -1.0F : 1.0F;
-        float innerX = right ? 1.08F : -1.08F;
-        float outerX = side * (slim ? 2.22F : 3.22F);
-        box(pass, vc, p, Math.min(innerX, outerX), y0, -2.24F, Math.max(innerX, outerX), y1, 2.24F,
+        // Inset 0.04 px under shoulder/gauntlet innerX=1.08F (zero Z-fighting), outer/Z past sleeve 0.25F inflation
+        float innerX = right ? 1.04F : -1.04F;
+        float outerX = side * (slim ? 2.28F : 3.28F);
+        box(pass, vc, p, Math.min(innerX, outerX), y0, -2.28F, Math.max(innerX, outerX), y1, 2.28F,
                 sleeveCol, light, overlay);
     }
 
@@ -907,12 +912,13 @@ public final class Armor3DRendererSC {
                 }
             }
         }
-        renderForearmGauntlet(pass, vc, ps, st, right, slim, highDetail, time, light, overlay);
+        renderForearmGauntlet(pass, vc, ps, st, right, slim, highDetail, false, time, light, overlay);
     }
 
     private static void renderForearmGauntlet(
             Pass pass, VertexConsumer vc, PoseStack ps, PieceState st,
-            boolean right, boolean slim, boolean highDetail, double time, int light, int overlay
+            boolean right, boolean slim, boolean highDetail, boolean firstPerson,
+            double time, int light, int overlay
     ) {
         PoseStack.Pose p = ps.last();
         int gRgb = st.glowRgb();
@@ -928,14 +934,18 @@ public final class Armor3DRendererSC {
         float x1b = x1 + (right ? 0.05F : 0.12F);
         float go0 = Math.min(outerX - side * 0.08F, outerX + side * 0.18F);
         float go1 = Math.max(outerX - side * 0.08F, outerX + side * 0.18F);
-        // Wrist ring centered outward so inner glow edge stays strictly outside torso (|x_body| >= 4.56 > 4.48)
-        float wristCx = side * (slim ? 1.25F : 1.70F);
-        float ringRx = slim ? 1.35F : 1.80F;
+        // In 3rd person shift ring outward so inner edge clears torso (4.48); in 1st person center symmetrically on gauntlet
+        float wristCx = firstPerson
+                ? side * (slim ? 0.66F : 1.16F)
+                : side * (slim ? 1.25F : 1.70F);
+        float ringRx = firstPerson
+                ? (slim ? 2.02F : 2.52F)
+                : (slim ? 1.35F : 1.80F);
         float ringRz = 2.45F;
 
         switch (st.suit()) {
             case NANO -> {
-                box(pass, vc, p, x0, 5.40F, -2.46F, x1, 10.18F, 2.46F, NANO_DARK, light, overlay);
+                box(pass, vc, p, x0, 5.20F, -2.46F, x1, 10.28F, 2.46F, NANO_DARK, light, overlay);
                 boxGlow(pass, vc, p, go0, 5.90F, -1.05F, go1, 8.65F, 1.05F, gRgb, gLight, overlay);
                 if (highDetail) {
                     drawEllipticalOrbitalRing(pass, vc, ps, wristCx, 7.45F, 0.0F, ringRx, ringRz, 0.22F, 0.30F, 10,
@@ -943,12 +953,12 @@ public final class Armor3DRendererSC {
                 }
             }
             case QUANTUM -> {
-                box(pass, vc, p, x0, 5.20F, -2.46F, x1, 10.18F, 2.46F, Q_BODY, light, overlay);
+                box(pass, vc, p, x0, 5.20F, -2.46F, x1, 10.28F, 2.46F, Q_BODY, light, overlay);
                 box(pass, vc, p, x0b, 8.20F, -2.54F, x1b, 9.35F, 2.54F, Q_GOLD, light, overlay);
                 boxGlow(pass, vc, p, go0, 5.70F, -1.00F, go1, 7.90F, 1.00F, gRgb, gLight, overlay);
             }
             case EXO -> {
-                box(pass, vc, p, x0, 5.10F, -2.46F, x1, 10.18F, 2.46F, EXO_BODY, light, overlay);
+                box(pass, vc, p, x0, 5.10F, -2.46F, x1, 10.28F, 2.46F, EXO_BODY, light, overlay);
                 box(pass, vc, p, x0b, 8.30F, -2.54F, x1b, 9.45F, 2.54F, EXO_GOLD, light, overlay);
                 boxGlow(pass, vc, p, go0, 5.60F, -1.05F, go1, 8.00F, 1.05F, gRgb, gLight, overlay);
                 if (highDetail) {
@@ -957,7 +967,7 @@ public final class Armor3DRendererSC {
                 }
             }
             case SINGULAR -> {
-                box(pass, vc, p, x0, 5.10F, -2.46F, x1, 10.18F, 2.46F, SING_BODY, light, overlay);
+                box(pass, vc, p, x0, 5.10F, -2.46F, x1, 10.28F, 2.46F, SING_BODY, light, overlay);
                 boxGlow(pass, vc, p, go0, 5.45F, -0.80F, go1, 8.85F, 0.80F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, x0b, 8.60F, -2.54F, x1b, 9.10F, 2.54F, gRgb, gLight, overlay);
             }
@@ -991,13 +1001,14 @@ public final class Armor3DRendererSC {
         int gRgb = st.glowRgb();
         int gLight = st.glowLight();
         float side = right ? -1.0F : 1.0F;
-        // Inner face covers entire vanilla leg skin (|x_leg| <= 2.00F -> 2.06F covers completely);
-        // zOff prevents Z-fighting where right/left inner faces overlap slightly while idle.
-        float innerX = -side * 2.06F;
+        // Inner face covers vanilla pants overlay (|x_leg| <= 2.25F -> 2.28F covers completely);
+        // zOff/yOff stagger prevent Z-fighting on overlapping inner X, top/bottom Y, and sole planes.
+        float innerX = -side * 2.28F;
         float outerX = side * 2.55F;
         float x0 = Math.min(innerX, outerX);
         float x1 = Math.max(innerX, outerX);
         float zOff = right ? 0.015F : 0.0F;
+        float yOff = right ? 0.012F : 0.0F;
 
         int plateCol = switch (st.suit()) {
             case NANO -> NANO_BODY;
@@ -1017,9 +1028,11 @@ public final class Armor3DRendererSC {
             case EXO -> EXO_DARK;
             case SINGULAR -> SING_DARK;
         };
-        box(pass, vc, p, x0, 0.20F, -2.58F - zOff, x1, 6.25F, 2.58F + zOff, plateCol, light, overlay);
-        // Inset dark shin undersleeve sealing gap between thigh and boot
-        box(pass, vc, p, x0 + 0.06F, 6.10F, -2.22F - zOff, x1 - 0.06F, 7.35F, 2.22F + zOff, shinCol, light, overlay);
+        box(pass, vc, p, x0, -0.28F - yOff, -2.58F - zOff, x1, 6.25F + yOff, 2.58F + zOff, plateCol, light, overlay);
+        // Inset dark shin undersleeve sealing gap between thigh and boot (inner 2.26F clears pants 2.25F & insets under 2.28F)
+        float sxIn = -side * 2.26F;
+        float sxOut = side * 2.48F;
+        box(pass, vc, p, Math.min(sxIn, sxOut), 6.10F - yOff, -2.28F - zOff, Math.max(sxIn, sxOut), 7.35F + yOff, 2.28F + zOff, shinCol, light, overlay);
         // Sculpted 3D knee guard
         float kx0 = Math.min(-side * 1.72F, side * 2.22F);
         float kx1 = Math.max(-side * 1.72F, side * 2.22F);
@@ -1045,13 +1058,14 @@ public final class Armor3DRendererSC {
         int cRgb = st.coreRgb();
         int gLight = st.glowLight();
         float side = right ? -1.0F : 1.0F;
-        float innerX = -side * 2.06F;
+        float innerX = -side * 2.28F;
         float outerX = side * 2.65F;
         float x0 = Math.min(innerX, outerX);
         float x1 = Math.max(innerX, outerX);
-        float tx0 = Math.min(-side * 2.08F, side * 2.72F);
-        float tx1 = Math.max(-side * 2.08F, side * 2.72F);
+        float tx0 = Math.min(-side * 2.30F, side * 2.72F);
+        float tx1 = Math.max(-side * 2.30F, side * 2.72F);
         float zOff = right ? 0.015F : 0.0F;
+        float yOff = right ? 0.012F : 0.0F;
 
         int greaveCol = switch (st.suit()) {
             case NANO -> NANO_BODY;
@@ -1066,8 +1080,8 @@ public final class Armor3DRendererSC {
             case SINGULAR -> SING_EDGE;
         };
         // Greave stops at 10.24F while toe spans 10.20F..12.42F (zero coplanar inner/bottom faces!)
-        box(pass, vc, p, x0, 7.20F, -2.68F - zOff, x1, 10.24F, 2.68F + zOff, greaveCol, light, overlay);
-        box(pass, vc, p, tx0, 10.20F, -3.22F - zOff, tx1, 12.42F, 2.82F + zOff, toeCol, light, overlay);
+        box(pass, vc, p, x0, 7.20F - yOff, -2.68F - zOff, x1, 10.24F + yOff, 2.68F + zOff, greaveCol, light, overlay);
+        box(pass, vc, p, tx0, 10.20F - yOff, -3.22F - zOff, tx1, 12.42F + yOff, 2.82F + zOff, toeCol, light, overlay);
         float gx0 = Math.min(-side * 1.55F, side * 2.15F);
         float gx1 = Math.max(-side * 1.55F, side * 2.15F);
         boxGlow(pass, vc, p, gx0, 11.45F, -3.36F - zOff, gx1, 11.95F, -3.02F - zOff, gRgb, gLight, overlay);

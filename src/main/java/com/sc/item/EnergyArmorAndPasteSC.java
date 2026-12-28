@@ -70,6 +70,7 @@ public final class EnergyArmorAndPasteSC {
     private static final String KEY_GASES = "scGases";
     private static final String KEY_HEAT = "scHeat";
     private static final String KEY_OVERHEAT = "scOverheat";
+    private static final String KEY_FLYING = "scFlying";
 
     private EnergyArmorAndPasteSC() {}
 
@@ -225,11 +226,25 @@ public final class EnergyArmorAndPasteSC {
             return data(s).getBoolean(KEY_OVERHEAT);
         }
 
+        public static boolean isFlightVisualActive(ItemStack s) {
+            return data(s).getBoolean(KEY_FLYING);
+        }
+
+        public static void setFlightVisualActive(ItemStack s, boolean active) {
+            if (isFlightVisualActive(s) == active) return;
+            CustomData.update(DataComponents.CUSTOM_DATA, s, t -> {
+                if (active) t.putBoolean(KEY_FLYING, true);
+                else t.remove(KEY_FLYING);
+            });
+        }
+
         public void setHeat(ItemStack s, int heat) {
             int max = getMaxHeat(s);
+            int cur = getHeat(s);
             int clamped = Math.clamp(heat, 0, max);
             boolean wasOver = isOverheated(s);
             boolean nextOver = wasOver ? (clamped > max * 60 / 100) : (clamped >= max);
+            if (clamped == cur && nextOver == wasOver) return;
             CustomData.update(DataComponents.CUSTOM_DATA, s, t -> {
                 t.putInt(KEY_HEAT, clamped);
                 if (nextOver) t.putBoolean(KEY_OVERHEAT, true);

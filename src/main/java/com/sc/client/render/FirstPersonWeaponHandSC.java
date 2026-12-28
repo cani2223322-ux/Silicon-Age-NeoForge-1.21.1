@@ -32,14 +32,20 @@ public final class FirstPersonWeaponHandSC {
 
     @SubscribeEvent
     public static void onRenderHand(RenderHandEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        AbstractClientPlayer player = mc.player;
+        if (player == null) return;
+        if (player.isUsingItem()
+                && player.getUseItem().getItem() instanceof ItemEnergyBowSC
+                && event.getHand() != player.getUsedItemHand()) {
+            event.setCanceled(true);
+            return;
+        }
+
         ItemStack stack = event.getItemStack();
         boolean isBlade = stack.getItem() instanceof ItemBladeSC;
         boolean isBow = stack.getItem() instanceof ItemEnergyBowSC;
         if (!isBlade && !isBow) return;
-
-        Minecraft mc = Minecraft.getInstance();
-        AbstractClientPlayer player = mc.player;
-        if (player == null) return;
 
         event.setCanceled(true);
 
