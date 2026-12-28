@@ -1470,8 +1470,8 @@ public final class AuditRegressionGameTestsSC {
 
     @GameTest(template = "empty", timeoutTicks = 40)
     public static void auditArmor3dConfigAndSuitParity(GameTestHelper h) {
-        h.assertTrue(com.sc.config.SCConfig.armor3dModels(),
-                "SCConfig.armor3dModels() must default to true for Variant A2 3D armor");
+        h.assertTrue(Boolean.TRUE.equals(com.sc.config.SCConfig.ARMOR_3D_MODELS.getDefault()),
+                "SCConfig.ARMOR_3D_MODELS must default to true for Variant A2 3D armor");
         for (com.sc.equipment.ArmorSuit suit : com.sc.equipment.ArmorSuit.values()) {
             var map = SCContent7.ARMOR_PIECES.get(suit);
             h.assertTrue(map != null && map.size() == 4,
@@ -1489,6 +1489,23 @@ public final class AuditRegressionGameTestsSC {
                         "Default custom glow color should be 0 for " + suit + " " + type);
                 h.assertTrue(item.getHeatPercent(st) == 0 && item.getEnergy(st) == 0L,
                         "Fresh armor piece must start at 0 heat and 0 EU for " + suit + " " + type);
+            }
+        }
+        // Regression test for Bug #1: armored Substrate Wardens must spawn with EU AND Liquid Helium filled
+        var warden = com.sc.init.SCContent10.ENTITIES
+                .get(com.sc.substrate.SubstrateMobEnumsSC.SubstrateMobKind.WARDEN).get().create(h.getLevel());
+        h.assertTrue(warden != null, "WARDEN entity must be creatable in GameTest level");
+        for (net.minecraft.world.entity.EquipmentSlot eq : new net.minecraft.world.entity.EquipmentSlot[]{
+                net.minecraft.world.entity.EquipmentSlot.HEAD,
+                net.minecraft.world.entity.EquipmentSlot.CHEST,
+                net.minecraft.world.entity.EquipmentSlot.LEGS,
+                net.minecraft.world.entity.EquipmentSlot.FEET}) {
+            ItemStack equipped = warden.getItemBySlot(eq);
+            if (equipped.getItem() instanceof com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC armorItem) {
+                h.assertTrue(armorItem.getEnergy(equipped) > 0L,
+                        "Warden " + eq + " armor must spawn with EU > 0");
+                h.assertTrue(armorItem.getGasMb(equipped, "liquid_helium") > 0,
+                        "Warden " + eq + " armor must spawn with liquid_helium > 0");
             }
         }
         h.succeed();

@@ -354,41 +354,53 @@ public final class ArmorControlScreenSC extends Screen {
         g.fill(px + 1, py + 1, px + pw - 1, py + ph - 1, 0xFF060E16);
 
         float yaw = ((Util.getMillis() % 18000L) / 50.0F) % 360.0F;
-        Quaternionf rot = new Quaternionf().rotateZ((float) Math.PI).rotateY((float) Math.toRadians(yaw * 0.6F));
-        Matrix4f m = g.pose().last().pose();
-        int sx0 = Math.round(m.m00() * (px + 1) + m.m30());
-        int sy0 = Math.round(m.m11() * (py + 1) + m.m31());
-        int sx1 = Math.round(m.m00() * (px + pw - 1) + m.m30());
-        int sy1 = Math.round(m.m11() * (py + ph - 1) + m.m31());
-        g.enableScissor(sx0, sy0, sx1, sy1);
-        float savedBodyRot = p.yBodyRot, savedBodyRotO = p.yBodyRotO;
-        float savedHeadRot = p.yHeadRot, savedHeadRotO = p.yHeadRotO;
-        float savedYRot = p.getYRot(), savedYRotO = p.yRotO;
-        float savedXRot = p.getXRot(), savedXRotO = p.xRotO;
-        try {
-            p.yBodyRot = 180.0F;
-            p.yBodyRotO = 180.0F;
-            p.yHeadRot = 180.0F;
-            p.yHeadRotO = 180.0F;
-            p.setYRot(180.0F);
-            p.yRotO = 180.0F;
-            p.setXRot(0.0F);
-            p.xRotO = 0.0F;
-            g.flush();
-            InventoryScreen.renderEntityInInventory(
-                    g, px + pw * 0.5F, py + ph * 0.92F, 28.0F,
-                    new Vector3f(0.0F, 0.0F, 0.0F), rot, null, p);
-            g.flush();
-        } finally {
-            p.yBodyRot = savedBodyRot;
-            p.yBodyRotO = savedBodyRotO;
-            p.yHeadRot = savedHeadRot;
-            p.yHeadRotO = savedHeadRotO;
-            p.setYRot(savedYRot);
-            p.yRotO = savedYRotO;
-            p.setXRot(savedXRot);
-            p.xRotO = savedXRotO;
-            g.disableScissor();
+        if (p.isPassenger() || p.isSwimming() || p.isFallFlying() || p.isCrouching() || p.isSleeping()) {
+            Gui3DShowcaseSC.renderArmorMannequin3D(
+                    g, px, py, pw, ph, yaw * 0.6F, -8.0F, (Util.getMillis() % 10000L) * 0.04F, true, true,
+                    p.getItemBySlot(EquipmentSlot.HEAD),
+                    p.getItemBySlot(EquipmentSlot.CHEST),
+                    p.getItemBySlot(EquipmentSlot.LEGS),
+                    p.getItemBySlot(EquipmentSlot.FEET));
+        } else {
+            Quaternionf camQuat = new Quaternionf().rotateX((float) Math.toRadians(-8.0F));
+            Quaternionf rot = new Quaternionf().rotateZ((float) Math.PI)
+                    .rotateY((float) Math.toRadians(yaw * 0.6F)).mul(camQuat);
+            float scale = 28.0F / Math.max(0.1F, p.getScale());
+            Matrix4f m = g.pose().last().pose();
+            int sx0 = Math.round(m.m00() * (px + 1) + m.m30());
+            int sy0 = Math.round(m.m11() * (py + 1) + m.m31());
+            int sx1 = Math.round(m.m00() * (px + pw - 1) + m.m30());
+            int sy1 = Math.round(m.m11() * (py + ph - 1) + m.m31());
+            g.enableScissor(sx0, sy0, sx1, sy1);
+            float savedBodyRot = p.yBodyRot, savedBodyRotO = p.yBodyRotO;
+            float savedHeadRot = p.yHeadRot, savedHeadRotO = p.yHeadRotO;
+            float savedYRot = p.getYRot(), savedYRotO = p.yRotO;
+            float savedXRot = p.getXRot(), savedXRotO = p.xRotO;
+            try {
+                p.yBodyRot = 180.0F;
+                p.yBodyRotO = 180.0F;
+                p.yHeadRot = 180.0F;
+                p.yHeadRotO = 180.0F;
+                p.setYRot(180.0F);
+                p.yRotO = 180.0F;
+                p.setXRot(0.0F);
+                p.xRotO = 0.0F;
+                g.flush();
+                InventoryScreen.renderEntityInInventory(
+                        g, px + pw * 0.5F, py + ph * 0.92F, scale,
+                        new Vector3f(0.0F, 0.0F, 0.0F), rot, camQuat.conjugate(), p);
+                g.flush();
+            } finally {
+                p.yBodyRot = savedBodyRot;
+                p.yBodyRotO = savedBodyRotO;
+                p.yHeadRot = savedHeadRot;
+                p.yHeadRotO = savedHeadRotO;
+                p.setYRot(savedYRot);
+                p.yRotO = savedYRotO;
+                p.setXRot(savedXRot);
+                p.xRotO = savedXRotO;
+                g.disableScissor();
+            }
         }
 
         for (int i = 0; i < 4; i++) {

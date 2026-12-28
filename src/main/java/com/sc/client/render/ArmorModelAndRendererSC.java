@@ -241,6 +241,11 @@ public final class ArmorModelAndRendererSC {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static void onAddLayers(EntityRenderersEvent.AddLayers event) {
+        // Reset cached baked models across F3+T resource reloads
+        cachedOuter = null;
+        cachedInner = null;
+        cachedOuter3D = null;
+        cachedInner3D = null;
         for (PlayerSkin.Model skin : event.getSkins()) {
             PlayerRenderer pr = event.getSkin(skin);
             if (pr != null) {
@@ -326,6 +331,9 @@ public final class ArmorModelAndRendererSC {
         @Override
         public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer,
                                    int packedLight, int packedOverlay, int color) {
+            // In 3D Variant A2 mode, Armor3DRendererSC renders the complete slim-aware 3D suit & undersleeves;
+            // emitting legacy 2D armor cubes here would bleed through 3D plates.
+            if (this.slim3D) return;
             // NeoForge copies hat.visible from parent humanoid model right before rendering — force it OFF!
             this.hat.visible = false;
             super.renderToBuffer(poseStack, buffer, packedLight, packedOverlay, color);
@@ -365,6 +373,9 @@ public final class ArmorModelAndRendererSC {
             // Empty EU or missing mandatory Liquid Helium -> slow warning red pulse
             glowName = base + "_glowred_" + layerNum;
             alpha = 0.35F + 0.35F * (float) Math.sin(time * 0.14);
+        } else if (!isMannequin && ItemEnergyArmorSC.isOverheated(stack)) {
+            glowName = base + "_glowred_" + layerNum;
+            alpha = 0.55F + 0.40F * (float) Math.sin(time * 0.40);
         } else if (customRgb != 0) {
             glowName = base + "_gloww_" + layerNum;
             float breath = 0.85F + 0.15F * (float) Math.sin(time * 0.15);
@@ -442,17 +453,7 @@ public final class ArmorModelAndRendererSC {
             armPart.visible = true;
 
             if (use3D) {
-                // Slim undersuit sleeve (slim offset scoped to sleeve only so 3D gauntlet is not double-shifted)
-                poseStack.pushPose();
-                try {
-                    if (slim) {
-                        poseStack.translate((arm == HumanoidArm.RIGHT ? 0.5F : -0.5F) / 16.0F, 0.0F, 0.0F);
-                    }
-                    VertexConsumer baseVc = buffer.getBuffer(RenderType.armorCutoutNoCull(baseLayerTexture(chest, false)));
-                    armPart.render(poseStack, baseVc, packedLight, OverlayTexture.NO_OVERLAY);
-                } finally {
-                    poseStack.popPose();
-                }
+                // Slim-aware 3D undersleeve + gauntlet & orbital wrist ring (no oversized legacy 2D sleeve)
                 Armor3DRendererSC.renderFirstPersonArm(poseStack, buffer, packedLight, player, arm, slim, chest, armor);
             } else {
                 if (slim) {
@@ -488,7 +489,7 @@ public final class ArmorModelAndRendererSC {
 
         @net.neoforged.bus.api.SubscribeEvent
         public static void onRenderArm(net.neoforged.neoforge.client.event.RenderArmEvent event) {
-            if (rendering || !com.sc.config.SCConfig.armor3dModels()) return;
+            if (rendering) return;
             AbstractClientPlayer player = event.getPlayer();
             ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
             if (chest.isEmpty() || !(chest.getItem() instanceof ItemEnergyArmorSC)) return;
@@ -538,7 +539,8 @@ public final class ArmorModelAndRendererSC {
                 return;
             }
             long time = entity.level() != null ? entity.level().getGameTime() : 0L;
-            boolean isMannequin = entity instanceof ArmorStand;
+            boolean isMannequin = (entity instanceof ArmorStand)
+                    && !entity.getTags().contains(Armor3DRendererSC.LIVE_HUD_TAG);
 
             for (EquipmentSlot slot : SLOTS) {
                 ItemStack stack = entity.getItemBySlot(slot);

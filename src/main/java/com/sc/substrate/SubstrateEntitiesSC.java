@@ -123,6 +123,10 @@ public final class SubstrateEntitiesSC {
             if (armorStack.getItem() instanceof IEnergyItemSC eu) {
                 eu.charge(armorStack, eu.getMaxEnergy(armorStack), eu.getTier(armorStack), false);
             }
+            if (armorStack.getItem() instanceof com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC armorItem) {
+                armorItem.fillGas(armorStack, "liquid_helium",
+                        armorItem.getGasCapacityMb(armorStack, "liquid_helium"), false);
+            }
             mob.setItemSlot(slot.getSlot(), armorStack);
             mob.setDropChance(slot.getSlot(), 0.0F);
         }
