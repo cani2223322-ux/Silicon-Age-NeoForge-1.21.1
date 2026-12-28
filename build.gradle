@@ -27,6 +27,10 @@ neoForge {
         client {
             client()
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            if (project.hasProperty('scWidth') && project.hasProperty('scHeight')) {
+                programArguments.addAll '--width', project.property('scWidth').toString(),
+                        '--height', project.property('scHeight').toString()
+            }
         }
 
         server {

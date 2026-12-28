@@ -95,6 +95,7 @@ public final class VisualShowcaseCaptureSC {
     private static volatile String pendingCapturePath;
     private static ArmorStand camRig;
     private static boolean captureDoneThisStep;
+    private static boolean loggedResolution;
     private static boolean overrideCamAngles;
     private static float activeCamYaw;
     private static float activeCamPitch;
@@ -200,7 +201,7 @@ public final class VisualShowcaseCaptureSC {
                 if (captureDoneThisStep) {
                     captureDoneThisStep = false;
                     frameIndex++;
-                    if (frameIndex >= 36) {
+                    if (frameIndex >= 60) {
                         ArmorSuit suit = SUITS[suitIndex];
                         BladeType bt = BLADES[suitIndex];
                         boolean airborne = suit == ArmorSuit.EXO || suit == ArmorSuit.SINGULAR;
@@ -211,12 +212,12 @@ public final class VisualShowcaseCaptureSC {
                     }
                 }
                 if (tickCounter % 2 != 0) {
-                    float yaw = 180.0F + frameIndex * 10.0F;
+                    float yaw = 180.0F + frameIndex * 6.0F;
                     lockOrbitPose(mc, SUITS[suitIndex], yaw, 6.0F);
                     return;
                 }
-                float yaw = 180.0F + frameIndex * 10.0F;
-                if (frameIndex == 8 || frameIndex == 24) {
+                float yaw = 180.0F + frameIndex * 6.0F;
+                if (frameIndex == 12 || frameIndex == 40) {
                     mc.player.swing(InteractionHand.MAIN_HAND);
                 }
                 lockOrbitPose(mc, SUITS[suitIndex], yaw, 6.0F);
@@ -373,6 +374,12 @@ public final class VisualShowcaseCaptureSC {
         Minecraft mc = Minecraft.getInstance();
         try {
             NativeImage img = Screenshot.takeScreenshot(mc.getMainRenderTarget());
+            if (!loggedResolution) {
+                loggedResolution = true;
+                SiliconAgeMod.LOGGER.info("[VisualShowcase] Capture framebuffer={}x{}, image={}x{}",
+                        mc.getMainRenderTarget().width, mc.getMainRenderTarget().height,
+                        img.getWidth(), img.getHeight());
+            }
             Path path = Path.of(target);
             Files.createDirectories(path.getParent());
             img.writeToFile(path);
