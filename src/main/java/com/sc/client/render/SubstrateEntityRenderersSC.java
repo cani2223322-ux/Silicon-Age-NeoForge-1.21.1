@@ -116,6 +116,7 @@ public final class SubstrateEntityRenderersSC {
                     new HumanoidModel<Mob>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                     new HumanoidModel<Mob>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),
                     context.getModelManager()));
+            addLayer(new ArmorModelAndRendererSC.ArmorGlowLayerSC<>(this));
         }
 
         @Override

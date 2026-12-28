@@ -19,6 +19,7 @@ public final class SCConfig {
     public static final ModConfigSpec.BooleanValue UPDATE_CHECK;
     public static final ModConfigSpec.ConfigValue<String> UPDATE_CHANNEL;
     public static final ModConfigSpec.ConfigValue<String> UPDATE_URL;
+    public static final ModConfigSpec.BooleanValue ARMOR_3D_MODELS;
 
     static {
         ModConfigSpec.Builder common = new ModConfigSpec.Builder();
@@ -93,6 +94,13 @@ public final class SCConfig {
                 .define("url", com.sc.util.UpdateCheckSC.DEFAULT_URL);
 
         client.pop();
+        client.push("visuals");
+
+        ARMOR_3D_MODELS = client
+                .comment("Use 3D procedural Silicon Age armor models (Variant A2) with orbital animations; false restores classic 1.7.10 look.")
+                .define("armor3dModels", true);
+
+        client.pop();
         CLIENT_SPEC = client.build();
     }
 
@@ -145,5 +153,9 @@ public final class SCConfig {
 
     public static boolean serverUpdateCheck() {
         return COMMON_SPEC.isLoaded() ? SERVER_UPDATE_CHECK.get() : true;
+    }
+
+    public static boolean armor3dModels() {
+        return CLIENT_SPEC.isLoaded() ? ARMOR_3D_MODELS.get() : true;
     }
 }

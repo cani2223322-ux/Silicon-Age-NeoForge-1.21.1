@@ -1467,4 +1467,30 @@ public final class AuditRegressionGameTestsSC {
         com.sc.util.SCTooltipProviderSC.clearCache();
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void auditArmor3dConfigAndSuitParity(GameTestHelper h) {
+        h.assertTrue(com.sc.config.SCConfig.armor3dModels(),
+                "SCConfig.armor3dModels() must default to true for Variant A2 3D armor");
+        for (com.sc.equipment.ArmorSuit suit : com.sc.equipment.ArmorSuit.values()) {
+            var map = SCContent7.ARMOR_PIECES.get(suit);
+            h.assertTrue(map != null && map.size() == 4,
+                    "Suit must have all 4 armor pieces registered: " + suit);
+            for (var type : net.minecraft.world.item.ArmorItem.Type.values()) {
+                if (type == net.minecraft.world.item.ArmorItem.Type.BODY) continue;
+                var holder = map.get(type);
+                h.assertTrue(holder != null, "Missing armor piece for " + suit + " " + type);
+                var item = holder.get();
+                ItemStack st = new ItemStack(item);
+                h.assertTrue(item.getSuit() == suit, "Armor suit mismatch for " + st);
+                h.assertTrue(com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.getScheme(st) != null,
+                        "Armor scheme must be non-null for " + suit + " " + type);
+                h.assertTrue(com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.getGlowColorRgb(st) == 0,
+                        "Default custom glow color should be 0 for " + suit + " " + type);
+                h.assertTrue(item.getHeatPercent(st) == 0 && item.getEnergy(st) == 0L,
+                        "Fresh armor piece must start at 0 heat and 0 EU for " + suit + " " + type);
+            }
+        }
+        h.succeed();
+    }
 }

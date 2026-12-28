@@ -60,11 +60,17 @@ public final class ArmorModelAndRendererSC {
             new ModelLayerLocation(SiliconAgeMod.id("tech_armor"), "outer");
     public static final ModelLayerLocation INNER_LAYER =
             new ModelLayerLocation(SiliconAgeMod.id("tech_armor"), "inner");
+    public static final ModelLayerLocation OUTER_3D_LAYER =
+            new ModelLayerLocation(SiliconAgeMod.id("tech_armor_3d"), "outer");
+    public static final ModelLayerLocation INNER_3D_LAYER =
+            new ModelLayerLocation(SiliconAgeMod.id("tech_armor_3d"), "inner");
 
     private static final Map<String, ResourceLocation> TEX_CACHE = new ConcurrentHashMap<>();
 
     private static TechArmorModel cachedOuter;
     private static TechArmorModel cachedInner;
+    private static TechArmorModel cachedOuter3D;
+    private static TechArmorModel cachedInner3D;
 
     private ArmorModelAndRendererSC() {}
 
@@ -90,6 +96,10 @@ public final class ArmorModelAndRendererSC {
     public static void onRegisterLayerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
         event.registerLayerDefinition(OUTER_LAYER, ArmorModelAndRendererSC::createOuterLayer);
         event.registerLayerDefinition(INNER_LAYER, ArmorModelAndRendererSC::createInnerLayer);
+        event.registerLayerDefinition(OUTER_3D_LAYER, () -> LayerDefinition.create(
+                HumanoidModel.createMesh(new CubeDeformation(0.46F), 0.0F), 64, 32));
+        event.registerLayerDefinition(INNER_3D_LAYER, () -> LayerDefinition.create(
+                HumanoidModel.createMesh(new CubeDeformation(0.36F), 0.0F), 64, 32));
     }
 
     private static LayerDefinition createInnerLayer() {
@@ -175,15 +185,30 @@ public final class ArmorModelAndRendererSC {
         if (inner) {
             if (cachedInner == null) {
                 cachedInner = new TechArmorModel(
-                        Minecraft.getInstance().getEntityModels().bakeLayer(INNER_LAYER), true);
+                        Minecraft.getInstance().getEntityModels().bakeLayer(INNER_LAYER), true, false);
             }
             return cachedInner;
         }
         if (cachedOuter == null) {
             cachedOuter = new TechArmorModel(
-                    Minecraft.getInstance().getEntityModels().bakeLayer(OUTER_LAYER), false);
+                    Minecraft.getInstance().getEntityModels().bakeLayer(OUTER_LAYER), false, false);
         }
         return cachedOuter;
+    }
+
+    private static TechArmorModel modelFor3D(boolean inner) {
+        if (inner) {
+            if (cachedInner3D == null) {
+                cachedInner3D = new TechArmorModel(
+                        Minecraft.getInstance().getEntityModels().bakeLayer(INNER_3D_LAYER), true, true);
+            }
+            return cachedInner3D;
+        }
+        if (cachedOuter3D == null) {
+            cachedOuter3D = new TechArmorModel(
+                    Minecraft.getInstance().getEntityModels().bakeLayer(OUTER_3D_LAYER), false, true);
+        }
+        return cachedOuter3D;
     }
 
     // ---- NeoForge Client Item Extensions ----
@@ -198,7 +223,9 @@ public final class ArmorModelAndRendererSC {
                     return original;
                 }
                 boolean inner = equipmentSlot == EquipmentSlot.LEGS;
-                TechArmorModel model = modelFor(inner);
+                TechArmorModel model = com.sc.config.SCConfig.armor3dModels()
+                        ? modelFor3D(inner)
+                        : modelFor(inner);
                 model.configureFor(armor.getSuit(), equipmentSlot);
                 return model;
             }
@@ -237,37 +264,41 @@ public final class ArmorModelAndRendererSC {
 
     public static final class TechArmorModel extends HumanoidModel<LivingEntity> {
         private final boolean inner;
+        private final boolean slim3D;
         private final Map<ArmorSuit, List<ModelPart>> suitParts = new EnumMap<>(ArmorSuit.class);
 
-        public TechArmorModel(ModelPart root, boolean inner) {
+        public TechArmorModel(ModelPart root, boolean inner, boolean slim3D) {
             super(root);
             this.inner = inner;
-            if (inner) {
-                List<ModelPart> knees = List.of(
-                        this.rightLeg.getChild("knee_r"),
-                        this.leftLeg.getChild("knee_l"));
-                for (ArmorSuit s : ArmorSuit.values()) suitParts.put(s, knees);
-            } else {
-                suitParts.put(ArmorSuit.NANO, List.of(
-                        this.body.getChild("nano_pack"),
-                        this.rightArm.getChild("nano_pad_r"),
-                        this.leftArm.getChild("nano_pad_l"),
-                        this.head.getChild("nano_lamp")));
-                suitParts.put(ArmorSuit.QUANTUM, List.of(
-                        this.rightArm.getChild("q_pauldron_r"),
-                        this.leftArm.getChild("q_pauldron_l"),
-                        this.body.getChild("q_spine"),
-                        this.head.getChild("q_ear_r"),
-                        this.head.getChild("q_ear_l")));
-                List<ModelPart> exo = List.of(
-                        this.rightArm.getChild("exo_orb_r"),
-                        this.leftArm.getChild("exo_orb_l"),
-                        this.head.getChild("exo_fins"),
-                        this.rightLeg.getChild("exo_ring_r"),
-                        this.leftLeg.getChild("exo_ring_l"),
-                        this.body.getChild("exo_radiator"));
-                suitParts.put(ArmorSuit.EXO, exo);
-                suitParts.put(ArmorSuit.SINGULAR, exo);
+            this.slim3D = slim3D;
+            if (!slim3D) {
+                if (inner) {
+                    List<ModelPart> knees = List.of(
+                            this.rightLeg.getChild("knee_r"),
+                            this.leftLeg.getChild("knee_l"));
+                    for (ArmorSuit s : ArmorSuit.values()) suitParts.put(s, knees);
+                } else {
+                    suitParts.put(ArmorSuit.NANO, List.of(
+                            this.body.getChild("nano_pack"),
+                            this.rightArm.getChild("nano_pad_r"),
+                            this.leftArm.getChild("nano_pad_l"),
+                            this.head.getChild("nano_lamp")));
+                    suitParts.put(ArmorSuit.QUANTUM, List.of(
+                            this.rightArm.getChild("q_pauldron_r"),
+                            this.leftArm.getChild("q_pauldron_l"),
+                            this.body.getChild("q_spine"),
+                            this.head.getChild("q_ear_r"),
+                            this.head.getChild("q_ear_l")));
+                    List<ModelPart> exo = List.of(
+                            this.rightArm.getChild("exo_orb_r"),
+                            this.leftArm.getChild("exo_orb_l"),
+                            this.head.getChild("exo_fins"),
+                            this.rightLeg.getChild("exo_ring_r"),
+                            this.leftLeg.getChild("exo_ring_l"),
+                            this.body.getChild("exo_radiator"));
+                    suitParts.put(ArmorSuit.EXO, exo);
+                    suitParts.put(ArmorSuit.SINGULAR, exo);
+                }
             }
         }
 
@@ -383,15 +414,18 @@ public final class ArmorModelAndRendererSC {
         ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
         if (chest.isEmpty() || !(chest.getItem() instanceof ItemEnergyArmorSC armor)) return;
 
-        TechArmorModel model = modelFor(false);
+        boolean use3D = com.sc.config.SCConfig.armor3dModels();
+        TechArmorModel model = use3D ? modelFor3D(false) : modelFor(false);
         ModelPart armPart = (arm == HumanoidArm.RIGHT) ? model.rightArm : model.leftArm;
         PartPose saved = armPart.storePose();
 
         model.configureFor(armor.getSuit(), EquipmentSlot.CHEST);
-        // Hide shoulder bulk in first-person view so only the armored forearm & glove render
-        for (String child : new String[]{"nano_pad_r", "nano_pad_l", "q_pauldron_r", "q_pauldron_l", "exo_orb_r", "exo_orb_l"}) {
-            if (armPart.hasChild(child)) {
-                armPart.getChild(child).visible = false;
+        if (!use3D) {
+            // Hide shoulder bulk in first-person view so only the armored forearm & glove render
+            for (String child : new String[]{"nano_pad_r", "nano_pad_l", "q_pauldron_r", "q_pauldron_l", "exo_orb_r", "exo_orb_l"}) {
+                if (armPart.hasChild(child)) {
+                    armPart.getChild(child).visible = false;
+                }
             }
         }
 
@@ -403,20 +437,27 @@ public final class ArmorModelAndRendererSC {
             armPart.loadPose(PartPose.ZERO);
             armPart.visible = true;
 
-            // Pass 1: base armor sleeve texture
-            VertexConsumer baseVc = buffer.getBuffer(RenderType.armorCutoutNoCull(baseLayerTexture(chest, false)));
-            armPart.render(poseStack, baseVc, packedLight, OverlayTexture.NO_OVERLAY);
+            if (use3D) {
+                // Slim undersuit sleeve + 3D Variant A2 cuff & orbital wrist ring
+                VertexConsumer baseVc = buffer.getBuffer(RenderType.armorCutoutNoCull(baseLayerTexture(chest, false)));
+                armPart.render(poseStack, baseVc, packedLight, OverlayTexture.NO_OVERLAY);
+                Armor3DRendererSC.renderFirstPersonArm(poseStack, buffer, packedLight, player, arm, chest, armor);
+            } else {
+                // Pass 1: base armor sleeve texture
+                VertexConsumer baseVc = buffer.getBuffer(RenderType.armorCutoutNoCull(baseLayerTexture(chest, false)));
+                armPart.render(poseStack, baseVc, packedLight, OverlayTexture.NO_OVERLAY);
 
-            // Pass 2: live animated glow layer
-            long time = player.level() != null ? player.level().getGameTime() : 0L;
-            GlowSpec spec = resolveGlowSpec(chest, armor, EquipmentSlot.CHEST, player, time, false);
-            RenderType glowRt = spec.fullBright()
-                    ? RenderType.entityTranslucentEmissive(spec.tex())
-                    : RenderType.armorCutoutNoCull(spec.tex());
-            VertexConsumer glowVc = buffer.getBuffer(glowRt);
-            armPart.render(poseStack, glowVc,
-                    spec.fullBright() ? LightTexture.FULL_BRIGHT : packedLight,
-                    OverlayTexture.NO_OVERLAY, spec.argb());
+                // Pass 2: live animated glow layer
+                long time = player.level() != null ? player.level().getGameTime() : 0L;
+                GlowSpec spec = resolveGlowSpec(chest, armor, EquipmentSlot.CHEST, player, time, false);
+                RenderType glowRt = spec.fullBright()
+                        ? RenderType.entityTranslucentEmissive(spec.tex())
+                        : RenderType.armorCutoutNoCull(spec.tex());
+                VertexConsumer glowVc = buffer.getBuffer(glowRt);
+                armPart.render(poseStack, glowVc,
+                        spec.fullBright() ? LightTexture.FULL_BRIGHT : packedLight,
+                        OverlayTexture.NO_OVERLAY, spec.argb());
+            }
         } finally {
             armPart.loadPose(saved);
             model.configureFor(armor.getSuit(), EquipmentSlot.CHEST);
@@ -441,6 +482,11 @@ public final class ArmorModelAndRendererSC {
         public void render(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
                            T entity, float limbSwing, float limbSwingAmount, float partialTick,
                            float ageInTicks, float netHeadYaw, float headPitch) {
+            if (com.sc.config.SCConfig.armor3dModels()) {
+                Armor3DRendererSC.renderAllEquipped(
+                        poseStack, bufferSource, packedLight, entity, this.getParentModel(), partialTick);
+                return;
+            }
             long time = entity.level() != null ? entity.level().getGameTime() : 0L;
             boolean isMannequin = entity instanceof ArmorStand;
 
