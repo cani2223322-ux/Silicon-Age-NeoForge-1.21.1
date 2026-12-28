@@ -83,6 +83,10 @@ public final class VisualShowcaseCaptureSC {
         FP_CAPTURE,
         LINEUP_SETUP,
         LINEUP_WAIT,
+        UNARMED_LINEUP_SETUP,
+        UNARMED_LINEUP_WAIT,
+        CLOSEUP_SETUP,
+        CLOSEUP_WAIT,
         DONE
     }
 
@@ -355,12 +359,76 @@ public final class VisualShowcaseCaptureSC {
                 }
                 if (captureDoneThisStep) {
                     captureDoneThisStep = false;
-                    SiliconAgeMod.LOGGER.info("[VisualShowcase] DONE capturing lineup -> stopping client");
-                    phase = Phase.DONE;
-                    mc.stop();
+                    phase = Phase.UNARMED_LINEUP_SETUP;
                     return;
                 }
                 pendingCapturePath = OUT_DIR.resolve("lineup_all4.png").toString();
+                captureDoneThisStep = true;
+            }
+            case UNARMED_LINEUP_SETUP -> {
+                srv.execute(() -> spawnUnarmedLineupStands(srv));
+                mc.options.hideGui = true;
+                mc.options.fov().set(50);
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                waitTicks = 16;
+                captureDoneThisStep = false;
+                phase = Phase.UNARMED_LINEUP_WAIT;
+            }
+            case UNARMED_LINEUP_WAIT -> {
+                var clientRig = camRig != null && mc.level != null ? mc.level.getEntity(camRig.getId()) : null;
+                if (clientRig != null) {
+                    mc.setCameraEntity(clientRig);
+                    clientRig.setPos(0.0D, STUDIO_Y + 0.90D, 3.4D);
+                    setRigAngles(clientRig, 180.0F, 6.0F);
+                }
+                if (waitTicks > 0) {
+                    waitTicks--;
+                    return;
+                }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    suitIndex = 0;
+                    phase = Phase.CLOSEUP_SETUP;
+                    return;
+                }
+                pendingCapturePath = OUT_DIR.resolve("lineup_unarmed_all4.png").toString();
+                captureDoneThisStep = true;
+            }
+            case CLOSEUP_SETUP -> {
+                ArmorSuit suit = SUITS[suitIndex];
+                BladeType bt = BLADES[suitIndex];
+                boolean airborne = suit == ArmorSuit.EXO || suit == ArmorSuit.SINGULAR;
+                srv.execute(() -> {
+                    clearLineupStands(srv);
+                    equipServerPlayerUnarmed(srv, suit, airborne);
+                });
+                mc.options.hideGui = true;
+                mc.options.fov().set(44);
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                waitTicks = 12;
+                captureDoneThisStep = false;
+                phase = Phase.CLOSEUP_WAIT;
+            }
+            case CLOSEUP_WAIT -> {
+                lockOrbitPose(mc, SUITS[suitIndex], 208.0F, 8.0F);
+                if (waitTicks > 0) {
+                    waitTicks--;
+                    return;
+                }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    suitIndex++;
+                    if (suitIndex >= SUITS.length) {
+                        SiliconAgeMod.LOGGER.info("[VisualShowcase] DONE capturing all closeups -> stopping client");
+                        phase = Phase.DONE;
+                        mc.stop();
+                        return;
+                    }
+                    phase = Phase.CLOSEUP_SETUP;
+                    return;
+                }
+                String name = "closeup_" + SUITS[suitIndex].name().toLowerCase(Locale.ROOT) + ".png";
+                pendingCapturePath = OUT_DIR.resolve(name).toString();
                 captureDoneThisStep = true;
             }
             case DONE -> {}
@@ -554,5 +622,67 @@ public final class VisualShowcaseCaptureSC {
             camRig.setPos(0.0D, STUDIO_Y + 0.9D, 4.2D);
             setRigAngles(camRig, 180.0F, 6.0F);
         }
+    }
+
+    private static void clearLineupStands(IntegratedServer srv) {
+        ServerLevel sl = srv.overworld();
+        var list = sl.getEntitiesOfClass(ArmorStand.class,
+                new net.minecraft.world.phys.AABB(-12.0D, STUDIO_Y - 2.0D, -12.0D, 12.0D, STUDIO_Y + 12.0D, 12.0D),
+                st -> camRig == null || st.getId() != camRig.getId());
+        for (ArmorStand st : list) {
+            st.discard();
+        }
+    }
+
+    private static void spawnUnarmedLineupStands(IntegratedServer srv) {
+        clearLineupStands(srv);
+        ServerLevel sl = srv.overworld();
+        ServerPlayer sp = firstPlayer(srv);
+        if (sp != null) {
+            sp.stopUsingItem();
+            sp.teleportTo(sl, 0.5D, STUDIO_Y + 1.0D, -12.0D, 0.0F, 0.0F);
+        }
+        double[] xs = {-2.55D, -0.85D, 0.85D, 2.55D};
+        for (int i = 0; i < SUITS.length; i++) {
+            ArmorStand stand = EntityType.ARMOR_STAND.create(sl);
+            if (stand == null) continue;
+            boolean airborne = SUITS[i] == ArmorSuit.EXO || SUITS[i] == ArmorSuit.SINGULAR;
+            stand.setPos(xs[i], STUDIO_Y + 1.0D, -2.0D);
+            stand.setYRot(0.0F);
+            stand.setNoGravity(true);
+            CompoundTag nbt = new CompoundTag();
+            stand.saveWithoutId(nbt);
+            nbt.putBoolean("ShowArms", true);
+            nbt.putBoolean("NoBasePlate", true);
+            stand.load(nbt);
+            stand.setItemSlot(EquipmentSlot.HEAD, makeArmorPiece(SUITS[i], ArmorItem.Type.HELMET, airborne));
+            stand.setItemSlot(EquipmentSlot.CHEST, makeArmorPiece(SUITS[i], ArmorItem.Type.CHESTPLATE, airborne));
+            stand.setItemSlot(EquipmentSlot.LEGS, makeArmorPiece(SUITS[i], ArmorItem.Type.LEGGINGS, airborne));
+            stand.setItemSlot(EquipmentSlot.FEET, makeArmorPiece(SUITS[i], ArmorItem.Type.BOOTS, airborne));
+            stand.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+            stand.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+            sl.addFreshEntity(stand);
+        }
+        if (camRig != null) {
+            camRig.setPos(0.0D, STUDIO_Y + 0.90D, 3.4D);
+            setRigAngles(camRig, 180.0F, 6.0F);
+        }
+    }
+
+    private static void equipServerPlayerUnarmed(IntegratedServer srv, ArmorSuit suit, boolean airborne) {
+        ServerPlayer sp = firstPlayer(srv);
+        if (sp == null) return;
+        sp.stopUsingItem();
+        sp.setItemSlot(EquipmentSlot.HEAD, makeArmorPiece(suit, ArmorItem.Type.HELMET, airborne));
+        sp.setItemSlot(EquipmentSlot.CHEST, makeArmorPiece(suit, ArmorItem.Type.CHESTPLATE, airborne));
+        sp.setItemSlot(EquipmentSlot.LEGS, makeArmorPiece(suit, ArmorItem.Type.LEGGINGS, airborne));
+        sp.setItemSlot(EquipmentSlot.FEET, makeArmorPiece(suit, ArmorItem.Type.BOOTS, airborne));
+        sp.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        sp.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        sp.getAbilities().mayfly = true;
+        sp.getAbilities().flying = airborne;
+        sp.onUpdateAbilities();
+        double y = STUDIO_Y + (airborne ? 2.1D : 1.0D);
+        sp.teleportTo(srv.overworld(), 0.5D, y, 0.5D, 0.0F, 0.0F);
     }
 }
