@@ -106,6 +106,7 @@ public final class ToolModulesSC {
         Item it = s.getItem();
         if (it instanceof ItemDrillSC) return "Бур";
         if (it instanceof ItemSawSC) return "Пила";
+        if (it instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC) return "Двуруч";
         if (it instanceof ItemBladeSC) return "Клинок";
         if (it instanceof ItemEnergyShieldSC) return "Щит";
         if (it instanceof ItemEnergyBowSC) return "Лук";
@@ -174,6 +175,7 @@ public final class ToolModulesSC {
             case DRILL -> it instanceof ItemDrillSC;
             case SAW -> it instanceof ItemSawSC;
             case BLADE -> it instanceof ItemBladeSC;
+            case GREATSWORD -> it instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC;
             case SHIELD -> it instanceof ItemEnergyShieldSC;
             case BOW -> it instanceof ItemEnergyBowSC;
             case WEAPON -> it instanceof ItemWeaponSC;

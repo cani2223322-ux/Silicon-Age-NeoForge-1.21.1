@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "siliconage:ceramic_package"
+    },
+    {
+      "item": "siliconage:silicon_material_singular_matrix"
+    },
+    {
+      "item": "siliconage:gravity_coil"
+    },
+    {
+      "item": "minecraft:ender_eye"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "siliconage:tool_chip_greatsword_vortex_whirlwind"
+  }
+}

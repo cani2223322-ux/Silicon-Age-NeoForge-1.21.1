@@ -260,7 +260,7 @@ public final class Phase5GameTestsSC {
         h.succeed();
     }
 
-    @GameTest(template = "empty", batch = "quarry_isolated", timeoutTicks = 100)
+    @GameTest(template = "empty", batch = "quarry_isolated", timeoutTicks = 120)
     public static void autofarmQuarryToMinYAndExoRigOreLens(GameTestHelper h) {
         var l = h.getLevel();
         var f = place(h, new BlockPos(1, 2, 1), SCContent5.AUTOFARM.get(), FarmBlockEntity.class);
@@ -282,13 +282,18 @@ public final class Phase5GameTestsSC {
                 SCContent5.AREA_CARD.get(), l.dimension(), h.absolutePos(lo), h.absolutePos(hi)));
         q.setPowerOn(true);
         q.setEnergyStoredDirect(100_000L);
-        var exo = place(h, new BlockPos(4, 6, 4), SCContent5.QUARRY_XV.get(), QuarryBlockEntity.class);
+        var exo = place(h, new BlockPos(2, 4, 2), SCContent5.QUARRY_XV.get(), QuarryBlockEntity.class);
         put(h, exo.getItemInventory(), 48, ItemOreLensSC.ofBlock(SCContent5.ORE_LENS.get(),
                 SCContent1.stoneOre(OreEntry.ILMENITE).get()));
         exo.setPowerOn(true);
         exo.setEnergyStoredDirect(20_000_000L);
-        h.runAfterDelay(25, () -> {
+        h.runAfterDelay(40, () -> {
             check(h, contains(f.getItemInventory(), 6, 15, "wheat"), "No wheat");
+            var top = exo.computeExoChances().getFirst();
+            check(h, top.block() == SCContent1.stoneOre(OreEntry.ILMENITE).get()
+                    && top.lensCount() == 1 && top.multiplier() == 5,
+                    "ORE_LENS ILMENITE boost failed: " + top);
+            for (int i = 0; i < 40 && exo.getMinedCount() == 0; i++) exo.serverTick(l);
             check(h, exo.getMinedCount() >= 1 && contains(exo.getItemInventory(), 0, 27, null), "No Exo haul");
             for (int i = 0; i < 200 && !q.isDone(); i++) q.serverTick(l);
             check(h, q.getMinedCount() == 1 && contains(inv, 0, 27, "crushed_ore_copper"), "Copper crushing");

@@ -249,6 +249,17 @@ public final class SCClientEvents {
         for (var blade : com.sc.init.SCContent7.BLADES.values()) {
             event.registerItem(bladeExt, blade.get());
         }
+
+        net.neoforged.neoforge.client.extensions.common.IClientItemExtensions greatswordExt =
+                new net.neoforged.neoforge.client.extensions.common.IClientItemExtensions() {
+                    @Override
+                    public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                        return com.sc.client.render.EnergyGreatswordRendererSC.getInstance();
+                    }
+                };
+        for (var gs : com.sc.init.SCContent7.GREATSWORDS.values()) {
+            event.registerItem(greatswordExt, gs.get());
+        }
     }
 
     @SubscribeEvent
@@ -290,6 +301,14 @@ public final class SCClientEvents {
             for (var blade : com.sc.init.SCContent7.BLADES.values()) {
                 ItemProperties.register(
                         blade.get(),
+                        bladeActive,
+                        (stack, level, entity, seed) ->
+                                com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isActive(stack) ? 1.0F : 0.0F
+                );
+            }
+            for (var gs : com.sc.init.SCContent7.GREATSWORDS.values()) {
+                ItemProperties.register(
+                        gs.get(),
                         bladeActive,
                         (stack, level, entity, seed) ->
                                 com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isActive(stack) ? 1.0F : 0.0F

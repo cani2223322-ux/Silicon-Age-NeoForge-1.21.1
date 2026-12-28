@@ -194,7 +194,33 @@ public enum ToolChipKind {
             "В точке попадания на 2.5 с открывается мини-сингулярность, стягивающая врагов в радиусе 5 бл."),
     BOW_PHASE_TELEPORT(Category.BOW, 4, true, false, false, 2500,
             "Фазовый перенос", "Phase Teleport Chip",
-            "Режим телепорт-стрелы: переносит игрока в точку попадания с короткой защитой (переключается в [K])");
+            "Режим телепорт-стрелы: переносит игрока в точку попадания с короткой защитой (переключается в [K])"),
+
+    // --- Two-Handed Energy Greatsword-specific (Variant B: Heavy Armored Claymores) ---
+    GREATSWORD_CLEAVE(Category.GREATSWORD, 1, true, true, false, 140,
+            "Широкое рассечение", "Wide Cleave Chip",
+            "Каждый удар режет врагов по дуге 140° (3.2 бл., 65% урона) и сбивает ванильные щиты"),
+    GREATSWORD_SHATTER(Category.GREATSWORD, 1, true, true, false, 160,
+            "Раскол брони", "Armor Shatter Chip",
+            "Накладывает Раскол на 5 с (+20% получаемого урона до 2 стаков) и усиливает отбрасывание"),
+    GREATSWORD_SEISMIC_SLAM(Category.GREATSWORD, 2, true, true, true, 1800,
+            "Сейсмический удар", "Seismic Slam Chip",
+            "Ударная волна радиусом 5.5 бл., подбрасывает врагов; в падении урон до x1.5"),
+    GREATSWORD_GUARD_STANCE(Category.GREATSWORD, 2, true, true, false, 200,
+            "Силовая стойка", "Power Guard Stance Chip",
+            "Зажим ПКМ со свободной левой рукой блокирует 55-75% урона за EU и отталкивает врагов при отпускании"),
+    GREATSWORD_JUGGERNAUT(Category.GREATSWORD, 3, true, true, false, 120,
+            "Натиск титана", "Titan Juggernaut Chip",
+            "Иммунитет к отбрасыванию при активном клинке + серия ударов за 3 с разгоняет урон до +45% и скорость"),
+    GREATSWORD_FISSURE(Category.GREATSWORD, 3, true, true, true, 2600,
+            "Плазменный разлом", "Plasma Fissure Chip",
+            "Пускает вперёд на 14 бл. огненную трещину, подбрасывает, поджигает и пробивает броню без поломки блоков"),
+    GREATSWORD_TITAN_COLLAPSE(Category.GREATSWORD, 4, true, true, true, 4200,
+            "Гравитационный коллапс", "Titan Gravity Collapse Chip",
+            "Поднимает врагов в радиусе 6 бл. на 0.8 с и с силой впечатывает в землю (x1.6 урона + ослабление)"),
+    GREATSWORD_VORTEX_WHIRLWIND(Category.GREATSWORD, 4, true, true, true, 3800,
+            "Вихрь сингулярности", "Singularity Whirlwind Chip",
+            "Серия из 3 круговых ударов вокруг игрока (4.5 бл.) с притяжением врагов и плазменными дугами");
 
     public enum Category {
         ANY("Любой инструмент / оружие"),
@@ -202,6 +228,7 @@ public enum ToolChipKind {
         DRILL("Бур"),
         SAW("Пила"),
         BLADE("Клинок / Сабля"),
+        GREATSWORD("Двуручный клинок"),
         SHIELD("Энергощит"),
         BOW("Энерголук"),
         WEAPON("Энергооружие"),

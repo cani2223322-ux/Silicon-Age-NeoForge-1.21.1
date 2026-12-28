@@ -43,9 +43,10 @@ public final class FirstPersonWeaponHandSC {
         }
 
         ItemStack stack = event.getItemStack();
-        boolean isBlade = stack.getItem() instanceof ItemBladeSC;
+        boolean isGreatsword = stack.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC;
+        boolean isBlade = !isGreatsword && stack.getItem() instanceof ItemBladeSC;
         boolean isBow = stack.getItem() instanceof ItemEnergyBowSC;
-        if (!isBlade && !isBow) return;
+        if (!isGreatsword && !isBlade && !isBow) return;
 
         event.setCanceled(true);
 
@@ -58,13 +59,58 @@ public final class FirstPersonWeaponHandSC {
         MultiBufferSource buffer = event.getMultiBufferSource();
         int packedLight = event.getPackedLight();
 
-        if (isBlade) {
+        if (isGreatsword) {
+            renderFirstPersonGreatsword(player, stack, event.getHand(), pose, buffer, packedLight, right, side,
+                    event.getEquipProgress(), event.getSwingProgress());
+        } else if (isBlade) {
             renderFirstPersonBlade(stack, pose, buffer, packedLight, right, side,
                     event.getEquipProgress(), event.getSwingProgress());
         } else {
             renderFirstPersonBow(player, stack, (ItemEnergyBowSC) stack.getItem(), event.getHand(),
                     pose, buffer, packedLight, right, side,
                     event.getEquipProgress(), event.getSwingProgress(), event.getPartialTick());
+        }
+    }
+
+    private static void renderFirstPersonGreatsword(
+            AbstractClientPlayer player, ItemStack stack, InteractionHand hand,
+            PoseStack pose, MultiBufferSource buffer, int packedLight,
+            boolean right, float side, float equipProgress, float swing
+    ) {
+        boolean guarding = player.isUsingItem() && player.getUsedItemHand() == hand;
+        pose.pushPose();
+        try {
+            float s;
+            if (guarding) {
+                // Symmetric horizontal claymore guard stance across center screen
+                pose.translate(side * 0.14F, -0.18F, -0.78F);
+                pose.mulPose(Axis.ZP.rotationDegrees(side * 66.0F));
+                pose.mulPose(Axis.YP.rotationDegrees(right ? 96.0F : 84.0F));
+                pose.mulPose(Axis.XP.rotationDegrees(side * -14.0F));
+                s = 0.030F;
+            } else {
+                pose.translate(side * 0.52F, -0.58F - 0.60F * equipProgress, -0.84F);
+                float f = Mth.sin(swing * swing * (float) Math.PI);
+                float f1 = Mth.sin(Mth.sqrt(swing) * (float) Math.PI);
+                pose.translate(
+                        side * (-0.42F * f1),
+                        0.16F * Mth.sin(Mth.sqrt(swing) * ((float) Math.PI * 2.0F)),
+                        -0.24F * Mth.sin(swing * (float) Math.PI)
+                );
+                pose.mulPose(Axis.YP.rotationDegrees(side * (-26.0F * f + 48.0F * f1)));
+                pose.mulPose(Axis.ZP.rotationDegrees(side * (-28.0F * f1)));
+                pose.mulPose(Axis.XP.rotationDegrees(-82.0F * f1));
+
+                pose.mulPose(Axis.ZP.rotationDegrees(side * -20.0F));
+                pose.mulPose(Axis.YP.rotationDegrees(right ? 108.0F : 72.0F));
+                pose.mulPose(Axis.XP.rotationDegrees(side * -6.0F));
+                s = 0.028F;
+            }
+            pose.scale(s, s, s);
+            pose.translate(0.0F, 2.0F, 0.0F);
+            EnergyGreatswordRendererSC.renderDirect(stack, pose, buffer, packedLight, OverlayTexture.NO_OVERLAY);
+        } finally {
+            pose.popPose();
         }
     }
 

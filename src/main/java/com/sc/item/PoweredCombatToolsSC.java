@@ -47,6 +47,13 @@ public final class PoweredCombatToolsSC {
     private static final String JAM = "scEmpJam", HEAT = "scHeat", ON = "scBladeOn";
     private static final String ACT = "scBladeAct", FORM = "SingForm", SCHEME = "scSingScheme";
     private static final ThreadLocal<Boolean> SPECIAL = ThreadLocal.withInitial(() -> false);
+    private static final ThreadLocal<Float> LAST_MELEE_OUTGOING = new ThreadLocal<>();
+
+    static float consumeLastMeleeOutgoing(float fallback) {
+        Float val = LAST_MELEE_OUTGOING.get();
+        LAST_MELEE_OUTGOING.remove();
+        return val != null ? val : fallback;
+    }
 
     public enum BladeForm {
         SWORD("Меч"),
@@ -65,13 +72,14 @@ public final class PoweredCombatToolsSC {
         }
     }
 
-    private static CompoundTag data(ItemStack s) {
+    static CompoundTag data(ItemStack s) {
         return s.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
     }
-    private static void put(ItemStack s, String k, int v) {
+    static void put(ItemStack s, String k, int v) {
         CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt(k, v));
     }
-    private static boolean jammed(ItemStack s) { return data(s).getInt(JAM) > 0; }
+    static boolean jammed(ItemStack s) { return data(s).getInt(JAM) > 0; }
+    static boolean isSpecialDamage() { return SPECIAL.get(); }
     private static void tickJam(ItemStack s) {
         int n = data(s).getInt(JAM);
         if (n > 0) put(s, JAM, n - 1);
@@ -100,7 +108,7 @@ public final class PoweredCombatToolsSC {
             return (int) Math.round(13.0 * getEnergy(s) / Math.max(1L, getMaxEnergy(s)));
         }
     }
-    private static boolean pay(ItemStack s, @Nullable LivingEntity owner, long n, boolean simulate) {
+    static boolean pay(ItemStack s, @Nullable LivingEntity owner, long n, boolean simulate) {
         if (n <= 0) return true;
         if (owner instanceof Player pl && pl.getAbilities().instabuild) return true;
         if (jammed(s) || !(s.getItem() instanceof IEnergyItemSC item)) return false;
@@ -113,19 +121,19 @@ public final class PoweredCombatToolsSC {
             && battery.discharge(chest, n, tier, true) == n
             && (simulate || battery.discharge(chest, n, tier, false) == n);
     }
-    private static Vec3 endpoint(ServerLevel l, Player p, double range) {
+    static Vec3 endpoint(ServerLevel l, Player p, double range) {
         Vec3 a = p.getEyePosition(), b = a.add(p.getLookAngle().scale(range));
         return l.clip(new ClipContext(a, b, ClipContext.Block.COLLIDER,
             ClipContext.Fluid.NONE, p)).getLocation();
     }
-    private static void beam(ServerLevel l, Vec3 a, Vec3 b) {
+    static void beam(ServerLevel l, Vec3 a, Vec3 b) {
         int steps = Math.max(1, (int) Math.ceil(a.distanceTo(b) * 3));
         for (int i = 0; i <= steps; i++) {
             Vec3 v = a.lerp(b, (double) i / steps);
             l.sendParticles(ParticleTypes.ELECTRIC_SPARK, v.x, v.y, v.z, 1, 0, 0, 0, 0);
         }
     }
-    private static boolean hit(ServerLevel l, Player p, LivingEntity e, float damage) {
+    static boolean hit(ServerLevel l, Player p, LivingEntity e, float damage) {
         boolean old = SPECIAL.get();
         SPECIAL.set(true);
         try { return e.hurt(l.damageSources().playerAttack(p), damage); }
@@ -154,14 +162,20 @@ public final class PoweredCombatToolsSC {
     }
 
     public static class ItemBladeSC extends Item implements Powered {
-        private final BladeType type;
+        protected final BladeType type;
         public ItemBladeSC(BladeType type, Item.Properties props) {
             super(props.stacksTo(1));
             this.type = type;
         }
         public BladeType getBladeType() { return type; }
+        public long baseMaxCharge() { return type.maxCharge(); }
+        public int baseOffDamage() { return type.offDamage(); }
+        public int baseOnDamage() { return type.onDamage(); }
+        public int baseEuPerHit() { return type.euPerHit(); }
+        public int baseIdlePerSecond() { return type.idlePerSecond(); }
+        public boolean isGreatsword() { return false; }
         public Tier getTier(ItemStack s) { return type.chargeTier(); }
-        public long getMaxEnergy(ItemStack s) { return ToolModulesSC.applyCapacityMultiplier(s, type.maxCharge()); }
+        public long getMaxEnergy(ItemStack s) { return ToolModulesSC.applyCapacityMultiplier(s, baseMaxCharge()); }
         public boolean isBarVisible(ItemStack s) { return getEnergy(s) < getMaxEnergy(s); }
         public int getBarWidth(ItemStack s) { return width(s); }
         public int getBarColor(ItemStack s) { return 0x36D9FF; }
@@ -170,6 +184,8 @@ public final class PoweredCombatToolsSC {
         public static boolean isOverheated(ItemStack s) {
             return s.getItem() instanceof ItemBladeSC b && data(s).getInt(HEAT) >= b.type.heatCapacity();
         }
+
+        public static boolean isJammed(ItemStack s) { return jammed(s); }
 
         public static boolean isActive(ItemStack s) {
             return s.getItem() instanceof ItemBladeSC b && data(s).getBoolean(ON)
@@ -194,7 +210,7 @@ public final class PoweredCombatToolsSC {
             }
         }
 
-        private static List<BladeFeature> actions(ItemStack s) {
+        static List<BladeFeature> actions(ItemStack s) {
             return Arrays.stream(BladeFeature.values())
                     .filter(f -> f.isAction() && isFeatureEnabled(s, f))
                     .toList();
@@ -213,18 +229,26 @@ public final class PoweredCombatToolsSC {
         }
 
         public static BladeForm getForm(ItemStack s) {
-            if (!(s.getItem() instanceof ItemBladeSC) || type(s) != BladeType.SINGULAR
+            if (!(s.getItem() instanceof ItemBladeSC)
+                    || s.getItem() instanceof GreatswordCombatSC.ItemGreatswordSC
+                    || type(s) != BladeType.SINGULAR
                     || !ToolModulesSC.isChipActive(s, ToolChipKind.BLADE_SINGULAR)) {
                 return BladeForm.SWORD;
             }
             return BladeForm.byOrdinal(data(s).getInt(FORM));
         }
         public static void setForm(ItemStack s, BladeForm f) {
+            if (s.getItem() instanceof GreatswordCombatSC.ItemGreatswordSC) {
+                put(s, FORM, 0);
+                return;
+            }
             put(s, FORM, (type(s) == BladeType.SINGULAR && ToolModulesSC.isChipActive(s, ToolChipKind.BLADE_SINGULAR))
                     ? f.ordinal() : 0);
         }
         public static BladeForm cycleForm(ItemStack s) {
-            if (type(s) != BladeType.SINGULAR || !ToolModulesSC.isChipActive(s, ToolChipKind.BLADE_SINGULAR)) {
+            if (s.getItem() instanceof GreatswordCombatSC.ItemGreatswordSC
+                    || type(s) != BladeType.SINGULAR
+                    || !ToolModulesSC.isChipActive(s, ToolChipKind.BLADE_SINGULAR)) {
                 return BladeForm.SWORD;
             }
             setForm(s, BladeForm.values()[(getForm(s).ordinal() + 1) % BladeForm.values().length]);
@@ -244,7 +268,7 @@ public final class PoweredCombatToolsSC {
             }
         }
 
-        private void heat(ItemStack s, int n) {
+        void heat(ItemStack s, int n) {
             int eff = n > 0 ? ToolModulesSC.applyHeatGain(s, n) : n;
             put(s, HEAT, Math.clamp((long) data(s).getInt(HEAT) + eff, 0, type.heatCapacity()));
         }
@@ -266,7 +290,7 @@ public final class PoweredCombatToolsSC {
             }
             if (l instanceof ServerLevel server) {
                 if (p.isShiftKeyDown()) {
-                    if (type == BladeType.SINGULAR && ToolModulesSC.isChipActive(s, ToolChipKind.BLADE_SINGULAR)
+                    if (!isGreatsword() && type == BladeType.SINGULAR && ToolModulesSC.isChipActive(s, ToolChipKind.BLADE_SINGULAR)
                             && p.isSprinting() && p.getOffhandItem().isEmpty()) {
                         p.displayClientMessage(Component.literal("Форма клинка: " + cycleForm(s).ruName()), true);
                     } else if (!jammed(s) && getEnergy(s) > 0) {
@@ -286,7 +310,7 @@ public final class PoweredCombatToolsSC {
             return performAction(l, p, s, getSelectedAction(s));
         }
 
-        private static boolean canCombatTarget(@Nullable Player attacker, LivingEntity e) {
+        static boolean canCombatTarget(@Nullable Player attacker, LivingEntity e) {
             if (e == null || e == attacker || !e.isAlive() || e.isSpectator() || e.isInvulnerable()) {
                 return false;
             }
@@ -304,7 +328,7 @@ public final class PoweredCombatToolsSC {
             if (s.getItem() != this || !isActive(s) || isOverheated(s) || f == null || !f.isAction()
                 || !isFeatureEnabled(s, f)
                 || p != null && p.getCooldowns().isOnCooldown(this)) return false;
-            long cost = (long) type.euPerHit() * switch (f) { case SWEEP -> 2; case WAVE -> 3; default -> 2; };
+            long cost = (long) baseEuPerHit() * switch (f) { case SWEEP -> 2; case WAVE -> 3; default -> 2; };
             Vec3 dest = null;
             if (p != null && f == BladeFeature.RIFT_STEP) {
                 Vec3 delta = endpoint(l, p, 8).subtract(p.getEyePosition());
@@ -327,6 +351,7 @@ public final class PoweredCombatToolsSC {
             p.getCooldowns().addCooldown(this, 15);
             float parryMul = EnergyShieldSC.peekParryMultiplier(p);
             float riposteAdd = EnergyShieldSC.peekRiposteDamage(p);
+            float twoHand = GreatswordCombatSC.twoHandedDamageFactor(s, p);
             boolean landedHit = false;
             switch (f) {
                 case LUNGE -> {
@@ -334,7 +359,7 @@ public final class PoweredCombatToolsSC {
                     p.setDeltaMovement(dash.scale(1.5));
                     p.hurtMarked = true;
                     Vec3 a = p.getEyePosition(), b = a.add(dash.scale(6.0));
-                    float dmg = (type.onDamage() + riposteAdd) * parryMul;
+                    float dmg = (baseOnDamage() + riposteAdd) * parryMul * twoHand;
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(1.2))) {
                         if (canCombatTarget(p, e) && hit(l, p, e, dmg)) {
                             landedHit = true;
@@ -348,7 +373,7 @@ public final class PoweredCombatToolsSC {
                 case WAVE -> {
                     Vec3 a = p.getEyePosition(), b = endpoint(l, p, 12);
                     beam(l, a, b);
-                    float waveDmg = (type.onDamage() + riposteAdd) * parryMul
+                    float waveDmg = (baseOnDamage() + riposteAdd) * parryMul * twoHand
                             * EnergyShieldSC.consumeHorizonWaveMultiplier(p);
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(0.75)))
                         if (canCombatTarget(p, e)
@@ -359,7 +384,7 @@ public final class PoweredCombatToolsSC {
                 }
                 case GRAV_TETHER -> {
                     Vec3 anchor = p.position().add(0.0, 1.0, 0.0);
-                    float tetherDmg = (type.onDamage() * 0.5F + riposteAdd) * parryMul;
+                    float tetherDmg = (baseOnDamage() * 0.5F + riposteAdd) * parryMul * twoHand;
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(8.0))) {
                         if (!canCombatTarget(p, e) || e.distanceToSqr(p) > 64.0) continue;
                         if (!(e instanceof Enemy) && !(e instanceof Player)) continue;
@@ -375,7 +400,7 @@ public final class PoweredCombatToolsSC {
                 }
                 case FORM_ATTACK -> {
                     BladeForm form = getForm(s);
-                    float base = (type.onDamage() + riposteAdd) * parryMul;
+                    float base = (baseOnDamage() + riposteAdd) * parryMul * twoHand;
                     switch (form) {
                         case SPEAR -> {
                             Vec3 a = p.getEyePosition(), b = endpoint(l, p, 6.5);
@@ -441,7 +466,7 @@ public final class PoweredCombatToolsSC {
                 }
                 default -> {
                     double r = f == BladeFeature.GRAV_PULL ? 10.0 : 3.5;
-                    float dmg = (type.onDamage() + riposteAdd) * parryMul;
+                    float dmg = (baseOnDamage() + riposteAdd) * parryMul * twoHand;
                     for (LivingEntity e : l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(r))) {
                         if (!canCombatTarget(p, e) || e.distanceToSqr(p) > r * r) continue;
                         if (f == BladeFeature.GRAV_PULL) {
@@ -465,13 +490,13 @@ public final class PoweredCombatToolsSC {
 
         @Override public boolean hurtEnemy(ItemStack s, LivingEntity target, LivingEntity attacker) {
             if (!attacker.level().isClientSide && isActive(s) && !isOverheated(s)
-                    && pay(s, attacker, type.euPerHit(), false)) {
+                    && pay(s, attacker, baseEuPerHit(), false)) {
                 heat(s, BladeFeature.BLADE.heat());
                 if (getForm(s) == BladeForm.SHIELD) {
                     attacker.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 60, 0));
                 } else if (getForm(s) == BladeForm.WHIP && attacker instanceof Player p
                         && attacker.level() instanceof ServerLevel sl) {
-                    float cleave = type.onDamage() * 0.65F;
+                    float cleave = baseOnDamage() * 0.65F * GreatswordCombatSC.twoHandedDamageFactor(s, p);
                     for (LivingEntity extra : sl.getEntitiesOfClass(LivingEntity.class,
                             target.getBoundingBox().inflate(2.5),
                             e -> e != p && e != target && e.isAlive() && !p.isAlliedTo(e) && e instanceof Enemy)) {
@@ -491,7 +516,7 @@ public final class PoweredCombatToolsSC {
                 put(s, HEAT, Math.max(0, curHeat - cool));
             }
             if (isActive(s) && l.getGameTime() % 20 == 0) {
-                if (!pay(s, null, type.idlePerSecond(), false) || getEnergy(s) == 0) setActive(s, false);
+                if (!pay(s, null, baseIdlePerSecond(), false) || getEnergy(s) == 0) setActive(s, false);
             } else if (getEnergy(s) == 0 && data(s).getBoolean(ON)) setActive(s, false);
         }
     }
@@ -503,13 +528,15 @@ public final class PoweredCombatToolsSC {
         LivingEntity v = ev.getEntity();
         if (v.level().isClientSide) return;
         SYNERGY_APPLIED_ATTACKER.remove();
+        LAST_MELEE_OUTGOING.remove();
         // Blocking & projectile deflection now live exclusively on offhand Energy Shields (ItemEnergyShieldSC)!
         if (!SPECIAL.get() && ev.getSource().getEntity() instanceof LivingEntity a && ev.getSource().getDirectEntity() == a) {
             ItemStack s = a.getMainHandItem();
             if (s.getItem() instanceof ItemBladeSC b) {
-                float d = b.type.offDamage();
-                if (ItemBladeSC.isActive(s) && !ItemBladeSC.isOverheated(s) && pay(s, a, b.type.euPerHit(), true)) {
-                    d = b.type.onDamage();
+                float d = b.baseOffDamage();
+                boolean poweredHit = ItemBladeSC.isActive(s) && !ItemBladeSC.isOverheated(s) && pay(s, a, b.baseEuPerHit(), true);
+                if (poweredHit) {
+                    d = b.baseOnDamage();
                     BladeForm form = ItemBladeSC.getForm(s);
                     d *= switch (form) {
                         case SCYTHE, SINGULAR -> 1.25F;
@@ -528,6 +555,12 @@ public final class PoweredCombatToolsSC {
                     }
                     d = (d + riposte) * parry;
                 }
+                if (b.isGreatsword() && a instanceof Player p) {
+                    float atk = p.getAttackStrengthScale(0.5F);
+                    d *= (0.2F + atk * atk * 0.8F);
+                }
+                d = GreatswordCombatSC.applyIncomingModifiers(a, v, s, d, poweredHit);
+                LAST_MELEE_OUTGOING.set(d);
                 ev.setAmount(d);
             }
         }

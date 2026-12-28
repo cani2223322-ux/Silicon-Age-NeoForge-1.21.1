@@ -114,6 +114,10 @@ public final class EnergyBowSC {
         ACTIVE_VORTICES.clear();
     }
 
+    public static void clearVorticesForTest(ServerLevel sl) {
+        ACTIVE_VORTICES.remove(sl.dimension());
+    }
+
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post ev) {
         if (!(ev.getLevel() instanceof ServerLevel sl)) return;

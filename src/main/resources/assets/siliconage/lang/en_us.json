@@ -10852,5 +10852,17 @@
   "item.siliconage.tool_chip_bow_railgun": "Bow Chip: Railgun Pulse",
   "item.siliconage.tool_chip_bow_grav_vortex": "Bow Chip: Gravity Vortex",
   "item.siliconage.tool_chip_bow_phase_teleport": "Bow Chip: Phase Teleport",
-  "item.siliconage.tool_chip_bow_trajectory": "Bow Chip: Ballistic Trajectory"
+  "item.siliconage.tool_chip_bow_trajectory": "Bow Chip: Ballistic Trajectory",
+  "item.siliconage.greatsword_nano": "Nano Two-Handed Blade",
+  "item.siliconage.greatsword_quantum": "Quantum Two-Handed Blade",
+  "item.siliconage.greatsword_exo": "Exo Two-Handed Blade",
+  "item.siliconage.greatsword_singular": "Singular Two-Handed Blade",
+  "item.siliconage.tool_chip_greatsword_cleave": "Greatsword Chip: Wide Cleave",
+  "item.siliconage.tool_chip_greatsword_shatter": "Greatsword Chip: Armor Shatter",
+  "item.siliconage.tool_chip_greatsword_seismic_slam": "Greatsword Chip: Seismic Slam",
+  "item.siliconage.tool_chip_greatsword_guard_stance": "Greatsword Chip: Power Guard Stance",
+  "item.siliconage.tool_chip_greatsword_juggernaut": "Greatsword Chip: Titan Juggernaut",
+  "item.siliconage.tool_chip_greatsword_fissure": "Greatsword Chip: Plasma Fissure",
+  "item.siliconage.tool_chip_greatsword_titan_collapse": "Greatsword Chip: Titan Gravity Collapse",
+  "item.siliconage.tool_chip_greatsword_vortex_whirlwind": "Greatsword Chip: Singularity Whirlwind"
 }

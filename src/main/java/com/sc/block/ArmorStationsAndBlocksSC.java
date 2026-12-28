@@ -916,6 +916,7 @@ public final class ArmorStationsAndBlocksSC {
                 case "drill_exo" -> SCContent7.drill(DrillType.SINGULAR).get();
                 case "saw_exo" -> SCContent7.saw(SawType.SINGULAR).get();
                 case "blade_exo" -> SCContent7.blade(BladeType.SINGULAR).get();
+                case "greatsword_exo" -> SCContent7.greatsword(BladeType.SINGULAR).get();
                 case "shield_exo" -> SCContent7.shield(ShieldType.SINGULAR).get();
                 case "bow_exo" -> SCContent7.bow(BowType.SINGULAR).get();
                 default -> null;

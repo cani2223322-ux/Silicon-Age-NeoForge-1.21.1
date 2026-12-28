@@ -627,9 +627,17 @@ public final class ArmorControlScreenSC extends Screen {
             }
         }
 
-        // Bottom: Mode bind + Form cycle button (for Singular blade with BLADE_SINGULAR)
+        // Bottom: Mode bind + Greatsword action / Singular Blade form cycle button
         drawBindRow(g, x, y, 135, 224, 140, "Цикл режима:", ArmorKeyBindsSC.BIND_TOOL_MODE, mx, my);
-        if (tool.getItem() instanceof ItemBladeSC && ToolModulesSC.isChipActive(tool, ToolChipKind.BLADE_SINGULAR)) {
+        if (tool.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC
+                && !com.sc.item.GreatswordCombatSC.activeGreatswordActions(tool).isEmpty()) {
+            boolean hot = GuiBigSC.isOver(282, 224, 138, 16, mx, my);
+            drawPill(g, x + 282, y + 224, 138, 16,
+                    "Приём: " + com.sc.item.GreatswordCombatSC.selectedActionNameRu(tool),
+                    VIOLET, hot ? 0xFF2E1848 : 0xFF170D24);
+        } else if (tool.getItem() instanceof ItemBladeSC
+                && !(tool.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC)
+                && ToolModulesSC.isChipActive(tool, ToolChipKind.BLADE_SINGULAR)) {
             boolean hot = GuiBigSC.isOver(282, 224, 138, 16, mx, my);
             drawPill(g, x + 282, y + 224, 138, 16, "Форма: " + ItemBladeSC.getForm(tool).ruName(),
                     VIOLET, hot ? 0xFF2E1848 : 0xFF170D24);
@@ -1329,8 +1337,12 @@ public final class ArmorControlScreenSC extends Screen {
                         return true;
                     }
                 }
-                if (tool.getItem() instanceof ItemBladeSC && ToolModulesSC.isChipActive(tool, ToolChipKind.BLADE_SINGULAR)
-                        && GuiBigSC.isOver(282, 224, 138, 16, mx, my)) {
+                boolean hasGsAct = tool.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC
+                        && !com.sc.item.GreatswordCombatSC.activeGreatswordActions(tool).isEmpty();
+                boolean hasBladeForm = tool.getItem() instanceof ItemBladeSC
+                        && !(tool.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC)
+                        && ToolModulesSC.isChipActive(tool, ToolChipKind.BLADE_SINGULAR);
+                if ((hasGsAct || hasBladeForm) && GuiBigSC.isOver(282, 224, 138, 16, mx, my)) {
                     SCNetwork.sendArmorAction(SCNetwork.ARMOR_ACT_TOOL_MODE, hand, 1);
                     return true;
                 }

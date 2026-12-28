@@ -30,7 +30,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class TooltipParityGameTestsSC {
 
-    private static final Pattern UNRESOLVED_FMT = Pattern.compile("%(?:\\d+\\$)?[sd]");
+    private static final Pattern UNRESOLVED_FMT = Pattern.compile("%(?:\\d+\\$)?(?:\\.\\d+)?[sdf]");
+    private static final Pattern RAW_LANG_KEY = Pattern.compile("\\bsc\\.[a-z][a-z0-9_]*\\.[a-z0-9_.]+");
 
     private TooltipParityGameTestsSC() {
     }
@@ -81,8 +82,34 @@ public final class TooltipParityGameTestsSC {
                 if (ctrlJoined.equals(baseJoined)) {
                     failures.add(id + ": Ctrl did not expand tooltip");
                 }
+                String holdShift = ru.getOrDefault(TooltipSC.HOLD_SHIFT, "Удерживайте Shift");
+                String holdCtrl = ru.getOrDefault(TooltipSC.HOLD_CTRL, "Удерживайте Ctrl");
+                String holdUse = ru.getOrDefault(TooltipSC.HOLD_USE, "Удерживайте Ctrl");
+                String holdMadeIn = ru.getOrDefault(TooltipSC.HOLD_MADEIN, "Удерживайте Ctrl");
                 if (bothJoined.equals(baseJoined)) {
                     failures.add(id + ": Shift+Ctrl did not expand tooltip");
+                }
+                if (bothJoined.contains(holdShift) || bothJoined.contains(holdCtrl)
+                        || bothJoined.contains(holdUse) || bothJoined.contains(holdMadeIn)) {
+                    failures.add(id + ": Shift+Ctrl still contains hold hint");
+                }
+                for (Component c : shift) {
+                    String line = c.getString();
+                    if (!line.equals(holdShift) && !line.equals(holdCtrl)
+                            && !line.equals(holdUse) && !line.equals(holdMadeIn)
+                            && !bothJoined.contains(line)) {
+                        failures.add(id + ": Shift+Ctrl missing Shift line '" + line + "'");
+                        break;
+                    }
+                }
+                for (Component c : ctrl) {
+                    String line = c.getString();
+                    if (!line.equals(holdShift) && !line.equals(holdCtrl)
+                            && !line.equals(holdUse) && !line.equals(holdMadeIn)
+                            && !bothJoined.contains(line)) {
+                        failures.add(id + ": Shift+Ctrl missing Ctrl line '" + line + "'");
+                        break;
+                    }
                 }
 
                 auditLines(id, "base", base, failures);
@@ -102,8 +129,45 @@ public final class TooltipParityGameTestsSC {
             assertContains(recipes, "silicon_material_si_wafer", false, false, "кремниевая пластина", failures);
             assertContains(recipes, "silicon_material_si_wafer", false, true, "делается:", failures);
             assertContains(recipes, "upgrade_overclocker", true, false, "время рецепта", failures);
+
+            // Populated modular stacks (chips, scheme, gases, core)
+            ItemStack modGs = new ItemStack(com.sc.init.SCContent7.greatsword(com.sc.equipment.BladeType.SINGULAR).get());
+            com.sc.item.ToolModulesSC.installChip(modGs, com.sc.equipment.ToolChipKind.GREATSWORD_CLEAVE);
+            com.sc.item.ToolModulesSC.installChip(modGs, com.sc.equipment.ToolChipKind.GREATSWORD_TITAN_COLLAPSE);
+            com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setScheme(modGs, com.sc.equipment.SingularScheme.E);
+            for (boolean s : new boolean[]{false, true}) {
+                List<Component> lines = new ArrayList<>();
+                SCTooltipProviderSC.appendTooltip(modGs, s, s, recipes, lines);
+                auditLines(SiliconAgeMod.id("greatsword_singular"), "populated_" + s, lines, failures);
+            }
+            var chestItem = com.sc.init.SCContent7.armor(com.sc.equipment.ArmorSuit.SINGULAR,
+                    net.minecraft.world.item.ArmorItem.Type.CHESTPLATE).get();
+            ItemStack modChest = new ItemStack(chestItem);
+            com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.installCore(modChest, com.sc.equipment.ArmorCoreKind.SINGULAR);
+            com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.installChip(modChest, com.sc.equipment.ArmorChipKind.FULL_ENERGY_SHIELD);
+            chestItem.fillGas(modChest, "liquid_helium", 1000, false);
+            chestItem.fillGas(modChest, "deuterium", 500, false);
+            for (boolean s : new boolean[]{false, true}) {
+                List<Component> lines = new ArrayList<>();
+                SCTooltipProviderSC.appendTooltip(modChest, s, s, recipes, lines);
+                auditLines(SiliconAgeMod.id("armor_singular_chestplate"), "populated_" + s, lines, failures);
+            }
+
+            // en_us.json parity for all greatswords & greatsword chips
+            Map<String, String> en = loadLang("/assets/siliconage/lang/en_us.json");
+            for (com.sc.equipment.BladeType bt : com.sc.equipment.BladeType.values()) {
+                String k = "item.siliconage.greatsword_" + bt.name().toLowerCase(java.util.Locale.ROOT);
+                if (!en.containsKey(k)) failures.add("en_us.json missing " + k);
+            }
+            for (com.sc.equipment.ToolChipKind tc : com.sc.equipment.ToolChipKind.values()) {
+                if (tc.category() == com.sc.equipment.ToolChipKind.Category.GREATSWORD) {
+                    String k = "item.siliconage." + tc.id();
+                    if (!en.containsKey(k)) failures.add("en_us.json missing " + k);
+                }
+            }
         } finally {
             TooltipSC.setTestLookup(null);
+            SCTooltipProviderSC.clearCache();
         }
 
         if (checked < 500) {
@@ -182,9 +246,7 @@ public final class TooltipParityGameTestsSC {
     private static void auditLines(ResourceLocation id, String mode, List<Component> lines, List<String> failures) {
         for (Component c : lines) {
             String s = c.getString();
-            if (s.contains("sc.tooltip.") || s.contains("sc.manual.") || s.contains("sc.bridge.")
-                    || s.contains("sc.machine.") || s.contains("sc.generator.")
-                    || s.contains("sc.upgrade.") || s.contains("sc.item.")) {
+            if (RAW_LANG_KEY.matcher(s).find()) {
                 failures.add(id + "[" + mode + "]: raw lang key in '" + s + "'");
             }
             if (UNRESOLVED_FMT.matcher(s).find()) {
@@ -211,8 +273,12 @@ public final class TooltipParityGameTestsSC {
     }
 
     private static Map<String, String> loadRuLang() {
+        return loadLang("/assets/siliconage/lang/ru_ru.json");
+    }
+
+    private static Map<String, String> loadLang(String resourcePath) {
         Map<String, String> map = new HashMap<>();
-        try (InputStream in = TooltipParityGameTestsSC.class.getResourceAsStream("/assets/siliconage/lang/ru_ru.json")) {
+        try (InputStream in = TooltipParityGameTestsSC.class.getResourceAsStream(resourcePath)) {
             if (in == null) {
                 return map;
             }

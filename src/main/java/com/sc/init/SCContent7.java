@@ -31,6 +31,7 @@ import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemNanitePasteSC;
 import com.sc.item.EnergyArmorAndPasteSC.PasteRepairRecipe;
 import com.sc.item.PoweredCombatToolsSC.ItemBladeSC;
+import com.sc.item.GreatswordCombatSC.ItemGreatswordSC;
 import com.sc.item.PoweredCombatToolsSC.ItemWeaponSC;
 import com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
 import com.sc.item.PoweredMiningToolsSC.ItemSawSC;
@@ -97,6 +98,9 @@ public final class SCContent7 {
 
     public static final Map<BladeType, DeferredItem<ItemBladeSC>>
             BLADES = new EnumMap<>(BladeType.class);
+
+    public static final Map<BladeType, DeferredItem<ItemGreatswordSC>>
+            GREATSWORDS = new EnumMap<>(BladeType.class);
 
     public static final Map<ShieldType, DeferredItem<ItemEnergyShieldSC>>
             SHIELDS = new EnumMap<>(ShieldType.class);
@@ -209,6 +213,14 @@ public final class SCContent7 {
             BLADES.put(blade, registerItem(
                     blade.id(),
                     () -> new ItemBladeSC(blade, new Item.Properties()),
+                    "equipment.blades"
+            ));
+        }
+
+        for (BladeType blade : BladeType.values()) {
+            GREATSWORDS.put(blade, registerItem(
+                    "greatsword_" + blade.suit().slug(),
+                    () -> new ItemGreatswordSC(blade, new Item.Properties()),
                     "equipment.blades"
             ));
         }
@@ -380,6 +392,10 @@ public final class SCContent7 {
 
     public static DeferredItem<ItemBladeSC> blade(BladeType type) {
         return BLADES.get(type);
+    }
+
+    public static DeferredItem<ItemGreatswordSC> greatsword(BladeType type) {
+        return GREATSWORDS.get(type);
     }
 
     public static DeferredItem<ItemEnergyShieldSC> shield(ShieldType type) {

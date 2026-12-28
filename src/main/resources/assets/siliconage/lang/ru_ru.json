@@ -10852,5 +10852,17 @@
   "item.siliconage.tool_chip_bow_railgun": "Чип лука: Рельсотронный импульс",
   "item.siliconage.tool_chip_bow_grav_vortex": "Чип лука: Гравитационная воронка",
   "item.siliconage.tool_chip_bow_phase_teleport": "Чип лука: Фазовый перенос",
-  "item.siliconage.tool_chip_bow_trajectory": "Чип лука: Баллистический вычислитель"
+  "item.siliconage.tool_chip_bow_trajectory": "Чип лука: Баллистический вычислитель",
+  "item.siliconage.greatsword_nano": "Нано-двуручный клинок",
+  "item.siliconage.greatsword_quantum": "Квантовый двуручный клинок",
+  "item.siliconage.greatsword_exo": "Экзо-двуручный клинок",
+  "item.siliconage.greatsword_singular": "Сингулярный двуручный клинок",
+  "item.siliconage.tool_chip_greatsword_cleave": "Чип двуручника: Широкое рассечение",
+  "item.siliconage.tool_chip_greatsword_shatter": "Чип двуручника: Раскол брони",
+  "item.siliconage.tool_chip_greatsword_seismic_slam": "Чип двуручника: Сейсмический удар",
+  "item.siliconage.tool_chip_greatsword_guard_stance": "Чип двуручника: Силовая стойка",
+  "item.siliconage.tool_chip_greatsword_juggernaut": "Чип двуручника: Натиск титана",
+  "item.siliconage.tool_chip_greatsword_fissure": "Чип двуручника: Плазменный разлом",
+  "item.siliconage.tool_chip_greatsword_titan_collapse": "Чип двуручника: Гравитационный коллапс",
+  "item.siliconage.tool_chip_greatsword_vortex_whirlwind": "Чип двуручника: Вихрь сингулярности"
 }

@@ -704,6 +704,15 @@ public final class SCNetwork {
                     } else if (held.getItem() instanceof com.sc.item.EnergyShieldSC.ItemEnergyShieldSC
                             && chip == com.sc.equipment.ToolChipKind.SHIELD_BASH) {
                         com.sc.item.EnergyShieldSC.triggerShieldBash(sp, payload.slotIdx());
+                    } else if (held.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC gs
+                            && (chip == com.sc.equipment.ToolChipKind.GREATSWORD_SEISMIC_SLAM
+                                || chip == com.sc.equipment.ToolChipKind.GREATSWORD_FISSURE
+                                || chip == com.sc.equipment.ToolChipKind.GREATSWORD_TITAN_COLLAPSE
+                                || chip == com.sc.equipment.ToolChipKind.GREATSWORD_VORTEX_WHIRLWIND)) {
+                        net.minecraft.world.InteractionHand hand = payload.slotIdx() == 1
+                                ? net.minecraft.world.InteractionHand.OFF_HAND
+                                : net.minecraft.world.InteractionHand.MAIN_HAND;
+                        gs.performGreatswordAction(sl, sp, held, chip, hand);
                     } else if (held.getItem() instanceof com.sc.item.PoweredCombatToolsSC.ItemBladeSC b) {
                         var bf = switch (chip) {
                             case BLADE_SWEEP -> com.sc.equipment.BladeFeature.SWEEP;
@@ -719,12 +728,29 @@ public final class SCNetwork {
                 }
                 case ARMOR_ACT_TOOL_MODE -> {
                     ItemStack held = payload.slotIdx() == 1 ? sp.getOffhandItem() : sp.getMainHandItem();
-                    if (held.getItem() instanceof com.sc.item.PoweredCombatToolsSC.ItemBladeSC) {
+                    if (held.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC gs) {
+                        if (payload.arg() == 1) {
+                            String nextName = com.sc.item.GreatswordCombatSC.cycleSelectedGreatswordAction(held);
+                            sp.displayClientMessage(net.minecraft.network.chat.Component.literal("Приём двуручника: " + nextName), true);
+                        } else {
+                            boolean next = !com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isActive(held);
+                            if (next && (com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isJammed(held) || gs.getEnergy(held) <= 0L)) {
+                                sp.displayClientMessage(net.minecraft.network.chat.Component.literal("Нет энергии или подавление ЭМИ"), true);
+                                return;
+                            }
+                            com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setActive(held, next);
+                            sp.displayClientMessage(net.minecraft.network.chat.Component.literal(next ? "Двуручник включён" : "Двуручник выключен"), true);
+                        }
+                    } else if (held.getItem() instanceof com.sc.item.PoweredCombatToolsSC.ItemBladeSC b) {
                         if (payload.arg() == 1) {
                             var form = com.sc.item.PoweredCombatToolsSC.ItemBladeSC.cycleForm(held);
                             sp.displayClientMessage(net.minecraft.network.chat.Component.literal("Форма клинка: " + form.ruName()), true);
                         } else {
                             boolean next = !com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isActive(held);
+                            if (next && (com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isJammed(held) || b.getEnergy(held) <= 0L)) {
+                                sp.displayClientMessage(net.minecraft.network.chat.Component.literal("Нет энергии или подавление ЭМИ"), true);
+                                return;
+                            }
                             com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setActive(held, next);
                             sp.displayClientMessage(net.minecraft.network.chat.Component.literal(next ? "Клинок включён" : "Клинок выключен"), true);
                         }

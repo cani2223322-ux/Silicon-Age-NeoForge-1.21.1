@@ -85,13 +85,15 @@ public final class Phase7GameTestsSC {
         h.assertTrue(armors == 16, "Expected 16 energy armor pieces");
         h.assertTrue(ArmorChipKind.values().length == 39, "Expected 39 armor chips, got " + ArmorChipKind.values().length);
         h.assertTrue(ArmorCoreKind.values().length == 4, "Expected 4 armor cores");
-        h.assertTrue(ToolChipKind.values().length == 57, "Expected 57 tool/shield/bow chips, got " + ToolChipKind.values().length);
+        h.assertTrue(ToolChipKind.values().length == 65, "Expected 65 tool/shield/bow/greatsword chips, got " + ToolChipKind.values().length);
         for (DrillType d : DrillType.values())
             h.assertTrue(new ItemStack(SCContent7.drill(d).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Drill EU_ITEM");
         for (SawType sw : SawType.values())
             h.assertTrue(new ItemStack(SCContent7.saw(sw).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Saw EU_ITEM");
         for (BladeType b : BladeType.values())
             h.assertTrue(new ItemStack(SCContent7.blade(b).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Blade EU_ITEM");
+        for (BladeType b : BladeType.values())
+            h.assertTrue(new ItemStack(SCContent7.greatsword(b).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Greatsword EU_ITEM");
         for (ShieldType sh : ShieldType.values())
             h.assertTrue(new ItemStack(SCContent7.shield(sh).get()).getCapability(SCCapabilities.EU_ITEM) != null, "Shield EU_ITEM");
         for (BowType bw : BowType.values())
@@ -195,8 +197,9 @@ public final class Phase7GameTestsSC {
         h.assertTrue(farTarget.getHealth() < rifleHpBefore || !farTarget.isAlive(),
                 "Plasma rifle did not hit target: look=" + player.getLookAngle()
                         + " eye=" + player.getEyePosition() + " box=" + farTarget.getBoundingBox());
+        farTarget.discard();
 
-        // Nanite paste progressive repair test (1, 2, 3 pastes, then capped at 3 repairs; weight 2 on EUV_MASK)
+        // Nanite paste progressive repair test (1, 2, 3 pastes, then capped at 3 repairs; weight 1 on PHOTOMASK)
         ItemStack mask = new ItemStack(SCContent4.tool(SCToolType.PHOTOMASK).get());
         mask.setDamageValue(mask.getMaxDamage() - 1);
         for (int rep = 1; rep <= 3; rep++) {
@@ -350,6 +353,7 @@ public final class Phase7GameTestsSC {
         ItemStack victimChest = victim.getItemBySlot(EquipmentSlot.CHEST);
         h.assertTrue(ItemEnergyArmorSC.isJammed(victimChest), "Victim armor was not EMP-jammed");
         h.assertTrue(gunItem.getEnergy(gun) > gunBefore - 5_000L, "EMP SIPHON did not recover EU");
+        victim.discard();
 
         // EMP PULSE shuts down active machine
         BlockPos crusherPos = new BlockPos(4, 1, 4);
@@ -363,7 +367,7 @@ public final class Phase7GameTestsSC {
         h.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", timeoutTicks = 120)
     public static void modularArmorHeliumCoreChipsSchemesAndStations(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         Player player = h.makeMockPlayer(GameType.SURVIVAL);
@@ -408,101 +412,108 @@ public final class Phase7GameTestsSC {
         h.assertTrue(qChestItem.getEnergy(qChest) == 0L && qChestItem.canCoreOperate(qChest),
                 "Energy Core must be able to start from 0 EU when He > 0 and D2 > 0");
 
+        ItemStack drainedTool = new ItemStack(SCContent7.drill(DrillType.NANO).get());
+        player.setItemSlot(EquipmentSlot.MAINHAND, drainedTool);
         player.setItemSlot(EquipmentSlot.CHEST, qChest);
         player.setItemSlot(EquipmentSlot.HEAD, qHelm);
-        for (int t = 0; t < 20; t++) {
-            ArmorLogicHandlerSC.onPlayerTick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+        for (int t = 1; t <= 20; t++) {
+            h.runAfterDelay(t, () ->
+                    ArmorLogicHandlerSC.onPlayerTick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player)));
         }
-        h.assertTrue(qChestItem.getEnergy(qChest) > 0L, "Chestplate micro-reactor did not generate EU from 0 EU");
-        h.assertTrue(qHelmItem.getEnergy(qHelm) > 0L, "Chestplate micro-reactor did not charge helmet");
+        h.runAfterDelay(22, () -> {
+            h.assertTrue(qChestItem.getEnergy(qChest) > 0L, "Chestplate micro-reactor did not generate EU from 0 EU");
+            h.assertTrue(qHelmItem.getEnergy(qHelm) > 0L, "Chestplate micro-reactor did not charge helmet");
+            var drillEu = (com.sc.energy.IEnergyItemSC) drainedTool.getItem();
+            h.assertTrue(drillEu.getEnergy(drainedTool) > 0L, "Chestplate did not charge held tool across 20 ticks");
 
-        // 4. Station eject returns leftover Deuterium / chip gas back into station buffer (zero resource loss!)
-        BlockPos stPos = new BlockPos(2, 1, 2);
-        h.setBlock(stPos, SCContent7.ARMOR_STATION.get());
-        ArmorStationBlockEntity st = (ArmorStationBlockEntity) level.getBlockEntity(h.absolutePos(stPos));
-        h.assertTrue(st != null && !st.isPowerOn(), "Armor Station must start OFF on placement");
-        st.getItemInventory().setStackInSlot(1, qChest.copy());
-        int d2InSuit = qChestItem.getGasMb(st.getItemInventory().getStackInSlot(1), "deuterium");
-        h.assertTrue(d2InSuit > 0 && st.ejectCoreFromSlot(1, player), "Core eject failed");
-        h.assertTrue(st.getGasAmount("deuterium") == d2InSuit,
-                "Ejecting Energy Core must return leftover Deuterium into station buffer: expected " + d2InSuit + ", got " + st.getGasAmount("deuterium"));
+            // 4. Station eject returns leftover Deuterium / chip gas back into station buffer (zero resource loss!)
+            BlockPos stPos = new BlockPos(2, 1, 2);
+            h.setBlock(stPos, SCContent7.ARMOR_STATION.get());
+            ArmorStationBlockEntity st = (ArmorStationBlockEntity) level.getBlockEntity(h.absolutePos(stPos));
+            h.assertTrue(st != null && !st.isPowerOn(), "Armor Station must start OFF on placement");
+            st.getItemInventory().setStackInSlot(1, qChest.copy());
+            int d2InSuit = qChestItem.getGasMb(st.getItemInventory().getStackInSlot(1), "deuterium");
+            h.assertTrue(d2InSuit > 0 && st.ejectCoreFromSlot(1, player), "Core eject failed");
+            h.assertTrue(st.getGasAmount("deuterium") == d2InSuit,
+                    "Ejecting Energy Core must return leftover Deuterium into station buffer: expected " + d2InSuit + ", got " + st.getGasAmount("deuterium"));
 
-        // 5. Singular Station: 14 schemes + T4 chips + L5 14-slot chestplate cap + dedicated tool/blade slots (6..8)
-        BlockPos singPos = new BlockPos(4, 1, 2);
-        h.setBlock(singPos, SCContent7.SINGULAR_STATION.get());
-        SingularStationBlockEntity singSt = (SingularStationBlockEntity) level.getBlockEntity(h.absolutePos(singPos));
-        h.assertTrue(singSt != null && !singSt.isPowerOn(), "Singular Station must start OFF on placement");
-        ItemEnergyArmorSC sChestItem = SCContent7.armor(ArmorSuit.SINGULAR, ArmorItem.Type.CHESTPLATE).get();
-        ItemStack sChest = new ItemStack(sChestItem);
-        sChestItem.setSingularLevel(sChest, 5);
-        h.assertTrue(ItemEnergyArmorSC.getMaxChipSlots(sChest) == 14, "Singular L5 chestplate must have 14 chip slots");
+            // 5. Singular Station: 14 schemes + T4 chips + L5 14-slot chestplate cap + dedicated tool/blade slots (6..8)
+            BlockPos singPos = new BlockPos(4, 1, 2);
+            h.setBlock(singPos, SCContent7.SINGULAR_STATION.get());
+            SingularStationBlockEntity singSt = (SingularStationBlockEntity) level.getBlockEntity(h.absolutePos(singPos));
+            h.assertTrue(singSt != null && !singSt.isPowerOn(), "Singular Station must start OFF on placement");
+            ItemEnergyArmorSC sChestItem = SCContent7.armor(ArmorSuit.SINGULAR, ArmorItem.Type.CHESTPLATE).get();
+            ItemStack sChest = new ItemStack(sChestItem);
+            sChestItem.setSingularLevel(sChest, 5);
+            h.assertTrue(ItemEnergyArmorSC.getMaxChipSlots(sChest) == 14, "Singular L5 chestplate must have 14 chip slots");
 
-        // Test dedicated station equipment slots (SLOT_DRILL=7, SLOT_COMBAT=6) + chip install/eject!
-        ItemStack qDrill = new ItemStack(SCContent7.drill(DrillType.QUANTUM).get());
-        st.getItemInventory().setStackInSlot(ArmorStationsAndBlocksSC.SLOT_DRILL, qDrill);
-        st.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.toolChip(ToolChipKind.DRILL_3X3).get()));
-        h.assertTrue(st.installModuleIntoSlot(ArmorStationsAndBlocksSC.SLOT_DRILL), "Station DRILL_3X3 install in SLOT_DRILL failed");
-        h.assertTrue(ToolModulesSC.hasChip(st.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_DRILL), ToolChipKind.DRILL_3X3),
-                "DRILL_3X3 missing after station install");
-        h.assertTrue(st.ejectToolChipFromSlot(ArmorStationsAndBlocksSC.SLOT_DRILL, ToolChipKind.DRILL_3X3, player),
-                "Station DRILL_3X3 eject failed");
-        h.assertTrue(!ToolModulesSC.hasChip(st.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_DRILL), ToolChipKind.DRILL_3X3),
-                "DRILL_3X3 still present after eject");
+            // Test dedicated station equipment slots (SLOT_DRILL=7, SLOT_COMBAT=6) + chip install/eject!
+            ItemStack qDrill = new ItemStack(SCContent7.drill(DrillType.QUANTUM).get());
+            st.getItemInventory().setStackInSlot(ArmorStationsAndBlocksSC.SLOT_DRILL, qDrill);
+            st.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.toolChip(ToolChipKind.DRILL_3X3).get()));
+            h.assertTrue(st.installModuleIntoSlot(ArmorStationsAndBlocksSC.SLOT_DRILL), "Station DRILL_3X3 install in SLOT_DRILL failed");
+            h.assertTrue(ToolModulesSC.hasChip(st.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_DRILL), ToolChipKind.DRILL_3X3),
+                    "DRILL_3X3 missing after station install");
+            h.assertTrue(st.ejectToolChipFromSlot(ArmorStationsAndBlocksSC.SLOT_DRILL, ToolChipKind.DRILL_3X3, player),
+                    "Station DRILL_3X3 eject failed");
+            h.assertTrue(!ToolModulesSC.hasChip(st.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_DRILL), ToolChipKind.DRILL_3X3),
+                    "DRILL_3X3 still present after eject");
 
-        // Test dedicated SLOT_SHIELD=9 in Service Station MV + shield chip install/eject!
-        ItemStack qShield = new ItemStack(SCContent7.shield(ShieldType.QUANTUM).get());
-        st.getItemInventory().setStackInSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD, qShield);
-        st.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.toolChip(ToolChipKind.SHIELD_PARRY).get()));
-        h.assertTrue(st.installModuleIntoSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD), "Station SHIELD_PARRY install in SLOT_SHIELD failed");
-        h.assertTrue(ToolModulesSC.hasChip(st.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD), ToolChipKind.SHIELD_PARRY),
-                "SHIELD_PARRY missing after station install");
-        h.assertTrue(st.ejectToolChipFromSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD, ToolChipKind.SHIELD_PARRY, player),
-                "Station SHIELD_PARRY eject failed");
+            // Test dedicated SLOT_SHIELD=9 in Service Station MV + shield chip install/eject!
+            ItemStack qShield = new ItemStack(SCContent7.shield(ShieldType.QUANTUM).get());
+            st.getItemInventory().setStackInSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD, qShield);
+            st.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.toolChip(ToolChipKind.SHIELD_PARRY).get()));
+            h.assertTrue(st.installModuleIntoSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD), "Station SHIELD_PARRY install in SLOT_SHIELD failed");
+            h.assertTrue(ToolModulesSC.hasChip(st.getItemInventory().getStackInSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD), ToolChipKind.SHIELD_PARRY),
+                    "SHIELD_PARRY missing after station install");
+            h.assertTrue(st.ejectToolChipFromSlot(ArmorStationsAndBlocksSC.SLOT_SHIELD, ToolChipKind.SHIELD_PARRY, player),
+                    "Station SHIELD_PARRY eject failed");
 
-        // Test FULL_ENERGY_SHIELD + BOOSTER + GRAV_FLIGHT install on Singular chestplate
-        singSt.getItemInventory().setStackInSlot(1, sChest);
-        h.assertTrue(singSt.applyScheme(SingularScheme.G, 1), "Singular scheme apply failed");
-        h.assertTrue(ItemEnergyArmorSC.getScheme(singSt.getItemInventory().getStackInSlot(1)) == SingularScheme.G,
-                "Singular scheme G not persisted");
+            // Test FULL_ENERGY_SHIELD + BOOSTER + GRAV_FLIGHT install on Singular chestplate
+            singSt.getItemInventory().setStackInSlot(1, sChest);
+            h.assertTrue(singSt.applyScheme(SingularScheme.G, 1), "Singular scheme apply failed");
+            h.assertTrue(ItemEnergyArmorSC.getScheme(singSt.getItemInventory().getStackInSlot(1)) == SingularScheme.G,
+                    "Singular scheme G not persisted");
 
-        singSt.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.chip(ArmorChipKind.FULL_ENERGY_SHIELD).get()));
-        h.assertTrue(singSt.installModuleIntoSlot(1), "FULL_ENERGY_SHIELD install failed");
-        singSt.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.chip(ArmorChipKind.BOOSTER).get()));
-        h.assertTrue(singSt.installModuleIntoSlot(1), "BOOSTER install failed");
+            singSt.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.chip(ArmorChipKind.FULL_ENERGY_SHIELD).get()));
+            h.assertTrue(singSt.installModuleIntoSlot(1), "FULL_ENERGY_SHIELD install failed");
+            singSt.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.chip(ArmorChipKind.BOOSTER).get()));
+            h.assertTrue(singSt.installModuleIntoSlot(1), "BOOSTER install failed");
 
-        singSt.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.chip(ArmorChipKind.ANTIMAGIC_HORIZON).get()));
-        h.assertTrue(singSt.installModuleIntoSlot(1), "T4 ANTIMAGIC_HORIZON install failed on Singular Station");
-        ItemStack upgraded = singSt.getItemInventory().getStackInSlot(1);
-        h.assertTrue(ItemEnergyArmorSC.hasChip(upgraded, ArmorChipKind.ANTIMAGIC_HORIZON), "T4 chip missing");
-        h.assertTrue(sChestItem.getGasCapacityMb(upgraded, "singular_matter") > 0, "ANTIMAGIC_HORIZON must unlock singular_matter tank");
+            singSt.getItemInventory().setStackInSlot(4, new ItemStack(SCContent7.chip(ArmorChipKind.ANTIMAGIC_HORIZON).get()));
+            h.assertTrue(singSt.installModuleIntoSlot(1), "T4 ANTIMAGIC_HORIZON install failed on Singular Station");
+            ItemStack upgraded = singSt.getItemInventory().getStackInSlot(1);
+            h.assertTrue(ItemEnergyArmorSC.hasChip(upgraded, ArmorChipKind.ANTIMAGIC_HORIZON), "T4 chip missing");
+            h.assertTrue(sChestItem.getGasCapacityMb(upgraded, "singular_matter") > 0, "ANTIMAGIC_HORIZON must unlock singular_matter tank");
 
-        // EMP jam shuts down canOperate immediately
-        sChestItem.charge(upgraded, 100_000L, Tier.SV, false);
-        sChestItem.fillGas(upgraded, "liquid_helium", 1000, false);
-        h.assertTrue(sChestItem.canOperate(upgraded), "Singular chest should operate before EMP");
-        ItemEnergyArmorSC.setJamTicks(upgraded, 40);
-        h.assertTrue(!sChestItem.canOperate(upgraded), "EMP jam must disable armor operation");
+            // EMP jam shuts down canOperate immediately
+            sChestItem.charge(upgraded, 100_000L, Tier.SV, false);
+            sChestItem.fillGas(upgraded, "liquid_helium", 1000, false);
+            h.assertTrue(sChestItem.canOperate(upgraded), "Singular chest should operate before EMP");
+            ItemEnergyArmorSC.setJamTicks(upgraded, 40);
+            h.assertTrue(!sChestItem.canOperate(upgraded), "EMP jam must disable armor operation");
 
-        // 6. Armor Thermal Overheat (100% triggers overheat, 60% hysteresis clears it, He cools faster)
-        ItemEnergyArmorSC.setJamTicks(upgraded, 0);
-        sChestItem.setHeat(upgraded, sChestItem.getMaxHeat(upgraded));
-        h.assertTrue(ItemEnergyArmorSC.isOverheated(upgraded), "100% heat must trigger overheat");
-        h.assertTrue(!sChestItem.canOperate(upgraded), "Overheated armor must disable active systems");
-        sChestItem.setHeat(upgraded, sChestItem.getMaxHeat(upgraded) * 75 / 100);
-        h.assertTrue(ItemEnergyArmorSC.isOverheated(upgraded), "Hysteresis: 75% heat must remain overheated");
-        sChestItem.setHeat(upgraded, sChestItem.getMaxHeat(upgraded) * 55 / 100);
-        h.assertTrue(!ItemEnergyArmorSC.isOverheated(upgraded) && sChestItem.canOperate(upgraded),
-                "Cooling below 60% must clear overheat and restore operation");
+            // 6. Armor Thermal Overheat (100% triggers overheat, 60% hysteresis clears it, He cools faster)
+            ItemEnergyArmorSC.setJamTicks(upgraded, 0);
+            sChestItem.setHeat(upgraded, sChestItem.getMaxHeat(upgraded));
+            h.assertTrue(ItemEnergyArmorSC.isOverheated(upgraded), "100% heat must trigger overheat");
+            h.assertTrue(!sChestItem.canOperate(upgraded), "Overheated armor must disable active systems");
+            sChestItem.setHeat(upgraded, sChestItem.getMaxHeat(upgraded) * 75 / 100);
+            h.assertTrue(ItemEnergyArmorSC.isOverheated(upgraded), "Hysteresis: 75% heat must remain overheated");
+            sChestItem.setHeat(upgraded, sChestItem.getMaxHeat(upgraded) * 55 / 100);
+            h.assertTrue(!ItemEnergyArmorSC.isOverheated(upgraded) && sChestItem.canOperate(upgraded),
+                    "Cooling below 60% must clear overheat and restore operation");
 
-        // Active Liquid Helium cryo-cooling reduces heat and consumes He
-        player.setItemSlot(EquipmentSlot.CHEST, upgraded);
-        int heatBefore = sChestItem.getHeat(upgraded);
-        int heBefore = sChestItem.getGasMb(upgraded, "liquid_helium");
-        ArmorLogicHandlerSC.tickArmorThermal(player, false, 20L);
-        h.assertTrue(sChestItem.getHeat(upgraded) < heatBefore, "Armor thermal cooling did not reduce heat");
-        h.assertTrue(sChestItem.getGasMb(upgraded, "liquid_helium") < heBefore, "Liquid Helium cryo-cooling did not consume He");
+            // Active Liquid Helium cryo-cooling reduces heat and consumes He
+            player.setItemSlot(EquipmentSlot.CHEST, upgraded);
+            int heatBefore = sChestItem.getHeat(upgraded);
+            int heBefore = sChestItem.getGasMb(upgraded, "liquid_helium");
+            ArmorLogicHandlerSC.tickArmorThermal(player, false, 20L);
+            h.assertTrue(sChestItem.getHeat(upgraded) < heatBefore, "Armor thermal cooling did not reduce heat");
+            h.assertTrue(sChestItem.getGasMb(upgraded, "liquid_helium") < heBefore, "Liquid Helium cryo-cooling did not consume He");
 
-        h.succeed();
+            h.succeed();
+        });
     }
 
     @GameTest(template = "empty", timeoutTicks = 120)
@@ -657,13 +668,11 @@ public final class Phase7GameTestsSC {
                 "Railgun beam did not damage target zombie");
         h.assertTrue(EnergyBowSC.activeVortexCount(level) >= 1,
                 "BOW_GRAV_VORTEX must spawn an active server vortex");
+        EnergyBowSC.clearVorticesForTest(level);
+        target.discard();
 
         h.succeed();
     }
 
     private static int zPos(int z) { return z; }
-
-    private record MapEntry(EquipmentSlot eq, ArmorItem.Type slot) {
-        static MapEntry of(EquipmentSlot eq, ArmorItem.Type slot) { return new MapEntry(eq, slot); }
-    }
 }

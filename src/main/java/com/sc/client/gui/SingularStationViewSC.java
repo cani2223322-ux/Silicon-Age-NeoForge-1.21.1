@@ -304,7 +304,10 @@ public class SingularStationViewSC extends ScaledContainerScreenSC<Phase7MenusSC
                     heatPct >= 75 ? RED : heatPct >= 45 ? AMBER : GREEN, false);
 
             String modeLine = "";
-            if (sel.getItem() instanceof ItemBladeSC) {
+            if (sel.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC) {
+                modeLine = "Двуручник: " + (ItemBladeSC.isActive(sel) ? "ВКЛ" : "ВЫКЛ")
+                        + " | Приём: " + com.sc.item.GreatswordCombatSC.selectedActionNameRu(sel);
+            } else if (sel.getItem() instanceof ItemBladeSC) {
                 modeLine = "Клинок: " + (ItemBladeSC.isActive(sel) ? "ВКЛ" : "ВЫКЛ")
                         + " | Форма: " + ItemBladeSC.getForm(sel).ruName();
             } else if (sel.getItem() instanceof ItemDrillSC d) {

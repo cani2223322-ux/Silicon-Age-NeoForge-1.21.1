@@ -75,6 +75,7 @@ public final class SCPhase7DataGen {
         SCContent7.DRILLS.values().forEach(v -> tag.apply(ItemTags.PICKAXES).add(v.get()));
         SCContent7.SAWS.values().forEach(v -> tag.apply(ItemTags.AXES).add(v.get()));
         SCContent7.BLADES.values().forEach(v -> tag.apply(ItemTags.SWORDS).add(v.get()));
+        SCContent7.GREATSWORDS.values().forEach(v -> tag.apply(ItemTags.SWORDS).add(v.get()));
     }
 
     public static void addLootTables(Consumer<Block> dropSelf,
@@ -140,6 +141,7 @@ public final class SCPhase7DataGen {
         SCContent7.SAWS.keySet().forEach(s -> handheld(p, s.id(), s.textureName()));
         for (BladeType blade : BladeType.values()) {
             p.getBuilder(blade.id()).parent(new ModelFile.UncheckedModelFile("builtin/entity"));
+            p.getBuilder("greatsword_" + blade.suit().slug()).parent(new ModelFile.UncheckedModelFile("builtin/entity"));
         }
         SCContent7.WEAPONS.keySet().forEach(w -> handheld(p, w.id(), w.textureName()));
         SCContent7.BOWS.keySet().forEach(b ->

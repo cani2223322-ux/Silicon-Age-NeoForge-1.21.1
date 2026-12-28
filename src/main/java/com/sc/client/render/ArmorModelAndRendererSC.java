@@ -485,6 +485,7 @@ public final class ArmorModelAndRendererSC {
             AbstractClientPlayer player = event.getPlayer();
             ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
             if (chest.isEmpty() || !(chest.getItem() instanceof ItemEnergyArmorSC)) return;
+            if (player.isInvisible()) return;
 
             HumanoidArm arm = event.getArm();
             boolean slim = player.getSkin().model() == PlayerSkin.Model.SLIM;
@@ -494,6 +495,8 @@ public final class ArmorModelAndRendererSC {
             event.setCanceled(true);
             var pm = pr.getModel();
             pm.setAllVisible(true);
+            pm.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+            pm.leftArmPose = HumanoidModel.ArmPose.EMPTY;
             pm.attackTime = 0.0F;
             pm.crouching = false;
             pm.swimAmount = 0.0F;
@@ -501,7 +504,11 @@ public final class ArmorModelAndRendererSC {
             ModelPart srcArm = (arm == HumanoidArm.RIGHT) ? pm.rightArm : pm.leftArm;
             ModelPart srcSleeve = (arm == HumanoidArm.RIGHT) ? pm.rightSleeve : pm.leftSleeve;
             srcArm.xRot = 0.0F;
+            srcArm.yRot = 0.0F;
+            srcArm.zRot = 0.0F;
             srcSleeve.xRot = 0.0F;
+            srcSleeve.yRot = 0.0F;
+            srcSleeve.zRot = 0.0F;
 
             // In 2D mode, draw vanilla bare arm + sleeve underneath; in 3D mode, the 3D gauntlet + undersleeve
             // fully encloses the arm so skipping vanilla hand avoids overdraw and rightSleeve bleed-through.

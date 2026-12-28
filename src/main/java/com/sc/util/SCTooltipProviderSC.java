@@ -801,6 +801,39 @@ public final class SCTooltipProviderSC {
             TooltipSC.more(out, shift, ctrl, details, howto);
             return;
         }
+        if (item instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC gs) {
+            BladeType bt = gs.getBladeType();
+            int tier = ToolModulesSC.getEquipmentTier(stack);
+            boolean on = PoweredCombatToolsSC.ItemBladeSC.isActive(stack);
+            TooltipSC.add(out, ToolModulesSC.getTierColorCode(tier) + "Тир двуручника: T" + tier
+                    + " (" + bt.suit().ruName() + ", " + bt.chargeTier().name() + ") - чипы до T" + tier);
+            TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.charge",
+                    gs.getEnergy(stack), gs.getMaxEnergy(stack)));
+            String state = TooltipSC.tr(on ? "sc.tooltip.state.on" : "sc.tooltip.state.off");
+            TooltipSC.add(out, TooltipSC.tr("sc.tooltip.blade.state", state,
+                    on ? gs.baseOnDamage() : gs.baseOffDamage(), ToolModulesSC.getHeatPercent(stack)));
+            var tChips = ToolModulesSC.getInstalledChips(stack);
+            String spd = String.format(Locale.ROOT, "%.2f", gs.attackSpeedPerSec());
+            String rch = String.format(Locale.ROOT, "%.2f", gs.reachBonus());
+            TooltipSC.add(out, "\u00a77Скорость: " + spd + " уд/с | Дальн.: +" + rch
+                    + " бл. | Чипы: " + tChips.size() + " / " + ToolModulesSC.getMaxSlots(stack));
+            StringBuilder details = new StringBuilder();
+            details.append("Тяжёлый двуручный энергоклинок (Вариант B): ")
+                    .append("урон ").append(gs.baseOffDamage()).append(" / ").append(gs.baseOnDamage())
+                    .append(", расход ").append(gs.baseEuPerHit()).append(" EU/удар, ")
+                    .append(gs.baseIdlePerSecond()).append(" EU/с (вкл). ")
+                    .append("Мягкий двуручник: 100% урона со свободной левой рукой, -25% с предметом или щитом в левой руке.");
+            if (!tChips.isEmpty()) {
+                details.append("\nУстановлено: ");
+                for (int i = 0; i < tChips.size(); i++) {
+                    if (i > 0) details.append(", ");
+                    details.append(tChips.get(i).ruName());
+                }
+            }
+            String howto = "Shift+ПКМ - вкл/выкл лезвия. ПКМ - активный приём двуручника (или зажим для Силовой стойки со свободной левой рукой). Совместим с универсальными чипами, чипами клинков и 8 уникальными чипами двуручника. Бинды: [K].";
+            TooltipSC.moreCtrl(out, shift, ctrl, details.toString(), howto);
+            return;
+        }
         if (item instanceof PoweredCombatToolsSC.ItemBladeSC blade) {
             BladeType bt = blade.getBladeType();
             int tier = ToolModulesSC.getEquipmentTier(stack);

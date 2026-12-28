@@ -500,6 +500,7 @@ public final class AuditRegressionGameTestsSC {
         h.assertTrue(com.sc.item.ArmorVisionHelperSC.classifyTarget(viewer, other)
                         == com.sc.item.ArmorVisionHelperSC.VisionMode.NONE,
                 "Threat Scanner must NOT highlight players");
+        zombie.discard();
         h.succeed();
     }
 
@@ -772,6 +773,9 @@ public final class AuditRegressionGameTestsSC {
                 player, new net.neoforged.neoforge.common.damagesource.DamageContainer(
                         h.getLevel().damageSources().explosion(null), 1_000.0F));
         com.sc.item.ArmorLogicHandlerSC.onDamage(ev);
+        h.assertTrue(!ev.isCanceled() && ev.getAmount() < 1_000.0F,
+                "Low-EU Exo hit must fall through step 4 and apply damped barrier: canceled="
+                        + ev.isCanceled() + " amount=" + ev.getAmount());
         // Now test full Exo armor survives 10 000 HP blast via step 7 damped barrier (no FULL_ENERGY_SHIELD needed)
         for (int i = 0; i < 4; i++) {
             ItemStack st = player.getItemBySlot(slots[i]);
@@ -1183,6 +1187,7 @@ public final class AuditRegressionGameTestsSC {
                 com.sc.substrate.SubstrateEntitiesSC.ContainmentCoilEntitySC.class, bossBox,
                 c -> boss.getUUID().equals(c.ownerBossUuid));
         h.assertTrue(coilsAfter.isEmpty(), "Discarding boss must discard its linked coils");
+        sb.removePlayerTeam(team);
         h.succeed();
     }
 
@@ -1472,6 +1477,8 @@ public final class AuditRegressionGameTestsSC {
     public static void auditArmor3dConfigAndSuitParity(GameTestHelper h) {
         h.assertTrue(Boolean.TRUE.equals(com.sc.config.SCConfig.ARMOR_3D_MODELS.getDefault()),
                 "SCConfig.ARMOR_3D_MODELS must default to true for Variant A2 3D armor");
+        h.assertTrue(com.sc.config.SCConfig.armor3dModels(),
+                "SCConfig.armor3dModels() must be enabled in default config");
         for (com.sc.equipment.ArmorSuit suit : com.sc.equipment.ArmorSuit.values()) {
             var map = SCContent7.ARMOR_PIECES.get(suit);
             h.assertTrue(map != null && map.size() == 4,
@@ -1495,6 +1502,7 @@ public final class AuditRegressionGameTestsSC {
         var warden = com.sc.init.SCContent10.ENTITIES
                 .get(com.sc.substrate.SubstrateMobEnumsSC.SubstrateMobKind.WARDEN).get().create(h.getLevel());
         h.assertTrue(warden != null, "WARDEN entity must be creatable in GameTest level");
+        int wardenPieces = 0;
         for (net.minecraft.world.entity.EquipmentSlot eq : new net.minecraft.world.entity.EquipmentSlot[]{
                 net.minecraft.world.entity.EquipmentSlot.HEAD,
                 net.minecraft.world.entity.EquipmentSlot.CHEST,
@@ -1502,12 +1510,14 @@ public final class AuditRegressionGameTestsSC {
                 net.minecraft.world.entity.EquipmentSlot.FEET}) {
             ItemStack equipped = warden.getItemBySlot(eq);
             if (equipped.getItem() instanceof com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC armorItem) {
+                wardenPieces++;
                 h.assertTrue(armorItem.getEnergy(equipped) > 0L,
                         "Warden " + eq + " armor must spawn with EU > 0");
                 h.assertTrue(armorItem.getGasMb(equipped, "liquid_helium") > 0,
                         "Warden " + eq + " armor must spawn with liquid_helium > 0");
             }
         }
+        h.assertTrue(wardenPieces == 4, "WARDEN must wear all 4 energy armor pieces, got " + wardenPieces);
         // Regression test for Bug #11: OVERHEATED renegade must spawn dry-boiled (0 EU, 0 He, overheated)
         var overheated = com.sc.init.SCContent10.ENTITIES
                 .get(com.sc.substrate.SubstrateMobEnumsSC.SubstrateMobKind.OVERHEATED).get().create(h.getLevel());
@@ -1550,6 +1560,258 @@ public final class AuditRegressionGameTestsSC {
         h.assertTrue(wArmor.getHeat(wChest) < maxHeat
                         && !com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.isOverheated(wChest),
                 "Warden chestplate must cool down below overheat after cooling ticks");
+
+        // Flight visual sync & spectator reset
+        com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.setFlightVisualActive(wChest, true);
+        h.assertTrue(com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.isFlightVisualActive(wChest),
+                "setFlightVisualActive(true) must persist scFlying");
+        var spec = h.makeMockPlayer(GameType.SPECTATOR);
+        spec.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, wChest);
+        com.sc.item.ArmorLogicHandlerSC.onPlayerTick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(spec));
+        h.assertFalse(com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC.isFlightVisualActive(wChest),
+                "Spectator tick must clear scFlying visual flag");
         h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void auditGreatswordsChipsCombatAndParity(GameTestHelper h) {
+        com.sc.item.GreatswordCombatSC.clearRuntimeStateForTest();
+        for (int ax = 1; ax <= 8; ax++) {
+            for (int az = 1; az <= 5; az++) {
+                h.setBlock(new BlockPos(ax, 1, az), Blocks.STONE);
+                for (int ay = 2; ay <= 6; ay++) {
+                    h.setBlock(new BlockPos(ax, ay, az), Blocks.AIR);
+                }
+            }
+        }
+        int[] expectedOn = {18, 30, 45, 60};
+        com.sc.equipment.BladeType[] types = com.sc.equipment.BladeType.values();
+        h.assertTrue(SCContent7.GREATSWORDS.size() == 4, "Must have 4 greatswords registered");
+        for (int i = 0; i < types.length; i++) {
+            var gsItem = SCContent7.greatsword(types[i]).get();
+            h.assertTrue(gsItem.isGreatsword(), "isGreatsword must be true for " + types[i]);
+            h.assertTrue(gsItem.baseOnDamage() == expectedOn[i],
+                    "Unexpected onDamage for " + types[i] + ": " + gsItem.baseOnDamage());
+            ItemStack st = new ItemStack(gsItem);
+            h.assertTrue(st.getCapability(com.sc.capability.SCCapabilities.EU_ITEM) != null,
+                    "Missing EU_ITEM capability on " + types[i]);
+        }
+
+        // Verify all 12 greatsword & chip recipes loaded and each upgrade uses strictly 1 previous greatsword
+        var recipes = h.getLevel().getRecipeManager();
+        String[] prevTier = {null, "greatsword_nano", "greatsword_quantum", "greatsword_exo"};
+        for (int i = 0; i < types.length; i++) {
+            String path = "greatsword_" + types[i].name().toLowerCase(java.util.Locale.ROOT);
+            var recOpt = recipes.byKey(SiliconAgeMod.id(path));
+            h.assertTrue(recOpt.isPresent(), "Missing recipe: " + path);
+            if (prevTier[i] != null) {
+                net.minecraft.world.item.Item prevItem = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(SiliconAgeMod.id(prevTier[i]));
+                int prevCount = 0;
+                for (var ing : recOpt.get().value().getIngredients()) {
+                    if (ing.test(new ItemStack(prevItem))) prevCount++;
+                }
+                h.assertTrue(prevCount == 1, path + " must require exactly 1 " + prevTier[i] + ", got " + prevCount);
+            }
+        }
+        for (ToolChipKind k : ToolChipKind.values()) {
+            if (k.category() == ToolChipKind.Category.GREATSWORD) {
+                h.assertTrue(recipes.byKey(SiliconAgeMod.id(k.id())).isPresent(), "Missing chip recipe: " + k.id());
+            }
+        }
+
+        // Chip compatibility: all 8 GREATSWORD_* accepted by Singular greatsword, rejected by 1H Singular blade;
+        // all BLADE_* chips accepted by greatsword; BladeForm stays SWORD on greatsword.
+        ItemStack gsSing = new ItemStack(SCContent7.greatsword(com.sc.equipment.BladeType.SINGULAR).get());
+        ItemStack blade1h = new ItemStack(SCContent7.blade(com.sc.equipment.BladeType.SINGULAR).get());
+        var gsItem = (com.sc.item.GreatswordCombatSC.ItemGreatswordSC) gsSing.getItem();
+        gsItem.charge(gsSing, gsItem.getMaxEnergy(gsSing), gsItem.getTier(gsSing), false);
+        com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setActive(gsSing, true);
+
+        for (ToolChipKind k : ToolChipKind.values()) {
+            if (k.category() == ToolChipKind.Category.GREATSWORD) {
+                h.assertTrue(ToolModulesSC.matchesCategory(gsSing, k), "Greatsword must accept " + k);
+                h.assertFalse(ToolModulesSC.matchesCategory(blade1h, k), "1H blade must reject " + k);
+            } else if (k.category() == ToolChipKind.Category.BLADE) {
+                h.assertTrue(ToolModulesSC.matchesCategory(gsSing, k), "Greatsword must accept blade chip " + k);
+            }
+        }
+        ToolModulesSC.installChip(gsSing, ToolChipKind.BLADE_SINGULAR);
+        h.assertTrue(com.sc.item.PoweredCombatToolsSC.ItemBladeSC.cycleForm(gsSing)
+                == com.sc.item.PoweredCombatToolsSC.BladeForm.SWORD, "Greatsword must not cycle 1H BladeForm");
+        ToolModulesSC.removeChip(gsSing, ToolChipKind.BLADE_SINGULAR);
+
+        // Soft two-handed factor: empty offhand = 1.0F, occupied offhand = 0.75F
+        var p = h.makeMockPlayer(GameType.SURVIVAL);
+        p.setNoGravity(true);
+        p.setPos(h.absolutePos(new BlockPos(3, 2, 3)).getCenter());
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, gsSing);
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        h.assertTrue(Math.abs(com.sc.item.GreatswordCombatSC.twoHandedDamageFactor(gsSing, p) - 1.0F) < 1e-4F,
+                "Empty offhand must give 1.0x damage");
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND,
+                new ItemStack(net.minecraft.world.item.Items.TORCH));
+        h.assertTrue(Math.abs(com.sc.item.GreatswordCombatSC.twoHandedDamageFactor(gsSing, p) - 0.75F) < 1e-4F,
+                "Occupied offhand must give 0.75x damage");
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+
+        // Attack cooldown scaling: uncharged click deals < 20, full swing deals >= 59
+        var zDummy = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(4, 2, 3));
+        p.resetAttackStrengthTicker();
+        var weakEv = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                zDummy, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        h.getLevel().damageSources().playerAttack(p), 60.0F));
+        com.sc.item.PoweredCombatToolsSC.damage(weakEv);
+        h.assertTrue(weakEv.getAmount() < 20.0F,
+                "Uncharged greatsword spam-click must scale down damage, got " + weakEv.getAmount());
+        for (int i = 0; i < 25; i++) p.tick();
+        p.setPos(h.absolutePos(new BlockPos(3, 2, 3)).getCenter());
+        p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        var fullEv = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                zDummy, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        h.getLevel().damageSources().playerAttack(p), 60.0F));
+        com.sc.item.PoweredCombatToolsSC.damage(fullEv);
+        h.assertTrue(fullEv.getAmount() >= 59.0F,
+                "Full greatsword swing must deal full damage, got " + fullEv.getAmount());
+
+        // Install all 8 unique greatsword chips
+        for (ToolChipKind k : ToolChipKind.values()) {
+            if (k.category() == ToolChipKind.Category.GREATSWORD) {
+                h.assertTrue(ToolModulesSC.installChip(gsSing, k), "Failed to install " + k);
+            }
+        }
+
+        // Verify CLEAVE + SHATTER + JUGGERNAUT via onDamagePost & onShieldBlock
+        var zSide = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(4, 2, 4));
+        p.setYRot(-90.0F);
+        float zSideBefore = zSide.getHealth();
+        var hitSrc = h.getLevel().damageSources().playerAttack(p);
+        for (int i = 0; i < 3; i++) {
+            var postDc = new net.neoforged.neoforge.common.damagesource.DamageContainer(hitSrc, 60.0F);
+            postDc.setNewDamage(60.0F);
+            var postEv = new net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post(zDummy, postDc);
+            com.sc.item.GreatswordCombatSC.onDamagePost(postEv);
+        }
+        h.assertTrue(zSide.getHealth() < zSideBefore || !zSide.isAlive(), "CLEAVE must hit adjacent target in 140 deg arc");
+        h.assertTrue(com.sc.item.GreatswordCombatSC.getShatterStacks(zDummy.getUUID(), h.getLevel().getGameTime()) == 2,
+                "SHATTER must stack to 2");
+        var shatterInc = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                zDummy, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        h.getLevel().damageSources().generic(), 10.0F));
+        com.sc.item.GreatswordCombatSC.onIncomingDamage(shatterInc);
+        h.assertTrue(Math.abs(shatterInc.getAmount() - 14.0F) < 0.05F,
+                "SHATTER x2 must amplify 10 dmg to 14, got " + shatterInc.getAmount());
+
+        h.assertTrue(com.sc.item.GreatswordCombatSC.getJuggernautStacks(p.getUUID(), h.getLevel().getGameTime()) == 3,
+                "JUGGERNAUT must stack to 3");
+        float jugBoost = com.sc.item.GreatswordCombatSC.applyIncomingModifiers(p, zDummy, gsSing, 100.0F, true);
+        h.assertTrue(Math.abs(jugBoost - 145.0F) < 0.1F,
+                "JUGGERNAUT x3 must boost 100 dmg to 145, got " + jugBoost);
+        var spdAttr = p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED);
+        h.assertTrue(spdAttr != null && spdAttr.hasModifier(SiliconAgeMod.id("greatsword_juggernaut_speed")),
+                "JUGGERNAUT must apply real ATTACK_SPEED modifier");
+        var kb = new net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent(p, 1.0F, 1.0D, 0.0D);
+        com.sc.item.GreatswordCombatSC.onKnockBack(kb);
+        h.assertTrue(kb.isCanceled(), "JUGGERNAUT must cancel knockback while active");
+
+        // Vanilla shield disable via CLEAVE on LivingShieldBlockEvent
+        var blocker = h.makeMockPlayer(GameType.SURVIVAL);
+        blocker.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND,
+                new ItemStack(net.minecraft.world.item.Items.SHIELD));
+        blocker.startUsingItem(InteractionHand.OFF_HAND);
+        var blockEv = new net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent(
+                blocker, new net.neoforged.neoforge.common.damagesource.DamageContainer(hitSrc, 20.0F), true);
+        com.sc.item.GreatswordCombatSC.onShieldBlock(blockEv);
+        h.assertTrue(blocker.getCooldowns().isOnCooldown(net.minecraft.world.item.Items.SHIELD),
+                "CLEAVE must disable vanilla shield on block");
+
+        // Verify GUARD_STANCE strict 75% reduction, EU & heat, offhand reject, and guard release wave
+        long euBeforeGuard = gsItem.getEnergy(gsSing);
+        int heatBeforeGuard = com.sc.item.ToolModulesSC.getHeatPercent(gsSing);
+        p.startUsingItem(InteractionHand.MAIN_HAND);
+        var inc = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                p, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        h.getLevel().damageSources().generic(), 20.0F));
+        com.sc.item.GreatswordCombatSC.onIncomingDamage(inc);
+        h.assertTrue(inc.getAmount() <= 5.01F, "Singular GUARD_STANCE must reduce 20 dmg to <= 5, got " + inc.getAmount());
+        h.assertTrue(gsItem.getEnergy(gsSing) < euBeforeGuard, "GUARD_STANCE must spend EU");
+        h.assertTrue(com.sc.item.ToolModulesSC.getHeatPercent(gsSing) >= heatBeforeGuard, "GUARD_STANCE must add heat");
+        // Occupied offhand must NOT block
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, new ItemStack(net.minecraft.world.item.Items.TORCH));
+        var incOff = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(
+                p, new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        h.getLevel().damageSources().generic(), 20.0F));
+        com.sc.item.GreatswordCombatSC.onIncomingDamage(incOff);
+        h.assertTrue(Math.abs(incOff.getAmount() - 20.0F) < 0.01F, "GUARD_STANCE must NOT block with occupied offhand");
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        gsItem.releaseUsing(gsSing, h.getLevel(), p, gsItem.getUseDuration(gsSing, p) - 10);
+        p.stopUsingItem();
+
+        // Active skills: SEISMIC_SLAM, FISSURE, TITAN_COLLAPSE (+16t), VORTEX_WHIRLWIND (+6/+12t)
+        var z = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(5, 2, 3));
+        float zHpBefore = z.getHealth();
+        p.getCooldowns().removeCooldown(gsItem);
+        h.assertTrue(gsItem.performGreatswordAction(h.getLevel(), p, gsSing, ToolChipKind.GREATSWORD_SEISMIC_SLAM),
+                "SEISMIC_SLAM must execute");
+        h.assertTrue(z.getHealth() < zHpBefore || !z.isAlive(), "SEISMIC_SLAM must damage nearby zombie");
+
+        var z2 = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(7, 2, 3));
+        p.setYRot(-90.0F);
+        p.getCooldowns().removeCooldown(gsItem);
+        h.assertTrue(gsItem.performGreatswordAction(h.getLevel(), p, gsSing, ToolChipKind.GREATSWORD_FISSURE),
+                "FISSURE must execute");
+        h.assertTrue(z2.getHealth() < z2.getMaxHealth() || !z2.isAlive(), "FISSURE must damage zombie along line");
+
+        var z3 = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(4, 2, 3));
+        var mh3 = z3.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+        if (mh3 != null) mh3.setBaseValue(200.0D);
+        z3.setHealth(200.0F);
+        p.getCooldowns().removeCooldown(gsItem);
+        h.assertTrue(gsItem.performGreatswordAction(h.getLevel(), p, gsSing, ToolChipKind.GREATSWORD_TITAN_COLLAPSE),
+                "TITAN_COLLAPSE must execute");
+        h.assertTrue(z3.hasEffect(net.minecraft.world.effect.MobEffects.LEVITATION),
+                "TITAN_COLLAPSE must lift nearby enemy");
+        float z3BeforeSlam = z3.getHealth();
+
+        p.getCooldowns().removeCooldown(gsItem);
+        h.assertTrue(gsItem.performGreatswordAction(h.getLevel(), p, gsSing, ToolChipKind.GREATSWORD_VORTEX_WHIRLWIND),
+                "VORTEX_WHIRLWIND must execute");
+
+        // Verify SingularStation converts greatsword_exo -> greatsword_singular preserving chips
+        BlockPos singStPos = new BlockPos(1, 1, 1);
+        h.setBlock(singStPos, SCContent7.SINGULAR_STATION.get());
+        var singSt = (com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity) h.getBlockEntity(singStPos);
+        ItemStack gsExo = new ItemStack(SCContent7.greatsword(com.sc.equipment.BladeType.EXO).get());
+        h.assertTrue(ToolModulesSC.installChip(gsExo, ToolChipKind.GREATSWORD_CLEAVE), "EXO must accept CLEAVE");
+        singSt.setPowerOn(true);
+        singSt.setEnergyStoredDirect(10_000_000L);
+        singSt.fillGas("singular_matter", 500, false);
+        singSt.fillGas("liquid_helium", 5_000, false);
+        singSt.getItemInventory().setStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_COMBAT, gsExo);
+        h.assertTrue(singSt.startConversion(), "SingularStation must start greatsword_exo conversion");
+        for (int i = 0; i < 210 && singSt.isWorking(); i++) {
+            com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity.serverTick(
+                    h.getLevel(), h.absolutePos(singStPos), h.getBlockState(singStPos), singSt);
+        }
+        ItemStack converted = singSt.getItemInventory().getStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_COMBAT);
+        h.assertTrue(converted.getItem() == SCContent7.greatsword(com.sc.equipment.BladeType.SINGULAR).get()
+                        && ToolModulesSC.hasChip(converted, ToolChipKind.GREATSWORD_CLEAVE),
+                "Converted greatsword must be SINGULAR and preserve CLEAVE chip");
+
+        // Wait 20 ticks to verify delayed TITAN_COLLAPSE slam and VORTEX_WHIRLWIND slashes complete cleanly
+        h.runAfterDelay(20, () -> {
+            h.assertTrue(z3.getHealth() < z3BeforeSlam || !z3.isAlive(),
+                    "Delayed TITAN_COLLAPSE slam must damage lifted enemy");
+            h.assertFalse(z3.hasEffect(net.minecraft.world.effect.MobEffects.LEVITATION),
+                    "Delayed TITAN_COLLAPSE slam must remove levitation");
+            h.assertTrue(com.sc.item.GreatswordCombatSC.pendingQueueCountForTest() == 0,
+                    "All delayed greatsword actions must drain cleanly");
+            zDummy.discard();
+            zSide.discard();
+            z.discard();
+            z2.discard();
+            z3.discard();
+            com.sc.item.GreatswordCombatSC.clearRuntimeStateForTest();
+            h.succeed();
+        });
     }
 }
