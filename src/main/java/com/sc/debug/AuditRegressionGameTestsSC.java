@@ -1844,4 +1844,76 @@ public final class AuditRegressionGameTestsSC {
             h.succeed();
         });
     }
+
+    @GameTest(template = "empty")
+    public static void auditGreatswordCleaveAndOverheatedGuardWave(GameTestHelper h) {
+        ItemStack gs = new ItemStack(SCContent7.greatsword(com.sc.equipment.BladeType.SINGULAR).get());
+        var gsItem = (com.sc.item.GreatswordCombatSC.ItemGreatswordSC) gs.getItem();
+        gsItem.charge(gs, gsItem.getMaxEnergy(gs), gsItem.getTier(gs), false);
+        com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setActive(gs, true);
+        h.assertTrue(ToolModulesSC.installChip(gs, ToolChipKind.GREATSWORD_GUARD_STANCE),
+                "SINGULAR greatsword must accept GUARD_STANCE");
+
+        var p = h.makeMockPlayer(GameType.SURVIVAL);
+        p.setNoGravity(true);
+        p.setPos(h.absolutePos(new BlockPos(3, 2, 3)).getCenter());
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, gs);
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+
+        var z = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(4, 2, 3));
+        z.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+
+        // 1. Overheated greatsword releaseUsing must NOT emit Guard Wave knockback
+        net.minecraft.world.item.component.CustomData.update(
+                net.minecraft.core.component.DataComponents.CUSTOM_DATA, gs,
+                t -> t.putInt("scHeat", 10_000));
+        h.assertTrue(com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isOverheated(gs),
+                "Greatsword must report overheated when scHeat >= capacity");
+        gsItem.releaseUsing(gs, h.getLevel(), p, gsItem.getUseDuration(gs, p) - 10);
+        h.assertTrue(z.getDeltaMovement().lengthSqr() < 1e-4D,
+                "Overheated greatsword must NOT emit Guard Wave knockback");
+
+        // Unheated active greatsword releaseUsing MUST emit Guard Wave knockback
+        net.minecraft.world.item.component.CustomData.update(
+                net.minecraft.core.component.DataComponents.CUSTOM_DATA, gs,
+                t -> t.putInt("scHeat", 0));
+        h.assertFalse(com.sc.item.PoweredCombatToolsSC.ItemBladeSC.isOverheated(gs),
+                "Cooled greatsword must not be overheated");
+        gsItem.releaseUsing(gs, h.getLevel(), p, gsItem.getUseDuration(gs, p) - 10);
+        h.assertTrue(z.getDeltaMovement().lengthSqr() > 0.05D,
+                "Unheated active greatsword must emit Guard Wave knockback");
+
+        // 2. CLEAVE shield-disable eligibility: false for greatsword Guard Stance & EnergyShield, true for vanilla shield
+        var vp = h.makeMockPlayer(GameType.SURVIVAL);
+        vp.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, gs);
+        vp.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        vp.startUsingItem(InteractionHand.MAIN_HAND);
+        for (int i = 0; i < 6; i++) vp.tick();
+        h.assertTrue(vp.isUsingItem(), "Greatsword Guard Stance must remain actively used after 6 ticks");
+        h.assertFalse(vp.isBlocking(), "NeoForge LivingEntity.isBlocking requires SHIELD_BLOCK, which ItemGreatswordSC does not declare");
+        h.assertFalse(com.sc.item.GreatswordCombatSC.canCleaveDisableShield(vp),
+                "CLEAVE must NOT disable greatsword Guard Stance");
+        vp.stopUsingItem();
+
+        vp.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND,
+                new ItemStack(net.minecraft.world.item.Items.SHIELD));
+        vp.startUsingItem(InteractionHand.OFF_HAND);
+        for (int i = 0; i < 6; i++) vp.tick();
+        h.assertTrue(vp.isBlocking(), "Vanilla shield must enter blocking state after 6 ticks");
+        h.assertTrue(com.sc.item.GreatswordCombatSC.canCleaveDisableShield(vp),
+                "CLEAVE MUST disable vanilla shield");
+        vp.stopUsingItem();
+
+        ItemStack eShield = new ItemStack(SCContent7.shield(com.sc.equipment.ShieldType.SINGULAR).get());
+        vp.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, eShield);
+        vp.startUsingItem(InteractionHand.OFF_HAND);
+        for (int i = 0; i < 6; i++) vp.tick();
+        h.assertFalse(com.sc.item.GreatswordCombatSC.canCleaveDisableShield(vp),
+                "CLEAVE must NOT disable EnergyShield");
+        vp.stopUsingItem();
+
+        z.discard();
+        com.sc.item.GreatswordCombatSC.clearRuntimeStateForTest();
+        h.succeed();
+    }
 }

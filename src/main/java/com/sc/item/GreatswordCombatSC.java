@@ -359,9 +359,9 @@ public final class GreatswordCombatSC {
             if (!(l instanceof ServerLevel sl) || !(entity instanceof Player p)) return;
             int heldTicks = getUseDuration(s, entity) - timeLeft;
             boolean blockedAny = GUARD_BLOCKED.remove(p.getUUID()) != null;
-            if (heldTicks >= 6 && isActive(s)) {
+            if (heldTicks >= 6 && isActive(s) && !isOverheated(s)) {
                 emitGuardWave(sl, p);
-            } else if (!blockedAny && isActive(s)) {
+            } else if (!blockedAny && isActive(s) && !isOverheated(s)) {
                 triggerGreatswordOrBladeAction(sl, p, s, p.getUsedItemHand());
             }
         }
@@ -634,6 +634,14 @@ public final class GreatswordCombatSC {
         }
     }
 
+    public static boolean canCleaveDisableShield(Player vp) {
+        if (!vp.isBlocking()) return false;
+        ItemStack use = vp.getUseItem();
+        return use.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK)
+                && !(use.getItem() instanceof EnergyShieldSC.ItemEnergyShieldSC)
+                && !(use.getItem() instanceof ItemGreatswordSC);
+    }
+
     @SubscribeEvent
     public static void onDamagePost(LivingDamageEvent.Post ev) {
         float cleanOutgoing = PoweredCombatToolsSC.consumeLastMeleeOutgoing(ev.getOriginalDamage());
@@ -649,8 +657,7 @@ public final class GreatswordCombatSC {
         // 1. Wide Cleave (140 deg frontal arc, 3.2 blocks, 65% clean outgoing damage, disables vanilla shields)
         if (ToolModulesSC.isChipActive(main, ToolChipKind.GREATSWORD_CLEAVE)
                 && PoweredCombatToolsSC.pay(main, attacker, ToolChipKind.GREATSWORD_CLEAVE.euCost(), false)) {
-            if (victim instanceof Player vp && vp.isBlocking()
-                    && !(vp.getUseItem().getItem() instanceof EnergyShieldSC.ItemEnergyShieldSC)) {
+            if (victim instanceof Player vp && canCleaveDisableShield(vp)) {
                 vp.disableShield();
             }
             if (attacker instanceof Player p) {
@@ -663,8 +670,7 @@ public final class GreatswordCombatSC {
                     Vec3 hTo = new Vec3(to.x, 0.0D, to.z);
                     if (hTo.lengthSqr() <= 1e-4D || horizLook.dot(hTo.normalize()) >= 0.342D) {
                         PoweredCombatToolsSC.hit(sl, p, extra, cleaveDmg);
-                        if (extra instanceof Player ep && ep.isBlocking()
-                                && !(ep.getUseItem().getItem() instanceof EnergyShieldSC.ItemEnergyShieldSC)) {
+                        if (extra instanceof Player ep && canCleaveDisableShield(ep)) {
                             ep.disableShield();
                         }
                     }

@@ -93,6 +93,36 @@ public final class Armor3DRendererSC {
     private static final EquipmentSlot[] ARMOR_SLOTS = {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
     };
+    private static final int[] SIDES = {-1, 1};
+    private static final double[] SING_BOLT_ANGLES = {-2.55D, -2.00D, -1.12D, -0.58D, -0.05D, 0.62D, 2.45D, 3.05D};
+    private static final ThreadLocal<float[]> ROUTE4 = ThreadLocal.withInitial(() -> new float[4]);
+    private static final ThreadLocal<float[]> ROUTE6 = ThreadLocal.withInitial(() -> new float[6]);
+    private static final ThreadLocal<float[]> ROUTE8 = ThreadLocal.withInitial(() -> new float[8]);
+    private static final ThreadLocal<float[]> ROUTE10 = ThreadLocal.withInitial(() -> new float[10]);
+
+    private static float[] pts(float x0, float y0, float x1, float y1) {
+        float[] a = ROUTE4.get();
+        a[0] = x0; a[1] = y0; a[2] = x1; a[3] = y1;
+        return a;
+    }
+
+    private static float[] pts(float x0, float y0, float x1, float y1, float x2, float y2) {
+        float[] a = ROUTE6.get();
+        a[0] = x0; a[1] = y0; a[2] = x1; a[3] = y1; a[4] = x2; a[5] = y2;
+        return a;
+    }
+
+    private static float[] pts(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3) {
+        float[] a = ROUTE8.get();
+        a[0] = x0; a[1] = y0; a[2] = x1; a[3] = y1; a[4] = x2; a[5] = y2; a[6] = x3; a[7] = y3;
+        return a;
+    }
+
+    private static float[] pts(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4) {
+        float[] a = ROUTE10.get();
+        a[0] = x0; a[1] = y0; a[2] = x1; a[3] = y1; a[4] = x2; a[5] = y2; a[6] = x3; a[7] = y3; a[8] = x4; a[9] = y4;
+        return a;
+    }
 
     private enum Pass {
         SOLID,
@@ -589,9 +619,9 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, -2.15F, -0.92F, -5.38F, 2.15F, -0.38F, -4.95F, NANO_EDGE, Tile.CLEAN, light, overlay);
                 // Forehead fiber-optic feed conduits linking brow socket to temples
                 powerSocket(pass, vc, p, 0.0F, -7.25F, -4.94F, 0.24F, NANO_EDGE, Tile.CLEAN, gRgb, cRgb, light, gLight, overlay, highDetail);
-                clampedConduitFront(pass, vc, p, new float[]{-0.30F, -7.25F, -2.45F, -7.25F, -3.35F, -6.55F, -4.35F, -6.55F},
+                clampedConduitFront(pass, vc, p, pts(-0.30F, -7.25F, -2.45F, -7.25F, -3.35F, -6.55F, -4.35F, -6.55F),
                         -4.96F, 0.12F, NANO_EDGE, Tile.CLEAN, gRgb, aRgb, cRgb, time, 0.35F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, false);
-                clampedConduitFront(pass, vc, p, new float[]{0.30F, -7.25F, 2.45F, -7.25F, 3.35F, -6.55F, 4.35F, -6.55F},
+                clampedConduitFront(pass, vc, p, pts(0.30F, -7.25F, 2.45F, -7.25F, 3.35F, -6.55F, 4.35F, -6.55F),
                         -4.96F, 0.12F, NANO_EDGE, Tile.CLEAN, gRgb, aRgb, cRgb, time, 0.35F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, false);
                 boxGlow(pass, vc, p, -4.84F, -7.28F, -3.85F, -4.64F, -6.92F, -1.75F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, 4.64F, -7.28F, -3.85F, 4.84F, -6.92F, -1.75F, gRgb, gLight, overlay);
@@ -632,9 +662,9 @@ public final class Armor3DRendererSC {
                 bevelBoxFront(pass, vc, p, -2.55F, -1.80F, -5.16F, 2.55F, 0.18F, -4.65F, 0.20F, Q_BODY, Tile.TITANIUM_PANEL, light, overlay);
                 box(pass, vc, p, -1.55F, -0.58F, -5.24F, 1.55F, 0.25F, -4.88F, Q_GOLD, Tile.GOLD, light, overlay);
                 // Gold-clamped forehead feed conduits to ear-pod turbines
-                clampedConduitFront(pass, vc, p, new float[]{-1.38F, -7.45F, -3.10F, -7.45F, -3.85F, -6.95F, -4.55F, -6.95F},
+                clampedConduitFront(pass, vc, p, pts(-1.38F, -7.45F, -3.10F, -7.45F, -3.85F, -6.95F, -4.55F, -6.95F),
                         -4.88F, 0.13F, Q_GOLD_L, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.35F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, false);
-                clampedConduitFront(pass, vc, p, new float[]{1.38F, -7.45F, 3.10F, -7.45F, 3.85F, -6.95F, 4.55F, -6.95F},
+                clampedConduitFront(pass, vc, p, pts(1.38F, -7.45F, 3.10F, -7.45F, 3.85F, -6.95F, 4.55F, -6.95F),
                         -4.88F, 0.13F, Q_GOLD_L, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.35F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, false);
                 box(pass, vc, p, -1.25F, -6.80F, 4.65F, 1.25F, 0.15F, 5.14F, Q_GOLD, Tile.GOLD, light, overlay);
                 bevelBoxBack(pass, vc, p, -3.48F, -6.38F, 4.78F, -1.62F, -1.18F, 5.08F, 0.24F, Q_HIGH, Tile.TITANIUM_PANEL, light, overlay);
@@ -645,7 +675,7 @@ public final class Armor3DRendererSC {
                 if (highDetail) {
                     boxTrans(pass, vc, p, -3.82F, -5.56F, -5.30F, 3.82F, -3.52F, -4.82F, gRgb, st.visionBoost() ? 140 : 95, overlay);
                 }
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     float bx = side * 4.74F;
                     box(pass, vc, p, bx - 0.36F, -6.70F, -1.55F, bx + 0.36F, -3.60F, 1.60F, Q_GOLD_D, Tile.GOLD, light, overlay);
                     box(pass, vc, p, bx + side * 0.14F - 0.24F, -6.28F, -1.18F, bx + side * 0.14F + 0.24F, -4.02F, 1.22F, Q_GOLD, Tile.GOLD, light, overlay);
@@ -685,9 +715,9 @@ public final class Armor3DRendererSC {
                 }
                 boxGlow(pass, vc, p, -4.18F, -9.14F, -4.35F, -3.62F, -8.84F, 4.35F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, 3.62F, -9.14F, -4.35F, 4.18F, -8.84F, 4.35F, gRgb, gLight, overlay);
-                clampedConduitFront(pass, vc, p, new float[]{-1.25F, -7.12F, -2.35F, -7.12F, -2.95F, -7.82F, -4.38F, -7.82F},
+                clampedConduitFront(pass, vc, p, pts(-1.25F, -7.12F, -2.35F, -7.12F, -2.95F, -7.82F, -4.38F, -7.82F),
                         -5.02F, 0.15F, EXO_GOLD, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.40F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, true, true);
-                clampedConduitFront(pass, vc, p, new float[]{1.25F, -7.12F, 2.35F, -7.12F, 2.95F, -7.82F, 4.38F, -7.82F},
+                clampedConduitFront(pass, vc, p, pts(1.25F, -7.12F, 2.35F, -7.12F, 2.95F, -7.82F, 4.38F, -7.82F),
                         -5.02F, 0.15F, EXO_GOLD, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.40F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, true, true);
                 boxGlow(pass, vc, p, -4.90F, -7.48F, -4.05F, -4.64F, -6.96F, 1.95F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, 4.64F, -7.48F, -4.05F, 4.90F, -6.96F, 1.95F, gRgb, gLight, overlay);
@@ -701,7 +731,7 @@ public final class Armor3DRendererSC {
                 if (highDetail) {
                     boxTrans(pass, vc, p, -3.52F, -5.64F, -5.32F, 3.52F, -3.44F, -4.84F, gRgb, st.visionBoost() ? 145 : 112, overlay);
                 }
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     float bx = side * 4.76F;
                     box(pass, vc, p, bx - 0.38F, -6.70F, -1.60F, bx + 0.38F, -3.40F, 1.65F, EXO_GOLD, Tile.GOLD, light, overlay);
                     box(pass, vc, p, bx + side * 0.22F - 0.18F, -6.10F, -1.15F, bx + side * 0.22F + 0.18F, -4.10F, 1.20F, EXO_LIGHT, Tile.INDIGO_CIRCUIT, light, overlay);
@@ -739,12 +769,12 @@ public final class Armor3DRendererSC {
                 boxGlow(pass, vc, p, -0.30F, -9.64F, -5.02F, 0.30F, -9.28F, 4.55F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, -3.92F, -9.10F, -4.55F, -3.44F, -8.78F, 4.35F, aRgb, gLight, overlay);
                 boxGlow(pass, vc, p, 3.44F, -9.10F, -4.55F, 3.92F, -8.78F, 4.35F, aRgb, gLight, overlay);
-                for (int side : new int[]{-1, 1}) {
-                    plasmaArteryFront(pass, vc, p, new float[]{side * 0.24F, -7.85F, side * 1.45F, -7.35F, side * 2.55F, -7.65F, side * 3.85F, -6.58F},
+                for (int side : SIDES) {
+                    plasmaArteryFront(pass, vc, p, pts(side * 0.24F, -7.85F, side * 1.45F, -7.35F, side * 2.55F, -7.65F, side * 3.85F, -6.58F),
                             -4.98F, 0.19F, 0.08F, SING_HIGH, gRgb, aRgb, cRgb, time, 0.45F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, side > 0 ? 1 : -1);
-                    plasmaArteryFront(pass, vc, p, new float[]{side * 1.55F, -3.55F, side * 2.55F, -2.95F, side * 3.45F, -3.22F, side * 4.62F, -2.02F},
+                    plasmaArteryFront(pass, vc, p, pts(side * 1.55F, -3.55F, side * 2.55F, -2.95F, side * 3.45F, -3.22F, side * 4.62F, -2.02F),
                             -5.14F, 0.20F, 0.08F, SING_EDGE, gRgb, aRgb, cRgb, time, 0.55F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, -side);
-                    plasmaArteryFront(pass, vc, p, new float[]{side * 2.52F, -2.95F, side * 2.15F, -1.65F, side * 1.68F, -0.30F},
+                    plasmaArteryFront(pass, vc, p, pts(side * 2.52F, -2.95F, side * 2.15F, -1.65F, side * 1.68F, -0.30F),
                             -5.16F, 0.15F, 0.07F, SING_EDGE, aRgb, gRgb, cRgb, time, 0.65F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, side);
                 }
                 boxGlow(pass, vc, p, -4.94F, -7.82F, -4.15F, -4.60F, -7.28F, 4.35F, gRgb, gLight, overlay);
@@ -755,7 +785,7 @@ public final class Armor3DRendererSC {
                 strutGlow(pass, vc, p, 3.75F, -7.30F, 4.935F, 0.0F, -4.45F, 4.935F, 0.20F, 0.14F, gRgb, gLight, overlay);
                 strutGlow(pass, vc, p, -2.65F, -5.40F, 4.95F, 0.0F, -2.60F, 4.95F, 0.16F, 0.12F, aRgb, gLight, overlay);
                 strutGlow(pass, vc, p, 2.65F, -5.40F, 4.965F, 0.0F, -2.60F, 4.965F, 0.16F, 0.12F, aRgb, gLight, overlay);
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     float bx = side * 4.15F;
                     bevelBoxTop(pass, vc, p, bx - 0.68F, -10.45F, -2.85F, bx + 0.68F, -8.50F, 3.55F, 0.18F, 0.26F, SING_EDGE, Tile.CRYSTAL, light, overlay);
                     bevelBoxTop(pass, vc, p, bx - 0.48F, -11.20F, -1.05F, bx + 0.48F, -10.35F, 3.15F, 0.14F, 0.22F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
@@ -805,7 +835,7 @@ public final class Armor3DRendererSC {
                     bevelBoxFront(pass, vc, p, -hw, yTop, -2.98F, hw, yTop + 1.00F, -2.22F, 0.16F, col, Tile.CARBON_TECH, light, overlay);
                     box(pass, vc, p, -hw + 0.45F, yTop + 0.16F, -3.05F, hw - 0.45F, yTop + 0.44F, -2.86F, NANO_LIGHT, Tile.CLEAN, light, overlay);
                 }
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     float sx = side * 4.50F;
                     box(pass, vc, p, sx - 0.08F, 2.20F, -1.85F, sx + 0.08F, 6.95F, 1.85F, NANO_TRIM, Tile.VENT_GRILLE, light, overlay);
                     boxGlow(pass, vc, p, sx + side * 0.06F - 0.05F, 3.30F, -1.45F, sx + side * 0.06F + 0.05F, 3.68F, 1.45F, gRgb, gLight, overlay);
@@ -813,24 +843,24 @@ public final class Armor3DRendererSC {
                 }
                 // === CLAMPED FIBER-OPTIC POWER BUS radiating from sternum distributor socket ===
                 powerSocket(pass, vc, p, 0.0F, 2.35F, -3.52F, 0.42F, NANO_EDGE, Tile.CLEAN, gRgb, cRgb, light, gLight, overlay, highDetail);
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     // Upper bus: sternum -> pectoral clamp -> shoulder socket
-                    clampedConduitFront(pass, vc, p, new float[]{side * 0.55F, 2.35F, side * 1.65F, 2.35F, side * 2.55F, 1.75F, side * 4.05F, 1.75F},
+                    clampedConduitFront(pass, vc, p, pts(side * 0.55F, 2.35F, side * 1.65F, 2.35F, side * 2.55F, 1.75F, side * 4.05F, 1.75F),
                             -3.60F, 0.17F, NANO_EDGE, Tile.CLEAN, gRgb, aRgb, cRgb, time, 0.10F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
                     powerSocket(pass, vc, p, side * 4.05F, 1.75F, -3.60F, 0.24F, NANO_EDGE, Tile.CLEAN, gRgb, cRgb, light, gLight, overlay, highDetail);
                     // Lower bus: sternum -> stepped rib conduit -> abdomen -> waist/hip socket
-                    clampedConduitFront(pass, vc, p, new float[]{side * 0.45F, 2.75F, side * 1.35F, 3.85F, side * 3.15F, 4.95F, side * 1.85F, 6.45F, side * 1.85F, 9.65F},
+                    clampedConduitFront(pass, vc, p, pts(side * 0.45F, 2.75F, side * 1.35F, 3.85F, side * 3.15F, 4.95F, side * 1.85F, 6.45F, side * 1.85F, 9.65F),
                             -3.16F, 0.16F, NANO_EDGE, Tile.CLEAN, gRgb, aRgb, cRgb, time, 0.25F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
                     powerSocket(pass, vc, p, side * 1.85F, 6.45F, -3.18F, 0.22F, NANO_LIGHT, Tile.CLEAN, gRgb, cRgb, light, gLight, overlay, highDetail);
                 }
                 // Collar feed line
-                clampedConduitFront(pass, vc, p, new float[]{0.0F, 1.85F, 0.0F, 0.25F},
+                clampedConduitFront(pass, vc, p, pts(0.0F, 1.85F, 0.0F, 0.25F),
                         -3.56F, 0.13F, NANO_EDGE, Tile.CLEAN, gRgb, aRgb, cRgb, time, 0.05F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, false);
                 // Chamfered 5-louver battery backpack
                 bevelBoxBack(pass, vc, p, -3.52F, 0.30F, 2.35F, 3.52F, 9.35F, 4.62F, 0.32F, NANO_BODY, Tile.CARBON_TECH, light, overlay);
                 box(pass, vc, p, -2.95F, -0.35F, 2.85F, -1.45F, 0.45F, 4.20F, NANO_EDGE, Tile.VENT_GRILLE, light, overlay);
                 box(pass, vc, p, 1.45F, -0.35F, 2.85F, 2.95F, 0.45F, 4.20F, NANO_EDGE, Tile.VENT_GRILLE, light, overlay);
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     float cx = side * 3.85F;
                     box(pass, vc, p, cx - 0.52F, 1.15F, 2.75F, cx + 0.52F, 8.45F, 4.25F, NANO_TRIM, Tile.CARBON_TECH, light, overlay);
                     box(pass, vc, p, cx - 0.58F, 1.10F, 2.68F, cx + 0.58F, 1.75F, 4.32F, NANO_EDGE, Tile.CLEAN, light, overlay);
@@ -867,13 +897,13 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, -4.18F, 7.75F, -3.10F, -2.18F, 9.65F, -2.72F, Q_GOLD, Tile.GOLD, light, overlay);
                 box(pass, vc, p, 2.18F, 7.75F, -3.10F, 4.18F, 9.65F, -2.72F, Q_GOLD, Tile.GOLD, light, overlay);
                 // === GOLD-BRACKETED BRANCHED PLASMA CONDUITS & TURQUOISE MICRO-CAPACITORS ===
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     // Upper rail feeding shoulder wing-fins
-                    clampedConduitFront(pass, vc, p, new float[]{side * 1.48F, 2.55F, side * 2.55F, 1.80F, side * 3.98F, 1.80F},
+                    clampedConduitFront(pass, vc, p, pts(side * 1.48F, 2.55F, side * 2.55F, 1.80F, side * 3.98F, 1.80F),
                             -3.74F, 0.16F, Q_GOLD_L, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.12F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
                     powerSocket(pass, vc, p, side * 3.92F, 1.80F, -3.76F, 0.25F, Q_GOLD, Tile.GOLD, gRgb, cRgb, light, gLight, overlay, highDetail);
                     // Lower rail feeding rib capacitor & waist core
-                    clampedConduitFront(pass, vc, p, new float[]{side * 1.38F, 4.15F, side * 2.75F, 4.55F, side * 2.10F, 6.25F, side * 1.35F, 9.40F},
+                    clampedConduitFront(pass, vc, p, pts(side * 1.38F, 4.15F, side * 2.75F, 4.55F, side * 2.10F, 6.25F, side * 1.35F, 9.40F),
                             -3.22F, 0.15F, Q_GOLD_L, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.28F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
                     powerSocket(pass, vc, p, side * 2.72F, 4.55F, -3.74F, 0.22F, Q_GOLD, Tile.GOLD, gRgb, cRgb, light, gLight, overlay, highDetail);
                 }
@@ -913,7 +943,7 @@ public final class Armor3DRendererSC {
                 }
                 bevelBoxBack(pass, vc, p, -4.42F, 0.15F, 2.25F, 4.42F, 9.55F, 3.28F, 0.28F, Q_BODY, Tile.TITANIUM_PANEL, light, overlay);
                 box(pass, vc, p, -1.85F, 0.25F, 3.05F, 1.85F, 9.65F, 3.98F, Q_GOLD, Tile.GOLD, light, overlay);
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     box(pass, vc, p, side * 2.55F - 0.42F, 1.05F, 3.18F, side * 2.55F + 0.42F, 8.95F, 3.72F, Q_DARK, Tile.VENT_GRILLE, light, overlay);
                     box(pass, vc, p, side * 2.55F - 0.50F, 1.05F, 3.14F, side * 2.55F + 0.50F, 1.75F, 3.80F, Q_GOLD_L, Tile.GOLD, light, overlay);
                     box(pass, vc, p, side * 2.55F - 0.50F, 8.25F, 3.14F, side * 2.55F + 0.50F, 8.95F, 3.80F, Q_GOLD_L, Tile.GOLD, light, overlay);
@@ -966,13 +996,13 @@ public final class Armor3DRendererSC {
                 strut(pass, vc, p, -4.28F, 8.05F, -3.04F, 0.0F, 9.85F, -3.04F, 0.24F, 0.16F, EXO_GOLD, Tile.GOLD, light, overlay);
                 strut(pass, vc, p, 4.28F, 8.05F, -3.04F, 0.0F, 9.85F, -3.04F, 0.24F, 0.16F, EXO_GOLD, Tile.GOLD, light, overlay);
                 // === EXO MULTI-RAIL CYBERNETIC CIRCUIT BUSES (trunk + parallel cyan trace + gold clamps + beads) ===
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     // Upper radial dual-rail bus: hex reactor -> gold splitter -> shoulder socket
-                    clampedConduitFront(pass, vc, p, new float[]{side * 1.55F, 2.75F, side * 2.55F, 2.15F, side * 3.15F, 1.55F, side * 4.10F, 1.55F},
+                    clampedConduitFront(pass, vc, p, pts(side * 1.55F, 2.75F, side * 2.55F, 2.15F, side * 3.15F, 1.55F, side * 4.10F, 1.55F),
                             -3.68F, 0.18F, EXO_GOLD, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.10F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, true, true);
                     powerSocket(pass, vc, p, side * 4.02F, 1.55F, -3.70F, 0.28F, EXO_GOLD, Tile.GOLD, gRgb, cRgb, light, gLight, overlay, highDetail);
                     // Lower stepped dual-rail bus: hex reactor -> gold splitter -> side rib -> ab bridge -> waist core
-                    clampedConduitFront(pass, vc, p, new float[]{side * 1.40F, 4.45F, side * 2.85F, 5.25F, side * 3.05F, 6.10F, side * 1.62F, 7.18F, side * 1.62F, 9.68F},
+                    clampedConduitFront(pass, vc, p, pts(side * 1.40F, 4.45F, side * 2.85F, 5.25F, side * 3.05F, 6.10F, side * 1.62F, 7.18F, side * 1.62F, 9.68F),
                             -3.22F, 0.17F, EXO_GOLD, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.24F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, true, true);
                     powerSocket(pass, vc, p, side * 1.62F, 7.18F, -3.26F, 0.25F, EXO_GOLD, Tile.GOLD, aRgb, cRgb, light, gLight, overlay, highDetail);
                     float sx = side * 4.54F;
@@ -980,7 +1010,7 @@ public final class Armor3DRendererSC {
                     boxGlow(pass, vc, p, sx + side * 0.06F - 0.06F, 3.05F, -2.10F, sx + side * 0.06F + 0.06F, 3.55F, 2.10F, gRgb, gLight, overlay);
                     boxGlow(pass, vc, p, sx + side * 0.06F - 0.06F, 6.05F, -2.05F, sx + side * 0.06F + 0.06F, 6.50F, 2.05F, aRgb, gLight, overlay);
                 }
-                clampedConduitFront(pass, vc, p, new float[]{-1.62F, 6.90F, 1.62F, 6.90F},
+                clampedConduitFront(pass, vc, p, pts(-1.62F, 6.90F, 1.62F, 6.90F),
                         -3.22F, 0.15F, EXO_GOLD, Tile.GOLD, aRgb, gRgb, cRgb, time, 0.35F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, false);
                 // Silky 18-segment hexagonal gold-bezel & counter-rotating violet reactor core
                 ps.pushPose();
@@ -1014,7 +1044,7 @@ public final class Armor3DRendererSC {
                 if (highDetail) {
                     boxGlow(pass, vc, p, -0.36F, 2.15F, 4.46F, 0.36F, 6.72F, 4.60F, cRgb, gLight, overlay);
                 }
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     box(pass, vc, p, side * 2.10F - 0.55F, 7.80F, 3.25F, side * 2.10F + 0.55F, 9.40F, 4.18F, EXO_EDGE, Tile.VENT_GRILLE, light, overlay);
                     boxGlow(pass, vc, p, side * 2.10F - 0.35F, 9.32F, 3.45F, side * 2.10F + 0.35F, 9.60F, 4.02F, aRgb, gLight, overlay);
                     strutGlow(pass, vc, p, side * 3.15F, 1.25F, 3.96F, side * 1.95F, 3.45F, 3.96F, 0.21F, 0.08F, gRgb, gLight, overlay);
@@ -1023,7 +1053,7 @@ public final class Armor3DRendererSC {
                 }
                 float spread = st.airborne() ? 10.0F : 0.0F;
                 float bob = (float) Math.sin(time * 2.6D) * (st.airborne() ? 2.2F : 0.8F);
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     ps.pushPose();
                     try {
                         ps.translate(side * 2.25F, 1.35F, 3.90F);
@@ -1092,22 +1122,22 @@ public final class Armor3DRendererSC {
                 bevelBoxFront(pass, vc, p, -3.35F, 7.05F, -3.14F, 3.35F, 8.20F, -2.65F, 0.18F, SING_EDGE, Tile.OBSIDIAN_CRACK, light, overlay);
                 bevelBoxFront(pass, vc, p, -2.95F, 8.38F, -3.10F, 2.95F, 9.65F, -2.65F, 0.18F, SING_BEVEL, Tile.OBSIDIAN_CRACK, light, overlay);
                 // === TAPERED BRANCHING ORGANIC VOID-PLASMA ARTERIES erupting from black-hole core ===
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     // Main upper artery -> floating 3-shard shoulder crystals & collar spikes
-                    plasmaArteryFront(pass, vc, p, new float[]{side * 1.85F, 2.58F, side * 2.75F, 1.95F, side * 3.45F, 1.25F, side * 4.42F, 0.35F},
+                    plasmaArteryFront(pass, vc, p, pts(side * 1.85F, 2.58F, side * 2.75F, 1.95F, side * 3.45F, 1.25F, side * 4.42F, 0.35F),
                             -3.74F, 0.25F, 0.09F, SING_HIGH, gRgb, aRgb, cRgb, time, 0.12F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, side);
                     // Side rib crack artery
-                    plasmaArteryFront(pass, vc, p, new float[]{side * 2.15F, 4.18F, side * 3.05F, 4.00F, side * 3.72F, 3.55F, side * 4.40F, 3.62F},
+                    plasmaArteryFront(pass, vc, p, pts(side * 2.15F, 4.18F, side * 3.05F, 4.00F, side * 3.72F, 3.55F, side * 4.40F, 3.62F),
                             -3.72F, 0.21F, 0.08F, SING_EDGE, aRgb, gRgb, cRgb, time, 0.22F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, -side);
                     // Lower abdominal branching artery feeding waist void-core & tassets
-                    plasmaArteryFront(pass, vc, p, new float[]{side * 1.65F, 5.85F, side * 2.18F, 6.65F, side * 1.20F, 7.72F, side * 2.38F, 9.72F},
+                    plasmaArteryFront(pass, vc, p, pts(side * 1.65F, 5.85F, side * 2.18F, 6.65F, side * 1.20F, 7.72F, side * 2.38F, 9.72F),
                             -3.22F, 0.23F, 0.08F, SING_EDGE, gRgb, aRgb, cRgb, time, 0.34F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, side);
                     float sx = side * 4.56F;
                     boxGlow(pass, vc, p, sx - 0.08F, 1.80F, -2.05F, sx + 0.08F, 2.30F, 2.15F, gRgb, gLight, overlay);
                     boxGlow(pass, vc, p, sx - 0.08F, 5.10F, -2.10F, sx + 0.08F, 5.58F, 2.10F, aRgb, gLight, overlay);
                     boxGlow(pass, vc, p, sx - 0.08F, 7.90F, -1.85F, sx + 0.08F, 8.35F, 1.85F, gRgb, gLight, overlay);
                 }
-                plasmaArteryFront(pass, vc, p, new float[]{0.0F, 6.08F, -0.22F, 7.35F, 0.18F, 8.55F, 0.0F, 9.80F},
+                plasmaArteryFront(pass, vc, p, pts(0.0F, 6.08F, -0.22F, 7.35F, 0.18F, 8.55F, 0.0F, 9.80F),
                         -3.24F, 0.22F, 0.09F, SING_HIGH, gRgb, aRgb, cRgb, time, 0.28F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, 1);
                 // SILKY 24-SEGMENT BLACK-HOLE CHEST REACTOR
                 ps.pushPose();
@@ -1156,15 +1186,14 @@ public final class Armor3DRendererSC {
                     ps.popPose();
                 }
                 // 8 LIVE FORKED PLASMA LIGHTNING BOLTS
-                if (highDetail && st.fullBright()) {
+                if (pass == Pass.GLOW && highDetail && st.fullBright()) {
                     ps.pushPose();
                     try {
                         ps.translate(0.0F, 3.85F, -3.92F);
                         PoseStack.Pose ap = ps.last();
-                        double[] baseAngles = {-2.55D, -2.00D, -1.12D, -0.58D, -0.05D, 0.62D, 2.45D, 3.05D};
-                        for (int i = 0; i < 8; i++) {
+                        for (int i = 0; i < SING_BOLT_ANGLES.length; i++) {
                             double step = Math.floor(time * 13.0D + i * 2.9D);
-                            double a0 = baseAngles[i] + Math.sin(step * 1.7D + st.entityId()) * 0.22D;
+                            double a0 = SING_BOLT_ANGLES[i] + Math.sin(step * 1.7D + st.entityId()) * 0.22D;
                             double aMid = a0 + Math.cos(step * 2.3D) * 0.26D;
                             double a1 = a0 + Math.sin(step * 3.1D) * 0.20D;
                             float r0 = 1.95F;
@@ -1191,7 +1220,7 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, -1.35F, 1.80F, 4.05F, 1.35F, 7.15F, 4.44F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
                 strutGlow(pass, vc, p, -2.90F, 1.15F, 4.50F, 2.90F, 7.95F, 4.50F, 0.21F, 0.08F, gRgb, gLight, overlay);
                 strutGlow(pass, vc, p, 2.90F, 1.15F, 4.515F, -2.90F, 7.95F, 4.515F, 0.21F, 0.08F, aRgb, gLight, overlay);
-                for (int side : new int[]{-1, 1}) {
+                for (int side : SIDES) {
                     strutGlow(pass, vc, p, side * 1.95F, 2.40F, 4.30F, side * 5.20F, -0.50F, 5.55F, 0.16F, 0.14F, gRgb, gLight, overlay);
                 }
                 // ULTRA-SMOOTH 32-SEGMENT HIGH BACK GRAVITY HALO + 6 chamfered CRYSTAL rune-shards
@@ -1294,12 +1323,12 @@ public final class Armor3DRendererSC {
                 boxGlow(pass, vc, p, go0, -0.15F, -1.55F, go1, 1.15F, 1.55F, gRgb, gLight, overlay);
                 // Shoulder power socket + clamped bicep conduit feeding forearm
                 powerSocket(pass, vc, p, innerX + side * 0.45F, 0.38F, -2.74F, 0.22F, NANO_EDGE, Tile.CLEAN, gRgb, cRgb, light, gLight, overlay, highDetail);
-                clampedConduitFront(pass, vc, p, new float[]{innerX + side * 0.65F, 0.38F, midX, 0.38F, midX, 1.65F},
+                clampedConduitFront(pass, vc, p, pts(innerX + side * 0.65F, 0.38F, midX, 0.38F, midX, 1.65F),
                         -2.76F, 0.14F, NANO_EDGE, Tile.CLEAN, gRgb, aRgb, cRgb, time, 0.32F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, false);
                 box(pass, vc, p, bx0, 1.65F, -2.42F, bx1, 3.85F, 2.42F, NANO_TRIM, Tile.CARBON_TECH, light, overlay);
                 box(pass, vc, p, Math.min(side * 2.25F, side * 3.46F), 2.10F, -1.35F, Math.max(side * 2.25F, side * 3.46F), 3.45F, 1.35F, NANO_LIGHT, Tile.CLEAN, light, overlay);
                 bevelBoxBack(pass, vc, p, bx0 + 0.25F, 3.92F, 1.95F, bx1 - 0.25F, 5.05F, 2.68F, 0.18F, NANO_TRIM, Tile.CARBON_TECH, light, overlay);
-                clampedConduitFront(pass, vc, p, new float[]{midX, 1.75F, midX + side * 0.45F, 2.65F, midX, 3.78F},
+                clampedConduitFront(pass, vc, p, pts(midX, 1.75F, midX + side * 0.45F, 2.65F, midX, 3.78F),
                         -2.50F, 0.13F, NANO_EDGE, Tile.CLEAN, gRgb, aRgb, cRgb, time, 0.45F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
                 boxGlow(pass, vc, p, Math.min(outerX, outerX + side * 0.14F), 2.45F, -0.75F, Math.max(outerX, outerX + side * 0.14F), 3.05F, 0.75F, gRgb, gLight, overlay);
             }
@@ -1310,7 +1339,7 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, x0p, 0.85F, -3.04F, x1p, 1.45F, 3.04F, Q_GOLD, Tile.GOLD, light, overlay);
                 boxGlow(pass, vc, p, go0, -1.55F, -1.80F, go1, 0.25F, 1.80F, gRgb, gLight, overlay);
                 powerSocket(pass, vc, p, midX, -1.02F, -2.96F, 0.24F, Q_GOLD, Tile.GOLD, gRgb, cRgb, light, gLight, overlay, highDetail);
-                clampedConduitFront(pass, vc, p, new float[]{innerX + side * 0.30F, -1.02F, outerX - side * 0.35F, -1.02F},
+                clampedConduitFront(pass, vc, p, pts(innerX + side * 0.30F, -1.02F, outerX - side * 0.35F, -1.02F),
                         -2.96F, 0.14F, Q_GOLD_L, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.32F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, false);
                 float bob = (float) Math.sin(time * 2.8D + (right ? 0.0D : 1.2D)) * 0.45F;
                 ps.pushPose();
@@ -1340,7 +1369,7 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, bx0, 1.65F, -2.42F, bx1, 3.85F, 2.42F, Q_HIGH, Tile.TITANIUM_PANEL, light, overlay);
                 box(pass, vc, p, bx0 - 0.04F, 2.15F, -2.50F, bx1 + 0.04F, 2.68F, 2.50F, Q_GOLD, Tile.GOLD, light, overlay);
                 bevelBoxBack(pass, vc, p, bx0 + 0.25F, 3.92F, 1.95F, bx1 - 0.25F, 5.08F, 2.72F, 0.18F, Q_GOLD, Tile.GOLD, light, overlay);
-                clampedConduitFront(pass, vc, p, new float[]{midX, 2.75F, midX, 3.78F},
+                clampedConduitFront(pass, vc, p, pts(midX, 2.75F, midX, 3.78F),
                         -2.52F, 0.14F, Q_GOLD_L, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.48F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
             }
             case EXO -> {
@@ -1350,13 +1379,13 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, x0p, 1.05F, -3.08F, x1p, 1.65F, 3.08F, EXO_GOLD_D, Tile.GOLD, light, overlay);
                 // Gold shoulder socket + stepped dual-rail pauldron circuit
                 powerSocket(pass, vc, p, innerX + side * 0.48F, -1.72F, -3.02F, 0.25F, EXO_GOLD, Tile.GOLD, gRgb, cRgb, light, gLight, overlay, highDetail);
-                clampedConduitFront(pass, vc, p, new float[]{innerX + side * 0.55F, -1.72F, midX, -0.45F, outerX - side * 0.40F, 0.68F},
+                clampedConduitFront(pass, vc, p, pts(innerX + side * 0.55F, -1.72F, midX, -0.45F, outerX - side * 0.40F, 0.68F),
                         -3.04F, 0.16F, EXO_GOLD, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.28F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, true, true);
                 boxGlow(pass, vc, p, midX - 0.24F, -3.68F, -2.52F, midX + 0.24F, -3.46F, 2.52F, aRgb, gLight, overlay);
                 boxGlow(pass, vc, p, go0, -1.55F, -1.90F, go1, 0.65F, 1.90F, gRgb, gLight, overlay);
                 box(pass, vc, p, bx0, 1.75F, -2.44F, bx1, 3.92F, 2.44F, EXO_LIGHT, Tile.INDIGO_CIRCUIT, light, overlay);
                 box(pass, vc, p, bx0 - 0.04F, 3.45F, -2.52F, bx1 + 0.04F, 3.88F, 2.52F, EXO_GOLD, Tile.GOLD, light, overlay);
-                clampedConduitFront(pass, vc, p, new float[]{bx0 + 0.36F, 1.95F, midX, 2.65F, bx1 - 0.36F, 3.35F},
+                clampedConduitFront(pass, vc, p, pts(bx0 + 0.36F, 1.95F, midX, 2.65F, bx1 - 0.36F, 3.35F),
                         -2.54F, 0.13F, EXO_GOLD, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.44F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, true, true);
                 bevelBoxBack(pass, vc, p, bx0 + 0.22F, 3.98F, 1.95F, bx1 - 0.22F, 5.10F, 2.72F, 0.18F, EXO_GOLD_D, Tile.GOLD, light, overlay);
             }
@@ -1364,7 +1393,7 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, x0, -2.95F, -2.78F, x1, 1.38F, 2.78F, SING_BODY, Tile.OBSIDIAN_CRACK, light, overlay);
                 bevelBoxTop(pass, vc, p, x0p, -3.34F, -2.94F, x1p, -1.85F, 2.94F, 0.28F, 0.28F, SING_EDGE, Tile.OBSIDIAN_CRACK, light, overlay);
                 box(pass, vc, p, x0p + 0.26F, -3.50F, -2.25F, x1p - 0.26F, -3.20F, 2.25F, SING_HIGH, Tile.CRYSTAL, light, overlay);
-                plasmaArteryFront(pass, vc, p, new float[]{innerX + side * 0.35F, -2.18F, midX, -0.78F, midX + side * 0.45F, 0.18F, outerX - side * 0.25F, 1.15F},
+                plasmaArteryFront(pass, vc, p, pts(innerX + side * 0.35F, -2.18F, midX, -0.78F, midX + side * 0.45F, 0.18F, outerX - side * 0.25F, 1.15F),
                         -2.96F, 0.21F, 0.08F, SING_HIGH, gRgb, aRgb, cRgb, time, 0.28F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, side);
                 boxGlow(pass, vc, p, midX - 0.24F, -3.58F, -2.55F, midX + 0.24F, -3.32F, 2.55F, aRgb, gLight, overlay);
                 boxGlow(pass, vc, p, go0, -1.55F, -1.65F, go1, 0.95F, 1.65F, gRgb, gLight, overlay);
@@ -1415,7 +1444,7 @@ public final class Armor3DRendererSC {
                 }
                 box(pass, vc, p, bx0, 1.65F, -2.42F, bx1, 3.88F, 2.42F, SING_EDGE, Tile.OBSIDIAN_CRACK, light, overlay);
                 box(pass, vc, p, Math.min(side * 2.20F, side * 3.48F), 2.05F, -1.45F, Math.max(side * 2.20F, side * 3.48F), 3.45F, 1.45F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
-                plasmaArteryFront(pass, vc, p, new float[]{bx0 + 0.32F, 1.75F, midX, 2.55F, midX - side * 0.35F, 3.05F, bx1 - 0.32F, 3.72F},
+                plasmaArteryFront(pass, vc, p, pts(bx0 + 0.32F, 1.75F, midX, 2.55F, midX - side * 0.35F, 3.05F, bx1 - 0.32F, 3.72F),
                         -2.54F, 0.17F, 0.07F, SING_HIGH, gRgb, aRgb, cRgb, time, 0.44F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, -side);
                 bevelBoxBack(pass, vc, p, bx0 + 0.18F, 3.92F, 1.95F, bx1 - 0.18F, 5.15F, 2.80F, 0.20F, SING_HIGH, Tile.CRYSTAL, light, overlay);
             }
@@ -1442,6 +1471,7 @@ public final class Armor3DRendererSC {
         float x1b = x1 + (right ? 0.05F : 0.14F);
         float go0 = Math.min(outerX - side * 0.08F, outerX + side * 0.22F);
         float go1 = Math.max(outerX - side * 0.08F, outerX + side * 0.22F);
+        float outerFace = outerX + side * 0.22F;
         float wristCx = firstPerson
                 ? side * (slim ? 0.66F : 1.16F)
                 : side * (slim ? 1.65F : 2.05F);
@@ -1458,10 +1488,10 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, x0b, 8.85F, -2.56F, x1b, 9.85F, 2.56F, NANO_TRIM, Tile.CARBON_TECH, light, overlay);
                 box(pass, vc, p, x0 + 0.18F, 9.65F, -2.64F, x1 - 0.18F, 10.24F, -2.35F, NANO_LIGHT, Tile.CLEAN, light, overlay);
                 // Outer forearm micro-capacitor cell
-                box(pass, vc, p, go0 + side * 0.02F, 5.65F, -1.10F, go1 + side * 0.06F, 8.70F, 1.10F, NANO_EDGE, Tile.CLEAN, light, overlay);
-                boxGlow(pass, vc, p, go0 + side * 0.06F - 0.06F, 5.95F, -0.85F, go0 + side * 0.06F + 0.06F, 8.40F, 0.85F, gRgb, gLight, overlay);
+                box(pass, vc, p, outerX - side * 0.06F, 5.65F, -1.10F, outerFace + side * 0.06F, 8.70F, 1.10F, NANO_EDGE, Tile.CLEAN, light, overlay);
+                boxGlow(pass, vc, p, outerFace + side * 0.04F, 5.95F, -0.85F, outerFace + side * 0.12F, 8.40F, 0.85F, gRgb, gLight, overlay);
                 // Clamped L-shaped front circuit feeding holo-display & wrist ring
-                clampedConduitFront(pass, vc, p, new float[]{midX, 5.45F, midX, 8.55F, x1 - 0.35F, 8.55F},
+                clampedConduitFront(pass, vc, p, pts(midX, 5.45F, midX, 8.55F, innerX + side * 0.35F, 8.55F),
                         -2.60F, 0.14F, NANO_EDGE, Tile.CLEAN, gRgb, aRgb, cRgb, time, 0.56F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
                 if (!right && highDetail) {
                     box(pass, vc, p, x0 + 0.32F, 6.20F, -2.68F, x1 - 0.32F, 7.65F, -2.44F, NANO_DARK, Tile.CLEAN, light, overlay);
@@ -1485,7 +1515,7 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, x0 + 0.18F, 9.62F, -2.64F, x1 - 0.18F, 10.24F, -2.25F, Q_GOLD_D, Tile.GOLD, light, overlay);
                 boxGlow(pass, vc, p, go0, 6.05F, -1.05F, go1, 8.05F, 1.05F, gRgb, gLight, overlay);
                 powerSocket(pass, vc, p, midX, 6.35F, -2.60F, 0.20F, Q_GOLD, Tile.GOLD, gRgb, cRgb, light, gLight, overlay, highDetail);
-                clampedConduitFront(pass, vc, p, new float[]{midX, 6.50F, midX, 8.05F},
+                clampedConduitFront(pass, vc, p, pts(midX, 6.50F, midX, 8.05F),
                         -2.62F, 0.15F, Q_GOLD_L, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.62F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
             }
             case EXO -> {
@@ -1494,9 +1524,9 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, x0b, 8.32F, -2.58F, x1b, 9.35F, 2.58F, EXO_GOLD, Tile.GOLD, light, overlay);
                 box(pass, vc, p, x0b, 8.58F, -2.64F, x1b, 8.96F, 2.64F, EXO_GOLD_L, Tile.CLEAN, light, overlay);
                 box(pass, vc, p, go0, 5.85F, -1.55F, go1, 8.25F, 1.55F, EXO_LIGHT, Tile.INDIGO_CIRCUIT, light, overlay);
-                boxGlow(pass, vc, p, go0, 5.65F, -0.78F, go1 + side * 0.08F, 8.20F, 0.78F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, outerX - side * 0.08F, 5.65F, -0.78F, outerFace + side * 0.08F, 8.20F, 0.78F, gRgb, gLight, overlay);
                 // Dual-rail forearm bus with gold clamps feeding the 24-seg orbital wrist ring
-                clampedConduitFront(pass, vc, p, new float[]{midX, 5.75F, midX, 7.95F, midX, 9.82F},
+                clampedConduitFront(pass, vc, p, pts(midX, 5.75F, midX, 7.95F, midX, 9.82F),
                         -2.64F, 0.15F, EXO_GOLD, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.58F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, true, true);
                 powerSocket(pass, vc, p, midX, 7.95F, -2.66F, 0.22F, EXO_GOLD, Tile.GOLD, aRgb, cRgb, light, gLight, overlay, highDetail);
                 if (highDetail) {
@@ -1513,12 +1543,12 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, x0b, 9.25F, -2.64F, x1b, 10.20F, 2.64F, SING_EDGE, Tile.OBSIDIAN_CRACK, light, overlay);
                 box(pass, vc, p, x0 + 0.18F, 9.65F, -2.74F, x1 - 0.18F, 10.22F, -2.45F, SING_HIGH, Tile.CRYSTAL, light, overlay);
                 box(pass, vc, p, go0, 5.15F, -1.65F, go1, 6.25F, 1.65F, SING_HIGH, Tile.CRYSTAL, light, overlay);
-                boxGlow(pass, vc, p, go0 + side * 0.04F - 0.06F, 5.40F, -0.82F, go0 + side * 0.04F + 0.06F, 9.05F, 0.82F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, outerFace - side * 0.02F, 5.40F, -0.82F, outerFace + side * 0.10F, 9.05F, 0.82F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, x0b, 8.45F, -2.60F, x1b, 8.98F, 2.60F, gRgb, gLight, overlay);
                 // Multi-forked void arteries splitting from wrist trunk toward elbow & claws (stunning in 1st person!)
-                plasmaArteryFront(pass, vc, p, new float[]{midX, 8.70F, x1 - 0.32F, 7.25F, x0 + 0.38F, 6.08F, midX, 5.25F},
+                plasmaArteryFront(pass, vc, p, pts(midX, 8.70F, x1 - 0.32F, 7.25F, x0 + 0.38F, 6.08F, midX, 5.25F),
                         -2.62F, 0.21F, 0.08F, SING_HIGH, gRgb, aRgb, cRgb, time, 0.58F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, side);
-                plasmaArteryFront(pass, vc, p, new float[]{midX, 8.85F, midX - side * 0.55F, 9.45F, midX - side * 0.85F, 10.15F},
+                plasmaArteryFront(pass, vc, p, pts(midX, 8.85F, midX - side * 0.55F, 9.45F, midX - side * 0.85F, 10.15F),
                         -2.66F, 0.15F, 0.07F, SING_EDGE, aRgb, gRgb, cRgb, time, 0.66F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, -side);
                 boxGlow(pass, vc, p, midX - 0.20F, 5.50F, 2.42F, midX + 0.20F, 8.60F, 2.64F, gRgb, gLight, overlay);
             }
@@ -1574,8 +1604,8 @@ public final class Armor3DRendererSC {
             box(pass, vc, p, 4.18F, 10.35F, -2.38F, 4.60F, 13.45F, 2.38F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
             bevelBoxBack(pass, vc, p, -3.20F, 10.50F, 2.52F, 3.20F, 13.20F, 3.06F, 0.22F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
             powerSocket(pass, vc, p, 0.0F, 11.15F, -3.12F, 0.38F, SING_HIGH, Tile.CRYSTAL, gRgb, cRgb, light, gLight, overlay, highDetail);
-            for (int side : new int[]{-1, 1}) {
-                plasmaArteryFront(pass, vc, p, new float[]{side * 1.45F, 11.55F, side * 2.65F, 11.15F, side * 4.25F, 10.38F},
+            for (int side : SIDES) {
+                plasmaArteryFront(pass, vc, p, pts(side * 1.45F, 11.55F, side * 2.65F, 11.15F, side * 4.25F, 10.38F),
                         -2.78F, 0.18F, 0.08F, SING_EDGE, gRgb, aRgb, cRgb, time, 0.45F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, side);
             }
         }
@@ -1654,7 +1684,7 @@ public final class Armor3DRendererSC {
                 bevelBoxBack(pass, vc, p, kcx - 1.45F, 0.65F, 2.50F + zOff, kcx + 1.45F, 5.25F, 2.76F + zOff, 0.20F, NANO_TRIM, Tile.CARBON_TECH, light, overlay);
                 // Hip socket -> clamped stepped front thigh conduit -> knee socket
                 powerSocket(pass, vc, p, kcx, 0.85F, -2.78F - zOff, 0.22F, NANO_EDGE, Tile.CLEAN, gRgb, cRgb, light, gLight, overlay, highDetail);
-                clampedConduitFront(pass, vc, p, new float[]{kcx, 1.00F, kcx + side * 0.45F, 2.25F, kcx, 3.85F},
+                clampedConduitFront(pass, vc, p, pts(kcx, 1.00F, kcx + side * 0.45F, 2.25F, kcx, 3.85F),
                         -2.80F - zOff, 0.15F, NANO_EDGE, Tile.CLEAN, gRgb, aRgb, cRgb, time, 0.54F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
                 powerSocket(pass, vc, p, kcx, 4.80F, -3.34F - zOff, 0.24F, NANO_EDGE, Tile.CLEAN, gRgb, cRgb, light, gLight, overlay, highDetail);
             }
@@ -1667,7 +1697,7 @@ public final class Armor3DRendererSC {
                 bevelBoxBack(pass, vc, p, kcx - 1.55F, 0.55F, 2.50F + zOff, kcx + 1.55F, 5.45F, 2.76F + zOff, 0.20F, Q_HIGH, Tile.TITANIUM_PANEL, light, overlay);
                 box(pass, vc, p, kcx - 1.15F, 4.85F, 2.68F + zOff, kcx + 1.15F, 5.45F, 2.84F + zOff, Q_GOLD, Tile.GOLD, light, overlay);
                 // Gold-bracketed thigh rail -> glowing knee capacitor socket
-                clampedConduitFront(pass, vc, p, new float[]{kcx + side * 0.45F, 0.55F, kcx + side * 0.45F, 2.55F, kcx, 4.15F},
+                clampedConduitFront(pass, vc, p, pts(kcx + side * 0.45F, 0.55F, kcx + side * 0.45F, 2.55F, kcx, 4.15F),
                         -2.74F - zOff, 0.14F, Q_GOLD_L, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.55F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
                 powerSocket(pass, vc, p, kcx, 5.38F, -3.38F - zOff, 0.28F, Q_GOLD, Tile.GOLD, gRgb, cRgb, light, gLight, overlay, highDetail);
             }
@@ -1680,7 +1710,7 @@ public final class Armor3DRendererSC {
                 boxGlow(pass, vc, p, kcx - 0.18F, 0.85F, 2.70F + zOff, kcx + 0.18F, 4.85F, 2.86F + zOff, gRgb, gLight, overlay);
                 // Gold hip socket -> dual-rail stepped front thigh bus -> glowing dual-slit knee capacitor
                 powerSocket(pass, vc, p, side * 0.45F, 0.55F, -2.74F - zOff, 0.25F, EXO_GOLD, Tile.GOLD, gRgb, cRgb, light, gLight, overlay, highDetail);
-                clampedConduitFront(pass, vc, p, new float[]{side * 0.45F, 0.68F, side * 0.45F, 1.65F, -side * 0.42F, 2.75F, side * 0.25F, 4.30F},
+                clampedConduitFront(pass, vc, p, pts(side * 0.45F, 0.68F, side * 0.45F, 1.65F, -side * 0.42F, 2.75F, side * 0.25F, 4.30F),
                         -2.74F - zOff, 0.17F, EXO_GOLD, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.52F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, true, true);
                 veinFrontBox(pass, vc, p, kcx - 1.18F, 4.72F, kcx + 1.18F, 5.12F, -3.36F - zOff, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
                 veinFrontBox(pass, vc, p, kcx - 1.08F, 5.44F, kcx + 1.08F, 5.76F, -3.36F - zOff, 0.24F, aRgb, cRgb, gLight, overlay, highDetail);
@@ -1693,12 +1723,12 @@ public final class Armor3DRendererSC {
                 bevelBoxBack(pass, vc, p, kcx - 1.55F, 0.55F, 2.50F + zOff, kcx + 1.55F, 5.45F, 2.76F + zOff, 0.20F, SING_EDGE, Tile.OBSIDIAN_CRACK, light, overlay);
                 boxGlow(pass, vc, p, kcx - 0.20F, 0.70F, 2.70F + zOff, kcx + 0.20F, 5.10F, 2.88F + zOff, gRgb, gLight, overlay);
                 // Tapered branching void artery down thigh -> glowing knee-blade void capacitor
-                plasmaArteryFront(pass, vc, p, new float[]{side * 0.55F, 0.28F, -side * 0.52F, 1.85F, side * 0.22F, 2.85F, -side * 0.18F, 4.10F},
+                plasmaArteryFront(pass, vc, p, pts(side * 0.55F, 0.28F, -side * 0.52F, 1.85F, side * 0.22F, 2.85F, -side * 0.18F, 4.10F),
                         -2.74F - zOff, 0.23F, 0.09F, SING_HIGH, gRgb, aRgb, cRgb, time, 0.54F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, side);
                 powerSocket(pass, vc, p, kcx, 5.45F, -3.44F - zOff, 0.30F, SING_HIGH, Tile.CRYSTAL, gRgb, cRgb, light, gLight, overlay, highDetail);
-                plasmaArteryFront(pass, vc, p, new float[]{kcx - 0.25F, 5.55F, kcx - 1.48F, 4.80F},
+                plasmaArteryFront(pass, vc, p, pts(kcx - 0.25F, 5.55F, kcx - 1.48F, 4.80F),
                         -3.48F - zOff, 0.16F, 0.07F, SING_EDGE, aRgb, gRgb, cRgb, time, 0.64F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, -1);
-                plasmaArteryFront(pass, vc, p, new float[]{kcx + 0.25F, 5.55F, kcx + 1.48F, 4.80F},
+                plasmaArteryFront(pass, vc, p, pts(kcx + 0.25F, 5.55F, kcx + 1.48F, 4.80F),
                         -3.50F - zOff, 0.16F, 0.07F, SING_EDGE, aRgb, gRgb, cRgb, time, 0.64F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, 1);
                 boxGlow(pass, vc, p, os0, 4.60F, -2.25F, os1, 5.10F, 2.15F, aRgb, gLight, overlay);
             }
@@ -1765,7 +1795,7 @@ public final class Armor3DRendererSC {
                 bevelBoxFront(pass, vc, p, kcx - 0.92F, 7.35F, -2.90F - zOff, kcx + 0.92F, 10.15F, -2.58F - zOff, 0.18F, NANO_TRIM, Tile.CARBON_TECH, light, overlay);
                 bevelBoxBack(pass, vc, p, kcx - 1.25F, 7.55F, 2.58F + zOff, kcx + 1.25F, 10.05F, 2.88F + zOff, 0.18F, NANO_TRIM, Tile.CARBON_TECH, light, overlay);
                 box(pass, vc, p, tx0 + 0.15F, 10.35F, -3.32F - zOff, tx1 - 0.15F, 11.15F, -2.85F - zOff, NANO_EDGE, Tile.CLEAN, light, overlay);
-                clampedConduitFront(pass, vc, p, new float[]{kcx, 7.35F, kcx, 10.15F},
+                clampedConduitFront(pass, vc, p, pts(kcx, 7.35F, kcx, 10.15F),
                         -2.98F - zOff, 0.14F, NANO_EDGE, Tile.CLEAN, gRgb, aRgb, cRgb, time, 0.78F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
                 float sl0 = Math.min(side * 2.66F, side * 2.88F);
                 float sl1 = Math.max(side * 2.66F, side * 2.88F);
@@ -1779,7 +1809,7 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, x0 - 0.04F, 9.65F - yOff, -2.78F - zOff, x1 + 0.04F, 10.24F + yOff, 2.78F + zOff, Q_GOLD_D, Tile.GOLD, light, overlay);
                 bevelBoxBack(pass, vc, p, kcx - 1.28F, 7.55F, 2.58F + zOff, kcx + 1.28F, 10.00F, 2.90F + zOff, 0.18F, Q_HIGH, Tile.TITANIUM_PANEL, light, overlay);
                 box(pass, vc, p, kcx - 0.35F, 7.45F, 2.82F + zOff, kcx + 0.35F, 9.85F, 3.06F + zOff, Q_GOLD_L, Tile.GOLD, light, overlay);
-                clampedConduitFront(pass, vc, p, new float[]{kcx, 7.40F, kcx, 9.85F},
+                clampedConduitFront(pass, vc, p, pts(kcx, 7.40F, kcx, 9.85F),
                         -3.04F - zOff, 0.17F, Q_GOLD_L, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.78F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, false, true);
             }
             case EXO -> {
@@ -1787,7 +1817,7 @@ public final class Armor3DRendererSC {
                 bevelBoxTop(pass, vc, p, tx0 + 0.06F, 10.22F - yOff, -3.32F - zOff, tx1 - 0.06F, 11.42F, 2.82F + zOff, 0.18F, 0.38F, EXO_BODY, Tile.INDIGO_CIRCUIT, light, overlay);
                 bevelBoxBack(pass, vc, p, kcx - 1.25F, 7.55F, 2.58F + zOff, kcx + 1.25F, 10.05F, 2.90F + zOff, 0.18F, EXO_LIGHT, Tile.INDIGO_CIRCUIT, light, overlay);
                 boxGlow(pass, vc, p, kcx - 0.35F, 10.45F, 3.06F + zOff, kcx + 0.35F, 11.20F, 3.24F + zOff, aRgb, gLight, overlay);
-                clampedConduitFront(pass, vc, p, new float[]{kcx, 7.35F, kcx, 10.18F},
+                clampedConduitFront(pass, vc, p, pts(kcx, 7.35F, kcx, 10.18F),
                         -2.88F - zOff, 0.17F, EXO_GOLD, Tile.GOLD, gRgb, aRgb, cRgb, time, 0.76F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, true, true);
                 float sx0 = Math.min(side * 2.62F, side * 2.86F);
                 float sx1 = Math.max(side * 2.62F, side * 2.86F);
@@ -1798,7 +1828,7 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, kcx - 0.56F, 7.55F, -2.94F - zOff, kcx + 0.56F, 9.85F, -2.74F - zOff, SING_HIGH, Tile.CRYSTAL, light, overlay);
                 bevelBoxBack(pass, vc, p, kcx - 1.28F, 7.45F, 2.58F + zOff, kcx + 1.28F, 10.10F, 2.92F + zOff, 0.18F, SING_EDGE, Tile.OBSIDIAN_CRACK, light, overlay);
                 boxGlow(pass, vc, p, kcx - 0.35F, 10.40F, 3.06F + zOff, kcx + 0.35F, 11.25F, 3.26F + zOff, gRgb, gLight, overlay);
-                plasmaArteryFront(pass, vc, p, new float[]{kcx, 7.28F, kcx + side * 0.25F, 8.35F, kcx - side * 0.18F, 9.35F, kcx, 10.22F},
+                plasmaArteryFront(pass, vc, p, pts(kcx, 7.28F, kcx + side * 0.25F, 8.35F, kcx - side * 0.18F, 9.35F, kcx, 10.22F),
                         -3.02F - zOff, 0.21F, 0.10F, SING_HIGH, gRgb, aRgb, cRgb, time, 0.78F, st.airborne(), st.fullBright(), light, gLight, overlay, highDetail, side);
                 float sx0 = Math.min(side * 2.62F, side * 2.88F);
                 float sx1 = Math.max(side * 2.62F, side * 2.88F);
@@ -1900,6 +1930,7 @@ public final class Armor3DRendererSC {
             int light, int gLight, int overlay, boolean highDetail,
             boolean parallelTrace, boolean withBead
     ) {
+        if (pass == Pass.TRANS || (pass == Pass.SOLID && !highDetail)) return;
         int segs = pts.length / 2 - 1;
         if (segs <= 0) return;
         for (int i = 0; i < segs; i++) {
@@ -1951,6 +1982,7 @@ public final class Armor3DRendererSC {
             double time, float baseFlow, boolean airborne, boolean fullBright,
             int light, int gLight, int overlay, boolean highDetail, float twigDir
     ) {
+        if (pass == Pass.TRANS || (pass == Pass.SOLID && !highDetail)) return;
         int segs = pts.length / 2 - 1;
         if (segs <= 0) return;
         for (int i = 0; i < segs; i++) {
