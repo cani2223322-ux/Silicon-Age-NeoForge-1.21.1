@@ -493,7 +493,7 @@ public final class ArmorHudAndKeysSC {
         float yaw = (-22.0F + anim * 0.65F) % 360.0F;
         Gui3DShowcaseSC.renderArmorMannequin3D(
                 g, 4, 4, 36, 58,
-                yaw, 4.0F, anim, !alert,
+                yaw, 4.0F, anim, !alert, !demoMode,
                 head, chestStack, legs, feet
         );
 

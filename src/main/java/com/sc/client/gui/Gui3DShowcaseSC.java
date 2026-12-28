@@ -411,6 +411,17 @@ public final class Gui3DShowcaseSC {
             float anim, boolean powerOn,
             ItemStack... armorStacks
     ) {
+        renderArmorMannequin3D(g, vx, vy, vw, vh, yawDeg, pitchDeg, anim, powerOn, false, armorStacks);
+    }
+
+    public static void renderArmorMannequin3D(
+            GuiGraphics g,
+            int vx, int vy, int vw, int vh,
+            float yawDeg, float pitchDeg,
+            float anim, boolean powerOn,
+            boolean liveHudState,
+            ItemStack... armorStacks
+    ) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null) {
             return;
@@ -427,6 +438,11 @@ public final class Gui3DShowcaseSC {
         g.fill(cx - 14, pedY + 1, cx + 15, pedY + 2, powerOn ? 0xFF6CF2FF : 0xFF2D6E84);
 
         ArmorStand stand = acquireArmorStand(mc.level);
+        if (liveHudState) {
+            stand.addTag(com.sc.client.render.Armor3DRendererSC.LIVE_HUD_TAG);
+        } else {
+            stand.removeTag(com.sc.client.render.Armor3DRendererSC.LIVE_HUD_TAG);
+        }
         for (EquipmentSlot slot : DEFAULT_SLOTS) {
             stand.setItemSlot(slot, ItemStack.EMPTY);
         }
@@ -480,6 +496,9 @@ public final class Gui3DShowcaseSC {
             );
             g.flush();
         } finally {
+            if (liveHudState) {
+                stand.removeTag(com.sc.client.render.Armor3DRendererSC.LIVE_HUD_TAG);
+            }
             g.disableScissor();
         }
 

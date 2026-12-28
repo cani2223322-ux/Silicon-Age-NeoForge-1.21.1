@@ -361,13 +361,33 @@ public final class ArmorControlScreenSC extends Screen {
         int sx1 = Math.round(m.m00() * (px + pw - 1) + m.m30());
         int sy1 = Math.round(m.m11() * (py + ph - 1) + m.m31());
         g.enableScissor(sx0, sy0, sx1, sy1);
+        float savedBodyRot = p.yBodyRot, savedBodyRotO = p.yBodyRotO;
+        float savedHeadRot = p.yHeadRot, savedHeadRotO = p.yHeadRotO;
+        float savedYRot = p.getYRot(), savedYRotO = p.yRotO;
+        float savedXRot = p.getXRot(), savedXRotO = p.xRotO;
         try {
+            p.yBodyRot = 180.0F;
+            p.yBodyRotO = 180.0F;
+            p.yHeadRot = 180.0F;
+            p.yHeadRotO = 180.0F;
+            p.setYRot(180.0F);
+            p.yRotO = 180.0F;
+            p.setXRot(0.0F);
+            p.xRotO = 0.0F;
             g.flush();
             InventoryScreen.renderEntityInInventory(
                     g, px + pw * 0.5F, py + ph * 0.92F, 28.0F,
                     new Vector3f(0.0F, 0.0F, 0.0F), rot, null, p);
             g.flush();
         } finally {
+            p.yBodyRot = savedBodyRot;
+            p.yBodyRotO = savedBodyRotO;
+            p.yHeadRot = savedHeadRot;
+            p.yHeadRotO = savedHeadRotO;
+            p.setYRot(savedYRot);
+            p.yRotO = savedYRotO;
+            p.setXRot(savedXRot);
+            p.xRotO = savedXRotO;
             g.disableScissor();
         }
 

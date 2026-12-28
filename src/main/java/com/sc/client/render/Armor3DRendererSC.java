@@ -11,11 +11,12 @@ import java.util.List;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
@@ -28,30 +29,32 @@ import net.minecraft.world.item.ItemStack;
  * Procedural 3D armor renderer for Silicon Age (Variant A2 - Tactical Rail Exosuit + Orbital Accents).
  *
  * Visual design strictly matches the canonical palettes of EnergyBladeRendererSC & EnergyBowRendererSC:
- * - NANO (T1): matte charcoal-gunmetal, cyan visor bar, ribbed battery pack, orbital wrist rings.
- * - QUANTUM (T2): pearl-white titanium & warm gold, sky-cyan T-visor, comm antennas, hovering gold
- *   shoulder corner-fins, octagonal chest core, segmented glowing energy spine.
+ * - NANO (T1): matte charcoal-gunmetal, cyan visor bar, forward-facing lamp, ribbed battery pack, orbital wrist rings.
+ * - QUANTUM (T2): pearl-white titanium & warm gold, sky-cyan T-visor, swept-back comm antennas with proud glow,
+ *   outward-tilted hovering gold shoulder corner-fins, octagonal chest core, segmented glowing energy spine.
  * - EXO (T3): deep indigo-slate & warm gold + animated iridescent violet-pink-blue plasma (NO green),
- *   octagonal reactor core, foldable 4-blade back flight stabilizers, orbital wrist & ankle rings.
+ *   swept-back ear-fins, octagonal reactor core, foldable 4-blade back flight stabilizers, orbital wrist & ankle rings.
  * - SINGULAR (T4): pitch-black obsidian void armor + all 14 SingularSchemes, 16-toothed black-hole
- *   chest ring reactor with crackling plasma arcs, detached floating shoulder shards, rotating back
- *   gravity halo, antigrav boot rings with orbiting void motes.
+ *   chest ring reactor with octagonal horizon core & crackling plasma arcs, outward-tilted floating shoulder shards,
+ *   rotating back gravity halo behind the neck, antigrav boot rings with orbiting void motes.
  *
- * Strict sequential 3-pass rendering (SOLID -> GLOW -> TRANS): never holds two non-fixed
+ * Strict sequential 4-pass rendering (SOLID -> GLOW -> TRANS -> GLINT): never holds two non-fixed
  * VertexConsumers simultaneously (safe on Sodium, Iris, EMI). Pure PoseStack + VertexConsumer rendering.
  */
 public final class Armor3DRendererSC {
 
+    public static final String LIVE_HUD_TAG = "sc_live_hud";
+
     private static final ResourceLocation WHITE_TEX = SiliconAgeMod.id("textures/misc/white_pixel.png");
     private static final float PIXEL_SCALE = 1.0F / 16.0F;
     private static final double HIGH_DETAIL_DIST_SQ = 32.0D * 32.0D;
+    private static final long START_MS = Util.getMillis();
 
     // Tier 1: Nano (matte carbon-gunmetal + electric cyan)
     private static final int NANO_BODY = 0x2A313C;
     private static final int NANO_DARK = 0x171C23;
     private static final int NANO_TRIM = 0x434E5E;
     private static final int NANO_GLOW = 0x00E5FF;
-    private static final int NANO_CORE = 0xE2FCFF;
 
     // Tier 2: Quantum (pearl titanium + warm gold + sky cyan)
     private static final int Q_BODY = 0xDFE7F0;
@@ -59,7 +62,6 @@ public final class Armor3DRendererSC {
     private static final int Q_GOLD = 0xE8BE46;
     private static final int Q_GOLD_D = 0xB38A22;
     private static final int Q_GLOW = 0x40C4FF;
-    private static final int Q_CORE = 0xEEFEFF;
 
     // Tier 3: Exo (indigo-slate + warm gold + iridescent violet-pink-blue; NO green)
     private static final int EXO_BODY = 0x2E2744;
@@ -97,6 +99,7 @@ public final class Armor3DRendererSC {
             boolean warningPulse,
             boolean visionBoost,
             boolean airborne,
+            boolean hasFoil,
             float hurtFlash,
             float chargeRatio,
             float heatRatio,
@@ -105,38 +108,52 @@ public final class Armor3DRendererSC {
 
     private Armor3DRendererSC() {}
 
+    /** Continuous monotonic animation time in seconds (no 100s modulo jump). */
+    private static double animTimeSec() {
+        return (Util.getMillis() - START_MS) * 0.001D;
+    }
+
     /**
-     * Renders all worn Silicon Age 3D armor pieces for an entity in 3 strict sequential buffer passes.
+     * Renders all worn Silicon Age 3D armor pieces for an entity in 4 strict sequential buffer passes.
      */
     public static <T extends LivingEntity> void renderAllEquipped(
             PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
             T entity, HumanoidModel<?> parentModel, float partialTick
     ) {
-        long ms = Util.getMillis();
-        float time = (ms % 100_000L) * 0.001F;
-        boolean isMannequin = entity instanceof ArmorStand;
+        double time = animTimeSec();
+        boolean isStand = entity instanceof ArmorStand;
+        boolean liveHudDoll = isStand && entity.getTags().contains(LIVE_HUD_TAG);
+        boolean showcaseMannequin = isStand && !liveHudDoll;
 
         Minecraft mc = Minecraft.getInstance();
-        boolean highDetail = isMannequin
+        boolean highDetail = isStand
                 || entity == mc.player
                 || mc.screen != null
                 || (mc.gameRenderer != null
                 && entity.distanceToSqr(mc.gameRenderer.getMainCamera().getPosition()) < HIGH_DETAIL_DIST_SQ);
 
-        boolean airborne = !isMannequin && (
-                (!entity.onGround() && !entity.isInWater())
-                        || (entity instanceof Player p && p.getAbilities().flying)
-        );
+        boolean airborne = !isStand
+                && !entity.isPassenger()
+                && !entity.onClimbable()
+                && ((!entity.onGround() && !entity.isInWater())
+                || (entity instanceof Player p && p.getAbilities().flying));
+
+        boolean slim = entity instanceof AbstractClientPlayer acp
+                && acp.getSkin().model() == PlayerSkin.Model.SLIM;
+
         float hurtFlash = entity.hurtTime > 0
                 ? Math.clamp((entity.hurtTime - partialTick) / 10.0F, 0.0F, 1.0F)
                 : 0.0F;
 
         PieceState[] states = new PieceState[4];
         int count = 0;
+        boolean anyFoil = false;
         for (EquipmentSlot slot : ARMOR_SLOTS) {
             ItemStack stack = entity.getItemBySlot(slot);
             if (stack.isEmpty() || !(stack.getItem() instanceof ItemEnergyArmorSC armor)) continue;
-            states[count++] = computeState(stack, armor, slot, entity, packedLight, time, isMannequin, airborne, hurtFlash);
+            PieceState ps = computeState(stack, armor, slot, entity, packedLight, time, showcaseMannequin, airborne, hurtFlash);
+            states[count++] = ps;
+            if (ps.hasFoil()) anyFoil = true;
         }
         if (count == 0) return;
 
@@ -145,13 +162,13 @@ public final class Armor3DRendererSC {
         // Pass 1: SOLID opaque armor plates
         VertexConsumer solidVc = bufferSource.getBuffer(RenderType.entitySolid(WHITE_TEX));
         for (int i = 0; i < count; i++) {
-            renderPieceForPass(Pass.SOLID, solidVc, poseStack, parentModel, states[i], time, highDetail, packedLight, overlay);
+            renderPieceForPass(Pass.SOLID, solidVc, poseStack, parentModel, states[i], slim, time, highDetail, packedLight, overlay);
         }
 
         // Pass 2: GLOW emissive visors, cores, seams, orbital rings, shards
         VertexConsumer glowVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
         for (int i = 0; i < count; i++) {
-            renderPieceForPass(Pass.GLOW, glowVc, poseStack, parentModel, states[i], time, highDetail, packedLight, overlay);
+            renderPieceForPass(Pass.GLOW, glowVc, poseStack, parentModel, states[i], slim, time, highDetail, packedLight, overlay);
         }
 
         // Pass 3: TRANS soft energy halos, wing trails, ring auras (highDetail only)
@@ -167,8 +184,18 @@ public final class Armor3DRendererSC {
                 VertexConsumer transVc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
                 for (int i = 0; i < count; i++) {
                     if (states[i].fullBright()) {
-                        renderPieceForPass(Pass.TRANS, transVc, poseStack, parentModel, states[i], time, true, packedLight, overlay);
+                        renderPieceForPass(Pass.TRANS, transVc, poseStack, parentModel, states[i], slim, time, true, packedLight, overlay);
                     }
+                }
+            }
+        }
+
+        // Pass 4: GLINT enchantment sheen over enchanted 3D plates
+        if (anyFoil) {
+            VertexConsumer glintVc = bufferSource.getBuffer(RenderType.armorEntityGlint());
+            for (int i = 0; i < count; i++) {
+                if (states[i].hasFoil()) {
+                    renderPieceForPass(Pass.SOLID, glintVc, poseStack, parentModel, states[i], slim, time, highDetail, packedLight, overlay);
                 }
             }
         }
@@ -180,11 +207,11 @@ public final class Armor3DRendererSC {
      */
     public static void renderFirstPersonArm(
             PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
-            Player player, HumanoidArm arm, ItemStack chestStack, ItemEnergyArmorSC armor
+            Player player, HumanoidArm arm, boolean slim, ItemStack chestStack, ItemEnergyArmorSC armor
     ) {
-        long ms = Util.getMillis();
-        float time = (ms % 100_000L) * 0.001F;
-        boolean airborne = !player.onGround() && !player.isInWater();
+        double time = animTimeSec();
+        boolean airborne = !player.isPassenger() && !player.onClimbable()
+                && ((!player.onGround() && !player.isInWater()) || player.getAbilities().flying);
         float hurtFlash = player.hurtTime > 0 ? Math.clamp(player.hurtTime / 10.0F, 0.0F, 1.0F) : 0.0F;
         PieceState st = computeState(chestStack, armor, EquipmentSlot.CHEST, player, packedLight, time, false, airborne, hurtFlash);
         boolean right = arm == HumanoidArm.RIGHT;
@@ -195,14 +222,19 @@ public final class Armor3DRendererSC {
             poseStack.scale(PIXEL_SCALE, PIXEL_SCALE, PIXEL_SCALE);
 
             VertexConsumer solidVc = bufferSource.getBuffer(RenderType.entitySolid(WHITE_TEX));
-            renderForearmGauntlet(Pass.SOLID, solidVc, poseStack, st, right, true, time, packedLight, overlay);
+            renderForearmGauntlet(Pass.SOLID, solidVc, poseStack, st, right, slim, true, time, packedLight, overlay);
 
             VertexConsumer glowVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
-            renderForearmGauntlet(Pass.GLOW, glowVc, poseStack, st, right, true, time, packedLight, overlay);
+            renderForearmGauntlet(Pass.GLOW, glowVc, poseStack, st, right, slim, true, time, packedLight, overlay);
 
             if (st.fullBright()) {
                 VertexConsumer transVc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
-                renderForearmGauntlet(Pass.TRANS, transVc, poseStack, st, right, true, time, packedLight, overlay);
+                renderForearmGauntlet(Pass.TRANS, transVc, poseStack, st, right, slim, true, time, packedLight, overlay);
+            }
+
+            if (st.hasFoil()) {
+                VertexConsumer glintVc = bufferSource.getBuffer(RenderType.armorEntityGlint());
+                renderForearmGauntlet(Pass.SOLID, glintVc, poseStack, st, right, slim, true, time, packedLight, overlay);
             }
         } finally {
             poseStack.popPose();
@@ -211,8 +243,8 @@ public final class Armor3DRendererSC {
 
     private static PieceState computeState(
             ItemStack stack, ItemEnergyArmorSC armor, EquipmentSlot slot,
-            LivingEntity entity, int packedLight, float time,
-            boolean isMannequin, boolean airborne, float hurtFlash
+            LivingEntity entity, int packedLight, double time,
+            boolean showcaseMannequin, boolean airborne, float hurtFlash
     ) {
         ArmorSuit suit = armor.getSuit();
         long maxEu = Math.max(1L, armor.getMaxEnergy(stack));
@@ -229,7 +261,8 @@ public final class Armor3DRendererSC {
         boolean warningPulse = false;
 
         if (jammed) {
-            int n = (int) ((Math.round(time * 20.0F) * 7919L + entity.getId() * 131L + slot.ordinal() * 17L) % 23L);
+            long tickBucket = (long) Math.floor(time * 20.0D);
+            int n = (int) (Math.abs(tickBucket * 7919L + entity.getId() * 131L + slot.ordinal() * 17L) % 23L);
             if (n == 0 || n == 7) {
                 glowRgb = 0x6ED6FF;
             } else {
@@ -237,24 +270,25 @@ public final class Armor3DRendererSC {
                 glowLight = packedLight;
                 fullBright = false;
             }
-        } else if (!isMannequin && (charge <= 0.0F || !hasHe)) {
+        } else if (!showcaseMannequin && (charge <= 0.0F || !hasHe)) {
             warningPulse = true;
-            float pulse = 0.40F + 0.60F * (0.5F + 0.5F * (float) Math.sin(time * 3.8F));
+            float pulse = 0.40F + 0.60F * (0.5F + 0.5F * (float) Math.sin(time * 3.8D));
             glowRgb = mix(0x3A0909, WARN_RED, pulse);
         } else if (heatPct >= 70) {
             warningPulse = true;
             float t = Math.clamp((heatPct - 70) / 30.0F, 0.0F, 1.0F);
-            float pulse = 0.55F + 0.45F * (0.5F + 0.5F * (float) Math.sin(time * 8.0F));
+            float pulse = 0.55F + 0.45F * (0.5F + 0.5F * (float) Math.sin(time * 8.0D));
             glowRgb = mix(glowRgb, mix(HEAT_ORANGE, WARN_RED, pulse), 0.55F + 0.45F * t);
         } else if (customRgb != 0) {
-            float breath = 0.88F + 0.12F * (float) Math.sin(time * 3.0F);
+            float breath = 0.88F + 0.12F * (float) Math.sin(time * 3.0D);
             glowRgb = scaleRgb(customRgb & 0xFFFFFF, breath);
-        } else if (!isMannequin && charge < 0.15F) {
-            int flicker = (int) (((long) (time * 20.0F) * 7919L + entity.getId() * 31L) % 10L);
+        } else if (!showcaseMannequin && charge < 0.15F) {
+            long tickBucket = (long) Math.floor(time * 20.0D);
+            int flicker = (int) (Math.abs(tickBucket * 7919L + entity.getId() * 31L) % 10L);
             glowRgb = scaleRgb(glowRgb, flicker < 4 ? 0.35F : 0.90F);
         }
 
-        if (!isMannequin && !jammed && hasHe && charge > 0.0F && allToggleableChipsOff(stack)) {
+        if (!showcaseMannequin && !jammed && hasHe && charge > 0.0F && allToggleableChipsOff(stack)) {
             glowRgb = scaleRgb(glowRgb, 0.35F);
             glowLight = packedLight;
             fullBright = false;
@@ -277,10 +311,10 @@ public final class Armor3DRendererSC {
         }
 
         return new PieceState(slot, suit, glowRgb, coreRgb, glowLight, fullBright,
-                warningPulse, visionBoost, airborne, hurtFlash, charge, heatRatio, entity.getId());
+                warningPulse, visionBoost, airborne, stack.hasFoil(), hurtFlash, charge, heatRatio, entity.getId());
     }
 
-    private static int baseGlowRgb(ArmorSuit suit, ItemStack stack, float time) {
+    private static int baseGlowRgb(ArmorSuit suit, ItemStack stack, double time) {
         return switch (suit) {
             case NANO -> NANO_GLOW;
             case QUANTUM -> Q_GLOW;
@@ -290,8 +324,8 @@ public final class Armor3DRendererSC {
     }
 
     /** Smooth cyclic neon violet -> magenta-pink -> electric blue (strictly NO green). */
-    private static int exoIridescentRgb(float time) {
-        float phase = (time * 0.55F) % 3.0F;
+    private static int exoIridescentRgb(double time) {
+        float phase = (float) ((time * 0.55D) % 3.0D);
         if (phase < 0.0F) phase += 3.0F;
         int violet = 0xA855F7;
         int pink = 0xEC4899;
@@ -315,7 +349,7 @@ public final class Armor3DRendererSC {
 
     private static void renderPieceForPass(
             Pass pass, VertexConsumer vc, PoseStack poseStack, HumanoidModel<?> parent,
-            PieceState st, float time, boolean highDetail, int light, int overlay
+            PieceState st, boolean slim, double time, boolean highDetail, int light, int overlay
     ) {
         switch (st.slot()) {
             case HEAD -> {
@@ -323,7 +357,7 @@ public final class Armor3DRendererSC {
                 try {
                     parent.head.translateAndRotate(poseStack);
                     poseStack.scale(PIXEL_SCALE, PIXEL_SCALE, PIXEL_SCALE);
-                    renderHelmet(pass, vc, poseStack, st, time, highDetail, light, overlay);
+                    renderHelmet(pass, vc, poseStack, st, highDetail, light, overlay);
                 } finally {
                     poseStack.popPose();
                 }
@@ -341,7 +375,7 @@ public final class Armor3DRendererSC {
                 try {
                     parent.rightArm.translateAndRotate(poseStack);
                     poseStack.scale(PIXEL_SCALE, PIXEL_SCALE, PIXEL_SCALE);
-                    renderArm(pass, vc, poseStack, st, true, time, highDetail, light, overlay);
+                    renderArm(pass, vc, poseStack, st, true, slim, time, highDetail, light, overlay);
                 } finally {
                     poseStack.popPose();
                 }
@@ -349,7 +383,7 @@ public final class Armor3DRendererSC {
                 try {
                     parent.leftArm.translateAndRotate(poseStack);
                     poseStack.scale(PIXEL_SCALE, PIXEL_SCALE, PIXEL_SCALE);
-                    renderArm(pass, vc, poseStack, st, false, time, highDetail, light, overlay);
+                    renderArm(pass, vc, poseStack, st, false, slim, time, highDetail, light, overlay);
                 } finally {
                     poseStack.popPose();
                 }
@@ -402,11 +436,11 @@ public final class Armor3DRendererSC {
         }
     }
 
-    // ==================== HELMET ====================
+    // ==================== HELMET (sealed down to y = +0.42F) ====================
 
     private static void renderHelmet(
             Pass pass, VertexConsumer vc, PoseStack ps, PieceState st,
-            float time, boolean highDetail, int light, int overlay
+            boolean highDetail, int light, int overlay
     ) {
         PoseStack.Pose p = ps.last();
         int gRgb = st.glowRgb();
@@ -415,185 +449,199 @@ public final class Armor3DRendererSC {
 
         switch (st.suit()) {
             case NANO -> {
-                // Angled matte tactical crown & brow ridge
-                box(pass, vc, p, -4.65F, -8.85F, -4.75F, 4.65F, -6.10F, 4.75F, NANO_BODY, light, overlay);
-                box(pass, vc, p, -3.20F, -9.25F, -4.20F, 3.20F, -8.70F, 4.20F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, -4.90F, -6.15F, -5.05F, 4.90F, -5.45F, -4.00F, NANO_DARK, light, overlay);
-                // Side & back armor shell
-                box(pass, vc, p, -4.75F, -6.10F, -3.60F, -3.95F, -0.25F, 4.65F, NANO_BODY, light, overlay);
-                box(pass, vc, p, 3.95F, -6.10F, -3.60F, 4.75F, -0.25F, 4.65F, NANO_BODY, light, overlay);
-                box(pass, vc, p, -4.65F, -6.10F, 3.85F, 4.65F, -0.20F, 4.85F, NANO_BODY, light, overlay);
-                // Jaw / chin respirator guard
-                box(pass, vc, p, -4.35F, -3.70F, -4.95F, 4.35F, -0.25F, -3.75F, NANO_DARK, light, overlay);
-                box(pass, vc, p, -2.50F, -2.70F, -5.20F, 2.50F, -0.75F, -4.75F, NANO_BODY, light, overlay);
+                // Full-coverage matte tactical helmet extending down to +0.42F
+                box(pass, vc, p, -4.60F, -8.80F, -4.70F, 4.60F, -5.95F, 4.70F, NANO_BODY, light, overlay);
+                box(pass, vc, p, -3.20F, -9.20F, -4.15F, 3.20F, -8.68F, 4.15F, NANO_TRIM, light, overlay);
+                box(pass, vc, p, -4.85F, -6.10F, -5.00F, 4.85F, -5.35F, -3.95F, NANO_DARK, light, overlay);
+                // Side & back shell down to +0.42F
+                box(pass, vc, p, -4.70F, -5.95F, -3.80F, -3.95F, 0.42F, 4.65F, NANO_BODY, light, overlay);
+                box(pass, vc, p, 3.95F, -5.95F, -3.80F, 4.70F, 0.42F, 4.65F, NANO_BODY, light, overlay);
+                box(pass, vc, p, -4.65F, -5.95F, 3.85F, 4.65F, 0.42F, 4.80F, NANO_BODY, light, overlay);
+                // Chin / respirator guard sealed down to +0.42F
+                box(pass, vc, p, -4.45F, -3.95F, -4.90F, 4.45F, 0.42F, -3.70F, NANO_DARK, light, overlay);
+                box(pass, vc, p, -2.50F, -2.65F, -5.18F, 2.50F, -0.45F, -4.70F, NANO_BODY, light, overlay);
                 // Horizontal glowing cyan visor slit
-                boxGlow(pass, vc, p, -4.15F, -5.35F, -4.95F, 4.15F, -4.05F, -4.45F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -3.50F, -4.95F, -5.05F, 3.50F, -4.45F, -4.85F, cRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -4.15F, -5.30F, -4.95F, 4.15F, -4.00F, -4.45F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -3.50F, -4.90F, -5.05F, 3.50F, -4.40F, -4.85F, cRgb, gLight, overlay);
                 if (highDetail) {
-                    boxTrans(pass, vc, p, -4.45F, -5.65F, -5.25F, 4.45F, -3.75F, -4.80F, gRgb, st.visionBoost() ? 130 : 85, overlay);
+                    boxTrans(pass, vc, p, -4.45F, -5.55F, -5.22F, 4.45F, -3.75F, -4.80F, gRgb, st.visionBoost() ? 130 : 85, overlay);
                 }
-                // Right-temple tactical lamp/sensor pod
-                box(pass, vc, p, -5.35F, -6.30F, -1.80F, -4.65F, -4.30F, 1.80F, NANO_TRIM, light, overlay);
-                boxGlow(pass, vc, p, -5.45F, -5.75F, -1.60F, -5.20F, -4.95F, -0.60F, gRgb, gLight, overlay);
+                // Right-temple tactical lamp with forward-facing (-Z) glowing lens + side LED
+                box(pass, vc, p, -5.25F, -6.25F, -1.80F, -4.60F, -4.35F, 1.80F, NANO_TRIM, light, overlay);
+                boxGlow(pass, vc, p, -5.16F, -5.92F, -1.96F, -4.70F, -4.68F, -1.62F, cRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -5.36F, -5.70F, -1.45F, -5.18F, -4.90F, -0.40F, gRgb, gLight, overlay);
             }
             case QUANTUM -> {
-                // Sculpted pearl-white titanium shell
-                box(pass, vc, p, -4.75F, -8.85F, -4.80F, 4.75F, -5.95F, 4.80F, Q_BODY, light, overlay);
-                box(pass, vc, p, -4.80F, -5.95F, -3.20F, -4.00F, -0.25F, 4.80F, Q_BODY, light, overlay);
-                box(pass, vc, p, 4.00F, -5.95F, -3.20F, 4.80F, -0.25F, 4.80F, Q_BODY, light, overlay);
-                box(pass, vc, p, -4.75F, -5.95F, 3.90F, 4.75F, -0.20F, 4.95F, Q_BODY, light, overlay);
+                // Sculpted pearl-white titanium shell down to +0.42F
+                box(pass, vc, p, -4.70F, -8.80F, -4.75F, 4.70F, -5.90F, 4.75F, Q_BODY, light, overlay);
+                box(pass, vc, p, -4.75F, -5.90F, -3.55F, -3.95F, 0.42F, 4.75F, Q_BODY, light, overlay);
+                box(pass, vc, p, 3.95F, -5.90F, -3.55F, 4.75F, 0.42F, 4.75F, Q_BODY, light, overlay);
+                box(pass, vc, p, -4.70F, -5.90F, 3.85F, 4.70F, 0.42F, 4.88F, Q_BODY, light, overlay);
                 // Warm gold central crest & brow trim
-                box(pass, vc, p, -1.10F, -9.45F, -5.05F, 1.10F, -5.75F, 3.90F, Q_GOLD, light, overlay);
-                box(pass, vc, p, -4.95F, -6.15F, -5.10F, 4.95F, -5.40F, -3.70F, Q_GOLD, light, overlay);
-                // Gold cheek & jaw frame
-                box(pass, vc, p, -4.85F, -5.40F, -4.95F, -3.45F, -0.25F, -3.50F, Q_GOLD, light, overlay);
-                box(pass, vc, p, 3.45F, -5.40F, -4.95F, 4.85F, -0.25F, -3.50F, Q_GOLD, light, overlay);
-                box(pass, vc, p, -3.45F, -2.10F, -5.00F, 3.45F, -0.25F, -3.80F, Q_DARK, light, overlay);
+                box(pass, vc, p, -1.10F, -9.40F, -5.00F, 1.10F, -5.70F, 3.90F, Q_GOLD, light, overlay);
+                box(pass, vc, p, -4.90F, -6.10F, -5.05F, 4.90F, -5.35F, -3.65F, Q_GOLD, light, overlay);
+                // Gold outer cheek trim + sealed inner white cheeks + chin guard (ZERO holes!)
+                box(pass, vc, p, -4.80F, -5.35F, -4.92F, -3.45F, 0.42F, -3.50F, Q_GOLD, light, overlay);
+                box(pass, vc, p, 3.45F, -5.35F, -4.92F, 4.80F, 0.42F, -3.50F, Q_GOLD, light, overlay);
+                box(pass, vc, p, -3.55F, -3.85F, -4.88F, -1.20F, -2.00F, -3.70F, Q_BODY, light, overlay);
+                box(pass, vc, p, 1.20F, -3.85F, -4.88F, 3.55F, -2.00F, -3.70F, Q_BODY, light, overlay);
+                box(pass, vc, p, -3.55F, -2.10F, -4.95F, 3.55F, 0.42F, -3.70F, Q_DARK, light, overlay);
                 // Sky-cyan T-visor
-                boxGlow(pass, vc, p, -3.55F, -5.35F, -4.95F, 3.55F, -3.75F, -4.40F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -1.25F, -3.85F, -4.95F, 1.25F, -2.15F, -4.40F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -2.95F, -4.95F, -5.05F, 2.95F, -4.25F, -4.80F, cRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -3.55F, -5.32F, -4.96F, 3.55F, -3.75F, -4.40F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -1.25F, -3.85F, -4.96F, 1.25F, -2.08F, -4.40F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -2.95F, -4.92F, -5.05F, 2.95F, -4.22F, -4.80F, cRgb, gLight, overlay);
                 if (highDetail) {
-                    boxTrans(pass, vc, p, -3.80F, -5.55F, -5.25F, 3.80F, -3.55F, -4.80F, gRgb, st.visionBoost() ? 135 : 90, overlay);
+                    boxTrans(pass, vc, p, -3.80F, -5.50F, -5.22F, 3.80F, -3.55F, -4.80F, gRgb, st.visionBoost() ? 135 : 90, overlay);
                 }
-                // Variant A2: swept-back white & gold comm-antennas on both temples
+                // Swept-back white & gold comm-antennas with proud glowing inlay (halfZ 0.52 > 0.44!)
                 for (int side : new int[]{-1, 1}) {
-                    float bx = side * 4.75F;
-                    box(pass, vc, p, bx - 0.35F, -6.50F, -1.20F, bx + 0.35F, -3.80F, 1.40F, Q_GOLD_D, light, overlay);
-                    strut(pass, vc, p, bx, -5.80F, 0.20F, bx + side * 1.15F, -9.80F, 1.80F, 0.36F, 0.50F, Q_BODY, light, overlay);
-                    strutGlow(pass, vc, p, bx + side * 0.65F, -7.80F, 1.10F, bx + side * 1.20F, -9.95F, 1.90F, 0.22F, 0.24F, gRgb, gLight, overlay);
+                    float bx = side * 4.70F;
+                    box(pass, vc, p, bx - 0.35F, -6.45F, -1.20F, bx + 0.35F, -3.75F, 1.40F, Q_GOLD_D, light, overlay);
+                    strut(pass, vc, p, bx, -5.80F, 0.20F, bx + side * 1.15F, -9.80F, 1.80F, 0.34F, 0.44F, Q_BODY, light, overlay);
+                    strutGlow(pass, vc, p, bx + side * 0.52F, -7.50F, 0.90F, bx + side * 1.22F, -10.05F, 1.92F, 0.20F, 0.52F, gRgb, gLight, overlay);
                 }
             }
             case EXO -> {
-                // Deep indigo-slate angular stealth helm
-                box(pass, vc, p, -4.75F, -8.90F, -4.85F, 4.75F, -6.00F, 4.85F, EXO_BODY, light, overlay);
-                box(pass, vc, p, -4.85F, -6.00F, -3.10F, -4.00F, -0.25F, 4.85F, EXO_BODY, light, overlay);
-                box(pass, vc, p, 4.00F, -6.00F, -3.10F, 4.85F, -0.25F, 4.85F, EXO_BODY, light, overlay);
-                box(pass, vc, p, -4.75F, -6.00F, 3.85F, 4.75F, -0.20F, 4.95F, EXO_DARK, light, overlay);
-                // Gold forehead, crown line & cheek armor
-                box(pass, vc, p, -1.05F, -9.30F, -4.95F, 1.05F, -6.10F, 4.30F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, -4.95F, -6.20F, -5.15F, 4.95F, -5.50F, -3.65F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, -4.85F, -5.50F, -5.00F, -3.10F, -0.25F, -3.50F, EXO_GOLD_D, light, overlay);
-                box(pass, vc, p, 3.10F, -5.50F, -5.00F, 4.85F, -0.25F, -3.50F, EXO_GOLD_D, light, overlay);
+                // Deep indigo-slate angular stealth helm down to +0.42F
+                box(pass, vc, p, -4.70F, -8.85F, -4.80F, 4.70F, -5.95F, 4.80F, EXO_BODY, light, overlay);
+                box(pass, vc, p, -4.80F, -5.95F, -3.50F, -3.95F, 0.42F, 4.80F, EXO_BODY, light, overlay);
+                box(pass, vc, p, 3.95F, -5.95F, -3.50F, 4.80F, 0.42F, 4.80F, EXO_BODY, light, overlay);
+                box(pass, vc, p, -4.70F, -5.95F, 3.85F, 4.70F, 0.42F, 4.88F, EXO_DARK, light, overlay);
+                // Gold forehead, crown line & outer cheek trim
+                box(pass, vc, p, -1.05F, -9.25F, -4.92F, 1.05F, -6.05F, 4.30F, EXO_GOLD, light, overlay);
+                box(pass, vc, p, -4.90F, -6.15F, -5.10F, 4.90F, -5.45F, -3.65F, EXO_GOLD, light, overlay);
+                box(pass, vc, p, -4.80F, -5.45F, -4.98F, -3.10F, 0.42F, -3.50F, EXO_GOLD_D, light, overlay);
+                box(pass, vc, p, 3.10F, -5.45F, -4.98F, 4.80F, 0.42F, -3.50F, EXO_GOLD_D, light, overlay);
+                // Sealed inner indigo cheek plates & chin bar (ZERO holes!)
+                box(pass, vc, p, -3.20F, -3.70F, -4.90F, -1.10F, 0.42F, -3.65F, EXO_BODY, light, overlay);
+                box(pass, vc, p, 1.10F, -3.70F, -4.90F, 3.20F, 0.42F, -3.65F, EXO_BODY, light, overlay);
+                box(pass, vc, p, -1.20F, -1.05F, -4.94F, 1.20F, 0.42F, -3.65F, EXO_DARK, light, overlay);
                 // Crown glowing iridescent seam
-                boxGlow(pass, vc, p, -0.45F, -9.45F, -4.40F, 0.45F, -9.15F, 3.80F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -0.45F, -9.40F, -4.40F, 0.45F, -9.12F, 3.80F, gRgb, gLight, overlay);
                 // Iridescent T-visor
-                boxGlow(pass, vc, p, -3.15F, -5.45F, -5.00F, 3.15F, -3.65F, -4.45F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -1.15F, -3.70F, -5.00F, 1.15F, -1.00F, -4.45F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -2.60F, -5.00F, -5.10F, 2.60F, -4.25F, -4.85F, cRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -3.15F, -5.42F, -4.98F, 3.15F, -3.65F, -4.45F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -1.15F, -3.70F, -4.98F, 1.15F, -1.02F, -4.45F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -2.60F, -4.98F, -5.08F, 2.60F, -4.22F, -4.85F, cRgb, gLight, overlay);
                 if (highDetail) {
-                    boxTrans(pass, vc, p, -3.45F, -5.65F, -5.30F, 3.45F, -3.45F, -4.85F, gRgb, st.visionBoost() ? 140 : 95, overlay);
+                    boxTrans(pass, vc, p, -3.45F, -5.60F, -5.26F, 3.45F, -3.45F, -4.85F, gRgb, st.visionBoost() ? 140 : 95, overlay);
                 }
-                // Swept-back golden ear-fins
+                // Swept-back golden ear-fins with proud glowing inlay (halfZ 0.54 > 0.46!)
                 for (int side : new int[]{-1, 1}) {
-                    float bx = side * 4.80F;
-                    box(pass, vc, p, bx - 0.35F, -6.55F, -1.50F, bx + 0.35F, -3.60F, 1.50F, EXO_GOLD, light, overlay);
-                    strut(pass, vc, p, bx, -5.60F, 0.60F, bx + side * 0.90F, -9.20F, 3.10F, 0.38F, 0.55F, EXO_LIGHT, light, overlay);
-                    strutGlow(pass, vc, p, bx + side * 0.50F, -7.20F, 1.85F, bx + side * 0.95F, -9.35F, 3.25F, 0.22F, 0.24F, gRgb, gLight, overlay);
+                    float bx = side * 4.75F;
+                    box(pass, vc, p, bx - 0.35F, -6.50F, -1.50F, bx + 0.35F, -3.55F, 1.50F, EXO_GOLD, light, overlay);
+                    strut(pass, vc, p, bx, -5.60F, 0.60F, bx + side * 0.90F, -9.20F, 3.10F, 0.36F, 0.46F, EXO_LIGHT, light, overlay);
+                    strutGlow(pass, vc, p, bx + side * 0.44F, -7.05F, 1.65F, bx + side * 0.98F, -9.45F, 3.30F, 0.20F, 0.54F, gRgb, gLight, overlay);
                 }
             }
             case SINGULAR -> {
-                // Obsidian faceted stealth helm
-                box(pass, vc, p, -4.75F, -8.90F, -4.85F, 4.75F, -5.75F, 4.85F, SING_BODY, light, overlay);
-                box(pass, vc, p, -4.85F, -5.75F, -3.20F, -4.00F, -0.25F, 4.85F, SING_DARK, light, overlay);
-                box(pass, vc, p, 4.00F, -5.75F, -3.20F, 4.85F, -0.25F, 4.85F, SING_DARK, light, overlay);
-                box(pass, vc, p, -4.75F, -5.75F, 3.85F, 4.75F, -0.20F, 4.95F, SING_DARK, light, overlay);
-                // Beveled center brow & cheek plates
-                box(pass, vc, p, -1.10F, -9.25F, -5.15F, 1.10F, -0.45F, -3.70F, SING_BODY, light, overlay);
-                box(pass, vc, p, -4.85F, -5.75F, -5.05F, -1.10F, -0.30F, -3.80F, SING_EDGE, light, overlay);
-                box(pass, vc, p, 1.10F, -5.75F, -5.05F, 4.85F, -0.30F, -3.80F, SING_EDGE, light, overlay);
+                // Obsidian faceted stealth helm down to +0.42F
+                box(pass, vc, p, -4.70F, -8.85F, -4.80F, 4.70F, -5.75F, 4.80F, SING_BODY, light, overlay);
+                box(pass, vc, p, -4.80F, -5.75F, -3.55F, -3.95F, 0.42F, 4.80F, SING_DARK, light, overlay);
+                box(pass, vc, p, 3.95F, -5.75F, -3.55F, 4.80F, 0.42F, 4.80F, SING_DARK, light, overlay);
+                box(pass, vc, p, -4.70F, -5.75F, 3.85F, 4.70F, 0.42F, 4.85F, SING_DARK, light, overlay);
+                // Beveled center brow & cheek plates sealed down to +0.42F
+                box(pass, vc, p, -1.15F, -9.20F, -5.12F, 1.15F, 0.42F, -3.70F, SING_BODY, light, overlay);
+                box(pass, vc, p, -4.80F, -5.75F, -5.00F, -1.10F, 0.42F, -3.75F, SING_EDGE, light, overlay);
+                box(pass, vc, p, 1.10F, -5.75F, -5.00F, 4.80F, 0.42F, -3.75F, SING_EDGE, light, overlay);
                 // Twin fierce glowing eye slits
-                boxGlow(pass, vc, p, -3.95F, -5.20F, -5.15F, -1.35F, -4.00F, -4.70F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, 1.35F, -5.20F, -5.15F, 3.95F, -4.00F, -4.70F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -3.45F, -4.85F, -5.25F, -1.75F, -4.35F, -5.00F, cRgb, gLight, overlay);
-                boxGlow(pass, vc, p, 1.75F, -4.85F, -5.25F, 3.45F, -4.35F, -5.00F, cRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -3.95F, -5.20F, -5.12F, -1.35F, -4.00F, -4.70F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, 1.35F, -5.20F, -5.12F, 3.95F, -4.00F, -4.70F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -3.45F, -4.85F, -5.22F, -1.75F, -4.35F, -5.00F, cRgb, gLight, overlay);
+                boxGlow(pass, vc, p, 1.75F, -4.85F, -5.22F, 3.45F, -4.35F, -5.00F, cRgb, gLight, overlay);
                 if (highDetail) {
-                    boxTrans(pass, vc, p, -4.25F, -5.45F, -5.45F, -1.15F, -3.75F, -5.00F, gRgb, st.visionBoost() ? 140 : 95, overlay);
-                    boxTrans(pass, vc, p, 1.15F, -5.45F, -5.45F, 4.25F, -3.75F, -5.00F, gRgb, st.visionBoost() ? 140 : 95, overlay);
+                    boxTrans(pass, vc, p, -4.25F, -5.42F, -5.40F, -1.15F, -3.75F, -5.00F, gRgb, st.visionBoost() ? 140 : 95, overlay);
+                    boxTrans(pass, vc, p, 1.15F, -5.42F, -5.40F, 4.25F, -3.75F, -5.00F, gRgb, st.visionBoost() ? 140 : 95, overlay);
                 }
                 // Geometric glowing crown & cheek plasma veins
-                boxGlow(pass, vc, p, -0.35F, -9.35F, -4.95F, 0.35F, -6.10F, 4.65F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -4.95F, -7.85F, -3.60F, -4.60F, -7.35F, 4.40F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, 4.60F, -7.85F, -3.60F, 4.95F, -7.35F, 4.40F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -0.35F, -9.32F, -4.92F, 0.35F, -6.10F, 4.60F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -4.92F, -7.80F, -3.60F, -4.55F, -7.30F, 4.40F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, 4.55F, -7.80F, -3.60F, 4.92F, -7.30F, 4.40F, gRgb, gLight, overlay);
                 // Side crown horns
                 for (int side : new int[]{-1, 1}) {
-                    float bx = side * 4.25F;
-                    box(pass, vc, p, bx - 0.55F, -10.35F, -2.50F, bx + 0.55F, -8.50F, 3.20F, SING_EDGE, light, overlay);
-                    boxGlow(pass, vc, p, bx - 0.25F, -10.50F, -2.20F, bx + 0.25F, -9.90F, 2.80F, gRgb, gLight, overlay);
+                    float bx = side * 4.20F;
+                    box(pass, vc, p, bx - 0.55F, -10.30F, -2.50F, bx + 0.55F, -8.50F, 3.20F, SING_EDGE, light, overlay);
+                    boxGlow(pass, vc, p, bx - 0.25F, -10.45F, -2.20F, bx + 0.25F, -9.85F, 2.80F, gRgb, gLight, overlay);
                 }
             }
         }
     }
 
-    // ==================== CHEST TORSO ====================
+    // ==================== CHEST TORSO (full wrap, stops at y = 10.00F above belt) ====================
 
     private static void renderChestTorso(
             Pass pass, VertexConsumer vc, PoseStack ps, PieceState st,
-            float time, boolean highDetail, int light, int overlay
+            double time, boolean highDetail, int light, int overlay
     ) {
         PoseStack.Pose p = ps.last();
         int gRgb = st.glowRgb();
         int cRgb = st.coreRgb();
         int gLight = st.glowLight();
 
+        int wrapCol = switch (st.suit()) {
+            case NANO -> NANO_DARK;
+            case QUANTUM -> Q_DARK;
+            case EXO -> EXO_DARK;
+            case SINGULAR -> SING_DARK;
+        };
+        // Full opaque core wrap covering sides, top shoulders & back so old 2D texture never bleeds through
+        box(pass, vc, p, -4.45F, -0.40F, -2.48F, 4.45F, 10.00F, 2.48F, wrapCol, light, overlay);
+
         switch (st.suit()) {
             case NANO -> {
-                // Tactical pectoral plates
-                box(pass, vc, p, -4.65F, -0.20F, -3.25F, 4.65F, 6.40F, -2.25F, NANO_BODY, light, overlay);
-                box(pass, vc, p, -3.95F, 6.40F, -2.95F, 3.95F, 10.60F, -2.25F, NANO_DARK, light, overlay);
-                box(pass, vc, p, -4.40F, 0.30F, -3.55F, -0.60F, 4.20F, -3.00F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, 0.60F, 0.30F, -3.55F, 4.40F, 4.20F, -3.00F, NANO_TRIM, light, overlay);
+                box(pass, vc, p, -4.48F, -0.20F, -3.20F, 4.48F, 6.30F, -2.25F, NANO_BODY, light, overlay);
+                box(pass, vc, p, -4.05F, 6.30F, -2.88F, 4.05F, 9.95F, -2.25F, NANO_DARK, light, overlay);
+                box(pass, vc, p, -4.25F, 0.30F, -3.50F, -0.60F, 4.15F, -2.95F, NANO_TRIM, light, overlay);
+                box(pass, vc, p, 0.60F, 0.30F, -3.50F, 4.25F, 4.15F, -2.95F, NANO_TRIM, light, overlay);
                 // Cyan chest chevron seams
-                boxGlow(pass, vc, p, -2.40F, 4.55F, -3.38F, 2.40F, 5.15F, -3.00F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -0.40F, 5.05F, -3.20F, 0.40F, 9.20F, -2.80F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -2.40F, 4.55F, -3.35F, 2.40F, 5.15F, -2.95F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -0.40F, 5.05F, -3.15F, 0.40F, 9.00F, -2.75F, gRgb, gLight, overlay);
                 // Ribbed battery backpack with live EU charge level
-                box(pass, vc, p, -3.45F, 0.50F, 2.35F, 3.45F, 9.20F, 4.55F, NANO_BODY, light, overlay);
-                box(pass, vc, p, -2.95F, 1.30F, 4.40F, 2.95F, 2.30F, 4.95F, NANO_DARK, light, overlay);
-                box(pass, vc, p, -2.95F, 3.90F, 4.40F, 2.95F, 4.90F, 4.95F, NANO_DARK, light, overlay);
-                box(pass, vc, p, -2.95F, 6.50F, 4.40F, 2.95F, 7.50F, 4.95F, NANO_DARK, light, overlay);
-                float filledH = Math.max(0.45F, 6.80F * st.chargeRatio());
-                boxGlow(pass, vc, p, -0.75F, 8.20F - filledH, 4.55F, 0.75F, 8.20F, 5.02F, gRgb, gLight, overlay);
+                box(pass, vc, p, -3.40F, 0.50F, 2.35F, 3.40F, 9.10F, 4.50F, NANO_BODY, light, overlay);
+                box(pass, vc, p, -2.90F, 1.30F, 4.35F, 2.90F, 2.30F, 4.90F, NANO_DARK, light, overlay);
+                box(pass, vc, p, -2.90F, 3.90F, 4.35F, 2.90F, 4.90F, 4.90F, NANO_DARK, light, overlay);
+                box(pass, vc, p, -2.90F, 6.50F, 4.35F, 2.90F, 7.50F, 4.90F, NANO_DARK, light, overlay);
+                float filledH = Math.max(0.45F, 6.70F * st.chargeRatio());
+                boxGlow(pass, vc, p, -0.75F, 8.15F - filledH, 4.50F, 0.75F, 8.15F, 4.98F, gRgb, gLight, overlay);
             }
             case QUANTUM -> {
-                // Pearl-white layered chestplate & gold frame
-                box(pass, vc, p, -4.75F, -0.25F, -3.30F, 4.75F, 6.80F, -2.20F, Q_BODY, light, overlay);
-                box(pass, vc, p, -4.05F, 6.80F, -3.00F, 4.05F, 10.60F, -2.20F, Q_BODY, light, overlay);
-                box(pass, vc, p, -4.85F, 0.00F, -3.50F, 4.85F, 1.05F, -2.40F, Q_GOLD, light, overlay);
-                box(pass, vc, p, -4.40F, 1.15F, -3.65F, -1.55F, 4.60F, -3.00F, Q_GOLD, light, overlay);
-                box(pass, vc, p, 1.55F, 1.15F, -3.65F, 4.40F, 4.60F, -3.00F, Q_GOLD, light, overlay);
+                box(pass, vc, p, -4.48F, -0.25F, -3.25F, 4.48F, 6.60F, -2.20F, Q_BODY, light, overlay);
+                box(pass, vc, p, -4.05F, 6.60F, -2.92F, 4.05F, 9.95F, -2.20F, Q_BODY, light, overlay);
+                box(pass, vc, p, -4.50F, 0.00F, -3.45F, 4.50F, 1.00F, -2.35F, Q_GOLD, light, overlay);
+                box(pass, vc, p, -4.25F, 1.10F, -3.60F, -1.55F, 4.55F, -2.95F, Q_GOLD, light, overlay);
+                box(pass, vc, p, 1.55F, 1.10F, -3.60F, 4.25F, 4.55F, -2.95F, Q_GOLD, light, overlay);
                 // Octagonal glowing sky-cyan chest reactor core
-                box(pass, vc, p, -1.65F, 2.00F, -3.75F, 1.65F, 5.30F, -3.00F, Q_GOLD_D, light, overlay);
-                boxGlow(pass, vc, p, -1.20F, 2.45F, -3.85F, 1.20F, 4.85F, -3.45F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -0.65F, 3.00F, -3.95F, 0.65F, 4.30F, -3.70F, cRgb, gLight, overlay);
-                // Back armor plate + Variant A2 curved glowing segmented energy spine
-                box(pass, vc, p, -4.60F, 0.20F, 2.25F, 4.60F, 9.80F, 3.25F, Q_BODY, light, overlay);
-                box(pass, vc, p, -1.45F, 0.40F, 3.10F, 1.45F, 10.00F, 3.85F, Q_GOLD, light, overlay);
+                box(pass, vc, p, -1.65F, 2.00F, -3.70F, 1.65F, 5.25F, -2.95F, Q_GOLD_D, light, overlay);
+                boxGlow(pass, vc, p, -1.20F, 2.45F, -3.82F, 1.20F, 4.80F, -3.40F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -0.65F, 3.00F, -3.92F, 0.65F, 4.25F, -3.65F, cRgb, gLight, overlay);
+                // Back armor plate + curved glowing segmented energy spine
+                box(pass, vc, p, -4.42F, 0.20F, 2.25F, 4.42F, 9.50F, 3.20F, Q_BODY, light, overlay);
+                box(pass, vc, p, -1.45F, 0.40F, 3.05F, 1.45F, 9.70F, 3.80F, Q_GOLD, light, overlay);
                 for (int i = 0; i < 5; i++) {
-                    float sy = 1.00F + i * 1.95F;
-                    float archZ = 3.90F + (float) Math.sin((i / 4.0F) * Math.PI) * 1.35F;
-                    float wave = 0.65F + 0.35F * (float) Math.sin(time * 4.5F - i * 0.9F);
+                    float sy = 1.00F + i * 1.90F;
+                    float archZ = 3.85F + (float) Math.sin((i / 4.0F) * Math.PI) * 1.30F;
+                    float wave = 0.65F + 0.35F * (float) Math.sin(time * 4.5D - i * 0.9D);
                     box(pass, vc, p, -0.95F, sy - 0.55F, archZ - 0.45F, 0.95F, sy + 0.55F, archZ + 0.45F, Q_GOLD_D, light, overlay);
                     boxGlow(pass, vc, p, -0.60F, sy - 0.35F, archZ + 0.10F, 0.60F, sy + 0.35F, archZ + 0.65F,
                             scaleRgb(gRgb, wave), gLight, overlay);
                 }
             }
             case EXO -> {
-                // Deep indigo-slate beveled chestplate + gold trim
-                box(pass, vc, p, -4.80F, -0.25F, -3.35F, 4.80F, 7.00F, -2.20F, EXO_BODY, light, overlay);
-                box(pass, vc, p, -4.15F, 7.00F, -3.00F, 4.15F, 10.60F, -2.20F, EXO_DARK, light, overlay);
-                box(pass, vc, p, -4.90F, 0.00F, -3.55F, 4.90F, 0.95F, -2.35F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, -4.55F, 1.00F, -3.65F, -1.75F, 4.75F, -3.05F, EXO_LIGHT, light, overlay);
-                box(pass, vc, p, 1.75F, 1.00F, -3.65F, 4.55F, 4.75F, -3.05F, EXO_LIGHT, light, overlay);
+                box(pass, vc, p, -4.48F, -0.25F, -3.30F, 4.48F, 6.80F, -2.20F, EXO_BODY, light, overlay);
+                box(pass, vc, p, -4.08F, 6.80F, -2.95F, 4.08F, 9.95F, -2.20F, EXO_DARK, light, overlay);
+                box(pass, vc, p, -4.50F, 0.00F, -3.48F, 4.50F, 0.95F, -2.35F, EXO_GOLD, light, overlay);
+                box(pass, vc, p, -4.30F, 1.00F, -3.60F, -1.75F, 4.70F, -3.00F, EXO_LIGHT, light, overlay);
+                box(pass, vc, p, 1.75F, 1.00F, -3.60F, 4.30F, 4.70F, -3.00F, EXO_LIGHT, light, overlay);
                 // Glowing iridescent chest seams
-                boxGlow(pass, vc, p, -3.85F, 5.20F, -3.45F, -1.60F, 5.75F, -3.10F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, 1.60F, 5.20F, -3.45F, 3.85F, 5.75F, -3.10F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -3.80F, 5.15F, -3.42F, -1.60F, 5.70F, -3.05F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, 1.60F, 5.15F, -3.42F, 3.80F, 5.70F, -3.05F, gRgb, gLight, overlay);
                 // Rotating octagonal gold & iridescent reactor core
                 ps.pushPose();
                 try {
-                    ps.translate(0.0F, 3.60F, -3.55F);
+                    ps.translate(0.0F, 3.55F, -3.52F);
                     PoseStack.Pose cp = ps.last();
                     drawRing(pass, vc, cp, 1.55F, 0.42F, 0.30F, 8, EXO_GOLD, light, overlay, false, 0);
-                    ps.mulPose(Axis.ZP.rotationDegrees(time * (st.airborne() ? 140.0F : 45.0F)));
+                    float rot = (float) ((time * (st.airborne() ? 140.0D : 45.0D)) % 360.0D);
+                    ps.mulPose(Axis.ZP.rotationDegrees(rot));
                     PoseStack.Pose rp = ps.last();
                     drawRing(pass, vc, rp, 1.05F, 0.28F, 0.25F, 8, gRgb, gLight, overlay, true, 0);
                     boxGlow(pass, vc, rp, -0.58F, -0.58F, -0.22F, 0.58F, 0.58F, 0.22F, cRgb, gLight, overlay);
@@ -607,11 +655,10 @@ public final class Armor3DRendererSC {
                 box(pass, vc, p, -3.20F, 0.50F, 2.30F, 3.20F, 8.80F, 3.65F, EXO_DARK, light, overlay);
                 box(pass, vc, p, -1.80F, 1.20F, 3.45F, 1.80F, 7.60F, 4.15F, EXO_GOLD, light, overlay);
                 boxGlow(pass, vc, p, -0.85F, 1.90F, 3.95F, 0.85F, 6.80F, 4.35F, gRgb, gLight, overlay);
-                // 4 sleek foldable angular stabilizer blades (expand & glow brighter when airborne!)
+                // 4 sleek foldable angular stabilizer blades (sweep strictly backward in +Z)
                 float spread = st.airborne() ? 18.0F : 0.0F;
-                float bob = (float) Math.sin(time * 2.6F) * (st.airborne() ? 2.5F : 0.8F);
+                float bob = (float) Math.sin(time * 2.6D) * (st.airborne() ? 2.5F : 0.8F);
                 for (int side : new int[]{-1, 1}) {
-                    // Upper wing blade
                     ps.pushPose();
                     try {
                         ps.translate(side * 2.40F, 1.80F, 3.85F);
@@ -627,7 +674,6 @@ public final class Armor3DRendererSC {
                     } finally {
                         ps.popPose();
                     }
-                    // Lower wing blade
                     ps.pushPose();
                     try {
                         ps.translate(side * 2.10F, 5.40F, 3.70F);
@@ -645,20 +691,19 @@ public final class Armor3DRendererSC {
                 }
             }
             case SINGULAR -> {
-                // Obsidian faceted chestplate
-                box(pass, vc, p, -4.85F, -0.25F, -3.35F, 4.85F, 7.20F, -2.20F, SING_BODY, light, overlay);
-                box(pass, vc, p, -4.15F, 7.20F, -3.00F, 4.15F, 10.60F, -2.20F, SING_DARK, light, overlay);
-                box(pass, vc, p, -4.60F, 0.25F, -3.65F, -2.35F, 4.85F, -3.00F, SING_EDGE, light, overlay);
-                box(pass, vc, p, 2.35F, 0.25F, -3.65F, 4.60F, 4.85F, -3.00F, SING_EDGE, light, overlay);
+                box(pass, vc, p, -4.48F, -0.25F, -3.30F, 4.48F, 6.90F, -2.20F, SING_BODY, light, overlay);
+                box(pass, vc, p, -4.08F, 6.90F, -2.95F, 4.08F, 9.95F, -2.20F, SING_DARK, light, overlay);
+                box(pass, vc, p, -4.35F, 0.25F, -3.60F, -2.25F, 4.80F, -2.95F, SING_EDGE, light, overlay);
+                box(pass, vc, p, 2.25F, 0.25F, -3.60F, 4.35F, 4.80F, -2.95F, SING_EDGE, light, overlay);
                 // Glowing plasma veins
-                boxGlow(pass, vc, p, -4.50F, 5.55F, -3.48F, -2.00F, 6.05F, -3.10F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, 2.00F, 5.55F, -3.48F, 4.50F, 6.05F, -3.10F, gRgb, gLight, overlay);
-                // Open 16-toothed gear ring holding swirling black-hole void core on chestplate!
+                boxGlow(pass, vc, p, -4.25F, 5.50F, -3.45F, -1.95F, 6.00F, -3.05F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, 1.95F, 5.50F, -3.45F, 4.25F, 6.00F, -3.05F, gRgb, gLight, overlay);
+                // Open 16-toothed gear ring holding an OCTAGONAL black-hole void core (max radius 1.216 < 1.26 inner ring!)
                 ps.pushPose();
                 try {
-                    ps.translate(0.0F, 4.10F, -3.65F);
-                    float spinSpeed = st.airborne() ? 95.0F : 32.0F;
-                    ps.mulPose(Axis.ZP.rotationDegrees(time * spinSpeed));
+                    ps.translate(0.0F, 4.00F, -3.60F);
+                    float rot = (float) ((time * (st.airborne() ? 95.0D : 32.0D)) % 360.0D);
+                    ps.mulPose(Axis.ZP.rotationDegrees(rot));
                     PoseStack.Pose rp = ps.last();
                     drawRing(pass, vc, rp, 1.95F, 0.34F, 0.32F, 16, SING_EDGE, light, overlay, false, 0);
                     for (int i = 0; i < 16; i += 2) {
@@ -667,30 +712,38 @@ public final class Armor3DRendererSC {
                         float ty = (float) Math.sin(a) * 2.35F;
                         boxGlow(pass, vc, rp, tx - 0.22F, ty - 0.22F, -0.22F, tx + 0.22F, ty + 0.22F, 0.22F, gRgb, gLight, overlay);
                     }
-                    // Inner glowing event-horizon ring + pitch-black singularity core
+                    // Inner glowing event-horizon ring (radius 1.26..1.70)
                     drawRing(pass, vc, rp, 1.48F, 0.22F, 0.28F, 12, cRgb, gLight, overlay, true, 0);
-                    box(pass, vc, rp, -1.10F, -1.10F, -0.26F, 1.10F, 1.10F, 0.26F, SING_HORIZON, LightTexture.FULL_BRIGHT, overlay);
+                    // Octagonal black-hole core (two 0.84 half-size boxes at 0 deg and 45 deg -> rMax = 1.188 < 1.2096 chord!)
+                    box(pass, vc, rp, -0.84F, -0.84F, -0.26F, 0.84F, 0.84F, 0.26F, SING_HORIZON, LightTexture.FULL_BRIGHT, overlay);
+                    ps.pushPose();
+                    try {
+                        ps.mulPose(Axis.ZP.rotationDegrees(45.0F));
+                        box(pass, vc, ps.last(), -0.84F, -0.84F, -0.25F, 0.84F, 0.84F, 0.25F, SING_HORIZON, LightTexture.FULL_BRIGHT, overlay);
+                    } finally {
+                        ps.popPose();
+                    }
                     if (highDetail) {
                         drawRing(pass, vc, rp, 1.72F, 0.48F, 0.36F, 12, gRgb, 110, overlay, false, 110);
                     }
                 } finally {
                     ps.popPose();
                 }
-                // Variant A2: crackling animated plasma arcs around the chest reactor (highDetail only)
+                // Crackling animated plasma arcs around the chest reactor (highDetail only)
                 if (highDetail && st.fullBright()) {
                     ps.pushPose();
                     try {
-                        ps.translate(0.0F, 4.10F, -3.72F);
+                        ps.translate(0.0F, 4.00F, -3.72F);
                         PoseStack.Pose ap = ps.last();
                         for (int i = 0; i < 4; i++) {
-                            float step = (float) Math.floor(time * 14.0F + i * 3.7F);
-                            double a0 = (i * 0.5 * Math.PI) + Math.sin(step * 1.9F + st.entityId()) * 0.42F;
-                            double a1 = a0 + 0.65F;
+                            double step = Math.floor(time * 14.0D + i * 3.7D);
+                            double a0 = (i * 0.5D * Math.PI) + Math.sin(step * 1.9D + st.entityId()) * 0.42D;
+                            double a1 = a0 + 0.65D;
                             float rIn = 2.05F;
-                            float rMid = 2.75F + (float) Math.sin(step * 3.1F) * 0.35F;
-                            float rOut = 2.45F;
+                            float rMid = 2.70F + (float) Math.sin(step * 3.1D) * 0.32F;
+                            float rOut = 2.40F;
                             float x0 = (float) Math.cos(a0) * rIn, y0 = (float) Math.sin(a0) * rIn;
-                            float xm = (float) Math.cos((a0 + a1) * 0.5) * rMid, ym = (float) Math.sin((a0 + a1) * 0.5) * rMid;
+                            float xm = (float) Math.cos((a0 + a1) * 0.5D) * rMid, ym = (float) Math.sin((a0 + a1) * 0.5D) * rMid;
                             float x1 = (float) Math.cos(a1) * rOut, y1 = (float) Math.sin(a1) * rOut;
                             strutGlow(pass, vc, ap, x0, y0, 0.0F, xm, ym, 0.0F, 0.14F, 0.14F, cRgb, gLight, overlay);
                             strutGlow(pass, vc, ap, xm, ym, 0.0F, x1, y1, 0.0F, 0.14F, 0.14F, gRgb, gLight, overlay);
@@ -699,19 +752,20 @@ public final class Armor3DRendererSC {
                         ps.popPose();
                     }
                 }
-                // Back dorsal reactor housing + rotating circular gravity halo!
+                // Back dorsal reactor housing + gravity halo cleared cleanly behind helmet (y=5.40, z=5.40)
                 box(pass, vc, p, -3.10F, 0.80F, 2.30F, 3.10F, 8.20F, 3.55F, SING_DARK, light, overlay);
                 ps.pushPose();
                 try {
-                    ps.translate(0.0F, 3.20F, 4.45F);
-                    float haloScale = st.airborne() ? 1.18F : 1.00F;
+                    ps.translate(0.0F, 5.40F, 5.40F);
+                    float haloScale = st.airborne() ? 1.14F : 1.00F;
                     ps.scale(haloScale, haloScale, 1.0F);
-                    ps.mulPose(Axis.ZP.rotationDegrees(-time * (st.airborne() ? 115.0F : 40.0F)));
+                    float rot = (float) ((-time * (st.airborne() ? 115.0D : 40.0D)) % 360.0D);
+                    ps.mulPose(Axis.ZP.rotationDegrees(rot));
                     PoseStack.Pose hp = ps.last();
-                    drawRing(pass, vc, hp, 5.80F, 0.46F, 0.30F, 16, SING_EDGE, light, overlay, false, 0);
-                    drawRing(pass, vc, hp, 5.25F, 0.30F, 0.36F, 16, gRgb, gLight, overlay, true, 0);
+                    drawRing(pass, vc, hp, 4.90F, 0.44F, 0.30F, 16, SING_EDGE, light, overlay, false, 0);
+                    drawRing(pass, vc, hp, 4.42F, 0.28F, 0.34F, 16, gRgb, gLight, overlay, true, 0);
                     if (highDetail) {
-                        drawRing(pass, vc, hp, 5.65F, 0.85F, 0.45F, 16, gRgb, st.airborne() ? 120 : 80, overlay, false, st.airborne() ? 120 : 80);
+                        drawRing(pass, vc, hp, 4.75F, 0.78F, 0.42F, 16, gRgb, st.airborne() ? 120 : 80, overlay, false, st.airborne() ? 120 : 80);
                     }
                 } finally {
                     ps.popPose();
@@ -720,117 +774,133 @@ public final class Armor3DRendererSC {
         }
     }
 
-    // ==================== ARMS & ORBITAL WRIST RINGS ====================
+    // ==================== ARMS (Steve/Alex slim-aware, non-clipping) ====================
 
     private static void renderArm(
             Pass pass, VertexConsumer vc, PoseStack ps, PieceState st,
-            boolean right, float time, boolean highDetail, int light, int overlay
+            boolean right, boolean slim, double time, boolean highDetail, int light, int overlay
     ) {
         PoseStack.Pose p = ps.last();
         int gRgb = st.glowRgb();
         int gLight = st.glowLight();
         float side = right ? -1.0F : 1.0F;
-        float cx = right ? -1.0F : 1.0F;
+        // Inner face stays strictly outside torso wrap (|x_body| = 5.0 - 0.45 = 4.55 > 4.48)
+        float innerX = right ? 0.45F : -0.45F;
+        float outerX = side * (slim ? 2.55F : 3.55F);
+        float x0 = Math.min(innerX, outerX);
+        float x1 = Math.max(innerX, outerX);
+        float x0p = x0 - (right ? 0.16F : 0.0F);
+        float x1p = x1 + (right ? 0.0F : 0.16F);
+
+        float go0 = Math.min(outerX - side * 0.08F, outerX + side * 0.18F);
+        float go1 = Math.max(outerX - side * 0.08F, outerX + side * 0.18F);
 
         switch (st.suit()) {
             case NANO -> {
-                // Angled shoulder cap
-                box(pass, vc, p, cx - 2.75F, -3.05F, -2.75F, cx + 2.75F, 1.50F, 2.75F, NANO_BODY, light, overlay);
-                box(pass, vc, p, cx + side * 1.40F, -3.35F, -2.40F, cx + side * 3.05F, -0.40F, 2.40F, NANO_TRIM, light, overlay);
-                boxGlow(pass, vc, p, cx + side * 2.70F, -0.10F, -1.60F, cx + side * 2.95F, 1.20F, 1.60F, gRgb, gLight, overlay);
+                box(pass, vc, p, x0, -2.95F, -2.65F, x1, 1.45F, 2.65F, NANO_BODY, light, overlay);
+                box(pass, vc, p, x0p, -3.25F, -2.35F, x1p, -0.45F, 2.35F, NANO_TRIM, light, overlay);
+                boxGlow(pass, vc, p, go0, -0.10F, -1.55F, go1, 1.15F, 1.55F, gRgb, gLight, overlay);
             }
             case QUANTUM -> {
-                // Layered pearl-white & warm gold pauldron
-                box(pass, vc, p, cx - 2.95F, -3.20F, -2.95F, cx + 2.95F, 1.40F, 2.95F, Q_BODY, light, overlay);
-                box(pass, vc, p, cx - 3.15F, -3.45F, -3.15F, cx + 3.15F, -2.20F, 3.15F, Q_GOLD, light, overlay);
-                boxGlow(pass, vc, p, cx + side * 2.80F, -1.60F, -1.80F, cx + side * 3.10F, 0.20F, 1.80F, gRgb, gLight, overlay);
-                // Variant A2: hovering detached golden shoulder corner-fins
-                float bob = (float) Math.sin(time * 2.8F + (right ? 0.0F : 1.2F)) * 0.45F;
+                box(pass, vc, p, x0, -3.10F, -2.85F, x1, 1.35F, 2.85F, Q_BODY, light, overlay);
+                box(pass, vc, p, x0p, -3.38F, -3.05F, x1p, -2.10F, 3.05F, Q_GOLD, light, overlay);
+                boxGlow(pass, vc, p, go0, -1.55F, -1.75F, go1, 0.25F, 1.75F, gRgb, gLight, overlay);
+                // Hovering golden shoulder corner-fins tilted OUTWARD away from helmet (side * +26 deg!)
+                float bob = (float) Math.sin(time * 2.8D + (right ? 0.0D : 1.2D)) * 0.45F;
                 ps.pushPose();
                 try {
-                    ps.translate(cx + side * 3.45F, -3.30F + bob, 0.0F);
-                    ps.mulPose(Axis.ZP.rotationDegrees(side * -26.0F));
+                    ps.translate(outerX + side * 0.65F, -3.95F + bob, 0.0F);
+                    ps.mulPose(Axis.ZP.rotationDegrees(side * 26.0F));
                     PoseStack.Pose fp = ps.last();
-                    box(pass, vc, fp, -0.50F, -2.40F, -1.90F, 0.50F, 0.80F, 1.90F, Q_GOLD, light, overlay);
-                    boxGlow(pass, vc, fp, -0.22F, -2.75F, -1.40F, 0.22F, -2.10F, 1.40F, gRgb, gLight, overlay);
+                    box(pass, vc, fp, -0.48F, -2.40F, -1.85F, 0.48F, 0.80F, 1.85F, Q_GOLD, light, overlay);
+                    boxGlow(pass, vc, fp, -0.22F, -2.72F, -1.35F, 0.22F, -2.10F, 1.35F, gRgb, gLight, overlay);
                 } finally {
                     ps.popPose();
                 }
             }
             case EXO -> {
-                // Multi-layered indigo & gold pauldron
-                box(pass, vc, p, cx - 3.00F, -3.25F, -3.00F, cx + 3.00F, 1.60F, 3.00F, EXO_BODY, light, overlay);
-                box(pass, vc, p, cx - 3.20F, -3.50F, -3.20F, cx + 3.20F, -2.25F, 3.20F, EXO_GOLD, light, overlay);
-                boxGlow(pass, vc, p, cx + side * 2.85F, -1.55F, -1.85F, cx + side * 3.15F, 0.55F, 1.85F, gRgb, gLight, overlay);
+                box(pass, vc, p, x0, -3.15F, -2.90F, x1, 1.55F, 2.90F, EXO_BODY, light, overlay);
+                box(pass, vc, p, x0p, -3.42F, -3.10F, x1p, -2.15F, 3.10F, EXO_GOLD, light, overlay);
+                boxGlow(pass, vc, p, go0, -1.50F, -1.80F, go1, 0.55F, 1.80F, gRgb, gLight, overlay);
             }
             case SINGULAR -> {
-                // Obsidian base cap + Variant A2 detached levitating shoulder shard wedge!
-                box(pass, vc, p, cx - 2.85F, -2.95F, -2.85F, cx + 2.85F, 1.30F, 2.85F, SING_BODY, light, overlay);
-                boxGlow(pass, vc, p, cx + side * 2.75F, -1.40F, -1.50F, cx + side * 2.98F, 0.80F, 1.50F, gRgb, gLight, overlay);
-                float bob = (float) Math.sin(time * 2.4F + (right ? 0.0F : 1.7F)) * 0.55F;
+                box(pass, vc, p, x0, -2.90F, -2.75F, x1, 1.30F, 2.75F, SING_BODY, light, overlay);
+                boxGlow(pass, vc, p, go0, -1.40F, -1.45F, go1, 0.80F, 1.45F, gRgb, gLight, overlay);
+                // Detached levitating shoulder shard tilted OUTWARD away from helmet (side * +tilt!)
+                float bob = (float) Math.sin(time * 2.4D + (right ? 0.0D : 1.7D)) * 0.55F;
                 float tilt = st.airborne() ? 32.0F : 22.0F;
                 ps.pushPose();
                 try {
-                    ps.translate(cx + side * 3.55F, -3.20F + bob, 0.0F);
-                    ps.mulPose(Axis.ZP.rotationDegrees(side * -tilt));
+                    ps.translate(outerX + side * 0.72F, -4.25F + bob, 0.0F);
+                    ps.mulPose(Axis.ZP.rotationDegrees(side * tilt));
                     PoseStack.Pose sp = ps.last();
-                    box(pass, vc, sp, -0.70F, -2.80F, -2.10F, 0.70F, 1.30F, 2.10F, SING_EDGE, light, overlay);
-                    boxGlow(pass, vc, sp, -0.30F, -3.15F, -1.60F, 0.30F, 1.55F, 1.60F, gRgb, gLight, overlay);
+                    box(pass, vc, sp, -0.66F, -2.75F, -2.05F, 0.66F, 1.25F, 2.05F, SING_EDGE, light, overlay);
+                    boxGlow(pass, vc, sp, -0.28F, -3.10F, -1.55F, 0.28F, 1.50F, 1.55F, gRgb, gLight, overlay);
                     if (highDetail) {
-                        boxTrans(pass, vc, sp, -0.95F, -3.35F, -2.35F, 0.95F, 1.75F, 2.35F, gRgb, 70, overlay);
+                        boxTrans(pass, vc, sp, -0.90F, -3.30F, -2.30F, 0.90F, 1.70F, 2.30F, gRgb, 70, overlay);
                     }
                 } finally {
                     ps.popPose();
                 }
             }
         }
-        renderForearmGauntlet(pass, vc, ps, st, right, highDetail, time, light, overlay);
+        renderForearmGauntlet(pass, vc, ps, st, right, slim, highDetail, time, light, overlay);
     }
 
     private static void renderForearmGauntlet(
             Pass pass, VertexConsumer vc, PoseStack ps, PieceState st,
-            boolean right, boolean highDetail, float time, int light, int overlay
+            boolean right, boolean slim, boolean highDetail, double time, int light, int overlay
     ) {
         PoseStack.Pose p = ps.last();
         int gRgb = st.glowRgb();
         int gLight = st.glowLight();
         float side = right ? -1.0F : 1.0F;
-        float cx = right ? -1.0F : 1.0F;
+        // Inner face stays strictly outside torso & waist (|x_body| = 5.0 - 0.45 = 4.55 > 4.48)
+        float innerX = right ? 0.45F : -0.45F;
+        float outerX = side * (slim ? 2.40F : 3.40F);
+        float x0 = Math.min(innerX, outerX);
+        float x1 = Math.max(innerX, outerX);
+        float x0b = x0 - (right ? 0.12F : 0.0F);
+        float x1b = x1 + (right ? 0.0F : 0.12F);
+        float go0 = Math.min(outerX - side * 0.08F, outerX + side * 0.18F);
+        float go1 = Math.max(outerX - side * 0.08F, outerX + side * 0.18F);
+        // Wrist ring centered outward so inner glow edge stays strictly outside torso (|x_body| >= 4.56 > 4.48)
+        float wristCx = side * (slim ? 1.25F : 1.70F);
+        float ringRx = slim ? 1.35F : 1.80F;
+        float ringRz = 2.45F;
 
         switch (st.suit()) {
             case NANO -> {
-                box(pass, vc, p, cx - 2.65F, 5.40F, -2.65F, cx + 2.65F, 9.60F, 2.65F, NANO_DARK, light, overlay);
-                boxGlow(pass, vc, p, cx + side * 2.55F, 5.90F, -1.10F, cx + side * 2.82F, 8.70F, 1.10F, gRgb, gLight, overlay);
-                // Variant A2: rotating cyan orbital wrist ring
+                box(pass, vc, p, x0, 5.40F, -2.55F, x1, 9.55F, 2.55F, NANO_DARK, light, overlay);
+                boxGlow(pass, vc, p, go0, 5.90F, -1.05F, go1, 8.65F, 1.05F, gRgb, gLight, overlay);
                 if (highDetail) {
-                    drawHorizontalOrbitalRing(pass, vc, ps, cx, 7.45F, 0.0F, 3.05F, 0.24F, 0.32F, 8,
-                            time * 75.0F * side, gRgb, gLight, overlay, true);
+                    drawEllipticalOrbitalRing(pass, vc, ps, wristCx, 7.45F, 0.0F, ringRx, ringRz, 0.22F, 0.30F, 10,
+                            (float) ((time * 75.0D * side) % 360.0D), gRgb, gLight, overlay, true);
                 }
             }
             case QUANTUM -> {
-                box(pass, vc, p, cx - 2.68F, 5.20F, -2.68F, cx + 2.68F, 9.60F, 2.68F, Q_BODY, light, overlay);
-                box(pass, vc, p, cx - 2.80F, 8.20F, -2.80F, cx + 2.80F, 9.35F, 2.80F, Q_GOLD, light, overlay);
-                boxGlow(pass, vc, p, cx + side * 2.58F, 5.70F, -1.00F, cx + side * 2.88F, 7.90F, 1.00F, gRgb, gLight, overlay);
+                box(pass, vc, p, x0, 5.20F, -2.58F, x1, 9.55F, 2.58F, Q_BODY, light, overlay);
+                box(pass, vc, p, x0b, 8.20F, -2.70F, x1b, 9.35F, 2.70F, Q_GOLD, light, overlay);
+                boxGlow(pass, vc, p, go0, 5.70F, -1.00F, go1, 7.90F, 1.00F, gRgb, gLight, overlay);
             }
             case EXO -> {
-                box(pass, vc, p, cx - 2.72F, 5.10F, -2.72F, cx + 2.72F, 9.65F, 2.72F, EXO_BODY, light, overlay);
-                box(pass, vc, p, cx - 2.84F, 8.30F, -2.84F, cx + 2.84F, 9.45F, 2.84F, EXO_GOLD, light, overlay);
-                boxGlow(pass, vc, p, cx + side * 2.62F, 5.60F, -1.10F, cx + side * 2.92F, 8.00F, 1.10F, gRgb, gLight, overlay);
-                // Variant A2: rotating iridescent orbital wrist ring
+                box(pass, vc, p, x0, 5.10F, -2.62F, x1, 9.60F, 2.62F, EXO_BODY, light, overlay);
+                box(pass, vc, p, x0b, 8.30F, -2.74F, x1b, 9.45F, 2.74F, EXO_GOLD, light, overlay);
+                boxGlow(pass, vc, p, go0, 5.60F, -1.05F, go1, 8.00F, 1.05F, gRgb, gLight, overlay);
                 if (highDetail) {
-                    drawHorizontalOrbitalRing(pass, vc, ps, cx, 7.10F, 0.0F, 3.20F, 0.26F, 0.36F, 10,
-                            time * (st.airborne() ? 150.0F : 85.0F) * side, gRgb, gLight, overlay, true);
+                    drawEllipticalOrbitalRing(pass, vc, ps, wristCx, 7.10F, 0.0F, ringRx + 0.10F, ringRz + 0.10F, 0.24F, 0.34F, 10,
+                            (float) ((time * (st.airborne() ? 150.0D : 85.0D) * side) % 360.0D), gRgb, gLight, overlay, true);
                 }
             }
             case SINGULAR -> {
-                box(pass, vc, p, cx - 2.72F, 5.10F, -2.72F, cx + 2.72F, 9.65F, 2.72F, SING_BODY, light, overlay);
-                boxGlow(pass, vc, p, cx + side * 2.60F, 5.45F, -0.80F, cx + side * 2.92F, 8.85F, 0.80F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, cx - 2.82F, 8.60F, -2.82F, cx + 2.82F, 9.10F, 2.82F, gRgb, gLight, overlay);
+                box(pass, vc, p, x0, 5.10F, -2.62F, x1, 9.60F, 2.62F, SING_BODY, light, overlay);
+                boxGlow(pass, vc, p, go0, 5.45F, -0.80F, go1, 8.85F, 0.80F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, x0b, 8.60F, -2.72F, x1b, 9.10F, 2.72F, gRgb, gLight, overlay);
             }
         }
     }
 
-    // ==================== LEGS & WAIST ====================
+    // ==================== LEGS & WAIST (zero inter-leg clipping) ====================
 
     private static void renderWaistBelt(
             Pass pass, VertexConsumer vc, PoseStack ps, PieceState st, int light, int overlay
@@ -844,8 +914,9 @@ public final class Armor3DRendererSC {
             case EXO -> EXO_GOLD;
             case SINGULAR -> SING_EDGE;
         };
-        box(pass, vc, p, -4.65F, 10.10F, -2.70F, 4.65F, 12.10F, 2.70F, bodyCol, light, overlay);
-        boxGlow(pass, vc, p, -1.25F, 10.50F, -2.95F, 1.25F, 11.70F, -2.55F, gRgb, gLight, overlay);
+        // Positioned cleanly at y = 10.05..12.25 below chestplate bottom (10.00)
+        box(pass, vc, p, -4.35F, 10.05F, -2.62F, 4.35F, 12.25F, 2.62F, bodyCol, light, overlay);
+        boxGlow(pass, vc, p, -1.25F, 10.50F, -2.98F, 1.25F, 11.75F, -2.55F, gRgb, gLight, overlay);
     }
 
     private static void renderThigh(
@@ -856,6 +927,11 @@ public final class Armor3DRendererSC {
         int gRgb = st.glowRgb();
         int gLight = st.glowLight();
         float side = right ? -1.0F : 1.0F;
+        // Inner face strictly at |x_body| = 1.90 - 1.88 = +0.02 (ZERO inter-leg clipping!)
+        float innerX = -side * 1.88F;
+        float outerX = side * 2.55F;
+        float x0 = Math.min(innerX, outerX);
+        float x1 = Math.max(innerX, outerX);
 
         int plateCol = switch (st.suit()) {
             case NANO -> NANO_BODY;
@@ -869,27 +945,37 @@ public final class Armor3DRendererSC {
             case EXO -> EXO_GOLD;
             case SINGULAR -> SING_EDGE;
         };
-        box(pass, vc, p, -2.58F, 0.20F, -2.62F, 2.58F, 6.20F, 2.62F, plateCol, light, overlay);
+        box(pass, vc, p, x0, 0.20F, -2.58F, x1, 6.25F, 2.58F, plateCol, light, overlay);
         // Sculpted 3D knee guard
-        box(pass, vc, p, -2.20F, 4.10F, -3.15F, 2.20F, 6.85F, -2.20F, kneeCol, light, overlay);
-        // Outer glowing thigh energy seam
-        boxGlow(pass, vc, p, side * 2.45F - 0.16F, 1.10F, -0.55F, side * 2.45F + 0.16F, 5.40F, 0.55F, gRgb, gLight, overlay);
+        float kx0 = Math.min(-side * 1.72F, side * 2.22F);
+        float kx1 = Math.max(-side * 1.72F, side * 2.22F);
+        box(pass, vc, p, kx0, 4.10F, -3.12F, kx1, 6.85F, -2.20F, kneeCol, light, overlay);
+        // Proud outer glowing thigh energy seam (0.19 px proud -> zero Z-fighting!)
+        float sx0 = Math.min(side * 2.52F, side * 2.74F);
+        float sx1 = Math.max(side * 2.52F, side * 2.74F);
+        boxGlow(pass, vc, p, sx0, 1.10F, -0.58F, sx1, 5.45F, 0.58F, gRgb, gLight, overlay);
         if (st.suit() == ArmorSuit.SINGULAR || st.suit() == ArmorSuit.EXO) {
-            boxGlow(pass, vc, p, -1.30F, 5.05F, -3.28F, 1.30F, 5.60F, -2.95F, gRgb, gLight, overlay);
+            boxGlow(pass, vc, p, -1.25F, 5.05F, -3.26F, 1.25F, 5.60F, -2.95F, gRgb, gLight, overlay);
         }
     }
 
-    // ==================== BOOTS & ANTIGRAV RINGS ====================
+    // ==================== BOOTS (sealed bottom y=12.42F & non-overlapping rings) ====================
 
     private static void renderBoot(
             Pass pass, VertexConsumer vc, PoseStack ps, PieceState st,
-            boolean right, float time, boolean highDetail, int light, int overlay
+            boolean right, double time, boolean highDetail, int light, int overlay
     ) {
         PoseStack.Pose p = ps.last();
         int gRgb = st.glowRgb();
         int cRgb = st.coreRgb();
         int gLight = st.glowLight();
         float side = right ? -1.0F : 1.0F;
+        float innerX = -side * 1.88F;
+        float outerX = side * 2.65F;
+        float x0 = Math.min(innerX, outerX);
+        float x1 = Math.max(innerX, outerX);
+        float tx0 = Math.min(-side * 1.88F, side * 2.72F);
+        float tx1 = Math.max(-side * 1.88F, side * 2.72F);
 
         int greaveCol = switch (st.suit()) {
             case NANO -> NANO_BODY;
@@ -903,26 +989,31 @@ public final class Armor3DRendererSC {
             case EXO -> EXO_GOLD;
             case SINGULAR -> SING_EDGE;
         };
-        box(pass, vc, p, -2.68F, 7.20F, -2.72F, 2.68F, 12.25F, 2.72F, greaveCol, light, overlay);
-        box(pass, vc, p, -2.75F, 10.20F, -3.25F, 2.75F, 12.35F, 2.85F, toeCol, light, overlay);
-        boxGlow(pass, vc, p, -2.30F, 11.45F, -3.38F, 2.30F, 11.95F, -3.05F, gRgb, gLight, overlay);
+        // Bottom extended to 12.42F to cleanly cover OUTER_3D_LAYER (12.35F)
+        box(pass, vc, p, x0, 7.20F, -2.68F, x1, 12.42F, 2.68F, greaveCol, light, overlay);
+        box(pass, vc, p, tx0, 10.20F, -3.22F, tx1, 12.42F, 2.82F, toeCol, light, overlay);
+        float gx0 = Math.min(-side * 1.55F, side * 2.15F);
+        float gx1 = Math.max(-side * 1.55F, side * 2.15F);
+        boxGlow(pass, vc, p, gx0, 11.45F, -3.36F, gx1, 11.95F, -3.02F, gRgb, gLight, overlay);
 
-        // Variant A2: levitating antigrav boot rings on EXO & SINGULAR!
+        // Non-overlapping elliptical antigrav boot rings on EXO & SINGULAR!
+        // Center cx = side * 0.72, rx = 2.24, thickness = 0.26 -> inner glow wall = 1.90 + 0.72 - 2.24 - 0.26 = +0.12 (0.24 px gap!)
         if (st.suit() == ArmorSuit.EXO || st.suit() == ArmorSuit.SINGULAR) {
-            float spinSpeed = (st.airborne() ? 220.0F : 75.0F) * side;
-            drawHorizontalOrbitalRing(pass, vc, ps, 0.0F, 9.80F, 0.0F, 3.45F, 0.30F, 0.40F, 12,
-                    time * spinSpeed, gRgb, gLight, overlay, highDetail);
+            float ringCx = side * 0.72F;
+            float spinDeg = (float) ((time * (st.airborne() ? 220.0D : 75.0D) * side) % 360.0D);
+            drawEllipticalOrbitalRing(pass, vc, ps, ringCx, 9.80F, 0.0F, 2.24F, 2.78F, 0.26F, 0.36F, 12,
+                    spinDeg, gRgb, gLight, overlay, highDetail);
             if (highDetail && st.suit() == ArmorSuit.SINGULAR) {
                 ps.pushPose();
                 try {
-                    ps.translate(0.0F, 9.80F, 0.0F);
+                    ps.translate(ringCx, 9.80F, 0.0F);
                     PoseStack.Pose mp = ps.last();
                     for (int i = 0; i < 6; i++) {
-                        double a = time * (st.airborne() ? 3.8F : 1.7F) * side + i * (2.0 * Math.PI / 6.0);
-                        float mx = (float) Math.cos(a) * 3.85F;
-                        float mz = (float) Math.sin(a) * 3.85F;
-                        float my = (float) Math.sin(a * 2.0 + time * 3.0F) * 0.65F;
-                        float sz = 0.24F;
+                        double a = time * (st.airborne() ? 3.8D : 1.7D) * side + i * (2.0D * Math.PI / 6.0D);
+                        float mx = (float) Math.cos(a) * 2.26F;
+                        float mz = (float) Math.sin(a) * 2.82F;
+                        float my = (float) Math.sin(a * 2.0D + time * 3.0D) * 0.55F;
+                        float sz = 0.22F;
                         boxGlow(pass, vc, mp, mx - sz, my - sz, mz - sz, mx + sz, my + sz, mz + sz,
                                 i % 2 == 0 ? cRgb : gRgb, gLight, overlay);
                     }
@@ -935,20 +1026,29 @@ public final class Armor3DRendererSC {
 
     // ==================== RING & PRIMITIVE HELPERS ====================
 
-    private static void drawHorizontalOrbitalRing(
+    private static void drawEllipticalOrbitalRing(
             Pass pass, VertexConsumer vc, PoseStack ps,
-            float cx, float cy, float cz, float radius, float thickness, float halfH,
+            float cx, float cy, float cz, float rx, float rz, float thickness, float halfH,
             int segments, float yawDeg, int rgb, int glowLight, int overlay, boolean withAura
     ) {
         ps.pushPose();
         try {
             ps.translate(cx, cy, cz);
             ps.mulPose(Axis.XP.rotationDegrees(90.0F));
-            ps.mulPose(Axis.ZP.rotationDegrees(yawDeg));
             PoseStack.Pose rp = ps.last();
-            drawRing(pass, vc, rp, radius, thickness, halfH, segments, rgb, glowLight, overlay, true, 0);
-            if (withAura) {
-                drawRing(pass, vc, rp, radius + 0.15F, thickness * 1.9F, halfH * 1.5F, segments, rgb, 95, overlay, false, 95);
+            double phaseRad = Math.toRadians(yawDeg);
+            double step = (2.0D * Math.PI) / segments;
+            for (int i = 0; i < segments; i++) {
+                double a0 = phaseRad + i * step;
+                double a1 = phaseRad + (i + 1) * step;
+                float x0 = (float) Math.cos(a0) * rx;
+                float y0 = (float) Math.sin(a0) * rz;
+                float x1 = (float) Math.cos(a1) * rx;
+                float y1 = (float) Math.sin(a1) * rz;
+                strutGlow(pass, vc, rp, x0, y0, 0.0F, x1, y1, 0.0F, thickness, halfH, rgb, glowLight, overlay);
+                if (withAura) {
+                    strutTrans(pass, vc, rp, x0, y0, 0.0F, x1, y1, 0.0F, thickness * 1.85F, halfH * 1.45F, rgb, 95, overlay);
+                }
             }
         } finally {
             ps.popPose();
@@ -960,7 +1060,7 @@ public final class Armor3DRendererSC {
             float radius, float halfW, float halfZ, int segments,
             int rgb, int lightOrAlpha, int overlay, boolean glowPass, int transAlpha
     ) {
-        double step = (2.0 * Math.PI) / segments;
+        double step = (2.0D * Math.PI) / segments;
         for (int i = 0; i < segments; i++) {
             double a0 = i * step;
             double a1 = (i + 1) * step;
@@ -1056,10 +1156,13 @@ public final class Armor3DRendererSC {
                                    float halfW, float halfZ, int rgb, int alpha, int light, int overlay) {
         float dx = x1 - x0;
         float dy = y1 - y0;
+        float dz = z1 - z0;
         float len = (float) Math.hypot(dx, dy);
         if (len < 1e-4F) return;
-        float nx = -dy / len;
-        float ny = dx / len;
+        float ux = dx / len;
+        float uy = dy / len;
+        float nx = -uy;
+        float ny = ux;
         float px = nx * halfW;
         float py = ny * halfW;
         float zm0 = z0 - halfZ;
@@ -1067,17 +1170,22 @@ public final class Armor3DRendererSC {
         float zm1 = z1 - halfZ;
         float zp1 = z1 + halfZ;
 
+        // True tilted normals for front (+Z) and back (-Z) faces when dz != 0
+        float len3 = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        float fnx = (-dz * ux) / len3;
+        float fny = (-dz * uy) / len3;
+        float fnz = len / len3;
+
         float ax0 = x0 - px, ay0 = y0 - py;
         float bx0 = x0 + px, by0 = y0 + py;
         float ax1 = x1 - px, ay1 = y1 - py;
         float bx1 = x1 + px, by1 = y1 + py;
 
         int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
-        quad(vc, pose, ax0, ay0, zp0, ax1, ay1, zp1, bx1, by1, zp1, bx0, by0, zp0, 0, 0, 1, r, g, b, alpha, light, overlay);
-        quad(vc, pose, bx0, by0, zm0, bx1, by1, zm1, ax1, ay1, zm1, ax0, ay0, zm0, 0, 0, -1, r, g, b, alpha, light, overlay);
+        quad(vc, pose, ax0, ay0, zp0, ax1, ay1, zp1, bx1, by1, zp1, bx0, by0, zp0, fnx, fny, fnz, r, g, b, alpha, light, overlay);
+        quad(vc, pose, bx0, by0, zm0, bx1, by1, zm1, ax1, ay1, zm1, ax0, ay0, zm0, -fnx, -fny, -fnz, r, g, b, alpha, light, overlay);
         quad(vc, pose, bx0, by0, zp0, bx1, by1, zp1, bx1, by1, zm1, bx0, by0, zm0, nx, ny, 0, r, g, b, alpha, light, overlay);
         quad(vc, pose, ax0, ay0, zm0, ax1, ay1, zm1, ax1, ay1, zp1, ax0, ay0, zp0, -nx, -ny, 0, r, g, b, alpha, light, overlay);
-        float ux = dx / len, uy = dy / len;
         quad(vc, pose, ax1, ay1, zp1, ax1, ay1, zm1, bx1, by1, zm1, bx1, by1, zp1, ux, uy, 0, r, g, b, alpha, light, overlay);
         quad(vc, pose, bx0, by0, zp0, bx0, by0, zm0, ax0, ay0, zm0, ax0, ay0, zp0, -ux, -uy, 0, r, g, b, alpha, light, overlay);
     }

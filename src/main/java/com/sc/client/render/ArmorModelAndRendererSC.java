@@ -97,9 +97,9 @@ public final class ArmorModelAndRendererSC {
         event.registerLayerDefinition(OUTER_LAYER, ArmorModelAndRendererSC::createOuterLayer);
         event.registerLayerDefinition(INNER_LAYER, ArmorModelAndRendererSC::createInnerLayer);
         event.registerLayerDefinition(OUTER_3D_LAYER, () -> LayerDefinition.create(
-                HumanoidModel.createMesh(new CubeDeformation(0.46F), 0.0F), 64, 32));
+                HumanoidModel.createMesh(new CubeDeformation(0.35F), 0.0F), 64, 32));
         event.registerLayerDefinition(INNER_3D_LAYER, () -> LayerDefinition.create(
-                HumanoidModel.createMesh(new CubeDeformation(0.36F), 0.0F), 64, 32));
+                HumanoidModel.createMesh(new CubeDeformation(0.28F), 0.0F), 64, 32));
     }
 
     private static LayerDefinition createInnerLayer() {
@@ -251,8 +251,12 @@ public final class ArmorModelAndRendererSC {
         if (standRenderer instanceof ArmorStandRenderer asr) {
             asr.addLayer(new ArmorGlowLayerSC(asr));
         }
-        // Also support zombies/skeletons wearing Silicon Age armor
-        for (EntityType<?> type : List.of(EntityType.ZOMBIE, EntityType.SKELETON, EntityType.HUSK, EntityType.STRAY)) {
+        // Also support all vanilla armor-wearing humanoid mobs
+        for (EntityType<?> type : List.of(
+                EntityType.ZOMBIE, EntityType.SKELETON, EntityType.HUSK, EntityType.STRAY,
+                EntityType.DROWNED, EntityType.ZOMBIE_VILLAGER, EntityType.WITHER_SKELETON,
+                EntityType.BOGGED, EntityType.PIGLIN, EntityType.PIGLIN_BRUTE,
+                EntityType.ZOMBIFIED_PIGLIN, EntityType.GIANT)) {
             var r = event.getRenderer((EntityType) type);
             if (r instanceof LivingEntityRenderer ler && ler.getModel() instanceof HumanoidModel<?>) {
                 ler.addLayer(new ArmorGlowLayerSC(ler));
@@ -409,7 +413,7 @@ public final class ArmorModelAndRendererSC {
      */
     public static void renderFirstPersonArmorArm(
             PoseStack poseStack, MultiBufferSource buffer, int packedLight,
-            AbstractClientPlayer player, HumanoidArm arm, boolean slim
+            AbstractClientPlayer player, HumanoidArm arm, boolean slim, ModelPart srcArm
     ) {
         ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
         if (chest.isEmpty() || !(chest.getItem() instanceof ItemEnergyArmorSC armor)) return;
@@ -431,18 +435,29 @@ public final class ArmorModelAndRendererSC {
 
         poseStack.pushPose();
         try {
-            if (slim) {
-                poseStack.translate((arm == HumanoidArm.RIGHT ? 0.5F : -0.5F) / 16.0F, 0.0F, 0.0F);
+            if (srcArm != null) {
+                srcArm.translateAndRotate(poseStack);
             }
             armPart.loadPose(PartPose.ZERO);
             armPart.visible = true;
 
             if (use3D) {
-                // Slim undersuit sleeve + 3D Variant A2 cuff & orbital wrist ring
-                VertexConsumer baseVc = buffer.getBuffer(RenderType.armorCutoutNoCull(baseLayerTexture(chest, false)));
-                armPart.render(poseStack, baseVc, packedLight, OverlayTexture.NO_OVERLAY);
-                Armor3DRendererSC.renderFirstPersonArm(poseStack, buffer, packedLight, player, arm, chest, armor);
+                // Slim undersuit sleeve (slim offset scoped to sleeve only so 3D gauntlet is not double-shifted)
+                poseStack.pushPose();
+                try {
+                    if (slim) {
+                        poseStack.translate((arm == HumanoidArm.RIGHT ? 0.5F : -0.5F) / 16.0F, 0.0F, 0.0F);
+                    }
+                    VertexConsumer baseVc = buffer.getBuffer(RenderType.armorCutoutNoCull(baseLayerTexture(chest, false)));
+                    armPart.render(poseStack, baseVc, packedLight, OverlayTexture.NO_OVERLAY);
+                } finally {
+                    poseStack.popPose();
+                }
+                Armor3DRendererSC.renderFirstPersonArm(poseStack, buffer, packedLight, player, arm, slim, chest, armor);
             } else {
+                if (slim) {
+                    poseStack.translate((arm == HumanoidArm.RIGHT ? 0.5F : -0.5F) / 16.0F, 0.0F, 0.0F);
+                }
                 // Pass 1: base armor sleeve texture
                 VertexConsumer baseVc = buffer.getBuffer(RenderType.armorCutoutNoCull(baseLayerTexture(chest, false)));
                 armPart.render(poseStack, baseVc, packedLight, OverlayTexture.NO_OVERLAY);
@@ -462,6 +477,41 @@ public final class ArmorModelAndRendererSC {
             armPart.loadPose(saved);
             model.configureFor(armor.getSuit(), EquipmentSlot.CHEST);
             poseStack.popPose();
+        }
+    }
+
+    @net.neoforged.fml.common.EventBusSubscriber(modid = SiliconAgeMod.MODID, value = net.neoforged.api.distmarker.Dist.CLIENT)
+    public static final class FirstPersonEmptyArmHook {
+        private static boolean rendering;
+
+        private FirstPersonEmptyArmHook() {}
+
+        @net.neoforged.bus.api.SubscribeEvent
+        public static void onRenderArm(net.neoforged.neoforge.client.event.RenderArmEvent event) {
+            if (rendering || !com.sc.config.SCConfig.armor3dModels()) return;
+            AbstractClientPlayer player = event.getPlayer();
+            ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+            if (chest.isEmpty() || !(chest.getItem() instanceof ItemEnergyArmorSC)) return;
+
+            HumanoidArm arm = event.getArm();
+            boolean slim = player.getSkin().model() == PlayerSkin.Model.SLIM;
+            var renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player);
+            if (!(renderer instanceof PlayerRenderer pr)) return;
+
+            event.setCanceled(true);
+            rendering = true;
+            try {
+                if (arm == HumanoidArm.RIGHT) {
+                    pr.renderRightHand(event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), player);
+                } else {
+                    pr.renderLeftHand(event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), player);
+                }
+            } finally {
+                rendering = false;
+            }
+            ModelPart srcArm = (arm == HumanoidArm.RIGHT) ? pr.getModel().rightArm : pr.getModel().leftArm;
+            renderFirstPersonArmorArm(event.getPoseStack(), event.getMultiBufferSource(),
+                    event.getPackedLight(), player, arm, slim, srcArm);
         }
     }
 
