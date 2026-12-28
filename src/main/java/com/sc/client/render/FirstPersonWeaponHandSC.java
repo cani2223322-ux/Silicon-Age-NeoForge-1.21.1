@@ -82,32 +82,35 @@ public final class FirstPersonWeaponHandSC {
         try {
             float s;
             if (guarding) {
-                // Symmetric horizontal claymore guard stance across center screen
-                pose.translate(side * 0.14F, -0.18F, -0.78F);
-                pose.mulPose(Axis.ZP.rotationDegrees(side * 66.0F));
-                pose.mulPose(Axis.YP.rotationDegrees(right ? 96.0F : 84.0F));
-                pose.mulPose(Axis.XP.rotationDegrees(side * -14.0F));
-                s = 0.030F;
+                // Heroic horizontal claymore guard stance across lower-center screen (flat blade facing viewer)
+                pose.translate(side * 0.28F, -0.18F, -0.78F);
+                pose.mulPose(Axis.ZP.rotationDegrees(side * 68.0F));
+                pose.mulPose(Axis.YP.rotationDegrees(side * 12.0F));
+                pose.mulPose(Axis.XP.rotationDegrees(-10.0F));
+                s = 0.025F;
+                pose.scale(s, s, s);
+                pose.translate(0.0F, -6.0F, 0.0F);
             } else {
-                pose.translate(side * 0.52F, -0.58F - 0.60F * equipProgress, -0.84F);
+                // Full claymore silhouette visible: pommel/guard ring, plates, pylons & tip cleanly framed
+                pose.translate(side * 0.46F, -0.32F - 0.60F * equipProgress, -0.84F);
                 float f = Mth.sin(swing * swing * (float) Math.PI);
                 float f1 = Mth.sin(Mth.sqrt(swing) * (float) Math.PI);
                 pose.translate(
-                        side * (-0.42F * f1),
+                        side * (-0.38F * f1),
                         0.16F * Mth.sin(Mth.sqrt(swing) * ((float) Math.PI * 2.0F)),
-                        -0.24F * Mth.sin(swing * (float) Math.PI)
+                        -0.22F * Mth.sin(swing * (float) Math.PI)
                 );
                 pose.mulPose(Axis.YP.rotationDegrees(side * (-26.0F * f + 48.0F * f1)));
                 pose.mulPose(Axis.ZP.rotationDegrees(side * (-28.0F * f1)));
                 pose.mulPose(Axis.XP.rotationDegrees(-82.0F * f1));
 
-                pose.mulPose(Axis.ZP.rotationDegrees(side * -20.0F));
-                pose.mulPose(Axis.YP.rotationDegrees(right ? 108.0F : 72.0F));
+                pose.mulPose(Axis.ZP.rotationDegrees(side * -18.0F));
+                pose.mulPose(Axis.YP.rotationDegrees(right ? 106.0F : 74.0F));
                 pose.mulPose(Axis.XP.rotationDegrees(side * -6.0F));
-                s = 0.028F;
+                s = 0.024F;
+                pose.scale(s, s, s);
+                pose.translate(0.0F, 2.0F, 0.0F);
             }
-            pose.scale(s, s, s);
-            pose.translate(0.0F, 2.0F, 0.0F);
             EnergyGreatswordRendererSC.renderDirect(stack, pose, buffer, packedLight, OverlayTexture.NO_OVERLAY);
         } finally {
             pose.popPose();

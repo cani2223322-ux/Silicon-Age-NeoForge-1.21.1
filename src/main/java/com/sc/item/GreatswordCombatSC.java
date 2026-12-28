@@ -120,9 +120,14 @@ public final class GreatswordCombatSC {
         return chip != null ? chip.ruName() : bf.name();
     }
 
+    public static boolean hasSelectableActions(ItemStack s) {
+        return !activeGreatswordActions(s).isEmpty() || !ItemBladeSC.actions(s).isEmpty();
+    }
+
     public static String cycleSelectedGreatswordAction(ItemStack s) {
         List<ToolChipKind> avail = activeGreatswordActions(s);
-        boolean hasBladeAct = !ItemBladeSC.actions(s).isEmpty();
+        List<BladeFeature> bladeActs = ItemBladeSC.actions(s);
+        boolean hasBladeAct = !bladeActs.isEmpty();
         if (avail.isEmpty()) {
             if (hasBladeAct) {
                 var bf = ItemBladeSC.cycleSelectedAction(s);
@@ -130,17 +135,31 @@ public final class GreatswordCombatSC {
             }
             return "Нет";
         }
-        int totalSlots = avail.size() + (hasBladeAct ? 1 : 0);
         ToolChipKind cur = getSelectedGreatswordAction(s);
-        int curIdx = cur == null ? avail.size() : avail.indexOf(cur);
-        if (curIdx < 0) curIdx = 0;
-        int nextIdx = (curIdx + 1) % totalSlots;
-        if (nextIdx >= avail.size()) {
-            CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt(GS_ACT, GS_ACT_BLADE_FALLBACK));
-            var bf = ItemBladeSC.getSelectedAction(s);
-            return bf != null ? bladeFeatureRu(bf) : "Клинок";
+        if (cur == null && hasBladeAct) {
+            BladeFeature curBf = ItemBladeSC.getSelectedAction(s);
+            int bIdx = bladeActs.indexOf(curBf);
+            if (bIdx >= 0 && bIdx + 1 < bladeActs.size()) {
+                BladeFeature nextBf = ItemBladeSC.cycleSelectedAction(s);
+                return nextBf != null ? bladeFeatureRu(nextBf) : "Клинок";
+            }
+            ToolChipKind next = avail.getFirst();
+            CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt(GS_ACT, next.ordinal()));
+            return next.ruName();
         }
-        ToolChipKind next = avail.get(nextIdx);
+        int curIdx = cur == null ? -1 : avail.indexOf(cur);
+        if (curIdx >= 0 && curIdx + 1 < avail.size()) {
+            ToolChipKind next = avail.get(curIdx + 1);
+            CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt(GS_ACT, next.ordinal()));
+            return next.ruName();
+        }
+        if (hasBladeAct) {
+            CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt(GS_ACT, GS_ACT_BLADE_FALLBACK));
+            BladeFeature firstBf = bladeActs.getFirst();
+            CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt("scBladeAct", firstBf.ordinal()));
+            return bladeFeatureRu(firstBf);
+        }
+        ToolChipKind next = avail.getFirst();
         CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt(GS_ACT, next.ordinal()));
         return next.ruName();
     }
@@ -419,11 +438,11 @@ public final class GreatswordCombatSC {
                     p.getCooldowns().addCooldown(this, 26);
                     Vec3 dir = horizontalLook(p);
                     Vec3 start = p.position().add(0.0D, 0.25D, 0.0D);
-                    Vec3 waist = p.position().add(0.0D, 0.9D, 0.0D);
+                    Vec3 waist = p.position().add(0.0D, 1.05D, 0.0D);
                     Vec3 clipped = l.clip(new ClipContext(waist, waist.add(dir.scale(14.0D)),
                             ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getLocation();
-                    double maxDist = Math.max(1.0D, clipped.subtract(waist).horizontalDistance());
-                    int maxStep = Math.max(1, (int) Math.floor(maxDist));
+                    double maxDist = clipped.subtract(waist).horizontalDistance();
+                    int maxStep = (int) Math.floor(maxDist);
                     Vec3 end = start.add(dir.scale(maxDist));
                     for (int step = 1; step <= maxStep; step++) {
                         Vec3 pt = start.add(dir.scale(step));
@@ -436,7 +455,7 @@ public final class GreatswordCombatSC {
                         if (!ItemBladeSC.canCombatTarget(p, e) || !p.hasLineOfSight(e)) continue;
                         Vec3 rel = e.position().subtract(start);
                         double proj = rel.x * dir.x + rel.z * dir.z;
-                        if (proj < -0.5D || proj > maxDist + 0.5D) continue;
+                        if (proj < -0.5D || proj > maxDist + 0.15D) continue;
                         double perp = Math.abs(rel.x * -dir.z + rel.z * dir.x);
                         if (perp > 1.4D) continue;
                         float dmg = baseDmg + (e.getArmorValue() > 0 ? 5.0F : 0.0F);
@@ -476,7 +495,7 @@ public final class GreatswordCombatSC {
                     heat(s, 10);
                     p.getCooldowns().addCooldown(this, 30);
                     float slashDmg = (baseOnDamage() * 0.65F + riposteAdd * 0.34F) * parryMul * twoHand;
-                    if (performWhirlwindSlash(l, p, hand, slashDmg)) {
+                    if (performWhirlwindSlash(l, p, hand, slashDmg) || parryMul > 1.0F || riposteAdd > 0.0F) {
                         landedHit = true;
                     }
                     long now = l.getGameTime();
@@ -539,16 +558,26 @@ public final class GreatswordCombatSC {
         if (victim.level().isClientSide) return;
 
         // 1. Power Guard Stance damage reduction when holding right-click in mainhand with empty offhand
-        if (victim instanceof Player p && p.isUsingItem()
+        var src = ev.getSource();
+        if (ev.getAmount() > 0.0F
+                && victim instanceof Player p && p.isUsingItem()
                 && p.getUsedItemHand() == InteractionHand.MAIN_HAND
                 && p.getOffhandItem().isEmpty()
                 && p.getUseItem().getItem() instanceof ItemGreatswordSC gs
                 && ItemBladeSC.isActive(p.getUseItem())
                 && !ItemBladeSC.isOverheated(p.getUseItem())
                 && ToolModulesSC.isChipActive(p.getUseItem(), ToolChipKind.GREATSWORD_GUARD_STANCE)
-                && !ev.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)
+                && !src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
+                && !src.is(DamageTypeTags.BYPASSES_SHIELD)
+                && !src.is(DamageTypeTags.BYPASSES_ARMOR)
+                && !src.is(DamageTypeTags.IS_FIRE)
+                && !src.is(DamageTypeTags.IS_DROWNING)
+                && !src.is(DamageTypeTags.IS_FALL)
+                && !src.is(DamageTypeTags.IS_FREEZING)
+                && !src.is(DamageTypeTags.IS_EXPLOSION)
+                && isInsideGuardArc(p, src.getSourcePosition())
                 && !(victim.level() instanceof ServerLevel sl
-                    && EnergyShieldSC.isProtectedByDomeFromAttacker(sl, victim, ev.getSource().getEntity()))) {
+                    && EnergyShieldSC.isProtectedByDomeFromAttacker(sl, victim, src.getEntity()))) {
             ItemStack held = p.getUseItem();
             if (PoweredCombatToolsSC.pay(held, p, ToolChipKind.GREATSWORD_GUARD_STANCE.euCost(), false)) {
                 float reduced = ev.getAmount() * (1.0F - gs.guardBlockRatio());
@@ -659,8 +688,9 @@ public final class GreatswordCombatSC {
                     8, 0.3D, 0.3D, 0.3D, 0.08D);
         }
 
-        // 3. Titan Juggernaut combo ramp (up to 3 stacks = +45% damage + real Attack Speed boost)
-        if (ToolModulesSC.isChipActive(main, ToolChipKind.GREATSWORD_JUGGERNAUT)
+        // 3. Titan Juggernaut combo ramp (up to 3 stacks = +45% damage + real Attack Speed boost; players only)
+        if (attacker instanceof Player
+                && ToolModulesSC.isChipActive(main, ToolChipKind.GREATSWORD_JUGGERNAUT)
                 && PoweredCombatToolsSC.pay(main, attacker, ToolChipKind.GREATSWORD_JUGGERNAUT.euCost(), false)) {
             TimedStacks prev = JUGGERNAUT_MAP.get(attacker.getUUID());
             int nextStacks = (prev != null && prev.expiresTick() >= now) ? Math.min(3, prev.stacks() + 1) : 1;
@@ -668,6 +698,14 @@ public final class GreatswordCombatSC {
             attacker.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, JUGGERNAUT_WINDOW_TICKS, 0, true, false));
             applyJuggernautSpeed(attacker, nextStacks);
         }
+    }
+
+    private static boolean isInsideGuardArc(Player p, @Nullable Vec3 sourcePos) {
+        if (sourcePos == null) return true;
+        Vec3 hLook = horizontalLook(p);
+        Vec3 to = new Vec3(sourcePos.x - p.getX(), 0.0D, sourcePos.z - p.getZ());
+        if (to.lengthSqr() < 1e-6D) return true;
+        return hLook.dot(to.normalize()) >= 0.1736D; // 160 deg frontal arc
     }
 
     private static void applyJuggernautSpeed(LivingEntity entity, int stacks) {

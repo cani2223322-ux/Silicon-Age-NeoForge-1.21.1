@@ -630,7 +630,7 @@ public final class ArmorControlScreenSC extends Screen {
         // Bottom: Mode bind + Greatsword action / Singular Blade form cycle button
         drawBindRow(g, x, y, 135, 224, 140, "Цикл режима:", ArmorKeyBindsSC.BIND_TOOL_MODE, mx, my);
         if (tool.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC
-                && !com.sc.item.GreatswordCombatSC.activeGreatswordActions(tool).isEmpty()) {
+                && com.sc.item.GreatswordCombatSC.hasSelectableActions(tool)) {
             boolean hot = GuiBigSC.isOver(282, 224, 138, 16, mx, my);
             drawPill(g, x + 282, y + 224, 138, 16,
                     "Приём: " + com.sc.item.GreatswordCombatSC.selectedActionNameRu(tool),
@@ -1338,7 +1338,7 @@ public final class ArmorControlScreenSC extends Screen {
                     }
                 }
                 boolean hasGsAct = tool.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC
-                        && !com.sc.item.GreatswordCombatSC.activeGreatswordActions(tool).isEmpty();
+                        && com.sc.item.GreatswordCombatSC.hasSelectableActions(tool);
                 boolean hasBladeForm = tool.getItem() instanceof ItemBladeSC
                         && !(tool.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC)
                         && ToolModulesSC.isChipActive(tool, ToolChipKind.BLADE_SINGULAR);

@@ -120,7 +120,13 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
         if (powered) {
             renderTier(type, Pass.GLOW, buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX)),
                     pose, true, form, glowRgb, coreRgb, time, packedLight, packedOverlay);
-            renderTier(type, Pass.TRANS, buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX)),
+        }
+        if (stack.hasFoil()) {
+            renderTier(type, Pass.SOLID, buffer.getBuffer(RenderType.entityGlintDirect()),
+                    pose, powered, form, glowRgb, coreRgb, time, packedLight, packedOverlay);
+        }
+        if (powered) {
+            renderTier(type, Pass.TRANS, buffer.getBuffer(RenderType.entityTranslucentEmissive(WHITE_TEX, false)),
                     pose, true, form, glowRgb, coreRgb, time, packedLight, packedOverlay);
         }
     }
@@ -160,7 +166,15 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
             if (poweredVisual) {
                 renderTier(type, Pass.GLOW, buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX)),
                         pose, true, form, glowRgb, coreRgb, time, packedLight, packedOverlay);
-                renderTier(type, Pass.TRANS, buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX)),
+            }
+            if (stack.hasFoil()) {
+                boolean directGlint = ctx == ItemDisplayContext.GUI || ctx.firstPerson();
+                RenderType glintRt = directGlint ? RenderType.entityGlintDirect() : RenderType.entityGlint();
+                renderTier(type, Pass.SOLID, buffer.getBuffer(glintRt),
+                        pose, poweredVisual, form, glowRgb, coreRgb, time, packedLight, packedOverlay);
+            }
+            if (poweredVisual) {
+                renderTier(type, Pass.TRANS, buffer.getBuffer(RenderType.entityTranslucentEmissive(WHITE_TEX, false)),
                         pose, true, form, glowRgb, coreRgb, time, packedLight, packedOverlay);
             }
         } finally {
@@ -221,20 +235,13 @@ public final class EnergyBladeRendererSC extends BlockEntityWithoutLevelRenderer
                 float s = 0.031F;
                 ps.scale(s, s, s);
             }
-            case THIRD_PERSON_RIGHT_HAND -> {
-                // Cutting edge (+X) faces forward (-Z) from player/warden grip
-                ps.translate(0.50F, 0.68F, 0.48F);
+            case THIRD_PERSON_RIGHT_HAND, THIRD_PERSON_LEFT_HAND -> {
+                ps.translate(0.50F, 0.50F, 0.50F);
                 ps.mulPose(Axis.YP.rotationDegrees(90.0F));
-                ps.mulPose(Axis.ZP.rotationDegrees(-12.0F));
-                float s = 0.052F * tierLenBoost;
+                ps.mulPose(Axis.ZP.rotationDegrees(40.0F));
+                float s = 0.042F * tierLenBoost;
                 ps.scale(s, s, s);
-            }
-            case THIRD_PERSON_LEFT_HAND -> {
-                ps.translate(0.50F, 0.68F, 0.48F);
-                ps.mulPose(Axis.YP.rotationDegrees(90.0F));
-                ps.mulPose(Axis.ZP.rotationDegrees(-12.0F));
-                float s = 0.052F * tierLenBoost;
-                ps.scale(s, s, s);
+                ps.translate(0.0F, -gripOffsetY(type), 0.0F);
             }
             case GUI -> {
                 // Crisp angled showcase with subtle 3D tilt so bevels & core window pop cleanly

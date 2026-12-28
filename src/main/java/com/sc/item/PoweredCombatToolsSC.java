@@ -526,11 +526,11 @@ public final class PoweredCombatToolsSC {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void damage(LivingIncomingDamageEvent ev) {
         LivingEntity v = ev.getEntity();
-        if (v.level().isClientSide) return;
+        if (v.level().isClientSide || SPECIAL.get()) return;
         SYNERGY_APPLIED_ATTACKER.remove();
         LAST_MELEE_OUTGOING.remove();
         // Blocking & projectile deflection now live exclusively on offhand Energy Shields (ItemEnergyShieldSC)!
-        if (!SPECIAL.get() && ev.getSource().getEntity() instanceof LivingEntity a && ev.getSource().getDirectEntity() == a) {
+        if (ev.getSource().getEntity() instanceof LivingEntity a && ev.getSource().getDirectEntity() == a) {
             ItemStack s = a.getMainHandItem();
             if (s.getItem() instanceof ItemBladeSC b) {
                 float d = b.baseOffDamage();

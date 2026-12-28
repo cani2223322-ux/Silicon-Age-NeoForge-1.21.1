@@ -1,0 +1,551 @@
+package com.sc.debug;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.sc.SiliconAgeMod;
+import com.sc.equipment.ArmorSuit;
+import com.sc.equipment.BladeType;
+import com.sc.equipment.SingularScheme;
+import com.sc.equipment.ToolChipKind;
+import com.sc.init.SCContent7;
+import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
+import com.sc.item.PoweredCombatToolsSC.ItemBladeSC;
+import com.sc.item.ToolModulesSC;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.client.tutorial.TutorialSteps;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.player.ChatVisiblity;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+
+/**
+ * Automated visual showcase capture harness (dormant unless SC_VISUAL_CAPTURE_OUT env var is set).
+ * Captures multi-angle 3rd-person orbits (all 4 armor sets + 2H greatswords + 1H blades),
+ * first-person combat animations (1H blade, 2H greatswords, guard stance, empty armored gauntlet),
+ * and a 4-suit lineup on a clean daylight studio platform.
+ */
+@EventBusSubscriber(modid = SiliconAgeMod.MODID, value = Dist.CLIENT)
+public final class VisualShowcaseCaptureSC {
+
+    private VisualShowcaseCaptureSC() {}
+
+    private static final String ENV_OUT = System.getenv("SC_VISUAL_CAPTURE_OUT");
+    private static final boolean ACTIVE = ENV_OUT != null && !ENV_OUT.isBlank();
+    private static final Path OUT_DIR = ACTIVE ? Path.of(ENV_OUT.trim()) : null;
+
+    private static final int STUDIO_Y = 140;
+    private static final ArmorSuit[] SUITS = {
+            ArmorSuit.NANO, ArmorSuit.QUANTUM, ArmorSuit.EXO, ArmorSuit.SINGULAR
+    };
+    private static final BladeType[] BLADES = {
+            BladeType.NANO, BladeType.QUANTUM, BladeType.EXO, BladeType.SINGULAR
+    };
+
+    private enum Phase {
+        WAIT_TITLE,
+        WAIT_WORLD,
+        BUILD_STUDIO,
+        SETTLE,
+        ORBIT_SETUP,
+        ORBIT_CAPTURE,
+        BLADE_1H_FRONT_WAIT,
+        BLADE_1H_SIDE_WAIT,
+        FP_SETUP,
+        FP_CAPTURE,
+        LINEUP_SETUP,
+        LINEUP_WAIT,
+        DONE
+    }
+
+    private static Phase phase = Phase.WAIT_TITLE;
+    private static boolean worldLaunched;
+    private static int tickCounter;
+    private static int suitIndex;
+    private static int frameIndex;
+    private static int waitTicks;
+    private static volatile String pendingCapturePath;
+    private static ArmorStand camRig;
+    private static boolean captureDoneThisStep;
+    private static boolean overrideCamAngles;
+    private static float activeCamYaw;
+    private static float activeCamPitch;
+
+    @SubscribeEvent
+    public static void onCameraAngles(ViewportEvent.ComputeCameraAngles ev) {
+        if (!ACTIVE || !overrideCamAngles) return;
+        ev.setYaw(activeCamYaw);
+        ev.setPitch(activeCamPitch);
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post ev) {
+        if (!ACTIVE || phase == Phase.DONE) return;
+        Minecraft mc = Minecraft.getInstance();
+        tickCounter++;
+
+        if (phase == Phase.WAIT_TITLE) {
+            if (!worldLaunched && tickCounter >= 20
+                    && (mc.screen instanceof TitleScreen || mc.screen instanceof AccessibilityOnboardingScreen)) {
+                worldLaunched = true;
+                SiliconAgeMod.LOGGER.info("[VisualShowcase] Starting showcase from screen={}, out={}",
+                        mc.screen.getClass().getSimpleName(), OUT_DIR);
+                mc.options.onboardAccessibility = false;
+                mc.options.pauseOnLostFocus = false;
+                mc.options.renderDistance().set(8);
+                mc.options.hideGui = true;
+                mc.options.gamma().set(1.0D);
+                mc.options.tutorialStep = TutorialSteps.NONE;
+                mc.options.chatVisibility().set(ChatVisiblity.HIDDEN);
+                mc.getTutorial().stop();
+                try {
+                    Files.createDirectories(OUT_DIR);
+                } catch (IOException ignored) {
+                }
+                GameRules rules = new GameRules();
+                rules.getRule(GameRules.RULE_DAYLIGHT).set(false, null);
+                rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false, null);
+                rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, null);
+                String worldName = "sc_visual_showcase_" + System.currentTimeMillis();
+                LevelSettings ls = new LevelSettings(
+                        worldName,
+                        GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        rules, WorldDataConfiguration.DEFAULT);
+                mc.createWorldOpenFlows().createFreshLevel(
+                        worldName,
+                        ls, new WorldOptions(12345L, false, false),
+                        WorldPresets::createNormalWorldDimensions, null);
+                phase = Phase.WAIT_WORLD;
+            }
+            return;
+        }
+
+        IntegratedServer srv = mc.getSingleplayerServer();
+        if (mc.level == null || mc.player == null || srv == null) return;
+        if (pendingCapturePath != null) return;
+
+        switch (phase) {
+            case WAIT_WORLD -> {
+                if (tickCounter > 40) {
+                    phase = Phase.BUILD_STUDIO;
+                }
+            }
+            case BUILD_STUDIO -> {
+                srv.execute(() -> buildStudio(srv));
+                waitTicks = 45;
+                phase = Phase.SETTLE;
+            }
+            case SETTLE -> {
+                if (--waitTicks <= 0) {
+                    suitIndex = 0;
+                    phase = Phase.ORBIT_SETUP;
+                }
+            }
+            case ORBIT_SETUP -> {
+                ArmorSuit suit = SUITS[suitIndex];
+                BladeType bt = BLADES[suitIndex];
+                boolean airborne = suit == ArmorSuit.EXO || suit == ArmorSuit.SINGULAR;
+                String dirName = suit.name().toLowerCase(Locale.ROOT) + "_gs";
+                try {
+                    Files.createDirectories(OUT_DIR.resolve(dirName));
+                } catch (IOException ignored) {
+                }
+                srv.execute(() -> equipServerPlayer(srv, suit, bt, true, airborne, false));
+                mc.options.hideGui = true;
+                mc.options.fov().set(66);
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                if (camRig != null && !camRig.isRemoved()) {
+                    mc.setCameraEntity(mc.level.getEntity(camRig.getId()) != null
+                            ? mc.level.getEntity(camRig.getId()) : mc.player);
+                }
+                frameIndex = 0;
+                waitTicks = 10;
+                phase = Phase.ORBIT_CAPTURE;
+                captureDoneThisStep = false;
+            }
+            case ORBIT_CAPTURE -> {
+                if (waitTicks > 0) {
+                    lockOrbitPose(mc, SUITS[suitIndex], 180.0F, 6.0F);
+                    waitTicks--;
+                    return;
+                }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    frameIndex++;
+                    if (frameIndex >= 36) {
+                        ArmorSuit suit = SUITS[suitIndex];
+                        BladeType bt = BLADES[suitIndex];
+                        boolean airborne = suit == ArmorSuit.EXO || suit == ArmorSuit.SINGULAR;
+                        srv.execute(() -> equipServerPlayer(srv, suit, bt, false, airborne, false));
+                        waitTicks = 8;
+                        phase = Phase.BLADE_1H_FRONT_WAIT;
+                        return;
+                    }
+                }
+                if (tickCounter % 2 != 0) {
+                    float yaw = 180.0F + frameIndex * 10.0F;
+                    lockOrbitPose(mc, SUITS[suitIndex], yaw, 6.0F);
+                    return;
+                }
+                float yaw = 180.0F + frameIndex * 10.0F;
+                if (frameIndex == 8 || frameIndex == 24) {
+                    mc.player.swing(InteractionHand.MAIN_HAND);
+                }
+                lockOrbitPose(mc, SUITS[suitIndex], yaw, 6.0F);
+                String name = SUITS[suitIndex].name().toLowerCase(Locale.ROOT)
+                        + "_gs/f_" + String.format(Locale.ROOT, "%03d", frameIndex) + ".png";
+                pendingCapturePath = OUT_DIR.resolve(name).toString();
+                captureDoneThisStep = true;
+            }
+            case BLADE_1H_FRONT_WAIT -> {
+                lockOrbitPose(mc, SUITS[suitIndex], 205.0F, 6.0F);
+                if (waitTicks > 0) {
+                    waitTicks--;
+                    return;
+                }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    waitTicks = 6;
+                    phase = Phase.BLADE_1H_SIDE_WAIT;
+                    return;
+                }
+                String name = SUITS[suitIndex].name().toLowerCase(Locale.ROOT) + "_1h_front.png";
+                pendingCapturePath = OUT_DIR.resolve(name).toString();
+                captureDoneThisStep = true;
+            }
+            case BLADE_1H_SIDE_WAIT -> {
+                lockOrbitPose(mc, SUITS[suitIndex], 255.0F, 6.0F);
+                if (waitTicks > 0) {
+                    waitTicks--;
+                    return;
+                }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    suitIndex++;
+                    phase = (suitIndex < SUITS.length) ? Phase.ORBIT_SETUP : Phase.FP_SETUP;
+                    return;
+                }
+                String name = SUITS[suitIndex].name().toLowerCase(Locale.ROOT) + "_1h_side.png";
+                pendingCapturePath = OUT_DIR.resolve(name).toString();
+                captureDoneThisStep = true;
+            }
+            case FP_SETUP -> {
+                try {
+                    Files.createDirectories(OUT_DIR.resolve("fp"));
+                } catch (IOException ignored) {
+                }
+                mc.getToasts().clear();
+                mc.gui.getChat().clearMessages(true);
+                overrideCamAngles = false;
+                mc.setCameraEntity(mc.player);
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                mc.options.fov().set(70);
+                mc.options.hideGui = false;
+                frameIndex = 0;
+                waitTicks = 8;
+                captureDoneThisStep = false;
+                srv.execute(() -> equipServerPlayer(srv, ArmorSuit.SINGULAR, BladeType.SINGULAR, false, false, false));
+                phase = Phase.FP_CAPTURE;
+            }
+            case FP_CAPTURE -> {
+                mc.getToasts().clear();
+                mc.player.setYRot(0.0F);
+                mc.player.setXRot(2.0F);
+                mc.player.yRotO = 0.0F;
+                mc.player.xRotO = 2.0F;
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    frameIndex++;
+                    if (frameIndex >= 48) {
+                        phase = Phase.LINEUP_SETUP;
+                        return;
+                    }
+                    // Switch weapon at segment boundaries (wait 16 ticks so equipProgress finishes reaching 0.0!)
+                    if (frameIndex == 12) {
+                        srv.execute(() -> equipServerPlayer(srv, ArmorSuit.QUANTUM, BladeType.QUANTUM, true, false, false));
+                        waitTicks = 16;
+                        return;
+                    } else if (frameIndex == 22) {
+                        srv.execute(() -> equipServerPlayer(srv, ArmorSuit.EXO, BladeType.EXO, true, false, false));
+                        waitTicks = 16;
+                        return;
+                    } else if (frameIndex == 32) {
+                        srv.execute(() -> equipServerPlayer(srv, ArmorSuit.SINGULAR, BladeType.SINGULAR, true, false, true));
+                        waitTicks = 16;
+                        return;
+                    } else if (frameIndex == 42) {
+                        srv.execute(() -> {
+                            ServerPlayer sp = firstPlayer(srv);
+                            if (sp != null) {
+                                sp.stopUsingItem();
+                                sp.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+                                sp.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+                            }
+                        });
+                        waitTicks = 16;
+                        return;
+                    }
+                }
+                if (waitTicks > 0) {
+                    waitTicks--;
+                    return;
+                }
+                if (frameIndex == 4 || frameIndex == 15 || frameIndex == 25 || frameIndex == 34) {
+                    mc.player.swing(InteractionHand.MAIN_HAND);
+                }
+                if (frameIndex == 37) {
+                    srv.execute(() -> {
+                        ServerPlayer sp = firstPlayer(srv);
+                        if (sp != null) sp.startUsingItem(InteractionHand.MAIN_HAND);
+                    });
+                    mc.player.startUsingItem(InteractionHand.MAIN_HAND);
+                }
+                String name = "fp/f_" + String.format(Locale.ROOT, "%03d", frameIndex) + ".png";
+                pendingCapturePath = OUT_DIR.resolve(name).toString();
+                captureDoneThisStep = true;
+            }
+            case LINEUP_SETUP -> {
+                srv.execute(() -> spawnLineupStands(srv));
+                mc.options.hideGui = true;
+                mc.options.fov().set(58);
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                waitTicks = 16;
+                captureDoneThisStep = false;
+                phase = Phase.LINEUP_WAIT;
+            }
+            case LINEUP_WAIT -> {
+                var clientRig = camRig != null && mc.level != null ? mc.level.getEntity(camRig.getId()) : null;
+                if (clientRig != null) {
+                    mc.setCameraEntity(clientRig);
+                    clientRig.setPos(0.0D, STUDIO_Y + 0.9D, 4.2D);
+                    setRigAngles(clientRig, 180.0F, 6.0F);
+                }
+                if (waitTicks > 0) {
+                    waitTicks--;
+                    return;
+                }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    SiliconAgeMod.LOGGER.info("[VisualShowcase] DONE capturing lineup -> stopping client");
+                    phase = Phase.DONE;
+                    mc.stop();
+                    return;
+                }
+                pendingCapturePath = OUT_DIR.resolve("lineup_all4.png").toString();
+                captureDoneThisStep = true;
+            }
+            case DONE -> {}
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRenderFramePost(RenderFrameEvent.Post ev) {
+        String target = pendingCapturePath;
+        if (!ACTIVE || target == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            NativeImage img = Screenshot.takeScreenshot(mc.getMainRenderTarget());
+            Path path = Path.of(target);
+            Files.createDirectories(path.getParent());
+            img.writeToFile(path);
+            img.close();
+        } catch (Exception e) {
+            SiliconAgeMod.LOGGER.error("[VisualShowcase] Failed capturing {}: {}", target, e.toString());
+        } finally {
+            pendingCapturePath = null;
+        }
+    }
+
+    private static void setRigAngles(net.minecraft.world.entity.Entity e, float yaw, float pitch) {
+        overrideCamAngles = true;
+        activeCamYaw = yaw;
+        activeCamPitch = pitch;
+        e.setYRot(yaw);
+        e.setXRot(pitch);
+        e.yRotO = yaw;
+        e.xRotO = pitch;
+        if (e instanceof net.minecraft.world.entity.LivingEntity le) {
+            le.setYHeadRot(yaw);
+            le.yHeadRotO = yaw;
+            le.setYBodyRot(yaw);
+            le.yBodyRotO = yaw;
+        }
+    }
+
+    private static void lockOrbitPose(Minecraft mc, ArmorSuit suit, float yaw, float pitch) {
+        double targetY = STUDIO_Y + ((suit == ArmorSuit.EXO || suit == ArmorSuit.SINGULAR) ? 2.1D : 1.0D);
+        mc.player.setPos(0.5D, targetY, 0.5D);
+        mc.player.setYRot(0.0F);
+        mc.player.setXRot(0.0F);
+        mc.player.yRotO = 0.0F;
+        mc.player.xRotO = 0.0F;
+        mc.player.yBodyRot = 0.0F;
+        mc.player.yBodyRotO = 0.0F;
+        mc.player.yHeadRot = 0.0F;
+        mc.player.yHeadRotO = 0.0F;
+        if (camRig != null && mc.level != null) {
+            var ce = mc.level.getEntity(camRig.getId());
+            if (ce != null) {
+                if (mc.getCameraEntity() != ce) {
+                    mc.setCameraEntity(ce);
+                }
+                // ArmorStand eyeHeight is ~1.77 -> place feet at targetY - 0.55 so camera orbits waist/chest (boots+helmet fully in frame!)
+                ce.setPos(0.5D, targetY - 0.55D, 0.5D);
+                setRigAngles(ce, yaw, pitch);
+            }
+        }
+    }
+
+    private static ServerPlayer firstPlayer(IntegratedServer srv) {
+        var list = srv.getPlayerList().getPlayers();
+        return list.isEmpty() ? null : list.getFirst();
+    }
+
+    private static void buildStudio(IntegratedServer srv) {
+        ServerLevel sl = srv.overworld();
+        sl.setDayTime(6000L);
+        sl.setWeatherParameters(100000, 0, false, false);
+        for (int x = -10; x <= 10; x++) {
+            for (int z = -10; z <= 10; z++) {
+                boolean border = Math.abs(x) == 10 || Math.abs(z) == 10;
+                sl.setBlock(new BlockPos(x, STUDIO_Y, z),
+                        border ? Blocks.POLISHED_DEEPSLATE.defaultBlockState()
+                                : ((x + z) & 1) == 0
+                                ? Blocks.SMOOTH_QUARTZ.defaultBlockState()
+                                : Blocks.QUARTZ_BLOCK.defaultBlockState(), 3);
+                for (int y = STUDIO_Y + 1; y <= STUDIO_Y + 14; y++) {
+                    sl.setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 3);
+                }
+            }
+        }
+        // Subtle backdrop wall far behind the lineup so colors pop
+        for (int x = -8; x <= 8; x++) {
+            for (int y = STUDIO_Y + 1; y <= STUDIO_Y + 6; y++) {
+                sl.setBlock(new BlockPos(x, y, -7), Blocks.DEEPSLATE_TILES.defaultBlockState(), 3);
+            }
+        }
+        ServerPlayer sp = firstPlayer(srv);
+        if (sp != null) {
+            sp.teleportTo(sl, 0.5D, STUDIO_Y + 1.0D, 0.5D, 0.0F, 0.0F);
+            sp.setNoGravity(true);
+        }
+        camRig = EntityType.ARMOR_STAND.create(sl);
+        if (camRig != null) {
+            camRig.setPos(0.5D, STUDIO_Y + 1.95D, 0.5D);
+            camRig.setInvisible(true);
+            camRig.setNoGravity(true);
+            sl.addFreshEntity(camRig);
+        }
+    }
+
+    private static ItemStack makeArmorPiece(ArmorSuit suit, ArmorItem.Type type, boolean flying) {
+        ItemEnergyArmorSC item = SCContent7.armor(suit, type).get();
+        ItemStack st = new ItemStack(item);
+        item.chargeInternal(st, item.getMaxEnergy(st));
+        item.fillGas(st, "liquid_helium", item.getGasCapacityMb(st, "liquid_helium"), false);
+        if (item.getGasCapacityMb(st, "deuterium") > 0) {
+            item.fillGas(st, "deuterium", item.getGasCapacityMb(st, "deuterium"), false);
+        }
+        if (suit == ArmorSuit.SINGULAR) {
+            ItemEnergyArmorSC.setScheme(st, SingularScheme.A);
+        }
+        if (type == ArmorItem.Type.CHESTPLATE) {
+            ItemEnergyArmorSC.setFlightVisualActive(st, flying);
+        }
+        return st;
+    }
+
+    private static ItemStack makeWeapon(BladeType bt, boolean greatsword, boolean withGuard) {
+        ItemBladeSC item = greatsword ? SCContent7.greatsword(bt).get() : SCContent7.blade(bt).get();
+        ItemStack st = new ItemStack(item);
+        item.charge(st, item.getMaxEnergy(st), item.getTier(st), false);
+        ItemBladeSC.setActive(st, true);
+        if (bt == BladeType.SINGULAR) {
+            ItemBladeSC.setScheme(st, SingularScheme.A);
+        }
+        if (greatsword && withGuard) {
+            ToolModulesSC.installChip(st, ToolChipKind.GREATSWORD_GUARD_STANCE);
+        }
+        return st;
+    }
+
+    private static void equipServerPlayer(IntegratedServer srv, ArmorSuit suit, BladeType bt,
+                                          boolean greatsword, boolean airborne, boolean withGuard) {
+        ServerPlayer sp = firstPlayer(srv);
+        if (sp == null) return;
+        sp.stopUsingItem();
+        sp.setItemSlot(EquipmentSlot.HEAD, makeArmorPiece(suit, ArmorItem.Type.HELMET, airborne));
+        sp.setItemSlot(EquipmentSlot.CHEST, makeArmorPiece(suit, ArmorItem.Type.CHESTPLATE, airborne));
+        sp.setItemSlot(EquipmentSlot.LEGS, makeArmorPiece(suit, ArmorItem.Type.LEGGINGS, airborne));
+        sp.setItemSlot(EquipmentSlot.FEET, makeArmorPiece(suit, ArmorItem.Type.BOOTS, airborne));
+        sp.setItemSlot(EquipmentSlot.MAINHAND, makeWeapon(bt, greatsword, withGuard));
+        sp.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        sp.getAbilities().mayfly = true;
+        sp.getAbilities().flying = airborne;
+        sp.onUpdateAbilities();
+        double y = STUDIO_Y + (airborne ? 2.1D : 1.0D);
+        sp.teleportTo(srv.overworld(), 0.5D, y, 0.5D, 0.0F, 0.0F);
+    }
+
+    private static void spawnLineupStands(IntegratedServer srv) {
+        ServerLevel sl = srv.overworld();
+        ServerPlayer sp = firstPlayer(srv);
+        if (sp != null) {
+            sp.stopUsingItem();
+            sp.teleportTo(sl, 0.5D, STUDIO_Y + 1.0D, -12.0D, 0.0F, 0.0F);
+        }
+        double[] xs = {-3.0D, -1.0D, 1.0D, 3.0D};
+        for (int i = 0; i < SUITS.length; i++) {
+            ArmorStand stand = EntityType.ARMOR_STAND.create(sl);
+            if (stand == null) continue;
+            boolean airborne = SUITS[i] == ArmorSuit.EXO || SUITS[i] == ArmorSuit.SINGULAR;
+            stand.setPos(xs[i], STUDIO_Y + 1.0D, -2.0D);
+            stand.setYRot(0.0F);
+            stand.setNoGravity(true);
+            CompoundTag nbt = new CompoundTag();
+            stand.saveWithoutId(nbt);
+            nbt.putBoolean("ShowArms", true);
+            nbt.putBoolean("NoBasePlate", true);
+            stand.load(nbt);
+            stand.setItemSlot(EquipmentSlot.HEAD, makeArmorPiece(SUITS[i], ArmorItem.Type.HELMET, airborne));
+            stand.setItemSlot(EquipmentSlot.CHEST, makeArmorPiece(SUITS[i], ArmorItem.Type.CHESTPLATE, airborne));
+            stand.setItemSlot(EquipmentSlot.LEGS, makeArmorPiece(SUITS[i], ArmorItem.Type.LEGGINGS, airborne));
+            stand.setItemSlot(EquipmentSlot.FEET, makeArmorPiece(SUITS[i], ArmorItem.Type.BOOTS, airborne));
+            stand.setItemSlot(EquipmentSlot.MAINHAND, makeWeapon(BLADES[i], true, false));
+            stand.setItemSlot(EquipmentSlot.OFFHAND, makeWeapon(BLADES[i], false, false));
+            sl.addFreshEntity(stand);
+        }
+        if (camRig != null) {
+            camRig.setPos(0.0D, STUDIO_Y + 0.9D, 4.2D);
+            setRigAngles(camRig, 180.0F, 6.0F);
+        }
+    }
+}

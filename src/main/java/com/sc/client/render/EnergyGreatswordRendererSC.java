@@ -200,11 +200,12 @@ public final class EnergyGreatswordRendererSC extends BlockEntityWithoutLevelRen
                 ps.scale(0.030F, 0.030F, 0.030F);
             }
             case THIRD_PERSON_RIGHT_HAND, THIRD_PERSON_LEFT_HAND -> {
-                ps.translate(0.50F, 0.58F, 0.48F);
+                ps.translate(0.50F, 0.50F, 0.50F);
                 ps.mulPose(Axis.YP.rotationDegrees(90.0F));
-                ps.mulPose(Axis.ZP.rotationDegrees(-10.0F));
-                float s = 0.056F * tierScale;
+                ps.mulPose(Axis.ZP.rotationDegrees(40.0F));
+                float s = 0.036F * tierScale;
                 ps.scale(s, s, s);
+                ps.translate(0.0F, 5.5F, 0.0F);
             }
             case GUI -> {
                 ps.translate(0.32F, 0.31F, 0.50F);
@@ -465,8 +466,8 @@ public final class EnergyGreatswordRendererSC extends BlockEntityWithoutLevelRen
                     // Arc linking pylon to central void beam
                     float ax = side * 1.65F;
                     float my = py + (float) Math.sin(time * 11.0D + row * 3.1D) * 0.85F;
-                    strutGlow(pass, vc, p, px, py, 0.0F, (px + ax) * 0.5F, my, 0.0F, 0.22F, 0.32F, glowRgb, overlay);
-                    strutGlow(pass, vc, p, (px + ax) * 0.5F, my, 0.0F, ax, py + 0.4F, 0.0F, 0.22F, 0.35F, coreRgb, overlay);
+                    strutGlow(pass, vc, p, px, py, 0.0F, (px + ax) * 0.5F, my, 0.0F, 0.22F, 1.42F, glowRgb, overlay);
+                    strutGlow(pass, vc, p, (px + ax) * 0.5F, my, 0.0F, ax, py + 0.4F, 0.0F, 0.22F, 1.45F, coreRgb, overlay);
                 }
             }
         }

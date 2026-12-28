@@ -834,7 +834,7 @@ public final class Armor3DRendererSC {
         };
         float side = right ? -1.0F : 1.0F;
         // Inset 0.04 px under shoulder/gauntlet innerX=1.08F (zero Z-fighting), outer/Z past sleeve 0.25F inflation
-        float innerX = right ? 1.04F : -1.04F;
+        float innerX = right ? 1.26F : -1.26F;
         float outerX = side * (slim ? 2.28F : 3.28F);
         box(pass, vc, p, Math.min(innerX, outerX), y0, -2.28F, Math.max(innerX, outerX), y1, 2.28F,
                 sleeveCol, light, overlay);
@@ -848,8 +848,8 @@ public final class Armor3DRendererSC {
         int gRgb = st.glowRgb();
         int gLight = st.glowLight();
         float side = right ? -1.0F : 1.0F;
-        // Inner face covers entire vanilla arm skin (|x_arm| <= 1.00F -> 1.08F covers completely)
-        float innerX = right ? 1.08F : -1.08F;
+        // Inner face covers entire vanilla arm + 2nd sleeve layer (|x_arm| <= 1.25F -> 1.28F covers completely)
+        float innerX = right ? 1.28F : -1.28F;
         float outerX = side * (slim ? 2.55F : 3.55F);
         float x0 = Math.min(innerX, outerX);
         float x1 = Math.max(innerX, outerX);
@@ -924,8 +924,8 @@ public final class Armor3DRendererSC {
         int gRgb = st.glowRgb();
         int gLight = st.glowLight();
         float side = right ? -1.0F : 1.0F;
-        // Inner face covers entire vanilla arm skin (|x_arm| <= 1.00F -> 1.08F covers completely)
-        float innerX = right ? 1.08F : -1.08F;
+        // Inner face covers entire vanilla arm + 2nd sleeve layer (|x_arm| <= 1.25F -> 1.28F covers completely)
+        float innerX = right ? 1.28F : -1.28F;
         float outerX = side * (slim ? 2.40F : 3.40F);
         float x0 = Math.min(innerX, outerX);
         float x1 = Math.max(innerX, outerX);
@@ -1086,20 +1086,23 @@ public final class Armor3DRendererSC {
         float gx1 = Math.max(-side * 1.55F, side * 2.15F);
         boxGlow(pass, vc, p, gx0, 11.45F, -3.36F - zOff, gx1, 11.95F, -3.02F - zOff, gRgb, gLight, overlay);
 
-        // Full-clearance elliptical antigrav boot rings on EXO & SINGULAR (clears greave innerX=2.28F and outerX=2.65F)
+        // Outer-only antigrav boot C-arcs on EXO & SINGULAR (never cross medial gap between legs!)
         if (st.suit() == ArmorSuit.EXO || st.suit() == ArmorSuit.SINGULAR) {
             float ringCx = side * 0.20F;
             float ringY = 9.80F + (right ? 0.04F : -0.04F);
             float spinDeg = (float) ((time * (st.airborne() ? 220.0D : 75.0D) * side) % 360.0D);
-            drawEllipticalOrbitalRing(pass, vc, ps, ringCx, ringY, 0.0F, 2.84F, 2.95F, 0.26F, 0.36F, 12,
-                    spinDeg, gRgb, gLight, overlay, highDetail);
+            drawOuterBootAntigravArc(pass, vc, ps, ringCx, ringY, 0.0F, 2.84F, 2.95F, 0.26F, 0.36F, 16,
+                    spinDeg, side, -1.50F, gRgb, gLight, overlay, highDetail);
             if (highDetail && st.suit() == ArmorSuit.SINGULAR) {
                 ps.pushPose();
                 try {
                     ps.translate(ringCx, ringY, 0.0F);
                     PoseStack.Pose mp = ps.last();
+                    double baseAngle = side > 0 ? 0.0D : Math.PI;
+                    double speed = st.airborne() ? 2.6D : 1.3D;
                     for (int i = 0; i < 6; i++) {
-                        double a = time * (st.airborne() ? 3.8D : 1.7D) * side + i * (2.0D * Math.PI / 6.0D);
+                        double osc = Math.sin(time * speed + i * (2.0D * Math.PI / 6.0D)) * Math.toRadians(95.0D);
+                        double a = baseAngle + osc;
                         float mx = (float) Math.cos(a) * 2.86F;
                         float mz = (float) Math.sin(a) * 2.98F;
                         float my = (float) Math.sin(a * 2.0D + time * 3.0D) * 0.55F;
@@ -1115,6 +1118,38 @@ public final class Armor3DRendererSC {
     }
 
     // ==================== RING & PRIMITIVE HELPERS ====================
+
+    private static void drawOuterBootAntigravArc(
+            Pass pass, VertexConsumer vc, PoseStack ps,
+            float cx, float cy, float cz, float rx, float rz, float thickness, float halfH,
+            int segments, float yawDeg, float side, float minOutwardX,
+            int rgb, int glowLight, int overlay, boolean withAura
+    ) {
+        ps.pushPose();
+        try {
+            ps.translate(cx, cy, cz);
+            ps.mulPose(Axis.XP.rotationDegrees(90.0F));
+            PoseStack.Pose rp = ps.last();
+            double phaseRad = Math.toRadians(yawDeg);
+            double step = (2.0D * Math.PI) / segments;
+            for (int i = 0; i < segments; i++) {
+                double a0 = phaseRad + i * step;
+                double a1 = phaseRad + (i + 1) * step;
+                float x0 = (float) Math.cos(a0) * rx;
+                float y0 = (float) Math.sin(a0) * rz;
+                float x1 = (float) Math.cos(a1) * rx;
+                float y1 = (float) Math.sin(a1) * rz;
+                // Clip medial segments so opposite boot is never pierced
+                if (side * (cx + x0) < minOutwardX || side * (cx + x1) < minOutwardX) continue;
+                strutGlow(pass, vc, rp, x0, y0, 0.0F, x1, y1, 0.0F, thickness, halfH, rgb, glowLight, overlay);
+                if (withAura) {
+                    strutTrans(pass, vc, rp, x0, y0, 0.0F, x1, y1, 0.0F, thickness * 1.85F, halfH * 1.45F, rgb, 95, overlay);
+                }
+            }
+        } finally {
+            ps.popPose();
+        }
+    }
 
     private static void drawEllipticalOrbitalRing(
             Pass pass, VertexConsumer vc, PoseStack ps,
