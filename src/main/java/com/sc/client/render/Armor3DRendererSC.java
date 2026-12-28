@@ -27,12 +27,17 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Procedural 3D armor renderer for Silicon Age (Mastercraft Variant A2+ - Ultra-Detailed Edition).
+ * Procedural 3D armor renderer for Silicon Age (Ultra-Craft Variant A2+ Edition).
  *
- * Sculpted multi-layered plates, recessed panel grooves, articulated bicep & elbow guards,
- * side mechanical knee/ankle hinges, full 360-degree calf/heel/dorsal armor, dual-layer plasma
- * veins (saturated outer glow + hot inner core filament + junction nodes), refined gold filigree,
- * and craggy obsidian crystal formations.
+ * Features:
+ * - Procedural 256x256 grayscale luminance/bevel material atlas (armor_3d_atlas.png) providing
+ *   carbon-fiber weave, pearl-titanium sheen, anodized indigo brushing, fractured crystal obsidian,
+ *   brushed gold, ribbed flex-joints, crystal ridges, and satin metal with zero hue distortion.
+ * - Real 3D chamfered bevel primitives (bevelBoxFront, bevelBoxTop, bevelBoxBack) with exact
+ *   outward right-handed winding and tilted normals for genuine directional lighting facets.
+ * - Silky 24-32 segment orbital wrist/ankle rings, black-hole reactor, and high gravity halo.
+ * - Full 360-degree armor coverage, dual-layer plasma veins with hot core filaments, junction nodes,
+ *   articulated bicep/elbow/knee-hinge armor, and all 14 SingularSchemes.
  *
  * Strict sequential 4-pass rendering (SOLID -> GLOW -> GLINT -> TRANS): never holds two non-fixed
  * VertexConsumers simultaneously (safe on Sodium, Iris, EMI). Pure PoseStack + VertexConsumer rendering.
@@ -42,6 +47,7 @@ public final class Armor3DRendererSC {
     public static final String LIVE_HUD_TAG = "sc_live_hud";
 
     private static final ResourceLocation WHITE_TEX = SiliconAgeMod.id("textures/misc/white_pixel.png");
+    private static final ResourceLocation ARMOR_ATLAS_TEX = SiliconAgeMod.id("textures/misc/armor_3d_atlas.png");
     private static final float PIXEL_SCALE = 1.0F / 16.0F;
     private static final double HIGH_DETAIL_DIST_SQ = 32.0D * 32.0D;
     private static final long START_MS = Util.getMillis();
@@ -92,6 +98,27 @@ public final class Armor3DRendererSC {
         SOLID,
         GLOW,
         TRANS
+    }
+
+    /** 64x64 grayscale material tiles inside armor_3d_atlas.png (256x256) with 1px safe UV inset. */
+    private enum Tile {
+        CARBON(0, 0),
+        TITANIUM(1, 0),
+        INDIGO(2, 0),
+        OBSIDIAN(3, 0),
+        GOLD(0, 1),
+        RIBBED(1, 1),
+        CRYSTAL(2, 1),
+        CLEAN(3, 1);
+
+        final float u0, v0, u1, v1;
+
+        Tile(int col, int row) {
+            this.u0 = (col * 64.0F + 1.0F) / 256.0F;
+            this.v0 = (row * 64.0F + 1.0F) / 256.0F;
+            this.u1 = ((col + 1) * 64.0F - 1.0F) / 256.0F;
+            this.v1 = ((row + 1) * 64.0F - 1.0F) / 256.0F;
+        }
     }
 
     private record PieceState(
@@ -170,13 +197,13 @@ public final class Armor3DRendererSC {
 
         int overlay = OverlayTexture.NO_OVERLAY;
 
-        // Pass 1: SOLID opaque sculpted armor plates
-        VertexConsumer solidVc = bufferSource.getBuffer(RenderType.entitySolid(WHITE_TEX));
+        // Pass 1: SOLID opaque sculpted armor plates with procedural 256x256 material atlas
+        VertexConsumer solidVc = bufferSource.getBuffer(RenderType.entitySolid(ARMOR_ATLAS_TEX));
         for (int i = 0; i < count; i++) {
             renderPieceForPass(Pass.SOLID, solidVc, poseStack, parentModel, states[i], slim, time, highDetail, packedLight, overlay);
         }
 
-        // Pass 2: GLOW emissive visors, cores, dual-layer veins, orbital rings, shards
+        // Pass 2: GLOW emissive visors, cores, dual-layer veins, silky orbital rings, shards
         VertexConsumer glowVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
         for (int i = 0; i < count; i++) {
             renderPieceForPass(Pass.GLOW, glowVc, poseStack, parentModel, states[i], slim, time, highDetail, packedLight, overlay);
@@ -192,7 +219,7 @@ public final class Armor3DRendererSC {
             }
         }
 
-        // Pass 4: TRANS soft energy halos, wing trails, ring auras (highDetail only)
+        // Pass 4: TRANS soft energy halos, wing trails, ring blooms (highDetail only)
         if (highDetail) {
             boolean anyBright = false;
             for (int i = 0; i < count; i++) {
@@ -232,7 +259,7 @@ public final class Armor3DRendererSC {
         try {
             poseStack.scale(PIXEL_SCALE, PIXEL_SCALE, PIXEL_SCALE);
 
-            VertexConsumer solidVc = bufferSource.getBuffer(RenderType.entitySolid(WHITE_TEX));
+            VertexConsumer solidVc = bufferSource.getBuffer(RenderType.entitySolid(ARMOR_ATLAS_TEX));
             renderArmUndersleeve(Pass.SOLID, solidVc, poseStack.last(), st, right, slim, -2.28F, 5.35F, packedLight, overlay);
             renderForearmGauntlet(Pass.SOLID, solidVc, poseStack, st, right, slim, true, true, time, packedLight, overlay);
 
@@ -529,232 +556,218 @@ public final class Armor3DRendererSC {
         switch (st.suit()) {
             case NANO -> {
                 // Full-coverage matte carbon shell sealed past hat (y1=0.52F, x=+-4.58F)
-                box(pass, vc, p, -4.68F, -8.80F, -4.70F, 4.68F, -5.95F, 4.70F, NANO_BODY, light, overlay);
-                // 3-panel sculpted forehead with dark vertical grooves & chamfered crown
-                box(pass, vc, p, -3.20F, -9.24F, -4.25F, 3.20F, -8.70F, 4.20F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, -1.60F, -9.36F, -4.55F, 1.60F, -8.82F, 3.95F, NANO_LIGHT, light, overlay);
-                box(pass, vc, p, -0.75F, -9.42F, -4.35F, 0.75F, -9.30F, 3.45F, NANO_EDGE, light, overlay);
-                box(pass, vc, p, -2.02F, -8.65F, -4.82F, -1.52F, -6.12F, -4.55F, NANO_DARK, light, overlay);
-                box(pass, vc, p, 1.52F, -8.65F, -4.82F, 2.02F, -6.12F, -4.55F, NANO_DARK, light, overlay);
-                box(pass, vc, p, -1.45F, -8.45F, -4.88F, 1.45F, -6.18F, -4.58F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, -4.78F, -8.92F, -3.95F, -3.30F, -8.60F, 4.15F, NANO_LIGHT, light, overlay);
-                box(pass, vc, p, 3.30F, -8.92F, -3.95F, 4.78F, -8.60F, 4.15F, NANO_LIGHT, light, overlay);
+                box(pass, vc, p, -4.68F, -8.80F, -4.70F, 4.68F, -5.95F, 4.70F, NANO_BODY, Tile.CARBON, light, overlay);
+                // Chamfered 3-panel sculpted crown & forehead
+                bevelBoxTop(pass, vc, p, -3.22F, -9.28F, -4.28F, 3.22F, -8.70F, 4.22F, 0.45F, 0.42F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, -1.60F, -9.40F, -4.55F, 1.60F, -8.82F, 3.95F, NANO_LIGHT, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, -0.75F, -9.46F, -4.35F, 0.75F, -9.32F, 3.45F, NANO_EDGE, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, -2.02F, -8.65F, -4.82F, -1.52F, -6.12F, -4.55F, NANO_DARK, Tile.RIBBED, light, overlay);
+                box(pass, vc, p, 1.52F, -8.65F, -4.82F, 2.02F, -6.12F, -4.55F, NANO_DARK, Tile.RIBBED, light, overlay);
+                bevelBoxFront(pass, vc, p, -1.45F, -8.45F, -4.90F, 1.45F, -6.18F, -4.56F, 0.24F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, -4.78F, -8.92F, -3.95F, -3.30F, -8.60F, 4.15F, NANO_LIGHT, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, 3.30F, -8.92F, -3.95F, 4.78F, -8.60F, 4.15F, NANO_LIGHT, Tile.CLEAN, light, overlay);
                 // Sculpted brow visor bezel & light edge chamfer
-                box(pass, vc, p, -4.86F, -6.14F, -5.06F, 4.86F, -5.34F, -3.95F, NANO_DARK, light, overlay);
-                box(pass, vc, p, -4.52F, -6.22F, -5.16F, 4.52F, -5.76F, -4.78F, NANO_EDGE, light, overlay);
+                box(pass, vc, p, -4.86F, -6.14F, -5.06F, 4.86F, -5.34F, -3.95F, NANO_DARK, Tile.RIBBED, light, overlay);
+                box(pass, vc, p, -4.52F, -6.22F, -5.18F, 4.52F, -5.76F, -4.78F, NANO_EDGE, Tile.CLEAN, light, overlay);
                 // Side & back shell (staggered bottom y1)
-                box(pass, vc, p, -4.70F, -5.95F, -4.58F, -3.95F, 0.52F, 4.65F, NANO_BODY, light, overlay);
-                box(pass, vc, p, 3.95F, -5.95F, -4.58F, 4.70F, 0.52F, 4.65F, NANO_BODY, light, overlay);
-                box(pass, vc, p, -4.65F, -5.95F, 3.85F, 4.65F, 0.54F, 4.80F, NANO_BODY, light, overlay);
-                // Stepped occipital back plate + twin cooling vents + neural-link bar
-                box(pass, vc, p, -3.55F, -7.85F, 4.68F, 3.55F, -4.05F, 4.98F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, -2.95F, -7.35F, 4.90F, -1.35F, -5.15F, 5.12F, NANO_DARK, light, overlay);
-                box(pass, vc, p, 1.35F, -7.35F, 4.90F, 2.95F, -5.15F, 5.12F, NANO_DARK, light, overlay);
+                box(pass, vc, p, -4.70F, -5.95F, -4.58F, -3.95F, 0.52F, 4.65F, NANO_BODY, Tile.CARBON, light, overlay);
+                box(pass, vc, p, 3.95F, -5.95F, -4.58F, 4.70F, 0.52F, 4.65F, NANO_BODY, Tile.CARBON, light, overlay);
+                box(pass, vc, p, -4.65F, -5.95F, 3.85F, 4.65F, 0.54F, 4.80F, NANO_BODY, Tile.CARBON, light, overlay);
+                // Chamfered occipital back plate + twin cooling vents + neural-link bar
+                bevelBoxBack(pass, vc, p, -3.58F, -7.88F, 4.68F, 3.58F, -4.02F, 5.02F, 0.30F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, -2.95F, -7.35F, 4.94F, -1.35F, -5.15F, 5.14F, NANO_DARK, Tile.RIBBED, light, overlay);
+                box(pass, vc, p, 1.35F, -7.35F, 4.94F, 2.95F, -5.15F, 5.14F, NANO_DARK, Tile.RIBBED, light, overlay);
                 boxGlow(pass, vc, p, -2.25F, -3.45F, 4.72F, 2.25F, -2.92F, 4.96F, gRgb, gLight, overlay);
                 // Chin / angled jaw plates & 3-slot louvered respirator (sealed past hat y1=0.57F)
-                box(pass, vc, p, -4.56F, -3.95F, -4.90F, 4.56F, 0.57F, -3.70F, NANO_DARK, light, overlay);
-                box(pass, vc, p, -4.70F, -3.68F, -4.98F, -2.45F, -0.30F, -4.15F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, 2.45F, -3.68F, -4.98F, 4.70F, -0.30F, -4.15F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, -4.52F, -3.45F, -5.06F, -2.75F, -2.35F, -4.84F, NANO_LIGHT, light, overlay);
-                box(pass, vc, p, 2.75F, -3.45F, -5.06F, 4.52F, -2.35F, -4.84F, NANO_LIGHT, light, overlay);
-                box(pass, vc, p, -2.50F, -2.85F, -5.24F, 2.50F, -0.32F, -4.70F, NANO_BODY, light, overlay);
-                // 3 vertical dark louver slots + metallic chin-clamp bar
-                box(pass, vc, p, -1.55F, -2.35F, -5.34F, -1.05F, -1.10F, -5.10F, NANO_DARK, light, overlay);
-                box(pass, vc, p, -0.25F, -2.35F, -5.34F, 0.25F, -1.10F, -5.10F, NANO_DARK, light, overlay);
-                box(pass, vc, p, 1.05F, -2.35F, -5.34F, 1.55F, -1.10F, -5.10F, NANO_DARK, light, overlay);
-                box(pass, vc, p, -2.15F, -0.92F, -5.36F, 2.15F, -0.38F, -4.95F, NANO_EDGE, light, overlay);
-                // Subtle cyan temple micro-slits
+                box(pass, vc, p, -4.56F, -3.95F, -4.90F, 4.56F, 0.57F, -3.70F, NANO_DARK, Tile.RIBBED, light, overlay);
+                bevelBoxFront(pass, vc, p, -4.70F, -3.68F, -5.00F, -2.45F, -0.30F, -4.15F, 0.24F, NANO_TRIM, Tile.CARBON, light, overlay);
+                bevelBoxFront(pass, vc, p, 2.45F, -3.68F, -5.00F, 4.70F, -0.30F, -4.15F, 0.24F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, -4.52F, -3.45F, -5.08F, -2.75F, -2.35F, -4.84F, NANO_LIGHT, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, 2.75F, -3.45F, -5.08F, 4.52F, -2.35F, -4.84F, NANO_LIGHT, Tile.CLEAN, light, overlay);
+                bevelBoxFront(pass, vc, p, -2.50F, -2.85F, -5.26F, 2.50F, -0.32F, -4.70F, 0.22F, NANO_BODY, Tile.CARBON, light, overlay);
+                box(pass, vc, p, -1.55F, -2.35F, -5.36F, -1.05F, -1.10F, -5.12F, NANO_DARK, Tile.RIBBED, light, overlay);
+                box(pass, vc, p, -0.25F, -2.35F, -5.36F, 0.25F, -1.10F, -5.12F, NANO_DARK, Tile.RIBBED, light, overlay);
+                box(pass, vc, p, 1.05F, -2.35F, -5.36F, 1.55F, -1.10F, -5.12F, NANO_DARK, Tile.RIBBED, light, overlay);
+                box(pass, vc, p, -2.15F, -0.92F, -5.38F, 2.15F, -0.38F, -4.95F, NANO_EDGE, Tile.CLEAN, light, overlay);
                 boxGlow(pass, vc, p, -4.84F, -7.28F, -3.85F, -4.64F, -6.92F, -1.75F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, 4.64F, -7.28F, -3.85F, 4.84F, -6.92F, -1.75F, gRgb, gLight, overlay);
-                // Horizontal glowing cyan visor slit + hot core filament
-                veinFrontBox(pass, vc, p, -4.22F, -5.38F, 4.22F, -3.90F, -5.02F, 0.56F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontBox(pass, vc, p, -4.22F, -5.38F, 4.22F, -3.90F, -5.04F, 0.56F, gRgb, cRgb, gLight, overlay, highDetail);
                 if (highDetail) {
-                    boxTrans(pass, vc, p, -4.58F, -5.58F, -5.28F, 4.58F, -3.70F, -4.82F, gRgb, st.visionBoost() ? 140 : 95, overlay);
+                    boxTrans(pass, vc, p, -4.58F, -5.58F, -5.30F, 4.58F, -3.70F, -4.82F, gRgb, st.visionBoost() ? 140 : 95, overlay);
                 }
                 // Symmetrical ear-module housings: right tactical lamp + left comm-module
-                box(pass, vc, p, -5.28F, -6.28F, -1.85F, -4.60F, -4.32F, 1.85F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, -5.38F, -6.02F, -1.45F, -5.20F, -4.58F, 1.45F, NANO_EDGE, light, overlay);
+                box(pass, vc, p, -5.28F, -6.28F, -1.85F, -4.60F, -4.32F, 1.85F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, -5.38F, -6.02F, -1.45F, -5.20F, -4.58F, 1.45F, NANO_EDGE, Tile.CLEAN, light, overlay);
                 boxGlow(pass, vc, p, -5.18F, -5.92F, -2.02F, -4.70F, -4.68F, -1.62F, cRgb, gLight, overlay);
                 boxGlow(pass, vc, p, -5.44F, -5.70F, -1.35F, -5.24F, -4.90F, -0.35F, gRgb, gLight, overlay);
-                box(pass, vc, p, 4.60F, -6.18F, -1.65F, 5.18F, -4.42F, 1.65F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, 5.12F, -5.92F, -1.25F, 5.28F, -4.68F, 1.25F, NANO_LIGHT, light, overlay);
+                box(pass, vc, p, 4.60F, -6.18F, -1.65F, 5.18F, -4.42F, 1.65F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, 5.12F, -5.92F, -1.25F, 5.28F, -4.68F, 1.25F, NANO_LIGHT, Tile.CLEAN, light, overlay);
                 boxGlow(pass, vc, p, 5.20F, -5.52F, -0.45F, 5.36F, -5.08F, 0.25F, gRgb, gLight, overlay);
             }
             case QUANTUM -> {
                 // Multi-layered pearl-white titanium shell sealed past hat (y1 >= 0.52F)
-                box(pass, vc, p, -4.70F, -8.80F, -4.75F, 4.70F, -5.90F, 4.75F, Q_BODY, light, overlay);
-                box(pass, vc, p, -4.75F, -5.90F, -3.85F, -3.95F, 0.52F, 4.75F, Q_BODY, light, overlay);
-                box(pass, vc, p, 3.95F, -5.90F, -3.85F, 4.75F, 0.52F, 4.75F, Q_BODY, light, overlay);
-                box(pass, vc, p, -4.70F, -5.90F, 3.85F, 4.70F, 0.54F, 4.88F, Q_BODY, light, overlay);
-                // White top/side facets & recessed dark seams
-                box(pass, vc, p, -3.95F, -8.98F, -4.25F, 3.95F, -8.68F, 4.15F, Q_HIGH, light, overlay);
-                box(pass, vc, p, -4.86F, -8.65F, -4.15F, -4.55F, -6.15F, 4.25F, Q_MID, light, overlay);
-                box(pass, vc, p, 4.55F, -8.65F, -4.15F, 4.86F, -6.15F, 4.25F, Q_MID, light, overlay);
-                box(pass, vc, p, -4.88F, -6.68F, -3.80F, -4.55F, -6.32F, 4.10F, Q_DARK, light, overlay);
-                box(pass, vc, p, 4.55F, -6.68F, -3.80F, 4.88F, -6.32F, 4.10F, Q_DARK, light, overlay);
+                box(pass, vc, p, -4.70F, -8.80F, -4.75F, 4.70F, -5.90F, 4.75F, Q_BODY, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, -4.75F, -5.90F, -3.85F, -3.95F, 0.52F, 4.75F, Q_BODY, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, 3.95F, -5.90F, -3.85F, 4.75F, 0.52F, 4.75F, Q_BODY, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, -4.70F, -5.90F, 3.85F, 4.70F, 0.54F, 4.88F, Q_BODY, Tile.TITANIUM, light, overlay);
+                // Chamfered pearl crown & side facets + recessed dark seams
+                bevelBoxTop(pass, vc, p, -4.05F, -9.04F, -4.32F, 4.05F, -8.68F, 4.22F, 0.48F, 0.42F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, -4.86F, -8.65F, -4.15F, -4.55F, -6.15F, 4.25F, Q_MID, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, 4.55F, -8.65F, -4.15F, 4.86F, -6.15F, 4.25F, Q_MID, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, -4.88F, -6.68F, -3.80F, -4.55F, -6.32F, 4.10F, Q_DARK, Tile.RIBBED, light, overlay);
+                box(pass, vc, p, 4.55F, -6.68F, -3.80F, 4.88F, -6.32F, 4.10F, Q_DARK, Tile.RIBBED, light, overlay);
                 // Stepped royal 3-tier gold crown crest
-                box(pass, vc, p, -1.35F, -9.28F, -5.02F, 1.35F, -5.65F, 4.35F, Q_GOLD_D, light, overlay);
-                box(pass, vc, p, -1.05F, -9.52F, -5.12F, 1.05F, -5.95F, 4.10F, Q_GOLD, light, overlay);
-                box(pass, vc, p, -0.58F, -9.64F, -4.92F, 0.58F, -9.36F, 3.75F, Q_GOLD_L, light, overlay);
-                // Sculpted gold visor-hood with angled brow-corners
-                box(pass, vc, p, -4.94F, -6.20F, -5.14F, 4.94F, -5.32F, -3.55F, Q_GOLD, light, overlay);
-                box(pass, vc, p, -4.60F, -6.32F, -5.20F, 4.60F, -5.92F, -4.80F, Q_GOLD_L, light, overlay);
-                box(pass, vc, p, -4.86F, -6.72F, -4.92F, -3.45F, -6.02F, -3.85F, Q_GOLD_D, light, overlay);
-                box(pass, vc, p, 3.45F, -6.72F, -4.92F, 4.86F, -6.02F, -3.85F, Q_GOLD_D, light, overlay);
-                // Sleek gold cheek-frames + white bevel cheeks + layered chin guard (staggered y1)
-                box(pass, vc, p, -4.82F, -5.32F, -4.96F, -3.42F, 0.55F, -3.50F, Q_GOLD, light, overlay);
-                box(pass, vc, p, 3.42F, -5.32F, -4.96F, 4.82F, 0.55F, -3.50F, Q_GOLD, light, overlay);
-                box(pass, vc, p, -3.50F, -3.88F, -4.92F, -1.16F, -1.92F, -3.70F, Q_HIGH, light, overlay);
-                box(pass, vc, p, 1.16F, -3.88F, -4.92F, 3.50F, -1.92F, -3.70F, Q_HIGH, light, overlay);
-                box(pass, vc, p, -3.45F, -2.05F, -4.98F, 3.45F, 0.57F, -3.70F, Q_DARK, light, overlay);
-                box(pass, vc, p, -2.55F, -1.80F, -5.14F, 2.55F, 0.18F, -4.65F, Q_BODY, light, overlay);
-                box(pass, vc, p, -1.55F, -0.58F, -5.22F, 1.55F, 0.25F, -4.88F, Q_GOLD, light, overlay);
-                // Back gold crest + twin white cooling fins + cyan spinal port
-                box(pass, vc, p, -1.25F, -6.80F, 4.65F, 1.25F, 0.15F, 5.14F, Q_GOLD, light, overlay);
-                box(pass, vc, p, -3.45F, -6.35F, 4.78F, -1.65F, -1.20F, 5.06F, Q_HIGH, light, overlay);
-                box(pass, vc, p, 1.65F, -6.35F, 4.78F, 3.45F, -1.20F, 5.06F, Q_HIGH, light, overlay);
+                box(pass, vc, p, -1.35F, -9.28F, -5.02F, 1.35F, -5.65F, 4.35F, Q_GOLD_D, Tile.GOLD, light, overlay);
+                bevelBoxTop(pass, vc, p, -1.08F, -9.56F, -5.14F, 1.08F, -5.95F, 4.12F, 0.28F, 0.35F, Q_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, -0.56F, -9.68F, -4.92F, 0.56F, -9.36F, 3.75F, Q_GOLD_L, Tile.CLEAN, light, overlay);
+                // Sculpted gold visor-hood with beveled brow-corners
+                bevelBoxFront(pass, vc, p, -4.94F, -6.20F, -5.16F, 4.94F, -5.32F, -3.55F, 0.16F, Q_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, -4.60F, -6.32F, -5.22F, 4.60F, -5.92F, -4.80F, Q_GOLD_L, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, -4.86F, -6.72F, -4.92F, -3.45F, -6.02F, -3.85F, Q_GOLD_D, Tile.GOLD, light, overlay);
+                box(pass, vc, p, 3.45F, -6.72F, -4.92F, 4.86F, -6.02F, -3.85F, Q_GOLD_D, Tile.GOLD, light, overlay);
+                // Sleek gold cheek-frames + beveled white cheeks + layered chin guard
+                box(pass, vc, p, -4.82F, -5.32F, -4.96F, -3.42F, 0.55F, -3.50F, Q_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, 3.42F, -5.32F, -4.96F, 4.82F, 0.55F, -3.50F, Q_GOLD, Tile.GOLD, light, overlay);
+                bevelBoxFront(pass, vc, p, -3.50F, -3.88F, -4.94F, -1.16F, -1.92F, -3.70F, 0.22F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                bevelBoxFront(pass, vc, p, 1.16F, -3.88F, -4.94F, 3.50F, -1.92F, -3.70F, 0.22F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, -3.45F, -2.05F, -4.98F, 3.45F, 0.57F, -3.70F, Q_DARK, Tile.RIBBED, light, overlay);
+                bevelBoxFront(pass, vc, p, -2.55F, -1.80F, -5.16F, 2.55F, 0.18F, -4.65F, 0.20F, Q_BODY, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, -1.55F, -0.58F, -5.24F, 1.55F, 0.25F, -4.88F, Q_GOLD, Tile.GOLD, light, overlay);
+                // Back gold crest + chamfered white cooling fins + cyan spinal port
+                box(pass, vc, p, -1.25F, -6.80F, 4.65F, 1.25F, 0.15F, 5.14F, Q_GOLD, Tile.GOLD, light, overlay);
+                bevelBoxBack(pass, vc, p, -3.48F, -6.38F, 4.78F, -1.62F, -1.18F, 5.08F, 0.24F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                bevelBoxBack(pass, vc, p, 1.62F, -6.38F, 4.78F, 3.48F, -1.18F, 5.08F, 0.24F, Q_HIGH, Tile.TITANIUM, light, overlay);
                 boxGlow(pass, vc, p, -0.58F, -5.40F, 5.02F, 0.58F, -0.75F, 5.26F, gRgb, gLight, overlay);
-                // Sky-cyan T-visor + hot core filament
-                veinFrontBox(pass, vc, p, -3.48F, -5.42F, 3.48F, -3.76F, -5.02F, 0.60F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontBox(pass, vc, p, -1.22F, -3.86F, 1.22F, -2.00F, -5.035F, 0.62F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontBox(pass, vc, p, -3.48F, -5.42F, 3.48F, -3.76F, -5.04F, 0.60F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontBox(pass, vc, p, -1.22F, -3.86F, 1.22F, -2.00F, -5.055F, 0.62F, gRgb, cRgb, gLight, overlay, highDetail);
                 if (highDetail) {
-                    boxTrans(pass, vc, p, -3.82F, -5.56F, -5.28F, 3.82F, -3.52F, -4.82F, gRgb, st.visionBoost() ? 140 : 95, overlay);
+                    boxTrans(pass, vc, p, -3.82F, -5.56F, -5.30F, 3.82F, -3.52F, -4.82F, gRgb, st.visionBoost() ? 140 : 95, overlay);
                 }
-                // Multi-layered octagonal gold/white turbine ear-pods + segmented swept wing-antennas
                 for (int side : new int[]{-1, 1}) {
                     float bx = side * 4.74F;
-                    box(pass, vc, p, bx - 0.36F, -6.70F, -1.55F, bx + 0.36F, -3.60F, 1.60F, Q_GOLD_D, light, overlay);
-                    box(pass, vc, p, bx + side * 0.14F - 0.24F, -6.28F, -1.18F, bx + side * 0.14F + 0.24F, -4.02F, 1.22F, Q_GOLD, light, overlay);
+                    box(pass, vc, p, bx - 0.36F, -6.70F, -1.55F, bx + 0.36F, -3.60F, 1.60F, Q_GOLD_D, Tile.GOLD, light, overlay);
+                    box(pass, vc, p, bx + side * 0.14F - 0.24F, -6.28F, -1.18F, bx + side * 0.14F + 0.24F, -4.02F, 1.22F, Q_GOLD, Tile.GOLD, light, overlay);
                     boxGlow(pass, vc, p, bx + side * 0.30F - 0.12F, -5.80F, -0.70F, bx + side * 0.30F + 0.12F, -4.50F, 0.74F, gRgb, gLight, overlay);
                     boxGlow(pass, vc, p, bx + side * 0.38F - 0.08F, -5.46F, -0.36F, bx + side * 0.38F + 0.08F, -4.84F, 0.40F, cRgb, gLight, overlay);
-                    // Primary segmented swept wing-antenna
-                    strut(pass, vc, p, bx, -5.85F, 0.30F, bx + side * 1.55F, -10.65F, 2.05F, 0.42F, 0.44F, Q_GOLD, light, overlay);
-                    strut(pass, vc, p, bx + side * 0.18F, -6.35F, 0.55F, bx + side * 1.38F, -10.20F, 1.92F, 0.24F, 0.49F, Q_HIGH, light, overlay);
+                    strut(pass, vc, p, bx, -5.85F, 0.30F, bx + side * 1.55F, -10.65F, 2.05F, 0.42F, 0.44F, Q_GOLD, Tile.GOLD, light, overlay);
+                    strut(pass, vc, p, bx + side * 0.18F, -6.35F, 0.55F, bx + side * 1.38F, -10.20F, 1.92F, 0.24F, 0.49F, Q_HIGH, Tile.TITANIUM, light, overlay);
                     strutGlow(pass, vc, p, bx + side * 0.55F, -7.65F, 1.00F, bx + side * 1.65F, -10.95F, 2.18F, 0.19F, 0.56F, gRgb, gLight, overlay);
                     strutGlow(pass, vc, p, bx + side * 0.90F, -8.75F, 1.40F, bx + side * 1.68F, -11.05F, 2.22F, 0.09F, 0.59F, cRgb, gLight, overlay);
                 }
             }
             case EXO -> {
-                // Multi-faceted deep indigo-slate stealth helm sealed past hat (y1 >= 0.52F)
-                box(pass, vc, p, -4.70F, -8.85F, -4.80F, 4.70F, -5.95F, 4.80F, EXO_BODY, light, overlay);
-                box(pass, vc, p, -4.75F, -5.95F, -3.85F, -3.95F, 0.52F, 4.80F, EXO_BODY, light, overlay);
-                box(pass, vc, p, 3.95F, -5.95F, -3.85F, 4.75F, 0.52F, 4.80F, EXO_BODY, light, overlay);
-                box(pass, vc, p, -4.70F, -5.95F, 3.85F, 4.70F, 0.54F, 4.88F, EXO_DARK, light, overlay);
-                // Raised forehead & crown angled facets + dark recesses
-                box(pass, vc, p, -3.95F, -9.02F, -4.35F, 3.95F, -8.68F, 4.25F, EXO_LIGHT, light, overlay);
-                box(pass, vc, p, -4.55F, -8.50F, -4.90F, -1.25F, -6.30F, -4.55F, EXO_LIGHT, light, overlay);
-                box(pass, vc, p, 1.25F, -8.50F, -4.90F, 4.55F, -6.30F, -4.55F, EXO_LIGHT, light, overlay);
-                // Refined sleek gold filigree (sharper, narrower than v3!)
-                box(pass, vc, p, -0.92F, -9.32F, -5.00F, 0.92F, -6.02F, 4.40F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, -0.42F, -9.42F, -4.85F, 0.42F, -9.16F, 4.10F, EXO_GOLD_L, light, overlay);
-                strut(pass, vc, p, -4.72F, -6.28F, -5.06F, -0.68F, -5.42F, -5.06F, 0.24F, 0.24F, EXO_GOLD, light, overlay);
-                strut(pass, vc, p, 4.72F, -6.28F, -5.06F, 0.68F, -5.42F, -5.06F, 0.24F, 0.24F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, -4.88F, -6.20F, -5.14F, 4.88F, -5.72F, -3.70F, EXO_GOLD_D, light, overlay);
-                // Sleek stepped gold cheek-filigree framing indigo cheek facets
-                box(pass, vc, p, -4.84F, -5.42F, -5.02F, -3.80F, 0.55F, -3.50F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, 3.80F, -5.42F, -5.02F, 4.84F, 0.55F, -3.50F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, -3.90F, -5.42F, -4.96F, -3.05F, 0.53F, -3.55F, EXO_LIGHT, light, overlay);
-                box(pass, vc, p, 3.05F, -5.42F, -4.96F, 3.90F, 0.53F, -3.55F, EXO_LIGHT, light, overlay);
-                box(pass, vc, p, -3.15F, -3.70F, -4.90F, -1.12F, 0.53F, -3.65F, EXO_BODY, light, overlay);
-                box(pass, vc, p, 1.12F, -3.70F, -4.90F, 3.15F, 0.53F, -3.65F, EXO_BODY, light, overlay);
-                box(pass, vc, p, -1.24F, -1.05F, -4.94F, 1.24F, 0.57F, -3.65F, EXO_DARK, light, overlay);
-                box(pass, vc, p, -2.55F, -0.35F, -5.04F, 2.55F, 0.25F, -4.65F, EXO_GOLD, light, overlay);
-                // === DUAL-LAYER VIOLET & CYAN VEINS ON HELMET ===
-                boxGlow(pass, vc, p, -0.26F, -9.52F, -4.60F, 0.26F, -9.36F, 4.25F, gRgb, gLight, overlay);
+                // Multi-faceted anodized indigo stealth helm sealed past hat (y1 >= 0.52F)
+                box(pass, vc, p, -4.70F, -8.85F, -4.80F, 4.70F, -5.95F, 4.80F, EXO_BODY, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, -4.75F, -5.95F, -3.85F, -3.95F, 0.52F, 4.80F, EXO_BODY, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, 3.95F, -5.95F, -3.85F, 4.75F, 0.52F, 4.80F, EXO_BODY, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, -4.70F, -5.95F, 3.85F, 4.70F, 0.54F, 4.88F, EXO_DARK, Tile.INDIGO, light, overlay);
+                // Chamfered forehead & crown facets
+                bevelBoxTop(pass, vc, p, -4.02F, -9.06F, -4.38F, 4.02F, -8.68F, 4.28F, 0.48F, 0.42F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                bevelBoxFront(pass, vc, p, -4.58F, -8.52F, -4.92F, -1.22F, -6.28F, -4.55F, 0.24F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                bevelBoxFront(pass, vc, p, 1.22F, -8.52F, -4.92F, 4.58F, -6.28F, -4.55F, 0.24F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                // Refined razor-sharp gold filigree
+                bevelBoxTop(pass, vc, p, -0.92F, -9.36F, -5.02F, 0.92F, -6.02F, 4.42F, 0.24F, 0.30F, EXO_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, -0.40F, -9.44F, -4.85F, 0.40F, -9.16F, 4.10F, EXO_GOLD_L, Tile.CLEAN, light, overlay);
+                strut(pass, vc, p, -4.72F, -6.28F, -5.08F, -0.68F, -5.42F, -5.08F, 0.24F, 0.24F, EXO_GOLD, Tile.GOLD, light, overlay);
+                strut(pass, vc, p, 4.72F, -6.28F, -5.08F, 0.68F, -5.42F, -5.08F, 0.24F, 0.24F, EXO_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, -4.88F, -6.20F, -5.14F, 4.88F, -5.72F, -3.70F, EXO_GOLD_D, Tile.GOLD, light, overlay);
+                // Cleaner thin gold cheek-filigree revealing chamfered INDIGO cheek facets
+                box(pass, vc, p, -4.84F, -5.42F, -5.02F, -4.02F, 0.55F, -3.50F, EXO_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, 4.02F, -5.42F, -5.02F, 4.84F, 0.55F, -3.50F, EXO_GOLD, Tile.GOLD, light, overlay);
+                bevelBoxFront(pass, vc, p, -4.08F, -5.42F, -4.98F, -3.05F, 0.53F, -3.55F, 0.16F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                bevelBoxFront(pass, vc, p, 3.05F, -5.42F, -4.98F, 4.08F, 0.53F, -3.55F, 0.16F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, -3.15F, -3.70F, -4.90F, -1.12F, 0.53F, -3.65F, EXO_BODY, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, 1.12F, -3.70F, -4.90F, 3.15F, 0.53F, -3.65F, EXO_BODY, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, -1.24F, -1.05F, -4.94F, 1.24F, 0.57F, -3.65F, EXO_DARK, Tile.RIBBED, light, overlay);
+                box(pass, vc, p, -2.55F, -0.35F, -5.04F, 2.55F, 0.25F, -4.65F, EXO_GOLD, Tile.GOLD, light, overlay);
+                // Dual-layer violet & cyan helmet veins
+                boxGlow(pass, vc, p, -0.26F, -9.54F, -4.60F, 0.26F, -9.36F, 4.25F, gRgb, gLight, overlay);
                 if (highDetail) {
-                    boxGlow(pass, vc, p, -0.10F, -9.56F, -4.40F, 0.10F, -9.46F, 4.05F, cRgb, gLight, overlay);
+                    boxGlow(pass, vc, p, -0.10F, -9.58F, -4.40F, 0.10F, -9.46F, 4.05F, cRgb, gLight, overlay);
                 }
-                boxGlow(pass, vc, p, -4.18F, -9.12F, -4.35F, -3.62F, -8.84F, 4.35F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, 3.62F, -9.12F, -4.35F, 4.18F, -8.84F, 4.35F, gRgb, gLight, overlay);
-                veinFrontDiag(pass, vc, p, -4.18F, -7.85F, -1.28F, -7.08F, -4.98F, 0.21F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontDiag(pass, vc, p, 4.18F, -7.85F, 1.28F, -7.08F, -4.98F, 0.21F, gRgb, cRgb, gLight, overlay, highDetail);
-                // Temple diagonal violet veins + cyan-lavender jaw ticks
+                boxGlow(pass, vc, p, -4.18F, -9.14F, -4.35F, -3.62F, -8.84F, 4.35F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, 3.62F, -9.14F, -4.35F, 4.18F, -8.84F, 4.35F, gRgb, gLight, overlay);
+                veinFrontDiag(pass, vc, p, -4.18F, -7.85F, -1.28F, -7.08F, -5.00F, 0.21F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontDiag(pass, vc, p, 4.18F, -7.85F, 1.28F, -7.08F, -5.00F, 0.21F, gRgb, cRgb, gLight, overlay, highDetail);
                 boxGlow(pass, vc, p, -4.90F, -7.48F, -4.05F, -4.64F, -6.96F, 1.95F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, 4.64F, -7.48F, -4.05F, 4.90F, -6.96F, 1.95F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, -4.92F, -3.28F, -4.75F, -4.64F, -2.84F, -0.40F, aRgb, gLight, overlay);
                 boxGlow(pass, vc, p, 4.64F, -3.28F, -4.75F, 4.92F, -2.84F, -0.40F, aRgb, gLight, overlay);
-                // Rear V-chevron glowing veins
                 strutGlow(pass, vc, p, -3.55F, -7.35F, 4.92F, 0.0F, -4.65F, 4.92F, 0.20F, 0.12F, gRgb, gLight, overlay);
                 strutGlow(pass, vc, p, 3.55F, -7.35F, 4.935F, 0.0F, -4.65F, 4.935F, 0.20F, 0.12F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, -0.26F, -4.60F, 4.82F, 0.26F, -1.60F, 5.04F, aRgb, gLight, overlay);
-                // Vivid violet-magenta T-visor + blazing filament core
-                veinFrontBox(pass, vc, p, -3.16F, -5.48F, 3.16F, -3.66F, -5.00F, 0.56F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontBox(pass, vc, p, -1.14F, -3.70F, 1.14F, -1.02F, -5.02F, 0.58F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontBox(pass, vc, p, -3.16F, -5.48F, 3.16F, -3.66F, -5.02F, 0.56F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontBox(pass, vc, p, -1.14F, -3.70F, 1.14F, -1.02F, -5.04F, 0.58F, gRgb, cRgb, gLight, overlay, highDetail);
                 if (highDetail) {
-                    boxTrans(pass, vc, p, -3.52F, -5.64F, -5.30F, 3.52F, -3.44F, -4.84F, gRgb, st.visionBoost() ? 145 : 108, overlay);
+                    boxTrans(pass, vc, p, -3.52F, -5.64F, -5.32F, 3.52F, -3.44F, -4.84F, gRgb, st.visionBoost() ? 145 : 112, overlay);
                 }
-                // Multi-bladed swept gold/indigo ear-fins (primary + lower stabilizer)
                 for (int side : new int[]{-1, 1}) {
                     float bx = side * 4.76F;
-                    box(pass, vc, p, bx - 0.38F, -6.70F, -1.60F, bx + 0.38F, -3.40F, 1.65F, EXO_GOLD, light, overlay);
-                    box(pass, vc, p, bx + side * 0.22F - 0.18F, -6.10F, -1.15F, bx + side * 0.22F + 0.18F, -4.10F, 1.20F, EXO_LIGHT, light, overlay);
-                    strut(pass, vc, p, bx, -5.65F, 0.55F, bx + side * 1.48F, -10.25F, 3.45F, 0.44F, 0.46F, EXO_LIGHT, light, overlay);
-                    strut(pass, vc, p, bx + side * 0.92F, -8.65F, 2.48F, bx + side * 1.62F, -10.65F, 3.72F, 0.32F, 0.48F, EXO_GOLD, light, overlay);
+                    box(pass, vc, p, bx - 0.38F, -6.70F, -1.60F, bx + 0.38F, -3.40F, 1.65F, EXO_GOLD, Tile.GOLD, light, overlay);
+                    box(pass, vc, p, bx + side * 0.22F - 0.18F, -6.10F, -1.15F, bx + side * 0.22F + 0.18F, -4.10F, 1.20F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                    strut(pass, vc, p, bx, -5.65F, 0.55F, bx + side * 1.48F, -10.25F, 3.45F, 0.44F, 0.46F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                    strut(pass, vc, p, bx + side * 0.92F, -8.65F, 2.48F, bx + side * 1.62F, -10.65F, 3.72F, 0.32F, 0.48F, EXO_GOLD, Tile.GOLD, light, overlay);
                     strutGlow(pass, vc, p, bx + side * 0.30F, -6.70F, 1.45F, bx + side * 1.02F, -8.85F, 2.75F, 0.22F, 0.56F, gRgb, gLight, overlay);
                     strutGlow(pass, vc, p, bx + side * 0.94F, -8.60F, 2.60F, bx + side * 1.70F, -10.85F, 3.82F, 0.18F, 0.58F, aRgb, gLight, overlay);
-                    // Secondary lower stabilizer fin
-                    strut(pass, vc, p, bx, -4.35F, 1.10F, bx + side * 0.85F, -6.85F, 3.65F, 0.24F, 0.34F, EXO_GOLD_D, light, overlay);
+                    strut(pass, vc, p, bx, -4.35F, 1.10F, bx + side * 0.85F, -6.85F, 3.65F, 0.24F, 0.34F, EXO_GOLD_D, Tile.GOLD, light, overlay);
                 }
             }
             case SINGULAR -> {
                 // Multi-tiered craggy obsidian stealth helm sealed past hat (y1 >= 0.52F)
-                box(pass, vc, p, -4.70F, -8.85F, -4.80F, 4.70F, -5.75F, 4.80F, SING_BODY, light, overlay);
-                box(pass, vc, p, -4.75F, -5.75F, -4.45F, -3.95F, 0.52F, 4.80F, SING_DARK, light, overlay);
-                box(pass, vc, p, 3.95F, -5.75F, -4.45F, 4.75F, 0.52F, 4.80F, SING_DARK, light, overlay);
-                box(pass, vc, p, -4.70F, -5.75F, 3.85F, 4.70F, 0.54F, 4.85F, SING_DARK, light, overlay);
-                // 3-tier stepped obsidian crown & menacing brow-fangs
-                box(pass, vc, p, -3.55F, -9.22F, -4.40F, 3.55F, -8.65F, 4.30F, SING_EDGE, light, overlay);
-                box(pass, vc, p, -2.15F, -9.48F, -3.95F, 2.15F, -9.14F, 3.85F, SING_BEVEL, light, overlay);
-                box(pass, vc, p, -1.28F, -9.58F, -5.18F, 1.28F, 0.57F, -3.70F, SING_BODY, light, overlay);
-                box(pass, vc, p, -0.78F, -9.66F, -5.24F, 0.78F, -6.10F, -4.85F, SING_HIGH, light, overlay);
-                box(pass, vc, p, -4.90F, -6.32F, -5.12F, -1.08F, -5.42F, -3.85F, SING_BEVEL, light, overlay);
-                box(pass, vc, p, 1.08F, -6.32F, -5.12F, 4.90F, -5.42F, -3.85F, SING_BEVEL, light, overlay);
-                box(pass, vc, p, -4.82F, -5.42F, -5.02F, -1.10F, 0.55F, -3.75F, SING_EDGE, light, overlay);
-                box(pass, vc, p, 1.10F, -5.42F, -5.02F, 4.82F, 0.55F, -3.75F, SING_EDGE, light, overlay);
+                box(pass, vc, p, -4.70F, -8.85F, -4.80F, 4.70F, -5.75F, 4.80F, SING_BODY, Tile.OBSIDIAN, light, overlay);
+                box(pass, vc, p, -4.75F, -5.75F, -4.45F, -3.95F, 0.52F, 4.80F, SING_DARK, Tile.OBSIDIAN, light, overlay);
+                box(pass, vc, p, 3.95F, -5.75F, -4.45F, 4.75F, 0.52F, 4.80F, SING_DARK, Tile.OBSIDIAN, light, overlay);
+                box(pass, vc, p, -4.70F, -5.75F, 3.85F, 4.70F, 0.54F, 4.85F, SING_DARK, Tile.OBSIDIAN, light, overlay);
+                // 3-tier chamfered obsidian crown & menacing brow-fangs
+                bevelBoxTop(pass, vc, p, -3.58F, -9.26F, -4.42F, 3.58F, -8.65F, 4.32F, 0.45F, 0.40F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
+                bevelBoxTop(pass, vc, p, -2.18F, -9.52F, -3.98F, 2.18F, -9.14F, 3.88F, 0.32F, 0.30F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                box(pass, vc, p, -1.28F, -9.58F, -5.18F, 1.28F, 0.57F, -3.70F, SING_BODY, Tile.OBSIDIAN, light, overlay);
+                bevelBoxFront(pass, vc, p, -0.78F, -9.68F, -5.26F, 0.78F, -6.10F, -4.85F, 0.16F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                bevelBoxFront(pass, vc, p, -4.90F, -6.34F, -5.14F, -1.08F, -5.42F, -3.85F, 0.20F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                bevelBoxFront(pass, vc, p, 1.08F, -6.34F, -5.14F, 4.90F, -5.42F, -3.85F, 0.20F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                box(pass, vc, p, -4.82F, -5.42F, -5.02F, -1.10F, 0.55F, -3.75F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
+                box(pass, vc, p, 1.10F, -5.42F, -5.02F, 4.82F, 0.55F, -3.75F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
                 // Spiked obsidian chin-guard & cheek bevels
-                box(pass, vc, p, -4.92F, -3.55F, -5.08F, -2.90F, -1.85F, -4.20F, SING_BEVEL, light, overlay);
-                box(pass, vc, p, 2.90F, -3.55F, -5.08F, 4.92F, -1.85F, -4.20F, SING_BEVEL, light, overlay);
-                box(pass, vc, p, -1.05F, -0.85F, -5.30F, 1.05F, 0.35F, -4.75F, SING_HIGH, light, overlay);
+                bevelBoxFront(pass, vc, p, -4.92F, -3.55F, -5.10F, -2.90F, -1.85F, -4.20F, 0.22F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                bevelBoxFront(pass, vc, p, 2.90F, -3.55F, -5.10F, 4.92F, -1.85F, -4.20F, 0.22F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                bevelBoxFront(pass, vc, p, -1.05F, -0.85F, -5.32F, 1.05F, 0.35F, -4.75F, 0.20F, SING_HIGH, Tile.CRYSTAL, light, overlay);
                 // Deep-set blazing twin eyes
-                veinFrontBox(pass, vc, p, -4.02F, -5.24F, -1.32F, -3.92F, -5.18F, 0.52F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontBox(pass, vc, p, 1.32F, -5.24F, 4.02F, -3.92F, -5.18F, 0.52F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontBox(pass, vc, p, -4.02F, -5.24F, -1.32F, -3.92F, -5.20F, 0.52F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontBox(pass, vc, p, 1.32F, -5.24F, 4.02F, -3.92F, -5.20F, 0.52F, gRgb, cRgb, gLight, overlay, highDetail);
                 if (highDetail) {
-                    boxTrans(pass, vc, p, -4.35F, -5.50F, -5.46F, -1.10F, -3.68F, -5.00F, gRgb, st.visionBoost() ? 150 : 115, overlay);
-                    boxTrans(pass, vc, p, 1.10F, -5.50F, -5.46F, 4.35F, -3.68F, -5.00F, gRgb, st.visionBoost() ? 150 : 115, overlay);
+                    boxTrans(pass, vc, p, -4.35F, -5.50F, -5.48F, -1.10F, -3.68F, -5.00F, gRgb, st.visionBoost() ? 150 : 120, overlay);
+                    boxTrans(pass, vc, p, 1.10F, -5.50F, -5.48F, 4.35F, -3.68F, -5.00F, gRgb, st.visionBoost() ? 150 : 120, overlay);
                 }
-                // === DUAL-LAYER BRANCHING PLASMA FRACTURE VEIN NETWORK ON HELMET ===
-                veinFrontBox(pass, vc, p, -0.26F, -9.68F, 0.26F, -5.75F, -5.28F, 0.30F, gRgb, cRgb, gLight, overlay, highDetail);
-                boxGlow(pass, vc, p, -0.30F, -9.62F, -5.02F, 0.30F, -9.28F, 4.55F, gRgb, gLight, overlay);
-                boxGlow(pass, vc, p, -3.92F, -9.08F, -4.55F, -3.44F, -8.78F, 4.35F, aRgb, gLight, overlay);
-                boxGlow(pass, vc, p, 3.44F, -9.08F, -4.55F, 3.92F, -8.78F, 4.35F, aRgb, gLight, overlay);
-                veinFrontDiag(pass, vc, p, -0.22F, -7.85F, -3.55F, -6.52F, -4.96F, 0.17F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontDiag(pass, vc, p, 0.22F, -7.85F, 3.55F, -6.52F, -4.96F, 0.17F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontDiag(pass, vc, p, -1.55F, -3.52F, -4.55F, -2.08F, -5.12F, 0.18F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontDiag(pass, vc, p, 1.55F, -3.52F, 4.55F, -2.08F, -5.12F, 0.18F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontDiag(pass, vc, p, -2.68F, -2.85F, -1.82F, -0.22F, -5.14F, 0.14F, aRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontDiag(pass, vc, p, 2.68F, -2.85F, 1.82F, -0.22F, -5.14F, 0.14F, aRgb, cRgb, gLight, overlay, highDetail);
-                glowNode(pass, vc, p, -2.68F, -2.90F, -5.16F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
-                glowNode(pass, vc, p, 2.68F, -2.90F, -5.16F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
-                // Temple multi-branch veins + micro obsidian fins
+                // Dual-layer branching plasma fracture network
+                veinFrontBox(pass, vc, p, -0.26F, -9.70F, 0.26F, -5.75F, -5.30F, 0.30F, gRgb, cRgb, gLight, overlay, highDetail);
+                boxGlow(pass, vc, p, -0.30F, -9.64F, -5.02F, 0.30F, -9.28F, 4.55F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -3.92F, -9.10F, -4.55F, -3.44F, -8.78F, 4.35F, aRgb, gLight, overlay);
+                boxGlow(pass, vc, p, 3.44F, -9.10F, -4.55F, 3.92F, -8.78F, 4.35F, aRgb, gLight, overlay);
+                veinFrontDiag(pass, vc, p, -0.22F, -7.85F, -3.55F, -6.52F, -4.98F, 0.17F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontDiag(pass, vc, p, 0.22F, -7.85F, 3.55F, -6.52F, -4.98F, 0.17F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontDiag(pass, vc, p, -1.55F, -3.52F, -4.55F, -2.08F, -5.14F, 0.18F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontDiag(pass, vc, p, 1.55F, -3.52F, 4.55F, -2.08F, -5.14F, 0.18F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontDiag(pass, vc, p, -2.68F, -2.85F, -1.82F, -0.22F, -5.16F, 0.14F, aRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontDiag(pass, vc, p, 2.68F, -2.85F, 1.82F, -0.22F, -5.16F, 0.14F, aRgb, cRgb, gLight, overlay, highDetail);
+                glowNode(pass, vc, p, -2.68F, -2.90F, -5.18F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
+                glowNode(pass, vc, p, 2.68F, -2.90F, -5.18F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
                 boxGlow(pass, vc, p, -4.94F, -7.82F, -4.15F, -4.60F, -7.28F, 4.35F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, 4.60F, -7.82F, -4.15F, 4.94F, -7.28F, 4.35F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, -4.92F, -4.18F, -3.85F, -4.62F, -3.68F, 3.65F, aRgb, gLight, overlay);
                 boxGlow(pass, vc, p, 4.62F, -4.18F, -3.85F, 4.92F, -3.68F, 3.65F, aRgb, gLight, overlay);
-                // Back-of-head double V-fissures
                 strutGlow(pass, vc, p, -3.75F, -7.30F, 4.92F, 0.0F, -4.45F, 4.92F, 0.20F, 0.14F, gRgb, gLight, overlay);
                 strutGlow(pass, vc, p, 3.75F, -7.30F, 4.935F, 0.0F, -4.45F, 4.935F, 0.20F, 0.14F, gRgb, gLight, overlay);
                 strutGlow(pass, vc, p, -2.65F, -5.40F, 4.95F, 0.0F, -2.60F, 4.95F, 0.16F, 0.12F, aRgb, gLight, overlay);
                 strutGlow(pass, vc, p, 2.65F, -5.40F, 4.965F, 0.0F, -2.60F, 4.965F, 0.16F, 0.12F, aRgb, gLight, overlay);
-                // 3-segment jagged swept obsidian horns with glowing fissures
+                // 3-segment faceted CRYSTAL swept horns + side micro-fins
                 for (int side : new int[]{-1, 1}) {
                     float bx = side * 4.15F;
-                    box(pass, vc, p, bx - 0.68F, -10.45F, -2.85F, bx + 0.68F, -8.50F, 3.55F, SING_EDGE, light, overlay);
-                    box(pass, vc, p, bx - 0.48F, -11.20F, -1.05F, bx + 0.48F, -10.35F, 3.15F, SING_BEVEL, light, overlay);
-                    box(pass, vc, p, bx - 0.28F, -11.82F, 0.45F, bx + 0.28F, -11.08F, 2.85F, SING_HIGH, light, overlay);
-                    boxGlow(pass, vc, p, bx - 0.20F, -11.90F, 0.72F, bx + 0.20F, -9.85F, 2.95F, gRgb, gLight, overlay);
+                    bevelBoxTop(pass, vc, p, bx - 0.68F, -10.45F, -2.85F, bx + 0.68F, -8.50F, 3.55F, 0.18F, 0.26F, SING_EDGE, Tile.CRYSTAL, light, overlay);
+                    bevelBoxTop(pass, vc, p, bx - 0.48F, -11.20F, -1.05F, bx + 0.48F, -10.35F, 3.15F, 0.14F, 0.22F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                    bevelBoxTop(pass, vc, p, bx - 0.28F, -11.86F, 0.45F, bx + 0.28F, -11.08F, 2.85F, 0.10F, 0.22F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                    boxGlow(pass, vc, p, bx - 0.20F, -11.92F, 0.72F, bx + 0.20F, -9.85F, 2.95F, gRgb, gLight, overlay);
                     boxGlow(pass, vc, p, bx - 0.26F, -10.62F, -2.96F, bx + 0.26F, -9.00F, -2.20F, aRgb, gLight, overlay);
-                    // Side micro-fin
-                    strut(pass, vc, p, side * 4.75F, -5.85F, 0.55F, side * 5.65F, -8.55F, 2.95F, 0.30F, 0.36F, SING_BEVEL, light, overlay);
+                    strut(pass, vc, p, side * 4.75F, -5.85F, 0.55F, side * 5.65F, -8.55F, 2.95F, 0.30F, 0.36F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
                 }
             }
         }
@@ -778,126 +791,136 @@ public final class Armor3DRendererSC {
             case EXO -> EXO_DARK;
             case SINGULAR -> SING_DARK;
         };
-        // Full opaque core wrap covering sides, top shoulders & back + inset lower midriff wrap
-        box(pass, vc, p, -4.45F, -0.40F, -2.48F, 4.45F, 10.00F, 2.48F, wrapCol, light, overlay);
-        box(pass, vc, p, -4.28F, 9.95F, -2.28F, 4.28F, 12.28F, 2.28F, wrapCol, light, overlay);
+        // Full opaque core wrap with ribbed flex-armor texture
+        box(pass, vc, p, -4.45F, -0.40F, -2.48F, 4.45F, 10.00F, 2.48F, wrapCol, Tile.RIBBED, light, overlay);
+        box(pass, vc, p, -4.28F, 9.95F, -2.28F, 4.28F, 12.28F, 2.28F, wrapCol, Tile.RIBBED, light, overlay);
 
         switch (st.suit()) {
             case NANO -> {
-                // Raised armored collar ring + twin layered polygonal pec plates + recessed sternum
-                box(pass, vc, p, -4.48F, -0.20F, -3.22F, 4.48F, 4.95F, -2.25F, NANO_BODY, light, overlay);
-                box(pass, vc, p, -3.45F, -0.56F, -3.18F, 3.45F, 0.38F, -2.18F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, -1.15F, -0.48F, -3.32F, 1.15F, 0.42F, -2.90F, NANO_DARK, light, overlay);
-                box(pass, vc, p, -4.34F, 0.35F, -3.50F, -0.46F, 4.35F, -2.92F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, 0.46F, 0.35F, -3.50F, 4.34F, 4.35F, -2.92F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, -4.08F, 0.65F, -3.60F, -0.78F, 1.65F, -3.36F, NANO_LIGHT, light, overlay);
-                box(pass, vc, p, 0.78F, 0.65F, -3.60F, 4.08F, 1.65F, -3.36F, NANO_LIGHT, light, overlay);
-                box(pass, vc, p, -3.72F, 0.85F, -3.67F, -1.12F, 1.25F, -3.50F, NANO_EDGE, light, overlay);
-                box(pass, vc, p, 1.12F, 0.85F, -3.67F, 3.72F, 1.25F, -3.50F, NANO_EDGE, light, overlay);
-                // Sternum telemetry core dot
+                box(pass, vc, p, -4.48F, -0.20F, -3.22F, 4.48F, 4.95F, -2.25F, NANO_BODY, Tile.CARBON, light, overlay);
+                bevelBoxTop(pass, vc, p, -3.48F, -0.58F, -3.18F, 3.48F, 0.38F, -2.18F, 0.35F, 0.24F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, -1.15F, -0.48F, -3.32F, 1.15F, 0.42F, -2.90F, NANO_DARK, Tile.RIBBED, light, overlay);
+                // Chamfered twin polygonal pectoral plates + micro-rivets
+                bevelBoxFront(pass, vc, p, -4.34F, 0.35F, -3.52F, -0.46F, 4.35F, -2.92F, 0.30F, NANO_TRIM, Tile.CARBON, light, overlay);
+                bevelBoxFront(pass, vc, p, 0.46F, 0.35F, -3.52F, 4.34F, 4.35F, -2.92F, 0.30F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, -4.02F, 0.68F, -3.60F, -0.82F, 1.58F, -3.38F, NANO_LIGHT, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, 0.82F, 0.68F, -3.60F, 4.02F, 1.58F, -3.38F, NANO_LIGHT, Tile.CLEAN, light, overlay);
+                for (int side : new int[]{-1, 1}) {
+                    box(pass, vc, p, side * 3.95F - 0.14F, 0.82F, -3.66F, side * 3.95F + 0.14F, 1.10F, -3.52F, NANO_EDGE, Tile.CLEAN, light, overlay);
+                    box(pass, vc, p, side * 3.95F - 0.14F, 3.75F, -3.66F, side * 3.95F + 0.14F, 4.03F, -3.52F, NANO_EDGE, Tile.CLEAN, light, overlay);
+                }
                 glowNode(pass, vc, p, 0.0F, 2.30F, -3.42F, 0.34F, gRgb, cRgb, gLight, overlay, highDetail);
-                // 4 segmented overlapping abdominal plates with dark horizontal grooves
+                // 4 chamfered overlapping abdominal plates
                 for (int i = 0; i < 4; i++) {
                     float yTop = 4.98F + i * 1.22F;
                     float hw = 3.92F - i * 0.18F;
                     int col = (i % 2 == 0) ? NANO_TRIM : NANO_BODY;
-                    box(pass, vc, p, -hw, yTop, -2.96F, hw, yTop + 1.00F, -2.22F, col, light, overlay);
-                    box(pass, vc, p, -hw + 0.45F, yTop + 0.15F, -3.04F, hw - 0.45F, yTop + 0.46F, -2.86F, NANO_LIGHT, light, overlay);
+                    bevelBoxFront(pass, vc, p, -hw, yTop, -2.98F, hw, yTop + 1.00F, -2.22F, 0.16F, col, Tile.CARBON, light, overlay);
+                    box(pass, vc, p, -hw + 0.45F, yTop + 0.16F, -3.05F, hw - 0.45F, yTop + 0.44F, -2.86F, NANO_LIGHT, Tile.CLEAN, light, overlay);
                 }
-                // Side-rib cooling vents + glowing cyan side indicators
                 for (int side : new int[]{-1, 1}) {
                     float sx = side * 4.50F;
-                    box(pass, vc, p, sx - 0.08F, 2.20F, -1.85F, sx + 0.08F, 6.95F, 1.85F, NANO_TRIM, light, overlay);
+                    box(pass, vc, p, sx - 0.08F, 2.20F, -1.85F, sx + 0.08F, 6.95F, 1.85F, NANO_TRIM, Tile.RIBBED, light, overlay);
                     boxGlow(pass, vc, p, sx + side * 0.06F - 0.05F, 3.30F, -1.45F, sx + side * 0.06F + 0.05F, 3.68F, 1.45F, gRgb, gLight, overlay);
                     boxGlow(pass, vc, p, sx + side * 0.06F - 0.05F, 5.15F, -1.45F, sx + side * 0.06F + 0.05F, 5.52F, 1.45F, gRgb, gLight, overlay);
                 }
-                // Dual-layer luminous cyan V-conduits
-                veinFrontDiag(pass, vc, p, -3.76F, 2.52F, -1.75F, 3.38F, -3.56F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontDiag(pass, vc, p, 3.76F, 2.52F, 1.75F, 3.38F, -3.56F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontDiag(pass, vc, p, -3.42F, 4.98F, -1.68F, 6.65F, -3.10F, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontDiag(pass, vc, p, 3.42F, 4.98F, 1.68F, 6.65F, -3.10F, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontBox(pass, vc, p, -1.86F, 6.60F, -1.48F, 9.68F, -3.16F, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontBox(pass, vc, p, 1.48F, 6.60F, 1.86F, 9.68F, -3.16F, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
-                glowNode(pass, vc, p, -1.68F, 6.65F, -3.18F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
-                glowNode(pass, vc, p, 1.68F, 6.65F, -3.18F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
-                // Upgraded Ribbed Battery Backpack: 5 louvers, twin side battery cells, top exhaust ports & live EU bar
-                box(pass, vc, p, -3.52F, 0.30F, 2.35F, 3.52F, 9.35F, 4.60F, NANO_BODY, light, overlay);
-                box(pass, vc, p, -2.95F, -0.35F, 2.85F, -1.45F, 0.45F, 4.20F, NANO_EDGE, light, overlay);
-                box(pass, vc, p, 1.45F, -0.35F, 2.85F, 2.95F, 0.45F, 4.20F, NANO_EDGE, light, overlay);
+                veinFrontDiag(pass, vc, p, -3.76F, 2.52F, -1.75F, 3.38F, -3.58F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontDiag(pass, vc, p, 3.76F, 2.52F, 1.75F, 3.38F, -3.58F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontDiag(pass, vc, p, -3.42F, 4.98F, -1.68F, 6.65F, -3.12F, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontDiag(pass, vc, p, 3.42F, 4.98F, 1.68F, 6.65F, -3.12F, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontBox(pass, vc, p, -1.86F, 6.60F, -1.48F, 9.68F, -3.18F, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontBox(pass, vc, p, 1.48F, 6.60F, 1.86F, 9.68F, -3.18F, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
+                glowNode(pass, vc, p, -1.68F, 6.65F, -3.20F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
+                glowNode(pass, vc, p, 1.68F, 6.65F, -3.20F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
+                // Chamfered 5-louver battery backpack with twin side cells & exhaust ports
+                bevelBoxBack(pass, vc, p, -3.52F, 0.30F, 2.35F, 3.52F, 9.35F, 4.62F, 0.32F, NANO_BODY, Tile.CARBON, light, overlay);
+                box(pass, vc, p, -2.95F, -0.35F, 2.85F, -1.45F, 0.45F, 4.20F, NANO_EDGE, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, 1.45F, -0.35F, 2.85F, 2.95F, 0.45F, 4.20F, NANO_EDGE, Tile.CLEAN, light, overlay);
                 for (int side : new int[]{-1, 1}) {
                     float cx = side * 3.85F;
-                    box(pass, vc, p, cx - 0.52F, 1.15F, 2.75F, cx + 0.52F, 8.45F, 4.25F, NANO_TRIM, light, overlay);
-                    box(pass, vc, p, cx - 0.58F, 1.10F, 2.68F, cx + 0.58F, 1.75F, 4.32F, NANO_EDGE, light, overlay);
-                    box(pass, vc, p, cx - 0.58F, 7.85F, 2.68F, cx + 0.58F, 8.50F, 4.32F, NANO_EDGE, light, overlay);
+                    box(pass, vc, p, cx - 0.52F, 1.15F, 2.75F, cx + 0.52F, 8.45F, 4.25F, NANO_TRIM, Tile.CARBON, light, overlay);
+                    box(pass, vc, p, cx - 0.58F, 1.10F, 2.68F, cx + 0.58F, 1.75F, 4.32F, NANO_EDGE, Tile.CLEAN, light, overlay);
+                    box(pass, vc, p, cx - 0.58F, 7.85F, 2.68F, cx + 0.58F, 8.50F, 4.32F, NANO_EDGE, Tile.CLEAN, light, overlay);
                     boxGlow(pass, vc, p, cx - 0.22F, 4.20F, 4.18F, cx + 0.22F, 5.25F, 4.42F, gRgb, gLight, overlay);
                 }
                 for (int i = 0; i < 5; i++) {
                     float ry = 0.85F + i * 1.68F;
-                    box(pass, vc, p, -3.08F, ry, 4.48F, 3.08F, ry + 0.72F, 5.08F, NANO_DARK, light, overlay);
-                    box(pass, vc, p, -2.75F, ry + 0.14F, 5.00F, 2.75F, ry + 0.34F, 5.16F, NANO_LIGHT, light, overlay);
+                    box(pass, vc, p, -3.08F, ry, 4.50F, 3.08F, ry + 0.72F, 5.08F, NANO_DARK, Tile.RIBBED, light, overlay);
+                    box(pass, vc, p, -2.75F, ry + 0.14F, 5.00F, 2.75F, ry + 0.34F, 5.16F, NANO_LIGHT, Tile.CLEAN, light, overlay);
                 }
                 float filledH = Math.max(0.55F, 7.15F * st.chargeRatio());
-                boxGlow(pass, vc, p, -0.82F, 8.45F - filledH, 4.60F, 0.82F, 8.45F, 5.16F, gRgb, gLight, overlay);
+                boxGlow(pass, vc, p, -0.82F, 8.45F - filledH, 4.62F, 0.82F, 8.45F, 5.18F, gRgb, gLight, overlay);
                 if (highDetail) {
-                    boxGlow(pass, vc, p, -0.34F, 8.35F - filledH, 5.10F, 0.34F, 8.35F, 5.24F, cRgb, gLight, overlay);
-                    boxTrans(pass, vc, p, -1.25F, 8.20F - filledH, 4.92F, 1.25F, 8.65F, 5.40F, gRgb, 90, overlay);
+                    boxGlow(pass, vc, p, -0.34F, 8.35F - filledH, 5.12F, 0.34F, 8.35F, 5.26F, cRgb, gLight, overlay);
+                    boxTrans(pass, vc, p, -1.25F, 8.20F - filledH, 4.94F, 1.25F, 8.65F, 5.42F, gRgb, 95, overlay);
                 }
             }
             case QUANTUM -> {
-                // Multi-panel pearl-white breastplate with royal gold filigree & crisp dark grooves
-                box(pass, vc, p, -4.48F, -0.25F, -3.28F, 4.48F, 6.50F, -2.20F, Q_BODY, light, overlay);
-                box(pass, vc, p, -4.02F, 6.50F, -2.94F, 4.02F, 9.95F, -2.20F, Q_MID, light, overlay);
-                // Raised gold collar-blades & crisp collarbone trim
-                box(pass, vc, p, -3.95F, -0.58F, -3.48F, 3.95F, 0.42F, -2.25F, Q_GOLD, light, overlay);
-                box(pass, vc, p, -3.65F, -0.66F, -3.52F, 3.65F, -0.28F, -3.05F, Q_GOLD_L, light, overlay);
-                box(pass, vc, p, -4.46F, 0.55F, -3.56F, -1.72F, 1.15F, -2.95F, Q_GOLD, light, overlay);
-                box(pass, vc, p, 1.72F, 0.55F, -3.56F, 4.46F, 1.15F, -2.95F, Q_GOLD, light, overlay);
-                // Layered sculpted white pectorals + bright high bevel
-                box(pass, vc, p, -4.35F, 1.12F, -3.62F, -1.65F, 4.65F, -2.95F, Q_BODY, light, overlay);
-                box(pass, vc, p, 1.65F, 1.12F, -3.62F, 4.35F, 4.65F, -2.95F, Q_BODY, light, overlay);
-                box(pass, vc, p, -4.08F, 1.45F, -3.69F, -1.95F, 3.25F, -3.48F, Q_HIGH, light, overlay);
-                box(pass, vc, p, 1.95F, 1.45F, -3.69F, 4.08F, 3.25F, -3.48F, Q_HIGH, light, overlay);
-                // Refined gold sternum V-piping + segmented white-and-gold armored abs
-                strut(pass, vc, p, -4.25F, 4.55F, -3.64F, -1.05F, 5.95F, -3.64F, 0.28F, 0.16F, Q_GOLD, light, overlay);
-                strut(pass, vc, p, 4.25F, 4.55F, -3.64F, 1.05F, 5.95F, -3.64F, 0.28F, 0.16F, Q_GOLD, light, overlay);
-                box(pass, vc, p, -2.35F, 6.18F, -3.14F, 2.35F, 7.62F, -2.75F, Q_HIGH, light, overlay);
-                box(pass, vc, p, -2.05F, 7.82F, -3.12F, 2.05F, 9.65F, -2.75F, Q_BODY, light, overlay);
-                box(pass, vc, p, -4.18F, 7.75F, -3.10F, -2.18F, 9.65F, -2.72F, Q_GOLD, light, overlay);
-                box(pass, vc, p, 2.18F, 7.75F, -3.10F, 4.18F, 9.65F, -2.72F, Q_GOLD, light, overlay);
-                // 4 diagonal glowing cyan vent-spokes radiating from chest reactor
+                box(pass, vc, p, -4.48F, -0.25F, -3.28F, 4.48F, 6.50F, -2.20F, Q_BODY, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, -4.02F, 6.50F, -2.94F, 4.02F, 9.95F, -2.20F, Q_MID, Tile.TITANIUM, light, overlay);
+                // Gold collar-blades & collarbone piping
+                bevelBoxTop(pass, vc, p, -3.95F, -0.58F, -3.48F, 3.95F, 0.42F, -2.25F, 0.30F, 0.22F, Q_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, -3.65F, -0.66F, -3.52F, 3.65F, -0.28F, -3.05F, Q_GOLD_L, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, -4.46F, 0.55F, -3.56F, -1.72F, 1.15F, -2.95F, Q_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, 1.72F, 0.55F, -3.56F, 4.46F, 1.15F, -2.95F, Q_GOLD, Tile.GOLD, light, overlay);
+                // Chamfered sculpted pearl-white pectorals
+                bevelBoxFront(pass, vc, p, -4.35F, 1.12F, -3.64F, -1.65F, 4.65F, -2.95F, 0.30F, Q_BODY, Tile.TITANIUM, light, overlay);
+                bevelBoxFront(pass, vc, p, 1.65F, 1.12F, -3.64F, 4.35F, 4.65F, -2.95F, 0.30F, Q_BODY, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, -4.05F, 1.45F, -3.70F, -1.98F, 3.15F, -3.50F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, 1.98F, 1.45F, -3.70F, 4.05F, 3.15F, -3.50F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                // Refined gold V-piping & beveled white/gold abs
+                strut(pass, vc, p, -4.25F, 4.55F, -3.66F, -1.05F, 5.95F, -3.66F, 0.28F, 0.16F, Q_GOLD, Tile.GOLD, light, overlay);
+                strut(pass, vc, p, 4.25F, 4.55F, -3.66F, 1.05F, 5.95F, -3.66F, 0.28F, 0.16F, Q_GOLD, Tile.GOLD, light, overlay);
+                bevelBoxFront(pass, vc, p, -2.35F, 6.18F, -3.16F, 2.35F, 7.62F, -2.75F, 0.18F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                bevelBoxFront(pass, vc, p, -2.05F, 7.82F, -3.14F, 2.05F, 9.65F, -2.75F, 0.18F, Q_BODY, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, -4.18F, 7.75F, -3.10F, -2.18F, 9.65F, -2.72F, Q_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, 2.18F, 7.75F, -3.10F, 4.18F, 9.65F, -2.72F, Q_GOLD, Tile.GOLD, light, overlay);
                 for (int side : new int[]{-1, 1}) {
-                    veinFrontDiag(pass, vc, p, side * 1.48F, 2.45F, side * 3.75F, 1.68F, -3.74F, 0.17F, gRgb, cRgb, gLight, overlay, highDetail);
-                    veinFrontDiag(pass, vc, p, side * 1.48F, 4.10F, side * 3.55F, 4.55F, -3.74F, 0.16F, gRgb, cRgb, gLight, overlay, highDetail);
+                    veinFrontDiag(pass, vc, p, side * 1.48F, 2.45F, side * 3.75F, 1.68F, -3.76F, 0.17F, gRgb, cRgb, gLight, overlay, highDetail);
+                    veinFrontDiag(pass, vc, p, side * 1.48F, 4.10F, side * 3.55F, 4.55F, -3.76F, 0.16F, gRgb, cRgb, gLight, overlay, highDetail);
                 }
-                // Multi-ringed octagonal chest reactor with corner rivets
+                // Multi-ringed octagonal chest reactor with 4 slowly rotating cyan turbine spokes!
                 ps.pushPose();
                 try {
-                    ps.translate(0.0F, 3.30F, -3.68F);
+                    ps.translate(0.0F, 3.30F, -3.70F);
                     PoseStack.Pose cp = ps.last();
-                    drawRing(pass, vc, cp, 1.72F, 0.24F, 0.22F, 8, Q_GOLD_D, light, overlay, false, 0);
-                    drawRing(pass, vc, cp, 1.52F, 0.34F, 0.28F, 8, Q_GOLD, light, overlay, false, 0);
+                    drawRing(pass, vc, cp, 1.72F, 0.24F, 0.22F, 12, Q_GOLD_D, light, overlay, false, 0);
+                    drawRing(pass, vc, cp, 1.52F, 0.34F, 0.28F, 12, Q_GOLD, light, overlay, false, 0);
                     for (int i = 0; i < 4; i++) {
                         double a = i * (Math.PI * 0.5D) + Math.PI * 0.25D;
                         float rx = (float) Math.cos(a) * 1.68F;
                         float ry = (float) Math.sin(a) * 1.68F;
-                        box(pass, vc, cp, rx - 0.18F, ry - 0.18F, -0.32F, rx + 0.18F, ry + 0.18F, 0.02F, Q_GOLD_L, light, overlay);
+                        box(pass, vc, cp, rx - 0.18F, ry - 0.18F, -0.32F, rx + 0.18F, ry + 0.18F, 0.02F, Q_GOLD_L, Tile.CLEAN, light, overlay);
                     }
-                    drawRing(pass, vc, cp, 1.08F, 0.26F, 0.24F, 8, gRgb, gLight, overlay, true, 0);
-                    boxGlow(pass, vc, cp, -0.62F, -0.62F, -0.22F, 0.62F, 0.62F, 0.22F, cRgb, gLight, overlay);
+                    drawRing(pass, vc, cp, 1.08F, 0.24F, 0.24F, 16, gRgb, gLight, overlay, true, 0);
                     if (highDetail) {
-                        boxTrans(pass, vc, cp, -1.55F, -1.55F, -0.38F, 1.55F, 1.55F, 0.38F, gRgb, 90, overlay);
+                        ps.pushPose();
+                        try {
+                            ps.mulPose(Axis.ZP.rotationDegrees((float) ((time * 42.0D) % 360.0D)));
+                            PoseStack.Pose tp = ps.last();
+                            for (int i = 0; i < 4; i++) {
+                                double a = i * (Math.PI * 0.5D);
+                                strutGlow(pass, vc, tp, 0.0F, 0.0F, -0.18F, (float) Math.cos(a) * 1.05F, (float) Math.sin(a) * 1.05F, -0.18F, 0.12F, 0.12F, cRgb, gLight, overlay);
+                            }
+                        } finally {
+                            ps.popPose();
+                        }
+                    }
+                    boxGlow(pass, vc, cp, -0.58F, -0.58F, -0.22F, 0.58F, 0.58F, 0.22F, cRgb, gLight, overlay);
+                    if (highDetail) {
+                        drawRing(pass, vc, cp, 1.32F, 0.58F, 0.36F, 16, gRgb, 100, overlay, false, 100);
                     }
                 } finally {
                     ps.popPose();
                 }
-                // Back dorsal reactor housing + twin hydraulic rods + ICONIC 7-cell arched glowing energy spine
-                box(pass, vc, p, -4.42F, 0.15F, 2.25F, 4.42F, 9.55F, 3.25F, Q_BODY, light, overlay);
-                box(pass, vc, p, -1.85F, 0.25F, 3.05F, 1.85F, 9.65F, 3.98F, Q_GOLD, light, overlay);
+                // Back dorsal armor + twin ribbed hydraulic rods + 7-cell arched glowing energy spine with side cooling fins
+                bevelBoxBack(pass, vc, p, -4.42F, 0.15F, 2.25F, 4.42F, 9.55F, 3.28F, 0.28F, Q_BODY, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, -1.85F, 0.25F, 3.05F, 1.85F, 9.65F, 3.98F, Q_GOLD, Tile.GOLD, light, overlay);
                 for (int side : new int[]{-1, 1}) {
-                    box(pass, vc, p, side * 2.55F - 0.42F, 1.05F, 3.18F, side * 2.55F + 0.42F, 8.95F, 3.72F, Q_DARK, light, overlay);
-                    box(pass, vc, p, side * 2.55F - 0.50F, 1.05F, 3.14F, side * 2.55F + 0.50F, 1.75F, 3.80F, Q_GOLD_L, light, overlay);
-                    box(pass, vc, p, side * 2.55F - 0.50F, 8.25F, 3.14F, side * 2.55F + 0.50F, 8.95F, 3.80F, Q_GOLD_L, light, overlay);
-                    strut(pass, vc, p, side * 3.70F, 0.52F, 3.55F, side * 0.95F, 2.30F, 4.72F, 0.28F, 0.22F, Q_GOLD_D, light, overlay);
+                    box(pass, vc, p, side * 2.55F - 0.42F, 1.05F, 3.18F, side * 2.55F + 0.42F, 8.95F, 3.72F, Q_DARK, Tile.RIBBED, light, overlay);
+                    box(pass, vc, p, side * 2.55F - 0.50F, 1.05F, 3.14F, side * 2.55F + 0.50F, 1.75F, 3.80F, Q_GOLD_L, Tile.GOLD, light, overlay);
+                    box(pass, vc, p, side * 2.55F - 0.50F, 8.25F, 3.14F, side * 2.55F + 0.50F, 8.95F, 3.80F, Q_GOLD_L, Tile.GOLD, light, overlay);
+                    strut(pass, vc, p, side * 3.70F, 0.52F, 3.55F, side * 0.95F, 2.30F, 4.72F, 0.28F, 0.22F, Q_GOLD_D, Tile.GOLD, light, overlay);
                     strutGlow(pass, vc, p, side * 3.58F, 0.52F, 3.82F, side * 0.85F, 2.30F, 4.98F, 0.19F, 0.18F, gRgb, gLight, overlay);
                 }
                 float prevY = 0.20F;
@@ -910,12 +933,16 @@ public final class Armor3DRendererSC {
                     int segCol = scaleRgb(gRgb, wave);
                     if (i > 0) {
                         strutGlow(pass, vc, p, 0.0F, prevY, prevZ, 0.0F, sy, archZ, 0.36F, 0.28F, segCol, gLight, overlay);
+                        strutGlow(pass, vc, p, 0.0F, prevY, prevZ + 0.18F, 0.0F, sy, archZ + 0.18F, 0.12F, 0.14F, cRgb, gLight, overlay);
                         if (highDetail) {
-                            strutTrans(pass, vc, p, 0.0F, prevY, prevZ, 0.0F, sy, archZ, 0.66F, 0.46F, gRgb, 100, overlay);
+                            strutTrans(pass, vc, p, 0.0F, prevY, prevZ, 0.0F, sy, archZ, 0.68F, 0.48F, gRgb, 105, overlay);
                         }
                     }
-                    box(pass, vc, p, -1.16F, sy - 0.46F, archZ - 0.48F, 1.16F, sy + 0.46F, archZ + 0.34F, i % 2 == 0 ? Q_GOLD : Q_HIGH, light, overlay);
-                    box(pass, vc, p, -0.92F, sy - 0.26F, archZ - 0.58F, 0.92F, sy + 0.26F, archZ - 0.38F, Q_GOLD_L, light, overlay);
+                    box(pass, vc, p, -1.16F, sy - 0.46F, archZ - 0.48F, 1.16F, sy + 0.46F, archZ + 0.34F, i % 2 == 0 ? Q_GOLD : Q_HIGH, i % 2 == 0 ? Tile.GOLD : Tile.TITANIUM, light, overlay);
+                    if (i % 2 == 0) {
+                        // Delicate gold side cooling fins on alternating vertebrae
+                        box(pass, vc, p, -1.95F, sy - 0.18F, archZ - 0.26F, 1.95F, sy + 0.18F, archZ + 0.08F, Q_GOLD_L, Tile.GOLD, light, overlay);
+                    }
                     boxGlow(pass, vc, p, -0.68F, sy - 0.28F, archZ + 0.16F, 0.68F, sy + 0.28F, archZ + 0.68F, segCol, gLight, overlay);
                     boxGlow(pass, vc, p, -0.34F, sy - 0.16F, archZ + 0.58F, 0.34F, sy + 0.16F, archZ + 0.78F, cRgb, gLight, overlay);
                     prevY = sy;
@@ -923,41 +950,39 @@ public final class Armor3DRendererSC {
                 }
             }
             case EXO -> {
-                // Multi-layered angular indigo-slate cuirass + crisp thin gold edge-filigree
-                box(pass, vc, p, -4.48F, -0.25F, -3.32F, 4.48F, 6.75F, -2.20F, EXO_BODY, light, overlay);
-                box(pass, vc, p, -4.08F, 6.75F, -2.95F, 4.08F, 9.95F, -2.20F, EXO_DARK, light, overlay);
-                // Crisp thin gold collar rim, upper chest piping, rib-brackets & lower V-waist trim
-                box(pass, vc, p, -3.95F, -0.54F, -3.50F, 3.95F, 0.38F, -2.28F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, -3.65F, -0.62F, -3.54F, 3.65F, -0.28F, -3.12F, EXO_GOLD_L, light, overlay);
-                box(pass, vc, p, -4.36F, 0.88F, -3.56F, -1.65F, 4.75F, -2.98F, EXO_LIGHT, light, overlay);
-                box(pass, vc, p, 1.65F, 0.88F, -3.56F, 4.36F, 4.75F, -2.98F, EXO_LIGHT, light, overlay);
-                box(pass, vc, p, -4.10F, 1.25F, -3.63F, -1.95F, 2.35F, -3.44F, EXO_EDGE, light, overlay);
-                box(pass, vc, p, 1.95F, 1.25F, -3.63F, 4.10F, 2.35F, -3.44F, EXO_EDGE, light, overlay);
-                box(pass, vc, p, -4.48F, 0.55F, -3.62F, -1.85F, 0.96F, -3.10F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, 1.85F, 0.55F, -3.62F, 4.48F, 0.96F, -3.10F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, -4.52F, 4.66F, -3.58F, -1.78F, 5.04F, -2.85F, EXO_GOLD_D, light, overlay);
-                box(pass, vc, p, 1.78F, 4.66F, -3.58F, 4.52F, 5.04F, -2.85F, EXO_GOLD_D, light, overlay);
-                strut(pass, vc, p, -4.28F, 8.05F, -3.04F, 0.0F, 9.85F, -3.04F, 0.24F, 0.16F, EXO_GOLD, light, overlay);
-                strut(pass, vc, p, 4.28F, 8.05F, -3.04F, 0.0F, 9.85F, -3.04F, 0.24F, 0.16F, EXO_GOLD, light, overlay);
-                // === DUAL-LAYER VIOLET & CYAN VEIN NETWORK ON CHEST, ABDOMEN & SIDES ===
+                box(pass, vc, p, -4.48F, -0.25F, -3.32F, 4.48F, 6.75F, -2.20F, EXO_BODY, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, -4.08F, 6.75F, -2.95F, 4.08F, 9.95F, -2.20F, EXO_DARK, Tile.RIBBED, light, overlay);
+                bevelBoxTop(pass, vc, p, -3.95F, -0.56F, -3.50F, 3.95F, 0.38F, -2.28F, 0.30F, 0.22F, EXO_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, -3.65F, -0.64F, -3.54F, 3.65F, -0.28F, -3.12F, EXO_GOLD_L, Tile.CLEAN, light, overlay);
+                // Chamfered polygonal indigo pectoral plates
+                bevelBoxFront(pass, vc, p, -4.36F, 0.88F, -3.58F, -1.65F, 4.75F, -2.98F, 0.28F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                bevelBoxFront(pass, vc, p, 1.65F, 0.88F, -3.58F, 4.36F, 4.75F, -2.98F, 0.28F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, -4.10F, 1.25F, -3.64F, -1.95F, 2.35F, -3.44F, EXO_EDGE, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, 1.95F, 1.25F, -3.64F, 4.10F, 2.35F, -3.44F, EXO_EDGE, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, -4.48F, 0.55F, -3.62F, -1.85F, 0.96F, -3.10F, EXO_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, 1.85F, 0.55F, -3.62F, 4.48F, 0.96F, -3.10F, EXO_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, -4.52F, 4.66F, -3.58F, -1.78F, 5.04F, -2.85F, EXO_GOLD_D, Tile.GOLD, light, overlay);
+                box(pass, vc, p, 1.78F, 4.66F, -3.58F, 4.52F, 5.04F, -2.85F, EXO_GOLD_D, Tile.GOLD, light, overlay);
+                strut(pass, vc, p, -4.28F, 8.05F, -3.04F, 0.0F, 9.85F, -3.04F, 0.24F, 0.16F, EXO_GOLD, Tile.GOLD, light, overlay);
+                strut(pass, vc, p, 4.28F, 8.05F, -3.04F, 0.0F, 9.85F, -3.04F, 0.24F, 0.16F, EXO_GOLD, Tile.GOLD, light, overlay);
+                // Dual-layer violet & cyan vein network
                 for (int side : new int[]{-1, 1}) {
-                    veinFrontDiag(pass, vc, p, side * 1.55F, 2.75F, side * 4.08F, 1.38F, -3.66F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
-                    glowNode(pass, vc, p, side * 4.02F, 1.42F, -3.68F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
-                    veinFrontDiag(pass, vc, p, side * 1.35F, 4.45F, side * 3.05F, 5.80F, -3.64F, 0.21F, gRgb, cRgb, gLight, overlay, highDetail);
+                    veinFrontDiag(pass, vc, p, side * 1.55F, 2.75F, side * 4.08F, 1.38F, -3.68F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
+                    glowNode(pass, vc, p, side * 4.02F, 1.42F, -3.70F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
+                    veinFrontDiag(pass, vc, p, side * 1.35F, 4.45F, side * 3.05F, 5.80F, -3.66F, 0.21F, gRgb, cRgb, gLight, overlay, highDetail);
                     veinFrontDiag(pass, vc, p, side * 2.95F, 5.75F, side * 1.60F, 7.25F, -3.12F, 0.21F, gRgb, cRgb, gLight, overlay, highDetail);
                     veinFrontBox(pass, vc, p, side * 1.60F - 0.19F, 7.20F, side * 1.60F + 0.19F, 9.72F, -3.22F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
                     glowNode(pass, vc, p, side * 1.60F, 7.22F, -3.24F, 0.22F, aRgb, cRgb, gLight, overlay, highDetail);
-                    // Side-torso armored rib-vents + violet/cyan conduits
                     float sx = side * 4.54F;
-                    box(pass, vc, p, sx - 0.08F, 2.15F, -2.05F, sx + 0.08F, 7.25F, 2.05F, EXO_LIGHT, light, overlay);
+                    box(pass, vc, p, sx - 0.08F, 2.15F, -2.05F, sx + 0.08F, 7.25F, 2.05F, EXO_LIGHT, Tile.RIBBED, light, overlay);
                     boxGlow(pass, vc, p, sx + side * 0.06F - 0.06F, 3.05F, -2.10F, sx + side * 0.06F + 0.06F, 3.55F, 2.10F, gRgb, gLight, overlay);
                     boxGlow(pass, vc, p, sx + side * 0.06F - 0.06F, 6.05F, -2.05F, sx + side * 0.06F + 0.06F, 6.50F, 2.05F, aRgb, gLight, overlay);
                 }
                 veinFrontBox(pass, vc, p, -1.70F, 6.72F, 1.70F, 7.08F, -3.20F, 0.22F, aRgb, cRgb, gLight, overlay, highDetail);
-                // Multi-layered hexagonal gold-bezel & counter-rotating violet reactor core
+                // Silky 18-segment hexagonal gold-bezel & counter-rotating violet reactor core
                 ps.pushPose();
                 try {
-                    ps.translate(0.0F, 3.45F, -3.68F);
+                    ps.translate(0.0F, 3.45F, -3.70F);
                     PoseStack.Pose cp = ps.last();
                     drawRing(pass, vc, cp, 1.82F, 0.22F, 0.22F, 6, EXO_GOLD_D, light, overlay, false, 0);
                     drawRing(pass, vc, cp, 1.60F, 0.40F, 0.30F, 6, EXO_GOLD, light, overlay, false, 0);
@@ -965,87 +990,86 @@ public final class Armor3DRendererSC {
                         double a = i * (2.0D * Math.PI / 6.0D);
                         float rx = (float) Math.cos(a) * 1.78F;
                         float ry = (float) Math.sin(a) * 1.78F;
-                        box(pass, vc, cp, rx - 0.14F, ry - 0.14F, -0.34F, rx + 0.14F, ry + 0.14F, 0.02F, EXO_GOLD_L, light, overlay);
+                        box(pass, vc, cp, rx - 0.14F, ry - 0.14F, -0.34F, rx + 0.14F, ry + 0.14F, 0.02F, EXO_GOLD_L, Tile.CLEAN, light, overlay);
                     }
                     float rot = (float) ((time * (st.airborne() ? 140.0D : 48.0D)) % 360.0D);
                     ps.mulPose(Axis.ZP.rotationDegrees(rot));
                     PoseStack.Pose rp = ps.last();
-                    drawRing(pass, vc, rp, 1.12F, 0.28F, 0.26F, 6, gRgb, gLight, overlay, true, 0);
-                    drawRing(pass, vc, rp, 1.96F, 0.12F, 0.18F, 6, aRgb, gLight, overlay, true, 0);
-                    boxGlow(pass, vc, rp, -0.62F, -0.62F, -0.22F, 0.62F, 0.62F, 0.22F, cRgb, gLight, overlay);
+                    drawRing(pass, vc, rp, 1.12F, 0.26F, 0.26F, 18, gRgb, gLight, overlay, true, 0);
+                    drawRing(pass, vc, rp, 1.96F, 0.11F, 0.18F, 18, aRgb, gLight, overlay, true, 0);
+                    boxGlow(pass, vc, rp, -0.60F, -0.60F, -0.22F, 0.60F, 0.60F, 0.22F, cRgb, gLight, overlay);
                     if (highDetail) {
-                        boxTrans(pass, vc, rp, -1.72F, -1.72F, -0.38F, 1.72F, 1.72F, 0.38F, gRgb, 95, overlay);
+                        drawRing(pass, vc, rp, 1.50F, 0.62F, 0.38F, 18, gRgb, 108, overlay, false, 108);
                     }
                 } finally {
                     ps.popPose();
                 }
-                // Sculpted dorsal flight pack + twin thruster nozzles + flanking violet/cyan chevron veins
-                box(pass, vc, p, -3.42F, 0.40F, 2.30F, 3.42F, 9.05F, 3.72F, EXO_DARK, light, overlay);
-                box(pass, vc, p, -2.95F, 0.85F, 3.50F, 2.95F, 8.35F, 4.02F, EXO_LIGHT, light, overlay);
-                box(pass, vc, p, -1.85F, 1.08F, 3.55F, 1.85F, 7.85F, 4.24F, EXO_GOLD, light, overlay);
-                boxGlow(pass, vc, p, -0.88F, 1.78F, 4.06F, 0.88F, 7.10F, 4.48F, gRgb, gLight, overlay);
+                // Chamfered dorsal flight pack + twin thruster nozzles
+                bevelBoxBack(pass, vc, p, -3.42F, 0.40F, 2.30F, 3.42F, 9.05F, 3.74F, 0.28F, EXO_DARK, Tile.INDIGO, light, overlay);
+                bevelBoxBack(pass, vc, p, -2.95F, 0.85F, 3.50F, 2.95F, 8.35F, 4.06F, 0.24F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, -1.85F, 1.08F, 3.55F, 1.85F, 7.85F, 4.28F, EXO_GOLD, Tile.GOLD, light, overlay);
+                boxGlow(pass, vc, p, -0.88F, 1.78F, 4.10F, 0.88F, 7.10F, 4.52F, gRgb, gLight, overlay);
                 if (highDetail) {
-                    boxGlow(pass, vc, p, -0.36F, 2.15F, 4.42F, 0.36F, 6.72F, 4.56F, cRgb, gLight, overlay);
+                    boxGlow(pass, vc, p, -0.36F, 2.15F, 4.46F, 0.36F, 6.72F, 4.60F, cRgb, gLight, overlay);
                 }
                 for (int side : new int[]{-1, 1}) {
-                    box(pass, vc, p, side * 2.10F - 0.55F, 7.80F, 3.25F, side * 2.10F + 0.55F, 9.40F, 4.18F, EXO_EDGE, light, overlay);
+                    box(pass, vc, p, side * 2.10F - 0.55F, 7.80F, 3.25F, side * 2.10F + 0.55F, 9.40F, 4.18F, EXO_EDGE, Tile.INDIGO, light, overlay);
                     boxGlow(pass, vc, p, side * 2.10F - 0.35F, 9.32F, 3.45F, side * 2.10F + 0.35F, 9.60F, 4.02F, aRgb, gLight, overlay);
-                    strutGlow(pass, vc, p, side * 3.15F, 1.25F, 3.92F, side * 1.95F, 3.45F, 3.92F, 0.21F, 0.08F, gRgb, gLight, overlay);
-                    strutGlow(pass, vc, p, side * 3.05F, 6.95F, 3.92F, side * 1.95F, 5.05F, 3.92F, 0.19F, 0.08F, aRgb, gLight, overlay);
+                    strutGlow(pass, vc, p, side * 3.15F, 1.25F, 3.96F, side * 1.95F, 3.45F, 3.96F, 0.21F, 0.08F, gRgb, gLight, overlay);
+                    strutGlow(pass, vc, p, side * 3.05F, 6.95F, 3.96F, side * 1.95F, 5.05F, 3.96F, 0.19F, 0.08F, aRgb, gLight, overlay);
+                    // Glowing energy micro-rib linking upper & middle wing bases
+                    strutGlow(pass, vc, p, side * 2.75F, 0.20F, 4.25F, side * 3.95F, 2.55F, 4.35F, 0.11F, 0.12F, aRgb, gLight, overlay);
                 }
-                // TALL, HEROIC 6-BLADE MULTI-LAYERED V-WINGS (preserves v3 steep V silhouette + stepped fairings!)
+                // TALL, HEROIC 6-BLADE MULTI-LAYERED V-WINGS
                 float spread = st.airborne() ? 10.0F : 0.0F;
                 float bob = (float) Math.sin(time * 2.6D) * (st.airborne() ? 2.2F : 0.8F);
                 for (int side : new int[]{-1, 1}) {
-                    // Upper tall blade
                     ps.pushPose();
                     try {
                         ps.translate(side * 2.25F, 1.35F, 3.90F);
                         ps.mulPose(Axis.YP.rotationDegrees(side * (-20.0F - spread * 0.30F)));
                         ps.mulPose(Axis.ZP.rotationDegrees(side * (9.0F + spread * 0.40F + bob)));
                         PoseStack.Pose wp = ps.last();
-                        strut(pass, vc, wp, 0.0F, 0.0F, 0.0F, side * 6.40F, -13.60F, 0.0F, 0.96F, 0.36F, EXO_BODY, light, overlay);
-                        strut(pass, vc, wp, side * 0.80F, -1.70F, 0.0F, side * 4.40F, -9.35F, 0.0F, 0.72F, 0.41F, EXO_LIGHT, light, overlay);
-                        strut(pass, vc, wp, side * 4.55F, -9.65F, 0.0F, side * 7.05F, -14.95F, 0.0F, 0.74F, 0.38F, EXO_GOLD, light, overlay);
-                        strut(pass, vc, wp, side * 6.10F, -12.95F, 0.0F, side * 7.25F, -15.35F, 0.0F, 0.48F, 0.41F, EXO_GOLD_L, light, overlay);
+                        strut(pass, vc, wp, 0.0F, 0.0F, 0.0F, side * 6.40F, -13.60F, 0.0F, 0.96F, 0.36F, EXO_BODY, Tile.INDIGO, light, overlay);
+                        strut(pass, vc, wp, side * 0.80F, -1.70F, 0.0F, side * 4.40F, -9.35F, 0.0F, 0.72F, 0.41F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                        strut(pass, vc, wp, side * 4.55F, -9.65F, 0.0F, side * 7.05F, -14.95F, 0.0F, 0.74F, 0.38F, EXO_GOLD, Tile.GOLD, light, overlay);
+                        strut(pass, vc, wp, side * 6.10F, -12.95F, 0.0F, side * 7.25F, -15.35F, 0.0F, 0.48F, 0.41F, EXO_GOLD_L, Tile.CLEAN, light, overlay);
                         strutGlow(pass, vc, wp, side * 0.50F, -1.05F, 0.0F, side * 4.75F, -10.10F, 0.0F, 0.34F, 0.47F, gRgb, gLight, overlay);
                         strutGlow(pass, vc, wp, side * 4.55F, -9.65F, 0.0F, side * 7.38F, -15.60F, 0.0F, 0.30F, 0.49F, aRgb, gLight, overlay);
                         if (highDetail) {
                             strutGlow(pass, vc, wp, side * 0.95F, -2.02F, 0.0F, side * 7.10F, -15.05F, 0.0F, 0.13F, 0.52F, cRgb, gLight, overlay);
-                            strutTrans(pass, vc, wp, side * 0.70F, -1.45F, 0.0F, side * 7.65F, -16.10F, 0.0F, 0.90F, 0.58F, gRgb, st.airborne() ? 135 : 90, overlay);
+                            strutTrans(pass, vc, wp, side * 0.70F, -1.45F, 0.0F, side * 7.65F, -16.10F, 0.0F, 0.94F, 0.60F, gRgb, st.airborne() ? 140 : 95, overlay);
                         }
                     } finally {
                         ps.popPose();
                     }
-                    // Middle angular mecha-feather
                     ps.pushPose();
                     try {
                         ps.translate(side * 2.55F, 3.10F, 3.96F);
                         ps.mulPose(Axis.YP.rotationDegrees(side * (-24.0F - spread * 0.35F)));
                         ps.mulPose(Axis.ZP.rotationDegrees(side * (26.0F + spread * 0.55F + bob * 0.6F)));
                         PoseStack.Pose wp = ps.last();
-                        strut(pass, vc, wp, 0.0F, 0.0F, 0.0F, side * 5.80F, -7.80F, 0.0F, 0.68F, 0.30F, EXO_LIGHT, light, overlay);
-                        strut(pass, vc, wp, side * 4.25F, -5.70F, 0.0F, side * 6.05F, -8.12F, 0.0F, 0.52F, 0.33F, EXO_GOLD, light, overlay);
+                        strut(pass, vc, wp, 0.0F, 0.0F, 0.0F, side * 5.80F, -7.80F, 0.0F, 0.68F, 0.30F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                        strut(pass, vc, wp, side * 4.25F, -5.70F, 0.0F, side * 6.05F, -8.12F, 0.0F, 0.52F, 0.33F, EXO_GOLD, Tile.GOLD, light, overlay);
                         strutGlow(pass, vc, wp, side * 0.55F, -0.74F, 0.0F, side * 6.35F, -8.50F, 0.0F, 0.28F, 0.41F, gRgb, gLight, overlay);
                         strutGlow(pass, vc, wp, side * 4.10F, -5.50F, 0.0F, side * 6.68F, -8.92F, 0.0F, 0.24F, 0.43F, aRgb, gLight, overlay);
                         if (highDetail) {
-                            strutTrans(pass, vc, wp, side * 0.65F, -0.85F, 0.0F, side * 6.85F, -9.15F, 0.0F, 0.66F, 0.48F, aRgb, st.airborne() ? 120 : 75, overlay);
+                            strutTrans(pass, vc, wp, side * 0.65F, -0.85F, 0.0F, side * 6.85F, -9.15F, 0.0F, 0.70F, 0.50F, aRgb, st.airborne() ? 125 : 80, overlay);
                         }
                     } finally {
                         ps.popPose();
                     }
-                    // Lower swept stabilizer blade
                     ps.pushPose();
                     try {
                         ps.translate(side * 2.15F, 5.25F, 3.72F);
                         ps.mulPose(Axis.YP.rotationDegrees(side * (-18.0F - spread * 0.3F)));
                         ps.mulPose(Axis.ZP.rotationDegrees(side * (-22.0F - spread * 0.5F - bob * 0.5F)));
                         PoseStack.Pose wp = ps.last();
-                        strut(pass, vc, wp, 0.0F, 0.0F, 0.0F, side * 5.80F, 8.60F, 0.0F, 0.72F, 0.32F, EXO_BODY, light, overlay);
-                        strut(pass, vc, wp, side * 4.00F, 5.95F, 0.0F, side * 6.00F, 8.90F, 0.0F, 0.52F, 0.35F, EXO_GOLD_D, light, overlay);
+                        strut(pass, vc, wp, 0.0F, 0.0F, 0.0F, side * 5.80F, 8.60F, 0.0F, 0.72F, 0.32F, EXO_BODY, Tile.INDIGO, light, overlay);
+                        strut(pass, vc, wp, side * 4.00F, 5.95F, 0.0F, side * 6.00F, 8.90F, 0.0F, 0.52F, 0.35F, EXO_GOLD_D, Tile.GOLD, light, overlay);
                         strutGlow(pass, vc, wp, side * 0.55F, 0.80F, 0.0F, side * 6.38F, 9.45F, 0.0F, 0.28F, 0.42F, gRgb, gLight, overlay);
                         if (highDetail) {
-                            strutTrans(pass, vc, wp, side * 0.65F, 0.95F, 0.0F, side * 6.65F, 9.85F, 0.0F, 0.68F, 0.50F, gRgb, st.airborne() ? 125 : 80, overlay);
+                            strutTrans(pass, vc, wp, side * 0.65F, 0.95F, 0.0F, side * 6.65F, 9.85F, 0.0F, 0.72F, 0.52F, gRgb, st.airborne() ? 130 : 85, overlay);
                         }
                     } finally {
                         ps.popPose();
@@ -1053,60 +1077,56 @@ public final class Armor3DRendererSC {
                 }
             }
             case SINGULAR -> {
-                // Craggy layered obsidian pectorals, sharp collar-spurs & recessed dark seams
-                box(pass, vc, p, -4.48F, -0.25F, -3.34F, 4.48F, 6.95F, -2.20F, SING_BODY, light, overlay);
-                box(pass, vc, p, -4.08F, 6.95F, -2.95F, 4.08F, 9.95F, -2.20F, SING_DARK, light, overlay);
-                box(pass, vc, p, -4.42F, 0.15F, -3.62F, -2.18F, 4.95F, -2.92F, SING_EDGE, light, overlay);
-                box(pass, vc, p, 2.18F, 0.15F, -3.62F, 4.42F, 4.95F, -2.92F, SING_EDGE, light, overlay);
-                // Raised crystalline rib-spurs & collar spikes
-                box(pass, vc, p, -4.58F, -0.68F, -3.58F, -2.62F, 0.65F, -2.30F, SING_BEVEL, light, overlay);
-                box(pass, vc, p, 2.62F, -0.68F, -3.58F, 4.58F, 0.65F, -2.30F, SING_BEVEL, light, overlay);
-                box(pass, vc, p, -4.35F, -1.05F, -3.35F, -3.25F, -0.58F, -2.60F, SING_HIGH, light, overlay);
-                box(pass, vc, p, 3.25F, -1.05F, -3.35F, 4.35F, -0.58F, -2.60F, SING_HIGH, light, overlay);
-                box(pass, vc, p, -4.18F, 1.35F, -3.72F, -2.55F, 2.35F, -3.48F, SING_HIGH, light, overlay);
-                box(pass, vc, p, 2.55F, 1.35F, -3.72F, 4.18F, 2.35F, -3.48F, SING_HIGH, light, overlay);
-                // Stepped obsidian abdominal plates
-                box(pass, vc, p, -3.92F, 5.18F, -3.36F, -1.72F, 6.72F, -2.75F, SING_BEVEL, light, overlay);
-                box(pass, vc, p, 1.72F, 5.18F, -3.36F, 3.92F, 6.72F, -2.75F, SING_BEVEL, light, overlay);
-                box(pass, vc, p, -3.35F, 7.05F, -3.12F, 3.35F, 8.20F, -2.65F, SING_EDGE, light, overlay);
-                box(pass, vc, p, -2.95F, 8.38F, -3.08F, 2.95F, 9.65F, -2.65F, SING_BEVEL, light, overlay);
-                // === FULL DUAL-LAYER PLASMA FRACTURE VEIN NETWORK ===
+                box(pass, vc, p, -4.48F, -0.25F, -3.34F, 4.48F, 6.95F, -2.20F, SING_BODY, Tile.OBSIDIAN, light, overlay);
+                box(pass, vc, p, -4.08F, 6.95F, -2.95F, 4.08F, 9.95F, -2.20F, SING_DARK, Tile.RIBBED, light, overlay);
+                // Chamfered fractured obsidian pectorals & crystalline rib-spurs
+                bevelBoxFront(pass, vc, p, -4.42F, 0.15F, -3.64F, -2.18F, 4.95F, -2.92F, 0.28F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
+                bevelBoxFront(pass, vc, p, 2.18F, 0.15F, -3.64F, 4.42F, 4.95F, -2.92F, 0.28F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
+                bevelBoxTop(pass, vc, p, -4.58F, -0.68F, -3.58F, -2.62F, 0.65F, -2.30F, 0.24F, 0.24F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                bevelBoxTop(pass, vc, p, 2.62F, -0.68F, -3.58F, 4.58F, 0.65F, -2.30F, 0.24F, 0.24F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                bevelBoxTop(pass, vc, p, -4.35F, -1.08F, -3.35F, -3.25F, -0.58F, -2.60F, 0.18F, 0.18F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                bevelBoxTop(pass, vc, p, 3.25F, -1.08F, -3.35F, 4.35F, -0.58F, -2.60F, 0.18F, 0.18F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                bevelBoxFront(pass, vc, p, -4.18F, 1.35F, -3.74F, -2.55F, 2.35F, -3.48F, 0.18F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                bevelBoxFront(pass, vc, p, 2.55F, 1.35F, -3.74F, 4.18F, 2.35F, -3.48F, 0.18F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                bevelBoxFront(pass, vc, p, -3.92F, 5.18F, -3.38F, -1.72F, 6.72F, -2.75F, 0.22F, SING_BEVEL, Tile.OBSIDIAN, light, overlay);
+                bevelBoxFront(pass, vc, p, 1.72F, 5.18F, -3.38F, 3.92F, 6.72F, -2.75F, 0.22F, SING_BEVEL, Tile.OBSIDIAN, light, overlay);
+                bevelBoxFront(pass, vc, p, -3.35F, 7.05F, -3.14F, 3.35F, 8.20F, -2.65F, 0.18F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
+                bevelBoxFront(pass, vc, p, -2.95F, 8.38F, -3.10F, 2.95F, 9.65F, -2.65F, 0.18F, SING_BEVEL, Tile.OBSIDIAN, light, overlay);
+                // Dual-layer plasma fracture vein network
                 for (int side : new int[]{-1, 1}) {
-                    veinFrontDiag(pass, vc, p, side * 1.85F, 2.55F, side * 4.38F, 0.42F, -3.70F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
-                    veinFrontDiag(pass, vc, p, side * 2.15F, 4.25F, side * 4.35F, 3.45F, -3.68F, 0.19F, aRgb, cRgb, gLight, overlay, highDetail);
-                    veinFrontDiag(pass, vc, p, side * 1.85F, 5.45F, side * 4.12F, 6.30F, -3.48F, 0.19F, gRgb, cRgb, gLight, overlay, highDetail);
-                    veinFrontDiag(pass, vc, p, side * 1.58F, 6.05F, side * 0.90F, 7.65F, -3.18F, 0.19F, gRgb, cRgb, gLight, overlay, highDetail);
-                    veinFrontDiag(pass, vc, p, side * 0.92F, 7.62F, side * 2.38F, 9.68F, -3.20F, 0.19F, aRgb, cRgb, gLight, overlay, highDetail);
-                    glowNode(pass, vc, p, side * 0.91F, 7.64F, -3.22F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
+                    veinFrontDiag(pass, vc, p, side * 1.85F, 2.55F, side * 4.38F, 0.42F, -3.72F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
+                    veinFrontDiag(pass, vc, p, side * 2.15F, 4.25F, side * 4.35F, 3.45F, -3.70F, 0.19F, aRgb, cRgb, gLight, overlay, highDetail);
+                    veinFrontDiag(pass, vc, p, side * 1.85F, 5.45F, side * 4.12F, 6.30F, -3.50F, 0.19F, gRgb, cRgb, gLight, overlay, highDetail);
+                    veinFrontDiag(pass, vc, p, side * 1.58F, 6.05F, side * 0.90F, 7.65F, -3.20F, 0.19F, gRgb, cRgb, gLight, overlay, highDetail);
+                    veinFrontDiag(pass, vc, p, side * 0.92F, 7.62F, side * 2.38F, 9.68F, -3.22F, 0.19F, aRgb, cRgb, gLight, overlay, highDetail);
+                    glowNode(pass, vc, p, side * 0.91F, 7.64F, -3.24F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
                     float sx = side * 4.56F;
                     boxGlow(pass, vc, p, sx - 0.08F, 1.80F, -2.05F, sx + 0.08F, 2.30F, 2.15F, gRgb, gLight, overlay);
                     boxGlow(pass, vc, p, sx - 0.08F, 5.10F, -2.10F, sx + 0.08F, 5.58F, 2.10F, aRgb, gLight, overlay);
                     boxGlow(pass, vc, p, sx - 0.08F, 7.90F, -1.85F, sx + 0.08F, 8.35F, 1.85F, gRgb, gLight, overlay);
                 }
-                veinFrontBox(pass, vc, p, -0.22F, 6.18F, 0.22F, 9.75F, -3.22F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
-                // GIANT, MASTERPIECE BLACK-HOLE CHEST REACTOR
+                veinFrontBox(pass, vc, p, -0.22F, 6.18F, 0.22F, 9.75F, -3.24F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
+                // SILKY 24-SEGMENT BLACK-HOLE CHEST REACTOR
                 ps.pushPose();
                 try {
-                    ps.translate(0.0F, 3.85F, -3.74F);
+                    ps.translate(0.0F, 3.85F, -3.76F);
                     float rot = (float) ((time * (st.airborne() ? 98.0D : 34.0D)) % 360.0D);
                     ps.mulPose(Axis.ZP.rotationDegrees(rot));
                     PoseStack.Pose rp = ps.last();
-                    drawRing(pass, vc, rp, 2.30F, 0.35F, 0.32F, 16, SING_EDGE, light, overlay, false, 0);
+                    drawRing(pass, vc, rp, 2.30F, 0.34F, 0.32F, 24, SING_EDGE, light, overlay, false, 0);
                     for (int i = 0; i < 16; i += 2) {
                         double a = i * (2.0D * Math.PI / 16.0D);
                         float tx = (float) Math.cos(a) * 2.72F;
                         float ty = (float) Math.sin(a) * 2.72F;
-                        box(pass, vc, rp, tx - 0.28F, ty - 0.28F, -0.22F, tx + 0.28F, ty + 0.28F, 0.20F, SING_HIGH, light, overlay);
+                        box(pass, vc, rp, tx - 0.28F, ty - 0.28F, -0.22F, tx + 0.28F, ty + 0.28F, 0.20F, SING_HIGH, Tile.CRYSTAL, light, overlay);
                         boxGlow(pass, vc, rp, tx - 0.20F, ty - 0.20F, -0.28F, tx + 0.20F, ty + 0.20F, 0.24F, gRgb, gLight, overlay);
                     }
-                    // Thick vibrant violet outer plasma ring
-                    drawRing(pass, vc, rp, 1.94F, 0.30F, 0.30F, 14, gRgb, gLight, overlay, true, 0);
-                    // Counter-rotating blazing inner accretion ring + sparks
+                    drawRing(pass, vc, rp, 1.94F, 0.28F, 0.30F, 24, gRgb, gLight, overlay, true, 0);
                     ps.pushPose();
                     try {
                         ps.mulPose(Axis.ZP.rotationDegrees(-rot * 2.2F));
                         PoseStack.Pose ip = ps.last();
-                        drawRing(pass, vc, ip, 1.54F, 0.24F, 0.34F, 14, cRgb, gLight, overlay, true, 0);
+                        drawRing(pass, vc, ip, 1.54F, 0.22F, 0.34F, 24, cRgb, gLight, overlay, true, 0);
                         if (highDetail) {
                             for (int i = 0; i < 8; i++) {
                                 double a = i * (2.0D * Math.PI / 8.0D);
@@ -1118,26 +1138,25 @@ public final class Armor3DRendererSC {
                     } finally {
                         ps.popPose();
                     }
-                    // Pitch-black octagonal event-horizon void (rMax = 1.273 < 1.30 inner ring)
-                    box(pass, vc, rp, -0.90F, -0.90F, -0.26F, 0.90F, 0.90F, 0.26F, SING_HORIZON, LightTexture.FULL_BRIGHT, overlay);
+                    box(pass, vc, rp, -0.90F, -0.90F, -0.26F, 0.90F, 0.90F, 0.26F, SING_HORIZON, Tile.CLEAN, LightTexture.FULL_BRIGHT, overlay);
                     ps.pushPose();
                     try {
                         ps.mulPose(Axis.ZP.rotationDegrees(45.0F));
-                        box(pass, vc, ps.last(), -0.90F, -0.90F, -0.25F, 0.90F, 0.90F, 0.25F, SING_HORIZON, LightTexture.FULL_BRIGHT, overlay);
+                        box(pass, vc, ps.last(), -0.90F, -0.90F, -0.25F, 0.90F, 0.90F, 0.25F, SING_HORIZON, Tile.CLEAN, LightTexture.FULL_BRIGHT, overlay);
                     } finally {
                         ps.popPose();
                     }
                     if (highDetail) {
-                        drawRing(pass, vc, rp, 2.40F, 0.68F, 0.44F, 16, gRgb, 135, overlay, false, 135);
+                        drawRing(pass, vc, rp, 2.40F, 0.72F, 0.44F, 24, gRgb, 140, overlay, false, 140);
                     }
                 } finally {
                     ps.popPose();
                 }
-                // 8 LIVE BRANCHING PLASMA LIGHTNING BOLTS with secondary forked twigs
+                // 8 LIVE FORKED PLASMA LIGHTNING BOLTS
                 if (highDetail && st.fullBright()) {
                     ps.pushPose();
                     try {
-                        ps.translate(0.0F, 3.85F, -3.90F);
+                        ps.translate(0.0F, 3.85F, -3.92F);
                         PoseStack.Pose ap = ps.last();
                         double[] baseAngles = {-2.55D, -2.00D, -1.12D, -0.58D, -0.05D, 0.62D, 2.45D, 3.05D};
                         for (int i = 0; i < 8; i++) {
@@ -1164,16 +1183,16 @@ public final class Armor3DRendererSC {
                         ps.popPose();
                     }
                 }
-                // Back obsidian dorsal reactor housing + twin energy tethers linking to gravity halo
-                box(pass, vc, p, -3.32F, 0.55F, 2.30F, 3.32F, 8.55F, 3.68F, SING_DARK, light, overlay);
-                box(pass, vc, p, -2.20F, 1.25F, 3.45F, 2.20F, 7.75F, 4.18F, SING_EDGE, light, overlay);
-                box(pass, vc, p, -1.35F, 1.80F, 4.05F, 1.35F, 7.15F, 4.42F, SING_BEVEL, light, overlay);
-                strutGlow(pass, vc, p, -2.90F, 1.15F, 4.48F, 2.90F, 7.95F, 4.48F, 0.21F, 0.08F, gRgb, gLight, overlay);
-                strutGlow(pass, vc, p, 2.90F, 1.15F, 4.495F, -2.90F, 7.95F, 4.495F, 0.21F, 0.08F, aRgb, gLight, overlay);
+                // Chamfered dorsal reactor housing + twin energy tethers
+                bevelBoxBack(pass, vc, p, -3.32F, 0.55F, 2.30F, 3.32F, 8.55F, 3.70F, 0.28F, SING_DARK, Tile.OBSIDIAN, light, overlay);
+                bevelBoxBack(pass, vc, p, -2.20F, 1.25F, 3.45F, 2.20F, 7.75F, 4.20F, 0.22F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
+                box(pass, vc, p, -1.35F, 1.80F, 4.05F, 1.35F, 7.15F, 4.44F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                strutGlow(pass, vc, p, -2.90F, 1.15F, 4.50F, 2.90F, 7.95F, 4.50F, 0.21F, 0.08F, gRgb, gLight, overlay);
+                strutGlow(pass, vc, p, 2.90F, 1.15F, 4.515F, -2.90F, 7.95F, 4.515F, 0.21F, 0.08F, aRgb, gLight, overlay);
                 for (int side : new int[]{-1, 1}) {
                     strutGlow(pass, vc, p, side * 1.95F, 2.40F, 4.30F, side * 5.20F, -0.50F, 5.55F, 0.16F, 0.14F, gRgb, gLight, overlay);
                 }
-                // HIGH, MAJESTIC BACK GRAVITY HALO (r=8.95, y=-1.90, z=5.65) + 6 counter-rotating rune shards!
+                // ULTRA-SMOOTH 32-SEGMENT HIGH BACK GRAVITY HALO + 6 chamfered CRYSTAL rune-shards
                 ps.pushPose();
                 try {
                     ps.translate(0.0F, -1.90F, 5.65F);
@@ -1182,11 +1201,11 @@ public final class Armor3DRendererSC {
                     float rot = (float) ((-time * (st.airborne() ? 105.0D : 38.0D)) % 360.0D);
                     ps.mulPose(Axis.ZP.rotationDegrees(rot));
                     PoseStack.Pose hp = ps.last();
-                    drawRing(pass, vc, hp, 9.38F, 0.36F, 0.26F, 24, SING_EDGE, light, overlay, false, 0);
-                    drawRing(pass, vc, hp, 8.95F, 0.38F, 0.30F, 24, gRgb, gLight, overlay, true, 0);
-                    drawRing(pass, vc, hp, 8.58F, 0.20F, 0.34F, 24, cRgb, gLight, overlay, true, 0);
+                    drawRing(pass, vc, hp, 9.38F, 0.34F, 0.26F, 32, SING_EDGE, light, overlay, false, 0);
+                    drawRing(pass, vc, hp, 8.95F, 0.34F, 0.30F, 32, gRgb, gLight, overlay, true, 0);
+                    drawRing(pass, vc, hp, 8.58F, 0.16F, 0.34F, 32, cRgb, gLight, overlay, true, 0);
                     if (highDetail) {
-                        drawRing(pass, vc, hp, 9.00F, 1.25F, 0.48F, 24, gRgb, st.airborne() ? 145 : 110, overlay, false, st.airborne() ? 145 : 110);
+                        drawRing(pass, vc, hp, 9.00F, 1.32F, 0.48F, 32, gRgb, st.airborne() ? 150 : 115, overlay, false, st.airborne() ? 150 : 115);
                         for (int i = 0; i < 8; i++) {
                             double a = i * (2.0D * Math.PI / 8.0D);
                             float sx = (float) Math.cos(a) * 9.05F;
@@ -1194,7 +1213,6 @@ public final class Armor3DRendererSC {
                             boxGlow(pass, vc, hp, sx - 0.30F, sy - 0.30F, -0.34F, sx + 0.30F, sy + 0.30F, 0.34F, cRgb, gLight, overlay);
                         }
                     }
-                    // 6 counter-rotating jagged obsidian rune-shards orbiting along outer halo rim
                     ps.pushPose();
                     try {
                         ps.mulPose(Axis.ZP.rotationDegrees(-rot * 1.65F));
@@ -1205,9 +1223,9 @@ public final class Armor3DRendererSC {
                                 ps.translate((float) Math.cos(a) * 9.52F, (float) Math.sin(a) * 9.52F, 0.0F);
                                 ps.mulPose(Axis.ZP.rotation((float) a));
                                 PoseStack.Pose sp = ps.last();
-                                box(pass, vc, sp, -0.62F, -0.38F, -0.32F, 0.62F, 0.38F, 0.32F, SING_EDGE, light, overlay);
-                                box(pass, vc, sp, -0.45F, -0.22F, -0.38F, 0.45F, 0.22F, 0.38F, SING_HIGH, light, overlay);
-                                boxGlow(pass, vc, sp, -0.74F, -0.14F, -0.24F, 0.74F, 0.14F, 0.24F, gRgb, gLight, overlay);
+                                bevelBoxFront(pass, vc, sp, -0.64F, -0.40F, -0.34F, 0.64F, 0.40F, 0.34F, 0.16F, SING_EDGE, Tile.CRYSTAL, light, overlay);
+                                box(pass, vc, sp, -0.44F, -0.22F, -0.40F, 0.44F, 0.22F, 0.40F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                                boxGlow(pass, vc, sp, -0.78F, -0.14F, -0.24F, 0.78F, 0.14F, 0.24F, gRgb, gLight, overlay);
                             } finally {
                                 ps.popPose();
                             }
@@ -1222,7 +1240,7 @@ public final class Armor3DRendererSC {
         }
     }
 
-    // ==================== ARMS (Steve/Alex slim-aware, bicep/elbow guards, full skin coverage) ====================
+    // ==================== ARMS (Steve/Alex slim-aware, chamfered armor, full skin coverage) ====================
 
     private static void renderArmUndersleeve(
             Pass pass, VertexConsumer vc, PoseStack.Pose p, PieceState st,
@@ -1238,7 +1256,7 @@ public final class Armor3DRendererSC {
         float innerX = right ? 1.26F : -1.26F;
         float outerX = side * (slim ? 2.28F : 3.28F);
         box(pass, vc, p, Math.min(innerX, outerX), y0, -2.28F, Math.max(innerX, outerX), y1, 2.28F,
-                sleeveCol, light, overlay);
+                sleeveCol, Tile.RIBBED, light, overlay);
     }
 
     private static void renderArm(
@@ -1260,7 +1278,6 @@ public final class Armor3DRendererSC {
         float go0 = Math.min(outerX - side * 0.08F, outerX + side * 0.22F);
         float go1 = Math.max(outerX - side * 0.08F, outerX + side * 0.22F);
         float midX = (x0 + x1) * 0.5F;
-        // Articulated bicep & elbow zone (slim-aware)
         float bx0 = Math.min(innerX, side * (slim ? 2.38F : 3.38F));
         float bx1 = Math.max(innerX, side * (slim ? 2.38F : 3.38F));
 
@@ -1268,46 +1285,46 @@ public final class Armor3DRendererSC {
 
         switch (st.suit()) {
             case NANO -> {
-                // 3-tier sculpted beveled shoulder pauldron
-                box(pass, vc, p, x0, -2.95F, -2.68F, x1, 1.50F, 2.68F, NANO_BODY, light, overlay);
-                box(pass, vc, p, x0p, -3.32F, -2.42F, x1p, -0.42F, 2.42F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, x0p + 0.14F, -3.46F, -1.85F, x1p - 0.14F, -3.12F, 1.85F, NANO_LIGHT, light, overlay);
-                box(pass, vc, p, x0p + 0.28F, -3.56F, -1.25F, x1p - 0.28F, -3.38F, 1.25F, NANO_EDGE, light, overlay);
+                box(pass, vc, p, x0, -2.95F, -2.68F, x1, 1.50F, 2.68F, NANO_BODY, Tile.CARBON, light, overlay);
+                bevelBoxTop(pass, vc, p, x0p, -3.36F, -2.44F, x1p, -0.42F, 2.44F, 0.34F, 0.34F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, x0p + 0.20F, -3.48F, -1.85F, x1p - 0.20F, -3.22F, 1.85F, NANO_LIGHT, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, x0p + 0.34F, -3.56F, -1.25F, x1p - 0.34F, -3.40F, 1.25F, NANO_EDGE, Tile.CLEAN, light, overlay);
+                // Pauldron micro-rivets
+                box(pass, vc, p, x0 + 0.32F, -1.95F, -2.76F, x0 + 0.62F, -1.65F, -2.58F, NANO_EDGE, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, x1 - 0.62F, -1.95F, -2.76F, x1 - 0.32F, -1.65F, -2.58F, NANO_EDGE, Tile.CLEAN, light, overlay);
                 boxGlow(pass, vc, p, go0, -0.15F, -1.55F, go1, 1.15F, 1.55F, gRgb, gLight, overlay);
                 veinFrontBox(pass, vc, p, x0 + 0.35F, 0.20F, x1 - 0.35F, 0.65F, -2.78F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
-                // Articulated bicep cuff & rear elbow guard
-                box(pass, vc, p, bx0, 1.65F, -2.42F, bx1, 3.85F, 2.42F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, Math.min(side * 2.25F, side * 3.46F), 2.10F, -1.35F, Math.max(side * 2.25F, side * 3.46F), 3.45F, 1.35F, NANO_LIGHT, light, overlay);
-                box(pass, vc, p, bx0 + 0.25F, 3.92F, 1.95F, bx1 - 0.25F, 5.05F, 2.66F, NANO_TRIM, light, overlay);
+                box(pass, vc, p, bx0, 1.65F, -2.42F, bx1, 3.85F, 2.42F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, Math.min(side * 2.25F, side * 3.46F), 2.10F, -1.35F, Math.max(side * 2.25F, side * 3.46F), 3.45F, 1.35F, NANO_LIGHT, Tile.CLEAN, light, overlay);
+                bevelBoxBack(pass, vc, p, bx0 + 0.25F, 3.92F, 1.95F, bx1 - 0.25F, 5.05F, 2.68F, 0.18F, NANO_TRIM, Tile.CARBON, light, overlay);
                 boxGlow(pass, vc, p, Math.min(outerX, outerX + side * 0.14F), 2.45F, -0.75F, Math.max(outerX, outerX + side * 0.14F), 3.05F, 0.75F, gRgb, gLight, overlay);
             }
             case QUANTUM -> {
-                // Sculpted white pauldron with crisp thin gold border piping & corner rivets
-                box(pass, vc, p, x0, -3.10F, -2.88F, x1, 1.40F, 2.88F, Q_BODY, light, overlay);
-                box(pass, vc, p, x0p, -3.44F, -3.08F, x1p, -2.45F, 3.08F, Q_GOLD, light, overlay);
-                box(pass, vc, p, x0p + 0.16F, -3.54F, -2.55F, x1p - 0.16F, -3.32F, 2.55F, Q_GOLD_L, light, overlay);
-                box(pass, vc, p, x0p, 0.85F, -3.04F, x1p, 1.45F, 3.04F, Q_GOLD, light, overlay);
+                box(pass, vc, p, x0, -3.10F, -2.88F, x1, 1.40F, 2.88F, Q_BODY, Tile.TITANIUM, light, overlay);
+                bevelBoxTop(pass, vc, p, x0p, -3.48F, -3.08F, x1p, -2.45F, 3.08F, 0.30F, 0.30F, Q_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, x0p + 0.22F, -3.56F, -2.55F, x1p - 0.22F, -3.34F, 2.55F, Q_GOLD_L, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, x0p, 0.85F, -3.04F, x1p, 1.45F, 3.04F, Q_GOLD, Tile.GOLD, light, overlay);
                 boxGlow(pass, vc, p, go0, -1.55F, -1.80F, go1, 0.25F, 1.80F, gRgb, gLight, overlay);
                 veinFrontBox(pass, vc, p, x0 + 0.45F, -1.25F, x1 - 0.45F, -0.78F, -2.98F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
-                // Stepped 3-tier gold shoulder wing-fins (primary + white inner + flanking secondary feather)
                 float bob = (float) Math.sin(time * 2.8D + (right ? 0.0D : 1.2D)) * 0.45F;
                 ps.pushPose();
                 try {
                     ps.translate(outerX + side * 0.72F, -4.10F + bob, 0.0F);
                     ps.mulPose(Axis.ZP.rotationDegrees(side * 34.0F));
                     PoseStack.Pose fp = ps.last();
-                    box(pass, vc, fp, -0.52F, -3.05F, -2.08F, 0.52F, 0.98F, 2.08F, Q_GOLD, light, overlay);
-                    box(pass, vc, fp, -0.34F, -2.65F, -1.58F, 0.34F, 0.58F, 1.58F, Q_HIGH, light, overlay);
-                    box(pass, vc, fp, -0.22F, -3.32F, -1.45F, 0.22F, -2.92F, 1.45F, Q_GOLD_L, light, overlay);
+                    bevelBoxTop(pass, vc, fp, -0.52F, -3.05F, -2.08F, 0.52F, 0.98F, 2.08F, 0.14F, 0.28F, Q_GOLD, Tile.GOLD, light, overlay);
+                    box(pass, vc, fp, -0.34F, -2.65F, -1.58F, 0.34F, 0.58F, 1.58F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                    // Micro-rivets on primary shoulder wing-fin
+                    box(pass, vc, fp, -0.44F, -1.95F, -1.85F, 0.44F, -1.65F, -1.55F, Q_GOLD_L, Tile.CLEAN, light, overlay);
+                    box(pass, vc, fp, -0.44F, -0.25F, -1.85F, 0.44F, 0.05F, -1.55F, Q_GOLD_L, Tile.CLEAN, light, overlay);
                     boxGlow(pass, vc, fp, -0.24F, -3.40F, -1.52F, 0.24F, -2.75F, 1.52F, gRgb, gLight, overlay);
                     boxGlow(pass, vc, fp, side * 0.44F - 0.14F, -2.28F, -1.25F, side * 0.44F + 0.14F, 0.18F, 1.25F, gRgb, gLight, overlay);
-                    // Secondary flanking smaller gold feather
                     ps.pushPose();
                     try {
                         ps.translate(side * 0.55F, 0.75F, 0.85F);
                         ps.mulPose(Axis.ZP.rotationDegrees(side * 16.0F));
                         PoseStack.Pose fp2 = ps.last();
-                        box(pass, vc, fp2, -0.34F, -2.15F, -1.15F, 0.34F, 0.65F, 1.15F, Q_GOLD_D, light, overlay);
+                        bevelBoxTop(pass, vc, fp2, -0.34F, -2.15F, -1.15F, 0.34F, 0.65F, 1.15F, 0.10F, 0.18F, Q_GOLD_D, Tile.GOLD, light, overlay);
                         boxGlow(pass, vc, fp2, -0.14F, -2.35F, -0.82F, 0.14F, -1.95F, 0.82F, gRgb, gLight, overlay);
                     } finally {
                         ps.popPose();
@@ -1315,36 +1332,32 @@ public final class Armor3DRendererSC {
                 } finally {
                     ps.popPose();
                 }
-                // Articulated white & gold bicep plate + rear elbow shield
-                box(pass, vc, p, bx0, 1.65F, -2.42F, bx1, 3.85F, 2.42F, Q_HIGH, light, overlay);
-                box(pass, vc, p, bx0 - 0.04F, 2.15F, -2.50F, bx1 + 0.04F, 2.68F, 2.50F, Q_GOLD, light, overlay);
-                box(pass, vc, p, bx0 + 0.25F, 3.92F, 1.95F, bx1 - 0.25F, 5.08F, 2.70F, Q_GOLD, light, overlay);
+                box(pass, vc, p, bx0, 1.65F, -2.42F, bx1, 3.85F, 2.42F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, bx0 - 0.04F, 2.15F, -2.50F, bx1 + 0.04F, 2.68F, 2.50F, Q_GOLD, Tile.GOLD, light, overlay);
+                bevelBoxBack(pass, vc, p, bx0 + 0.25F, 3.92F, 1.95F, bx1 - 0.25F, 5.08F, 2.72F, 0.18F, Q_GOLD, Tile.GOLD, light, overlay);
                 boxGlow(pass, vc, p, midX - 0.18F, 2.85F, -2.54F, midX + 0.18F, 3.65F, -2.32F, gRgb, gLight, overlay);
             }
             case EXO -> {
-                // Multi-faceted indigo pauldron with hexagonal top cap & crisp thin gold piping
-                box(pass, vc, p, x0, -3.15F, -2.92F, x1, 1.60F, 2.92F, EXO_BODY, light, overlay);
-                box(pass, vc, p, x0p, -3.48F, -3.12F, x1p, -2.65F, 3.12F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, x0p + 0.18F, -3.60F, -2.45F, x1p - 0.18F, -3.38F, 2.45F, EXO_LIGHT, light, overlay);
-                box(pass, vc, p, x0p, 1.05F, -3.08F, x1p, 1.65F, 3.08F, EXO_GOLD_D, light, overlay);
+                box(pass, vc, p, x0, -3.15F, -2.92F, x1, 1.60F, 2.92F, EXO_BODY, Tile.INDIGO, light, overlay);
+                bevelBoxTop(pass, vc, p, x0p, -3.50F, -3.12F, x1p, -2.65F, 3.12F, 0.30F, 0.30F, EXO_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, x0p + 0.22F, -3.62F, -2.45F, x1p - 0.22F, -3.38F, 2.45F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, x0p, 1.05F, -3.08F, x1p, 1.65F, 3.08F, EXO_GOLD_D, Tile.GOLD, light, overlay);
                 veinFrontDiag(pass, vc, p, x0 + 0.35F, -1.95F, x1 - 0.35F, 0.72F, -3.04F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
                 boxGlow(pass, vc, p, midX - 0.24F, -3.68F, -2.52F, midX + 0.24F, -3.46F, 2.52F, aRgb, gLight, overlay);
                 boxGlow(pass, vc, p, go0, -1.55F, -1.90F, go1, 0.65F, 1.90F, gRgb, gLight, overlay);
-                // Articulated indigo bicep guard + thin gold band + diagonal violet vein + elbow shield
-                box(pass, vc, p, bx0, 1.75F, -2.44F, bx1, 3.92F, 2.44F, EXO_LIGHT, light, overlay);
-                box(pass, vc, p, bx0 - 0.04F, 3.45F, -2.52F, bx1 + 0.04F, 3.88F, 2.52F, EXO_GOLD, light, overlay);
+                box(pass, vc, p, bx0, 1.75F, -2.44F, bx1, 3.92F, 2.44F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, bx0 - 0.04F, 3.45F, -2.52F, bx1 + 0.04F, 3.88F, 2.52F, EXO_GOLD, Tile.GOLD, light, overlay);
                 veinFrontDiag(pass, vc, p, bx0 + 0.30F, 1.95F, bx1 - 0.30F, 3.30F, -2.54F, 0.16F, gRgb, cRgb, gLight, overlay, highDetail);
-                box(pass, vc, p, bx0 + 0.22F, 3.98F, 1.95F, bx1 - 0.22F, 5.10F, 2.70F, EXO_GOLD_D, light, overlay);
+                bevelBoxBack(pass, vc, p, bx0 + 0.22F, 3.98F, 1.95F, bx1 - 0.22F, 5.10F, 2.72F, 0.18F, EXO_GOLD_D, Tile.GOLD, light, overlay);
             }
             case SINGULAR -> {
-                // Multi-faceted craggy obsidian pauldron + dual-layer fracture veins
-                box(pass, vc, p, x0, -2.95F, -2.78F, x1, 1.38F, 2.78F, SING_BODY, light, overlay);
-                box(pass, vc, p, x0p, -3.32F, -2.94F, x1p, -1.85F, 2.94F, SING_EDGE, light, overlay);
-                box(pass, vc, p, x0p + 0.22F, -3.48F, -2.25F, x1p - 0.22F, -3.18F, 2.25F, SING_HIGH, light, overlay);
+                box(pass, vc, p, x0, -2.95F, -2.78F, x1, 1.38F, 2.78F, SING_BODY, Tile.OBSIDIAN, light, overlay);
+                bevelBoxTop(pass, vc, p, x0p, -3.34F, -2.94F, x1p, -1.85F, 2.94F, 0.28F, 0.28F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
+                box(pass, vc, p, x0p + 0.26F, -3.50F, -2.25F, x1p - 0.26F, -3.20F, 2.25F, SING_HIGH, Tile.CRYSTAL, light, overlay);
                 veinFrontDiag(pass, vc, p, x0 + 0.28F, -2.35F, x1 - 0.28F, 0.98F, -2.96F, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
-                boxGlow(pass, vc, p, midX - 0.24F, -3.56F, -2.55F, midX + 0.24F, -3.32F, 2.55F, aRgb, gLight, overlay);
+                boxGlow(pass, vc, p, midX - 0.24F, -3.58F, -2.55F, midX + 0.24F, -3.32F, 2.55F, aRgb, gLight, overlay);
                 boxGlow(pass, vc, p, go0, -1.55F, -1.65F, go1, 0.95F, 1.65F, gRgb, gLight, overlay);
-                // 3-SHARD FLOATING OBSIDIAN CRYSTAL FORMATION per shoulder + 2 live micro-lightning arcs
+                // 3-SHARD FACETED CRYSTAL FORMATION per shoulder + 2 live micro-lightning arcs
                 float bob = (float) Math.sin(time * 2.4D + (right ? 0.0D : 1.7D)) * 0.55F;
                 float tilt = st.airborne() ? 30.0F : 24.0F;
                 ps.pushPose();
@@ -1352,36 +1365,33 @@ public final class Armor3DRendererSC {
                     ps.translate(outerX + side * 0.85F, -4.35F + bob, 0.0F);
                     ps.mulPose(Axis.ZP.rotationDegrees(side * tilt));
                     PoseStack.Pose sp = ps.last();
-                    // Main tall jagged crystal
-                    box(pass, vc, sp, -0.74F, -3.08F, -2.18F, 0.74F, 1.38F, 2.18F, SING_EDGE, light, overlay);
-                    box(pass, vc, sp, -0.54F, -3.72F, -1.42F, 0.54F, -2.90F, 1.42F, SING_BEVEL, light, overlay);
-                    box(pass, vc, sp, -0.34F, -4.22F, -0.82F, 0.34F, -3.55F, 0.82F, SING_HIGH, light, overlay);
-                    boxGlow(pass, vc, sp, -0.32F, -4.28F, -1.55F, 0.32F, 1.62F, 1.55F, gRgb, gLight, overlay);
+                    bevelBoxTop(pass, vc, sp, -0.74F, -3.08F, -2.18F, 0.74F, 1.38F, 2.18F, 0.18F, 0.30F, SING_EDGE, Tile.CRYSTAL, light, overlay);
+                    bevelBoxTop(pass, vc, sp, -0.54F, -3.72F, -1.42F, 0.54F, -2.90F, 1.42F, 0.16F, 0.24F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                    bevelBoxTop(pass, vc, sp, -0.34F, -4.24F, -0.82F, 0.34F, -3.55F, 0.82F, 0.12F, 0.18F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                    boxGlow(pass, vc, sp, -0.32F, -4.30F, -1.55F, 0.32F, 1.62F, 1.55F, gRgb, gLight, overlay);
                     boxGlow(pass, vc, sp, -0.15F, -3.65F, -1.72F, 0.15F, 1.18F, 1.72F, cRgb, gLight, overlay);
-                    // Upper satellite spike
                     ps.pushPose();
                     try {
                         ps.translate(side * 0.55F, -2.15F, -0.65F);
                         ps.mulPose(Axis.ZP.rotationDegrees(side * -18.0F));
                         PoseStack.Pose sp1 = ps.last();
-                        box(pass, vc, sp1, -0.34F, -1.60F, -0.88F, 0.34F, 0.65F, 0.88F, SING_HIGH, light, overlay);
-                        boxGlow(pass, vc, sp1, -0.16F, -1.78F, -0.62F, 0.16F, 0.80F, 0.62F, cRgb, gLight, overlay);
+                        bevelBoxTop(pass, vc, sp1, -0.34F, -1.62F, -0.88F, 0.34F, 0.65F, 0.88F, 0.12F, 0.18F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                        boxGlow(pass, vc, sp1, -0.16F, -1.80F, -0.62F, 0.16F, 0.80F, 0.62F, cRgb, gLight, overlay);
                     } finally {
                         ps.popPose();
                     }
-                    // Lower angled crystal shard
                     ps.pushPose();
                     try {
                         ps.translate(side * 0.74F, 1.25F, 0.45F);
                         ps.mulPose(Axis.ZP.rotationDegrees(side * 22.0F));
                         PoseStack.Pose sp2 = ps.last();
-                        box(pass, vc, sp2, -0.46F, -1.70F, -1.25F, 0.46F, 0.98F, 1.25F, SING_BEVEL, light, overlay);
-                        boxGlow(pass, vc, sp2, -0.22F, -1.90F, -0.95F, 0.22F, 1.12F, 0.95F, aRgb, gLight, overlay);
+                        bevelBoxTop(pass, vc, sp2, -0.46F, -1.72F, -1.25F, 0.46F, 0.98F, 1.25F, 0.14F, 0.22F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                        boxGlow(pass, vc, sp2, -0.22F, -1.92F, -0.95F, 0.22F, 1.12F, 0.95F, aRgb, gLight, overlay);
                     } finally {
                         ps.popPose();
                     }
                     if (highDetail) {
-                        boxTrans(pass, vc, sp, -1.08F, -4.35F, -2.48F, 1.08F, 1.88F, 2.48F, gRgb, 98, overlay);
+                        boxTrans(pass, vc, sp, -1.08F, -4.38F, -2.48F, 1.08F, 1.88F, 2.48F, gRgb, 102, overlay);
                     }
                 } finally {
                     ps.popPose();
@@ -1393,11 +1403,10 @@ public final class Armor3DRendererSC {
                     strutGlow(pass, vc, p, outerX, -2.40F, jz * 0.4F, outerX + side * 0.70F + jx, -3.75F + bob, jz, 0.14F, 0.12F, cRgb, gLight, overlay);
                     strutGlow(pass, vc, p, innerX, -1.40F, -1.65F, outerX + side * 0.42F, -2.90F + bob, -1.25F, 0.11F, 0.10F, gRgb, gLight, overlay);
                 }
-                // Articulated obsidian bicep guard + diagonal glowing vein + spiked elbow guard
-                box(pass, vc, p, bx0, 1.65F, -2.42F, bx1, 3.88F, 2.42F, SING_EDGE, light, overlay);
-                box(pass, vc, p, Math.min(side * 2.20F, side * 3.48F), 2.05F, -1.45F, Math.max(side * 2.20F, side * 3.48F), 3.45F, 1.45F, SING_BEVEL, light, overlay);
+                box(pass, vc, p, bx0, 1.65F, -2.42F, bx1, 3.88F, 2.42F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
+                box(pass, vc, p, Math.min(side * 2.20F, side * 3.48F), 2.05F, -1.45F, Math.max(side * 2.20F, side * 3.48F), 3.45F, 1.45F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
                 veinFrontDiag(pass, vc, p, bx0 + 0.25F, 1.85F, bx1 - 0.25F, 3.55F, -2.54F, 0.16F, gRgb, cRgb, gLight, overlay, highDetail);
-                box(pass, vc, p, bx0 + 0.18F, 3.92F, 1.95F, bx1 - 0.18F, 5.15F, 2.78F, SING_HIGH, light, overlay);
+                bevelBoxBack(pass, vc, p, bx0 + 0.18F, 3.92F, 1.95F, bx1 - 0.18F, 5.15F, 2.80F, 0.20F, SING_HIGH, Tile.CRYSTAL, light, overlay);
             }
         }
         renderForearmGauntlet(pass, vc, ps, st, right, slim, highDetail, false, time, light, overlay);
@@ -1433,56 +1442,60 @@ public final class Armor3DRendererSC {
 
         switch (st.suit()) {
             case NANO -> {
-                box(pass, vc, p, x0, 5.15F, -2.48F, x1, 10.28F, 2.48F, NANO_DARK, light, overlay);
-                box(pass, vc, p, go0, 5.55F, -1.70F, go1, 8.95F, 1.70F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, x0b, 8.85F, -2.56F, x1b, 9.85F, 2.56F, NANO_TRIM, light, overlay);
-                box(pass, vc, p, x0 + 0.18F, 9.65F, -2.64F, x1 - 0.18F, 10.24F, -2.35F, NANO_LIGHT, light, overlay);
+                box(pass, vc, p, x0, 5.15F, -2.48F, x1, 10.28F, 2.48F, NANO_DARK, Tile.CARBON, light, overlay);
+                box(pass, vc, p, go0, 5.55F, -1.70F, go1, 8.95F, 1.70F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, x0b, 8.85F, -2.56F, x1b, 9.85F, 2.56F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, x0 + 0.18F, 9.65F, -2.64F, x1 - 0.18F, 10.24F, -2.35F, NANO_LIGHT, Tile.CLEAN, light, overlay);
                 boxGlow(pass, vc, p, go0 + side * 0.06F - 0.06F, 5.55F, -0.95F, go0 + side * 0.06F + 0.06F, 8.75F, 0.95F, gRgb, gLight, overlay);
                 veinFrontBox(pass, vc, p, x0 + 0.35F, 8.35F, x1 - 0.35F, 8.75F, -2.60F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
                 veinFrontBox(pass, vc, p, midX - 0.18F, 5.55F, midX + 0.18F, 8.40F, -2.60F, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
+                // Left wrist holo-computer strip
+                if (!right && highDetail) {
+                    box(pass, vc, p, x0 + 0.32F, 6.20F, -2.68F, x1 - 0.32F, 7.65F, -2.44F, NANO_DARK, Tile.CLEAN, light, overlay);
+                    boxGlow(pass, vc, p, x0 + 0.50F, 6.38F, -2.74F, x1 - 0.50F, 7.45F, -2.62F, gRgb, gLight, overlay);
+                    boxGlow(pass, vc, p, x0 + 0.72F, 6.58F, -2.77F, x1 - 0.72F, 6.76F, -2.68F, cRgb, gLight, overlay);
+                }
                 if (highDetail) {
-                    drawTiltedOrbitalRing(pass, vc, ps, wristCx, 7.70F, 0.0F, ringRx, ringRz, 0.27F, 0.24F, 16,
-                            (float) ((time * 78.0D * side) % 360.0D), side * 10.0F, gRgb, gLight, overlay, 140);
-                    drawTiltedOrbitalRing(pass, vc, ps, wristCx, 8.05F, 0.0F, ringRx + 0.14F, ringRz + 0.16F, 0.10F, 0.10F, 16,
+                    drawTiltedOrbitalRing(pass, vc, ps, wristCx, 7.70F, 0.0F, ringRx, ringRz, 0.18F, 0.16F, 24,
+                            (float) ((time * 78.0D * side) % 360.0D), side * 10.0F, gRgb, gLight, overlay, 145);
+                    drawTiltedOrbitalRing(pass, vc, ps, wristCx, 8.02F, 0.0F, ringRx + 0.14F, ringRz + 0.16F, 0.08F, 0.08F, 24,
                             (float) ((-time * 95.0D * side) % 360.0D), -side * 6.0F, cRgb, gLight, overlay, 0);
                     drawOrbitingNodes(pass, vc, ps, wristCx, 7.70F, 0.0F, ringRx + 0.18F, ringRz + 0.20F, 4,
-                            time * 1.8D * side, side * 10.0F, cRgb, gLight, overlay, 0.18F);
+                            time * 1.8D * side, side * 10.0F, cRgb, gLight, overlay, 0.17F);
                 }
             }
             case QUANTUM -> {
-                box(pass, vc, p, x0, 5.15F, -2.48F, x1, 10.28F, 2.48F, Q_BODY, light, overlay);
-                box(pass, vc, p, x0b, 5.10F, -2.56F, x1b, 5.82F, 2.56F, Q_GOLD, light, overlay);
-                box(pass, vc, p, x0b, 8.20F, -2.58F, x1b, 9.25F, 2.58F, Q_GOLD, light, overlay);
-                box(pass, vc, p, x0b, 8.48F, -2.64F, x1b, 8.95F, 2.64F, Q_GOLD_L, light, overlay);
-                box(pass, vc, p, x0 + 0.18F, 9.62F, -2.64F, x1 - 0.18F, 10.24F, -2.25F, Q_GOLD_D, light, overlay);
+                box(pass, vc, p, x0, 5.15F, -2.48F, x1, 10.28F, 2.48F, Q_BODY, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, x0b, 5.10F, -2.56F, x1b, 5.82F, 2.56F, Q_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, x0b, 8.20F, -2.58F, x1b, 9.25F, 2.58F, Q_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, x0b, 8.48F, -2.64F, x1b, 8.95F, 2.64F, Q_GOLD_L, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, x0 + 0.18F, 9.62F, -2.64F, x1 - 0.18F, 10.24F, -2.25F, Q_GOLD_D, Tile.GOLD, light, overlay);
                 boxGlow(pass, vc, p, go0, 6.05F, -1.05F, go1, 8.05F, 1.05F, gRgb, gLight, overlay);
                 veinFrontBox(pass, vc, p, midX - 0.22F, 6.18F, midX + 0.22F, 7.98F, -2.62F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
             }
             case EXO -> {
-                box(pass, vc, p, x0, 5.10F, -2.48F, x1, 10.28F, 2.48F, EXO_BODY, light, overlay);
-                box(pass, vc, p, x0b, 5.05F, -2.56F, x1b, 5.72F, 2.56F, EXO_GOLD_D, light, overlay);
-                box(pass, vc, p, x0b, 8.32F, -2.58F, x1b, 9.35F, 2.58F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, x0b, 8.58F, -2.64F, x1b, 8.96F, 2.64F, EXO_GOLD_L, light, overlay);
-                box(pass, vc, p, go0, 5.85F, -1.55F, go1, 8.25F, 1.55F, EXO_LIGHT, light, overlay);
+                box(pass, vc, p, x0, 5.10F, -2.48F, x1, 10.28F, 2.48F, EXO_BODY, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, x0b, 5.05F, -2.56F, x1b, 5.72F, 2.56F, EXO_GOLD_D, Tile.GOLD, light, overlay);
+                box(pass, vc, p, x0b, 8.32F, -2.58F, x1b, 9.35F, 2.58F, EXO_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, x0b, 8.58F, -2.64F, x1b, 8.96F, 2.64F, EXO_GOLD_L, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, go0, 5.85F, -1.55F, go1, 8.25F, 1.55F, EXO_LIGHT, Tile.INDIGO, light, overlay);
                 boxGlow(pass, vc, p, go0, 5.65F, -0.78F, go1 + side * 0.08F, 8.20F, 0.78F, gRgb, gLight, overlay);
                 veinFrontBox(pass, vc, p, midX - 0.20F, 5.75F, midX + 0.20F, 9.75F, -2.64F, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
                 veinFrontBox(pass, vc, p, x0 + 0.30F, 7.78F, x1 - 0.30F, 8.15F, -2.66F, 0.22F, aRgb, cRgb, gLight, overlay, highDetail);
                 if (highDetail) {
-                    drawTiltedOrbitalRing(pass, vc, ps, wristCx, 7.25F, 0.0F, ringRx, ringRz + 0.05F, 0.26F, 0.24F, 16,
-                            (float) ((time * (st.airborne() ? 150.0D : 88.0D) * side) % 360.0D), side * 12.0F, gRgb, gLight, overlay, 130);
-                    drawTiltedOrbitalRing(pass, vc, ps, wristCx, 7.72F, 0.0F, ringRx + 0.14F, ringRz + 0.18F, 0.12F, 0.12F, 16,
+                    drawTiltedOrbitalRing(pass, vc, ps, wristCx, 7.25F, 0.0F, ringRx, ringRz + 0.05F, 0.17F, 0.16F, 24,
+                            (float) ((time * (st.airborne() ? 150.0D : 88.0D) * side) % 360.0D), side * 12.0F, gRgb, gLight, overlay, 150);
+                    drawTiltedOrbitalRing(pass, vc, ps, wristCx, 7.72F, 0.0F, ringRx + 0.14F, ringRz + 0.18F, 0.09F, 0.09F, 24,
                             (float) ((-time * 110.0D * side) % 360.0D), -side * 8.0F, aRgb, gLight, overlay, 0);
                     drawOrbitingNodes(pass, vc, ps, wristCx, 7.45F, 0.0F, ringRx + 0.22F, ringRz + 0.24F, 4,
-                            time * 2.2D * side, side * 12.0F, cRgb, gLight, overlay, 0.19F);
+                            time * 2.2D * side, side * 12.0F, cRgb, gLight, overlay, 0.18F);
                 }
             }
             case SINGULAR -> {
-                box(pass, vc, p, x0, 5.10F, -2.48F, x1, 10.28F, 2.48F, SING_BODY, light, overlay);
-                // Obsidian wrist-fangs & knuckle-claws
-                box(pass, vc, p, x0b, 9.25F, -2.64F, x1b, 10.20F, 2.64F, SING_EDGE, light, overlay);
-                box(pass, vc, p, x0 + 0.18F, 9.65F, -2.74F, x1 - 0.18F, 10.22F, -2.45F, SING_HIGH, light, overlay);
-                box(pass, vc, p, go0, 5.15F, -1.65F, go1, 6.25F, 1.65F, SING_HIGH, light, overlay);
-                // Dual-layer zig-zag/L-shaped glowing fracture veins on FRONT, OUTER & BACK faces
+                box(pass, vc, p, x0, 5.10F, -2.48F, x1, 10.28F, 2.48F, SING_BODY, Tile.OBSIDIAN, light, overlay);
+                box(pass, vc, p, x0b, 9.25F, -2.64F, x1b, 10.20F, 2.64F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
+                box(pass, vc, p, x0 + 0.18F, 9.65F, -2.74F, x1 - 0.18F, 10.22F, -2.45F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                box(pass, vc, p, go0, 5.15F, -1.65F, go1, 6.25F, 1.65F, SING_HIGH, Tile.CRYSTAL, light, overlay);
                 boxGlow(pass, vc, p, go0 + side * 0.04F - 0.06F, 5.40F, -0.82F, go0 + side * 0.04F + 0.06F, 9.05F, 0.82F, gRgb, gLight, overlay);
                 boxGlow(pass, vc, p, x0b, 8.45F, -2.60F, x1b, 8.98F, 2.60F, gRgb, gLight, overlay);
                 veinFrontDiag(pass, vc, p, x0 + 0.30F, 5.35F, x1 - 0.30F, 6.85F, -2.62F, 0.18F, aRgb, cRgb, gLight, overlay, highDetail);
@@ -1509,37 +1522,39 @@ public final class Armor3DRendererSC {
             case EXO -> EXO_GOLD;
             case SINGULAR -> SING_EDGE;
         };
-        // Encloses chest lower midriff wrap (9.95..12.28) cleanly with zero gap below chestplate (10.00)
-        box(pass, vc, p, -4.36F, 9.92F, -2.64F, 4.36F, 12.38F, 2.64F, bodyCol, light, overlay);
+        Tile beltTile = switch (st.suit()) {
+            case NANO -> Tile.RIBBED;
+            case QUANTUM, EXO -> Tile.GOLD;
+            case SINGULAR -> Tile.OBSIDIAN;
+        };
+        box(pass, vc, p, -4.36F, 9.92F, -2.64F, 4.36F, 12.38F, 2.64F, bodyCol, beltTile, light, overlay);
         if (st.suit() == ArmorSuit.NANO) {
-            // 4 sculpted utility pouches + central dual-layer cyan buckle
-            box(pass, vc, p, -4.64F, 10.18F, -2.25F, -4.15F, 12.20F, 2.25F, NANO_TRIM, light, overlay);
-            box(pass, vc, p, 4.15F, 10.18F, -2.25F, 4.64F, 12.20F, 2.25F, NANO_TRIM, light, overlay);
-            box(pass, vc, p, -3.55F, 10.22F, -2.92F, -1.75F, 12.15F, -2.50F, NANO_TRIM, light, overlay);
-            box(pass, vc, p, 1.75F, 10.22F, -2.92F, 3.55F, 12.15F, -2.50F, NANO_TRIM, light, overlay);
-            box(pass, vc, p, -3.25F, 10.45F, -3.02F, -2.05F, 10.95F, -2.80F, NANO_LIGHT, light, overlay);
-            box(pass, vc, p, 2.05F, 10.45F, -3.02F, 3.25F, 10.95F, -2.80F, NANO_LIGHT, light, overlay);
+            box(pass, vc, p, -4.64F, 10.18F, -2.25F, -4.15F, 12.20F, 2.25F, NANO_TRIM, Tile.CARBON, light, overlay);
+            box(pass, vc, p, 4.15F, 10.18F, -2.25F, 4.64F, 12.20F, 2.25F, NANO_TRIM, Tile.CARBON, light, overlay);
+            bevelBoxFront(pass, vc, p, -3.55F, 10.22F, -2.94F, -1.75F, 12.15F, -2.50F, 0.16F, NANO_TRIM, Tile.CARBON, light, overlay);
+            bevelBoxFront(pass, vc, p, 1.75F, 10.22F, -2.94F, 3.55F, 12.15F, -2.50F, 0.16F, NANO_TRIM, Tile.CARBON, light, overlay);
+            box(pass, vc, p, -3.25F, 10.45F, -3.04F, -2.05F, 10.95F, -2.80F, NANO_LIGHT, Tile.CLEAN, light, overlay);
+            box(pass, vc, p, 2.05F, 10.45F, -3.04F, 3.25F, 10.95F, -2.80F, NANO_LIGHT, Tile.CLEAN, light, overlay);
             veinFrontBox(pass, vc, p, -1.18F, 10.72F, 1.18F, 11.45F, -3.00F, 0.44F, gRgb, cRgb, gLight, overlay, highDetail);
         } else if (st.suit() == ArmorSuit.QUANTUM) {
-            box(pass, vc, p, -1.92F, 9.98F, -2.98F, 1.92F, 12.70F, -2.35F, Q_HIGH, light, overlay);
-            box(pass, vc, p, -4.55F, 10.18F, -2.35F, -4.22F, 12.35F, 2.35F, Q_BODY, light, overlay);
-            box(pass, vc, p, 4.22F, 10.18F, -2.35F, 4.55F, 12.35F, 2.35F, Q_BODY, light, overlay);
-            box(pass, vc, p, -2.80F, 10.28F, 2.55F, 2.80F, 12.10F, 3.05F, Q_BODY, light, overlay);
-            veinFrontBox(pass, vc, p, -1.16F, 10.55F, 1.16F, 11.75F, -3.12F, 0.52F, gRgb, cRgb, gLight, overlay, highDetail);
+            bevelBoxFront(pass, vc, p, -1.92F, 9.98F, -3.00F, 1.92F, 12.70F, -2.35F, 0.22F, Q_HIGH, Tile.TITANIUM, light, overlay);
+            box(pass, vc, p, -4.55F, 10.18F, -2.35F, -4.22F, 12.35F, 2.35F, Q_BODY, Tile.TITANIUM, light, overlay);
+            box(pass, vc, p, 4.22F, 10.18F, -2.35F, 4.55F, 12.35F, 2.35F, Q_BODY, Tile.TITANIUM, light, overlay);
+            bevelBoxBack(pass, vc, p, -2.80F, 10.28F, 2.55F, 2.80F, 12.10F, 3.08F, 0.20F, Q_BODY, Tile.TITANIUM, light, overlay);
+            veinFrontBox(pass, vc, p, -1.16F, 10.55F, 1.16F, 11.75F, -3.14F, 0.52F, gRgb, cRgb, gLight, overlay, highDetail);
         } else if (st.suit() == ArmorSuit.EXO) {
-            box(pass, vc, p, -2.02F, 9.98F, -2.98F, 2.02F, 12.70F, -2.35F, EXO_BODY, light, overlay);
-            box(pass, vc, p, -1.35F, 10.25F, -3.06F, 1.35F, 12.25F, -2.65F, EXO_GOLD, light, overlay);
-            veinFrontBox(pass, vc, p, -0.95F, 10.65F, 0.95F, 11.75F, -3.16F, 0.42F, gRgb, cRgb, gLight, overlay, highDetail);
+            bevelBoxFront(pass, vc, p, -2.02F, 9.98F, -3.00F, 2.02F, 12.70F, -2.35F, 0.22F, EXO_BODY, Tile.INDIGO, light, overlay);
+            box(pass, vc, p, -1.35F, 10.25F, -3.08F, 1.35F, 12.25F, -2.65F, EXO_GOLD, Tile.GOLD, light, overlay);
+            veinFrontBox(pass, vc, p, -0.95F, 10.65F, 0.95F, 11.75F, -3.18F, 0.42F, gRgb, cRgb, gLight, overlay, highDetail);
             boxGlow(pass, vc, p, -4.52F, 10.85F, -2.18F, -4.24F, 11.35F, 2.18F, aRgb, gLight, overlay);
             boxGlow(pass, vc, p, 4.24F, 10.85F, -2.18F, 4.52F, 11.35F, 2.18F, aRgb, gLight, overlay);
-            box(pass, vc, p, -2.90F, 10.20F, 2.55F, 2.90F, 12.15F, 3.08F, EXO_LIGHT, light, overlay);
+            bevelBoxBack(pass, vc, p, -2.90F, 10.20F, 2.55F, 2.90F, 12.15F, 3.10F, 0.20F, EXO_LIGHT, Tile.INDIGO, light, overlay);
         } else {
-            // SINGULAR jagged waist armor + hanging obsidian tasset plates + dual-layer V-cracks
-            box(pass, vc, p, -1.90F, 10.00F, -3.00F, 1.90F, 12.78F, -2.35F, SING_BODY, light, overlay);
-            box(pass, vc, p, -4.60F, 10.35F, -2.38F, -4.18F, 13.45F, 2.38F, SING_BEVEL, light, overlay);
-            box(pass, vc, p, 4.18F, 10.35F, -2.38F, 4.60F, 13.45F, 2.38F, SING_BEVEL, light, overlay);
-            box(pass, vc, p, -3.20F, 10.50F, 2.52F, 3.20F, 13.20F, 3.04F, SING_BEVEL, light, overlay);
-            veinFrontBox(pass, vc, p, -1.18F, 10.55F, 1.18F, 11.72F, -3.14F, 0.50F, gRgb, cRgb, gLight, overlay, highDetail);
+            bevelBoxFront(pass, vc, p, -1.90F, 10.00F, -3.02F, 1.90F, 12.78F, -2.35F, 0.22F, SING_BODY, Tile.OBSIDIAN, light, overlay);
+            box(pass, vc, p, -4.60F, 10.35F, -2.38F, -4.18F, 13.45F, 2.38F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+            box(pass, vc, p, 4.18F, 10.35F, -2.38F, 4.60F, 13.45F, 2.38F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+            bevelBoxBack(pass, vc, p, -3.20F, 10.50F, 2.52F, 3.20F, 13.20F, 3.06F, 0.22F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+            veinFrontBox(pass, vc, p, -1.18F, 10.55F, 1.18F, 11.72F, -3.16F, 0.50F, gRgb, cRgb, gLight, overlay, highDetail);
             veinFrontDiag(pass, vc, p, -4.18F, 10.35F, -1.50F, 11.85F, -2.78F, 0.17F, gRgb, cRgb, gLight, overlay, highDetail);
             veinFrontDiag(pass, vc, p, 4.18F, 10.35F, 1.50F, 11.85F, -2.78F, 0.17F, gRgb, cRgb, gLight, overlay, highDetail);
         }
@@ -1569,11 +1584,22 @@ public final class Armor3DRendererSC {
             case EXO -> EXO_BODY;
             case SINGULAR -> SING_BODY;
         };
+        Tile plateTile = switch (st.suit()) {
+            case NANO -> Tile.CARBON;
+            case QUANTUM -> Tile.TITANIUM;
+            case EXO -> Tile.INDIGO;
+            case SINGULAR -> Tile.OBSIDIAN;
+        };
         int kneeCol = switch (st.suit()) {
             case NANO -> NANO_TRIM;
             case QUANTUM -> Q_GOLD;
             case EXO -> EXO_GOLD;
             case SINGULAR -> SING_EDGE;
+        };
+        Tile kneeTile = switch (st.suit()) {
+            case NANO -> Tile.CARBON;
+            case QUANTUM, EXO -> Tile.GOLD;
+            case SINGULAR -> Tile.OBSIDIAN;
         };
         int shinCol = switch (st.suit()) {
             case NANO -> NANO_DARK;
@@ -1581,74 +1607,67 @@ public final class Armor3DRendererSC {
             case EXO -> EXO_DARK;
             case SINGULAR -> SING_DARK;
         };
-        box(pass, vc, p, x0, -0.28F - yOff, -2.58F - zOff, x1, 6.25F + yOff, 2.58F + zOff, plateCol, light, overlay);
+        box(pass, vc, p, x0, -0.28F - yOff, -2.58F - zOff, x1, 6.25F + yOff, 2.58F + zOff, plateCol, plateTile, light, overlay);
         float sxIn = -side * 2.26F;
         float sxOut = side * 2.48F;
-        box(pass, vc, p, Math.min(sxIn, sxOut), 6.10F - yOff, -2.28F - zOff, Math.max(sxIn, sxOut), 7.35F + yOff, 2.28F + zOff, shinCol, light, overlay);
-        // Sculpted 3D knee guard
+        box(pass, vc, p, Math.min(sxIn, sxOut), 6.10F - yOff, -2.28F - zOff, Math.max(sxIn, sxOut), 7.35F + yOff, 2.28F + zOff, shinCol, Tile.RIBBED, light, overlay);
         float kx0 = Math.min(-side * 1.72F, side * 2.25F);
         float kx1 = Math.max(-side * 1.72F, side * 2.25F);
-        box(pass, vc, p, kx0, 4.05F, -3.14F - zOff, kx1, 6.85F, -2.20F - zOff, kneeCol, light, overlay);
-        // Proud outer glowing thigh energy seam
+        bevelBoxFront(pass, vc, p, kx0, 4.05F, -3.16F - zOff, kx1, 6.85F, -2.20F - zOff, 0.24F, kneeCol, kneeTile, light, overlay);
         float os0 = Math.min(side * 2.54F, side * 2.80F);
         float os1 = Math.max(side * 2.54F, side * 2.80F);
         boxGlow(pass, vc, p, os0, 0.85F, -0.60F, os1, 5.65F, 0.60F, gRgb, gLight, overlay);
-
-        // Side mechanical knee-hinge discs (outer face only -> zero inter-leg clipping!)
         float hx0 = Math.min(side * 2.46F, side * 2.86F);
         float hx1 = Math.max(side * 2.46F, side * 2.86F);
+
         switch (st.suit()) {
             case NANO -> {
-                // Beveled front thigh armor, knee ridge, side hinge disc & rear thigh plate
-                box(pass, vc, p, kcx - 1.55F, 0.45F, -2.68F - zOff, kcx + 1.55F, 3.85F, -2.50F - zOff, NANO_TRIM, light, overlay);
-                box(pass, vc, p, kcx - 1.15F, 0.72F, -2.75F - zOff, kcx + 1.15F, 1.55F, -2.56F - zOff, NANO_LIGHT, light, overlay);
-                box(pass, vc, p, kx0 + 0.35F, 4.35F, -3.28F - zOff, kx1 - 0.35F, 5.35F, -3.00F - zOff, NANO_LIGHT, light, overlay);
-                box(pass, vc, p, kx0 + 0.62F, 4.55F, -3.36F - zOff, kx1 - 0.62F, 4.98F, -3.18F - zOff, NANO_EDGE, light, overlay);
-                box(pass, vc, p, hx0, 4.65F, -0.95F, hx1, 6.20F, 0.95F, NANO_EDGE, light, overlay);
-                box(pass, vc, p, kcx - 1.45F, 0.65F, 2.50F + zOff, kcx + 1.45F, 5.25F, 2.74F + zOff, NANO_TRIM, light, overlay);
-                veinFrontBox(pass, vc, p, kcx - 0.22F, 1.00F, kcx + 0.22F, 3.65F, -2.80F - zOff, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
+                bevelBoxFront(pass, vc, p, kcx - 1.55F, 0.45F, -2.70F - zOff, kcx + 1.55F, 3.85F, -2.50F - zOff, 0.20F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, kcx - 1.15F, 0.72F, -2.76F - zOff, kcx + 1.15F, 1.55F, -2.56F - zOff, NANO_LIGHT, Tile.CLEAN, light, overlay);
+                bevelBoxFront(pass, vc, p, kx0 + 0.35F, 4.35F, -3.30F - zOff, kx1 - 0.35F, 5.35F, -3.00F - zOff, 0.16F, NANO_LIGHT, Tile.CARBON, light, overlay);
+                box(pass, vc, p, kx0 + 0.62F, 4.55F, -3.38F - zOff, kx1 - 0.62F, 4.98F, -3.18F - zOff, NANO_EDGE, Tile.CLEAN, light, overlay);
+                box(pass, vc, p, hx0, 4.65F, -0.95F, hx1, 6.20F, 0.95F, NANO_EDGE, Tile.CLEAN, light, overlay);
+                bevelBoxBack(pass, vc, p, kcx - 1.45F, 0.65F, 2.50F + zOff, kcx + 1.45F, 5.25F, 2.76F + zOff, 0.20F, NANO_TRIM, Tile.CARBON, light, overlay);
+                veinFrontBox(pass, vc, p, kcx - 0.22F, 1.00F, kcx + 0.22F, 3.65F, -2.82F - zOff, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
             }
             case QUANTUM -> {
-                // Crisp thin gold V-frame filigree + hexagonal knee guard + gold side hinge disc + rear plate
-                strut(pass, vc, p, side * 2.18F, 0.32F, -2.68F - zOff, kcx, 3.92F, -2.68F - zOff, 0.19F, 0.14F, Q_GOLD, light, overlay);
-                strut(pass, vc, p, -side * 1.78F, 0.32F, -2.70F - zOff, kcx, 3.92F, -2.70F - zOff, 0.19F, 0.14F, Q_GOLD, light, overlay);
-                box(pass, vc, p, kcx - 1.22F, 4.50F, -3.30F - zOff, kcx + 1.22F, 6.30F, -2.98F - zOff, Q_HIGH, light, overlay);
-                veinFrontBox(pass, vc, p, kcx - 0.72F, 5.10F, kcx + 0.72F, 5.68F, -3.40F - zOff, 0.26F, gRgb, cRgb, gLight, overlay, highDetail);
-                box(pass, vc, p, hx0, 4.60F, -1.02F, hx1, 6.28F, 1.02F, Q_GOLD, light, overlay);
-                box(pass, vc, p, kcx - 1.55F, 0.55F, 2.50F + zOff, kcx + 1.55F, 5.45F, 2.74F + zOff, Q_HIGH, light, overlay);
-                box(pass, vc, p, kcx - 1.15F, 4.85F, 2.66F + zOff, kcx + 1.15F, 5.45F, 2.82F + zOff, Q_GOLD, light, overlay);
+                strut(pass, vc, p, side * 2.18F, 0.32F, -2.68F - zOff, kcx, 3.92F, -2.68F - zOff, 0.19F, 0.14F, Q_GOLD, Tile.GOLD, light, overlay);
+                strut(pass, vc, p, -side * 1.78F, 0.32F, -2.70F - zOff, kcx, 3.92F, -2.70F - zOff, 0.19F, 0.14F, Q_GOLD, Tile.GOLD, light, overlay);
+                bevelBoxFront(pass, vc, p, kcx - 1.22F, 4.50F, -3.32F - zOff, kcx + 1.22F, 6.30F, -2.98F - zOff, 0.20F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                veinFrontBox(pass, vc, p, kcx - 0.72F, 5.10F, kcx + 0.72F, 5.68F, -3.42F - zOff, 0.26F, gRgb, cRgb, gLight, overlay, highDetail);
+                box(pass, vc, p, hx0, 4.60F, -1.02F, hx1, 6.28F, 1.02F, Q_GOLD, Tile.GOLD, light, overlay);
+                bevelBoxBack(pass, vc, p, kcx - 1.55F, 0.55F, 2.50F + zOff, kcx + 1.55F, 5.45F, 2.76F + zOff, 0.20F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, kcx - 1.15F, 4.85F, 2.68F + zOff, kcx + 1.15F, 5.45F, 2.84F + zOff, Q_GOLD, Tile.GOLD, light, overlay);
             }
             case EXO -> {
-                // Thin gold outer edge-piping + dual-layer bent violet front veins + angular knee shield + side hinge
-                box(pass, vc, p, Math.min(side * 2.08F, side * 2.64F), 0.10F, -2.68F - zOff, Math.max(side * 2.08F, side * 2.64F), 4.05F, -2.35F - zOff, EXO_GOLD, light, overlay);
-                box(pass, vc, p, kcx - 1.25F, 4.42F, -3.26F - zOff, kcx + 1.25F, 6.38F, -2.96F - zOff, EXO_LIGHT, light, overlay);
-                box(pass, vc, p, hx0, 4.60F, -1.00F, hx1, 6.25F, 1.00F, EXO_GOLD, light, overlay);
-                box(pass, vc, p, kcx - 1.55F, 0.65F, 2.50F + zOff, kcx + 1.55F, 5.35F, 2.74F + zOff, EXO_LIGHT, light, overlay);
-                boxGlow(pass, vc, p, kcx - 0.18F, 0.85F, 2.68F + zOff, kcx + 0.18F, 4.85F, 2.84F + zOff, gRgb, gLight, overlay);
+                box(pass, vc, p, Math.min(side * 2.08F, side * 2.64F), 0.10F, -2.68F - zOff, Math.max(side * 2.08F, side * 2.64F), 4.05F, -2.35F - zOff, EXO_GOLD, Tile.GOLD, light, overlay);
+                bevelBoxFront(pass, vc, p, kcx - 1.25F, 4.42F, -3.28F - zOff, kcx + 1.25F, 6.38F, -2.96F - zOff, 0.20F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                box(pass, vc, p, hx0, 4.60F, -1.00F, hx1, 6.25F, 1.00F, EXO_GOLD, Tile.GOLD, light, overlay);
+                bevelBoxBack(pass, vc, p, kcx - 1.55F, 0.65F, 2.50F + zOff, kcx + 1.55F, 5.35F, 2.76F + zOff, 0.20F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                boxGlow(pass, vc, p, kcx - 0.18F, 0.85F, 2.70F + zOff, kcx + 0.18F, 4.85F, 2.86F + zOff, gRgb, gLight, overlay);
                 veinFrontDiag(pass, vc, p, side * 0.45F, 0.55F, -side * 0.40F, 2.75F, -2.72F - zOff, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
                 veinFrontDiag(pass, vc, p, -side * 0.40F, 2.75F, side * 0.30F, 4.30F, -2.74F - zOff, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
                 glowNode(pass, vc, p, -side * 0.40F, 2.75F, -2.76F - zOff, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontBox(pass, vc, p, kcx - 1.18F, 4.72F, kcx + 1.18F, 5.12F, -3.34F - zOff, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontBox(pass, vc, p, kcx - 1.08F, 5.44F, kcx + 1.08F, 5.76F, -3.34F - zOff, 0.24F, aRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontBox(pass, vc, p, kcx - 1.18F, 4.72F, kcx + 1.18F, 5.12F, -3.36F - zOff, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontBox(pass, vc, p, kcx - 1.08F, 5.44F, kcx + 1.08F, 5.76F, -3.36F - zOff, 0.24F, aRgb, cRgb, gLight, overlay, highDetail);
             }
             case SINGULAR -> {
-                // Craggy obsidian knee-blade + side spike + dual-layer jagged violet veins + rear glowing seam
-                box(pass, vc, p, kcx - 1.08F, 3.58F, -3.34F - zOff, kcx + 1.08F, 7.22F, -2.92F - zOff, SING_BEVEL, light, overlay);
-                box(pass, vc, p, kcx - 0.65F, 3.15F, -3.44F - zOff, kcx + 0.65F, 4.15F, -3.10F - zOff, SING_HIGH, light, overlay);
-                box(pass, vc, p, hx0, 4.65F, -0.95F, hx1, 6.20F, 0.95F, SING_HIGH, light, overlay);
-                box(pass, vc, p, kcx - 1.55F, 0.55F, 2.50F + zOff, kcx + 1.55F, 5.45F, 2.74F + zOff, SING_EDGE, light, overlay);
-                boxGlow(pass, vc, p, kcx - 0.20F, 0.70F, 2.68F + zOff, kcx + 0.20F, 5.10F, 2.86F + zOff, gRgb, gLight, overlay);
+                bevelBoxFront(pass, vc, p, kcx - 1.08F, 3.58F, -3.36F - zOff, kcx + 1.08F, 7.22F, -2.92F - zOff, 0.22F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                bevelBoxTop(pass, vc, p, kcx - 0.65F, 3.10F, -3.46F - zOff, kcx + 0.65F, 4.15F, -3.10F - zOff, 0.16F, 0.16F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                box(pass, vc, p, hx0, 4.65F, -0.95F, hx1, 6.20F, 0.95F, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                bevelBoxBack(pass, vc, p, kcx - 1.55F, 0.55F, 2.50F + zOff, kcx + 1.55F, 5.45F, 2.76F + zOff, 0.20F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
+                boxGlow(pass, vc, p, kcx - 0.20F, 0.70F, 2.70F + zOff, kcx + 0.20F, 5.10F, 2.88F + zOff, gRgb, gLight, overlay);
                 veinFrontDiag(pass, vc, p, side * 0.55F, 0.35F, -side * 0.55F, 2.25F, -2.72F - zOff, 0.22F, gRgb, cRgb, gLight, overlay, highDetail);
                 veinFrontDiag(pass, vc, p, -side * 0.55F, 2.25F, side * 0.45F, 4.15F, -2.74F - zOff, 0.22F, aRgb, cRgb, gLight, overlay, highDetail);
                 glowNode(pass, vc, p, -side * 0.55F, 2.25F, -2.76F - zOff, 0.23F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontDiag(pass, vc, p, kcx - 1.58F, 4.75F, kcx, 6.42F, -3.46F - zOff, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
-                veinFrontDiag(pass, vc, p, kcx + 1.58F, 4.75F, kcx, 6.42F, -3.48F - zOff, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontDiag(pass, vc, p, kcx - 1.58F, 4.75F, kcx, 6.42F, -3.48F - zOff, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
+                veinFrontDiag(pass, vc, p, kcx + 1.58F, 4.75F, kcx, 6.42F, -3.50F - zOff, 0.20F, gRgb, cRgb, gLight, overlay, highDetail);
                 boxGlow(pass, vc, p, os0, 4.60F, -2.25F, os1, 5.10F, 2.15F, aRgb, gLight, overlay);
             }
         }
     }
 
-    // ==================== BOOTS (full 360 calf/heel/toe, non-coplanar greave/toe & C-arcs) ====================
+    // ==================== BOOTS (sloped toes, sole treads, 24-seg outer C-arcs) ====================
 
     private static void renderBoot(
             Pass pass, VertexConsumer vc, PoseStack ps, PieceState st,
@@ -1676,56 +1695,71 @@ public final class Armor3DRendererSC {
             case EXO -> EXO_BODY;
             case SINGULAR -> SING_BODY;
         };
+        Tile greaveTile = switch (st.suit()) {
+            case NANO -> Tile.CARBON;
+            case QUANTUM -> Tile.TITANIUM;
+            case EXO -> Tile.INDIGO;
+            case SINGULAR -> Tile.OBSIDIAN;
+        };
         int toeCol = switch (st.suit()) {
             case NANO -> NANO_DARK;
             case QUANTUM -> Q_GOLD;
             case EXO -> EXO_GOLD;
             case SINGULAR -> SING_EDGE;
         };
-        // Greave stops at 10.24F while toe spans 10.20F..12.42F (zero coplanar inner/bottom faces!)
-        box(pass, vc, p, x0, 7.20F - yOff, -2.68F - zOff, x1, 10.24F + yOff, 2.68F + zOff, greaveCol, light, overlay);
-        box(pass, vc, p, tx0, 10.20F - yOff, -3.26F - zOff, tx1, 12.42F + yOff, 2.84F + zOff, toeCol, light, overlay);
-        // Rear heel stabilizer block
-        box(pass, vc, p, kcx - 1.35F, 10.35F, 2.66F + zOff, kcx + 1.35F, 12.22F, 3.12F + zOff,
+        Tile toeTile = switch (st.suit()) {
+            case NANO -> Tile.CARBON;
+            case QUANTUM, EXO -> Tile.GOLD;
+            case SINGULAR -> Tile.OBSIDIAN;
+        };
+        box(pass, vc, p, x0, 7.20F - yOff, -2.68F - zOff, x1, 10.24F + yOff, 2.68F + zOff, greaveCol, greaveTile, light, overlay);
+        // Aerodynamic sloped chamfered boot toe-cap (bottom sealed at y=12.42F)
+        bevelBoxTop(pass, vc, p, tx0, 10.20F - yOff, -3.28F - zOff, tx1, 12.42F + yOff, 2.84F + zOff, 0.22F, 0.42F, toeCol, toeTile, light, overlay);
+        bevelBoxBack(pass, vc, p, kcx - 1.35F, 10.35F, 2.66F + zOff, kcx + 1.35F, 12.22F, 3.14F + zOff, 0.18F,
                 st.suit() == ArmorSuit.QUANTUM ? Q_GOLD_D : (st.suit() == ArmorSuit.EXO ? EXO_GOLD_D : (st.suit() == ArmorSuit.SINGULAR ? SING_BEVEL : NANO_TRIM)),
+                st.suit() == ArmorSuit.SINGULAR ? Tile.CRYSTAL : (st.suit() == ArmorSuit.NANO ? Tile.CARBON : Tile.GOLD),
                 light, overlay);
         float gx0 = Math.min(-side * 1.55F, side * 2.15F);
         float gx1 = Math.max(-side * 1.55F, side * 2.15F);
-        veinFrontBox(pass, vc, p, gx0, 11.45F, gx1, 11.98F, -3.40F - zOff, 0.36F, gRgb, cRgb, gLight, overlay, highDetail);
+        veinFrontBox(pass, vc, p, gx0, 11.45F, gx1, 11.98F, -3.42F - zOff, 0.36F, gRgb, cRgb, gLight, overlay, highDetail);
 
         switch (st.suit()) {
             case NANO -> {
-                box(pass, vc, p, kcx - 0.92F, 7.35F, -2.88F - zOff, kcx + 0.92F, 10.15F, -2.58F - zOff, NANO_TRIM, light, overlay);
-                box(pass, vc, p, kcx - 0.55F, 7.65F, -2.96F - zOff, kcx + 0.55F, 9.75F, -2.76F - zOff, NANO_LIGHT, light, overlay);
-                box(pass, vc, p, kcx - 1.25F, 7.55F, 2.58F + zOff, kcx + 1.25F, 10.05F, 2.86F + zOff, NANO_TRIM, light, overlay);
-                box(pass, vc, p, tx0 + 0.15F, 10.35F, -3.32F - zOff, tx1 - 0.15F, 11.15F, -2.85F - zOff, NANO_EDGE, light, overlay);
+                bevelBoxFront(pass, vc, p, kcx - 0.92F, 7.35F, -2.90F - zOff, kcx + 0.92F, 10.15F, -2.58F - zOff, 0.18F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, kcx - 0.55F, 7.65F, -2.98F - zOff, kcx + 0.55F, 9.75F, -2.76F - zOff, NANO_LIGHT, Tile.CLEAN, light, overlay);
+                bevelBoxBack(pass, vc, p, kcx - 1.25F, 7.55F, 2.58F + zOff, kcx + 1.25F, 10.05F, 2.88F + zOff, 0.18F, NANO_TRIM, Tile.CARBON, light, overlay);
+                box(pass, vc, p, tx0 + 0.15F, 10.35F, -3.32F - zOff, tx1 - 0.15F, 11.15F, -2.85F - zOff, NANO_EDGE, Tile.CLEAN, light, overlay);
+                // Armored outer sole tread lugs
+                float sl0 = Math.min(side * 2.66F, side * 2.88F);
+                float sl1 = Math.max(side * 2.66F, side * 2.88F);
+                for (int i = 0; i < 3; i++) {
+                    float lz = -2.10F + i * 1.65F;
+                    box(pass, vc, p, sl0, 12.12F, lz - 0.42F, sl1, 12.42F + yOff, lz + 0.42F, NANO_EDGE, Tile.CLEAN, light, overlay);
+                }
             }
             case QUANTUM -> {
-                // Tapered gold front shin crest, ankle collar, rear gold piston & glowing cyan core
-                box(pass, vc, p, kcx - 0.72F, 7.25F, -2.92F - zOff, kcx + 0.72F, 10.05F, -2.58F - zOff, Q_GOLD, light, overlay);
-                box(pass, vc, p, x0 - 0.04F, 9.65F - yOff, -2.78F - zOff, x1 + 0.04F, 10.24F + yOff, 2.78F + zOff, Q_GOLD_D, light, overlay);
-                box(pass, vc, p, kcx - 1.28F, 7.55F, 2.58F + zOff, kcx + 1.28F, 10.00F, 2.88F + zOff, Q_HIGH, light, overlay);
-                box(pass, vc, p, kcx - 0.35F, 7.45F, 2.80F + zOff, kcx + 0.35F, 9.85F, 3.04F + zOff, Q_GOLD_L, light, overlay);
-                veinFrontBox(pass, vc, p, kcx - 0.34F, 7.55F, kcx + 0.34F, 9.65F, -3.04F - zOff, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
+                bevelBoxFront(pass, vc, p, kcx - 0.72F, 7.25F, -2.94F - zOff, kcx + 0.72F, 10.05F, -2.58F - zOff, 0.16F, Q_GOLD, Tile.GOLD, light, overlay);
+                box(pass, vc, p, x0 - 0.04F, 9.65F - yOff, -2.78F - zOff, x1 + 0.04F, 10.24F + yOff, 2.78F + zOff, Q_GOLD_D, Tile.GOLD, light, overlay);
+                bevelBoxBack(pass, vc, p, kcx - 1.28F, 7.55F, 2.58F + zOff, kcx + 1.28F, 10.00F, 2.90F + zOff, 0.18F, Q_HIGH, Tile.TITANIUM, light, overlay);
+                box(pass, vc, p, kcx - 0.35F, 7.45F, 2.82F + zOff, kcx + 0.35F, 9.85F, 3.06F + zOff, Q_GOLD_L, Tile.GOLD, light, overlay);
+                veinFrontBox(pass, vc, p, kcx - 0.34F, 7.55F, kcx + 0.34F, 9.65F, -3.06F - zOff, 0.24F, gRgb, cRgb, gLight, overlay, highDetail);
             }
             case EXO -> {
-                // Thin gold shin collar + sleek indigo boot armor with thin gold sole-piping + dual-layer shin vein
-                box(pass, vc, p, x0 - 0.04F, 7.22F - yOff, -2.76F - zOff, x1 + 0.04F, 7.68F + yOff, 2.76F + zOff, EXO_GOLD_D, light, overlay);
-                box(pass, vc, p, tx0 + 0.06F, 10.22F - yOff, -3.30F - zOff, tx1 - 0.06F, 11.42F, 2.82F + zOff, EXO_BODY, light, overlay);
-                box(pass, vc, p, kcx - 1.25F, 7.55F, 2.58F + zOff, kcx + 1.25F, 10.05F, 2.88F + zOff, EXO_LIGHT, light, overlay);
-                boxGlow(pass, vc, p, kcx - 0.35F, 10.45F, 3.04F + zOff, kcx + 0.35F, 11.20F, 3.22F + zOff, aRgb, gLight, overlay);
+                box(pass, vc, p, x0 - 0.04F, 7.22F - yOff, -2.76F - zOff, x1 + 0.04F, 7.68F + yOff, 2.76F + zOff, EXO_GOLD_D, Tile.GOLD, light, overlay);
+                bevelBoxTop(pass, vc, p, tx0 + 0.06F, 10.22F - yOff, -3.32F - zOff, tx1 - 0.06F, 11.42F, 2.82F + zOff, 0.18F, 0.38F, EXO_BODY, Tile.INDIGO, light, overlay);
+                bevelBoxBack(pass, vc, p, kcx - 1.25F, 7.55F, 2.58F + zOff, kcx + 1.25F, 10.05F, 2.90F + zOff, 0.18F, EXO_LIGHT, Tile.INDIGO, light, overlay);
+                boxGlow(pass, vc, p, kcx - 0.35F, 10.45F, 3.06F + zOff, kcx + 0.35F, 11.20F, 3.24F + zOff, aRgb, gLight, overlay);
                 veinFrontBox(pass, vc, p, kcx - 0.24F, 7.35F, kcx + 0.24F, 10.18F, -2.88F - zOff, 0.28F, gRgb, cRgb, gLight, overlay, highDetail);
                 float sx0 = Math.min(side * 2.62F, side * 2.86F);
                 float sx1 = Math.max(side * 2.62F, side * 2.86F);
                 boxGlow(pass, vc, p, sx0, 10.85F, -2.60F, sx1, 11.25F, 2.25F, aRgb, gLight, overlay);
             }
             case SINGULAR -> {
-                // Faceted crystalline obsidian greave + dual-layer shin plasma vein + rear calf armor + ankle vent
-                box(pass, vc, p, kcx - 0.92F, 7.30F, -2.84F - zOff, kcx + 0.92F, 10.20F, -2.58F - zOff, SING_BEVEL, light, overlay);
-                box(pass, vc, p, kcx - 0.56F, 7.55F, -2.92F - zOff, kcx + 0.56F, 9.85F, -2.74F - zOff, SING_HIGH, light, overlay);
-                box(pass, vc, p, kcx - 1.28F, 7.45F, 2.58F + zOff, kcx + 1.28F, 10.10F, 2.90F + zOff, SING_EDGE, light, overlay);
-                boxGlow(pass, vc, p, kcx - 0.35F, 10.40F, 3.04F + zOff, kcx + 0.35F, 11.25F, 3.24F + zOff, gRgb, gLight, overlay);
-                veinFrontBox(pass, vc, p, kcx - 0.24F, 7.30F, kcx + 0.24F, 10.22F, -3.00F - zOff, 0.28F, gRgb, cRgb, gLight, overlay, highDetail);
+                bevelBoxFront(pass, vc, p, kcx - 0.92F, 7.30F, -2.86F - zOff, kcx + 0.92F, 10.20F, -2.58F - zOff, 0.18F, SING_BEVEL, Tile.CRYSTAL, light, overlay);
+                box(pass, vc, p, kcx - 0.56F, 7.55F, -2.94F - zOff, kcx + 0.56F, 9.85F, -2.74F - zOff, SING_HIGH, Tile.CRYSTAL, light, overlay);
+                bevelBoxBack(pass, vc, p, kcx - 1.28F, 7.45F, 2.58F + zOff, kcx + 1.28F, 10.10F, 2.92F + zOff, 0.18F, SING_EDGE, Tile.OBSIDIAN, light, overlay);
+                boxGlow(pass, vc, p, kcx - 0.35F, 10.40F, 3.06F + zOff, kcx + 0.35F, 11.25F, 3.26F + zOff, gRgb, gLight, overlay);
+                veinFrontBox(pass, vc, p, kcx - 0.24F, 7.30F, kcx + 0.24F, 10.22F, -3.02F - zOff, 0.28F, gRgb, cRgb, gLight, overlay, highDetail);
                 float sx0 = Math.min(side * 2.62F, side * 2.88F);
                 float sx1 = Math.max(side * 2.62F, side * 2.88F);
                 boxGlow(pass, vc, p, sx0, 7.70F, -2.10F, sx1, 8.15F, 2.20F, gRgb, gLight, overlay);
@@ -1733,16 +1767,16 @@ public final class Armor3DRendererSC {
             }
         }
 
-        // Outer-only floating antigrav boot C-arcs on EXO & SINGULAR (never cross medial gap between legs!)
+        // Silky 24-segment outer-only floating antigrav boot C-arcs on EXO & SINGULAR
         if (st.suit() == ArmorSuit.EXO || st.suit() == ArmorSuit.SINGULAR) {
             float ringCx = side * 0.20F;
             float ringY = 9.75F + (right ? 0.04F : -0.04F);
             float spinDeg = (float) ((time * (st.airborne() ? 220.0D : 78.0D) * side) % 360.0D);
             float rx = st.suit() == ArmorSuit.SINGULAR ? 3.28F : 3.25F;
             float rz = st.suit() == ArmorSuit.SINGULAR ? 3.48F : 3.45F;
-            drawOuterBootAntigravArc(pass, vc, ps, ringCx, ringY, 0.0F, rx, rz, 0.30F, 0.26F, 18,
-                    spinDeg, side, -1.52F, gRgb, gLight, overlay, highDetail ? (st.suit() == ArmorSuit.SINGULAR ? 145 : 140) : 0);
-            drawOuterBootAntigravArc(pass, vc, ps, ringCx, ringY + 0.38F, 0.0F, rx + 0.16F, rz + 0.18F, 0.12F, 0.12F, 18,
+            drawOuterBootAntigravArc(pass, vc, ps, ringCx, ringY, 0.0F, rx, rz, 0.18F, 0.16F, 24,
+                    spinDeg, side, -1.52F, gRgb, gLight, overlay, highDetail ? 150 : 0);
+            drawOuterBootAntigravArc(pass, vc, ps, ringCx, ringY + 0.36F, 0.0F, rx + 0.16F, rz + 0.18F, 0.09F, 0.09F, 24,
                     -spinDeg * 0.8F, side, -1.52F, st.suit() == ArmorSuit.SINGULAR ? cRgb : aRgb, gLight, overlay, 0);
             if (highDetail) {
                 int motes = st.suit() == ArmorSuit.SINGULAR ? 8 : 6;
@@ -1758,7 +1792,7 @@ public final class Armor3DRendererSC {
                         float mx = (float) Math.cos(a) * (rx + 0.12F);
                         float mz = (float) Math.sin(a) * (rz + 0.12F);
                         float my = (float) Math.sin(a * 2.0D + time * 3.0D) * 0.55F;
-                        float sz = st.suit() == ArmorSuit.SINGULAR ? 0.24F : 0.18F;
+                        float sz = st.suit() == ArmorSuit.SINGULAR ? 0.22F : 0.17F;
                         boxGlow(pass, vc, mp, mx - sz, my - sz, mz - sz, mx + sz, my + sz, mz + sz,
                                 i % 2 == 0 ? cRgb : (st.suit() == ArmorSuit.EXO ? aRgb : gRgb), gLight, overlay);
                     }
@@ -1771,7 +1805,6 @@ public final class Armor3DRendererSC {
 
     // ==================== DUAL-LAYER VEIN, NODE & RING HELPERS ====================
 
-    /** Diagonal front-facing glowing vein + razor-thin blazing inner core filament (highDetail). */
     private static void veinFrontDiag(
             Pass pass, VertexConsumer vc, PoseStack.Pose p,
             float x0, float y0, float x1, float y1, float z,
@@ -1783,7 +1816,6 @@ public final class Armor3DRendererSC {
         }
     }
 
-    /** Box front-facing glowing vein [zFront .. zFront + depth] + inset blazing core filament (highDetail). */
     private static void veinFrontBox(
             Pass pass, VertexConsumer vc, PoseStack.Pose p,
             float x0, float y0, float x1, float y1, float zFront, float depth,
@@ -1806,7 +1838,6 @@ public final class Armor3DRendererSC {
         }
     }
 
-    /** Bright energy junction node placed at vein bends and intersections. */
     private static void glowNode(
             Pass pass, VertexConsumer vc, PoseStack.Pose p,
             float cx, float cy, float cz, float r,
@@ -1865,7 +1896,7 @@ public final class Armor3DRendererSC {
                 if (side * (cx + x0) < minOutwardX || side * (cx + x1) < minOutwardX) continue;
                 strutGlow(pass, vc, rp, x0, y0, 0.0F, x1, y1, 0.0F, thickness, halfH, rgb, glowLight, overlay);
                 if (auraAlpha > 0) {
-                    strutTrans(pass, vc, rp, x0, y0, 0.0F, x1, y1, 0.0F, thickness * 1.95F, halfH * 1.65F, rgb, auraAlpha, overlay);
+                    strutTrans(pass, vc, rp, x0, y0, 0.0F, x1, y1, 0.0F, thickness * 2.45F, halfH * 1.95F, rgb, auraAlpha, overlay);
                 }
             }
         } finally {
@@ -1895,7 +1926,7 @@ public final class Armor3DRendererSC {
                 float y1 = (float) Math.sin(a1) * rz;
                 strutGlow(pass, vc, rp, x0, y0, 0.0F, x1, y1, 0.0F, thickness, halfH, rgb, glowLight, overlay);
                 if (auraAlpha > 0) {
-                    strutTrans(pass, vc, rp, x0, y0, 0.0F, x1, y1, 0.0F, thickness * 1.95F, halfH * 1.65F, rgb, auraAlpha, overlay);
+                    strutTrans(pass, vc, rp, x0, y0, 0.0F, x1, y1, 0.0F, thickness * 2.45F, halfH * 1.95F, rgb, auraAlpha, overlay);
                 }
             }
         } finally {
@@ -1926,6 +1957,8 @@ public final class Armor3DRendererSC {
         }
     }
 
+    // ==================== CHAMFERED 3D & ATLAS PRIMITIVES ====================
+
     private static int mix(int a, int b, float t) {
         t = Math.clamp(t, 0.0F, 1.0F);
         int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
@@ -1944,64 +1977,147 @@ public final class Armor3DRendererSC {
 
     private static void box(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                             float x0, float y0, float z0, float x1, float y1, float z1,
-                            int rgb, int light, int overlay) {
+                            int rgb, Tile tile, int light, int overlay) {
         if (pass != Pass.SOLID) return;
-        boxAlpha(vc, pose, x0, y0, z0, x1, y1, z1, rgb, 255, light, overlay);
+        boxAlphaUv(vc, pose, x0, y0, z0, x1, y1, z1, rgb, 255, light, overlay, tile.u0, tile.v0, tile.u1, tile.v1);
     }
 
     private static void boxGlow(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                                 float x0, float y0, float z0, float x1, float y1, float z1,
                                 int rgb, int glowLight, int overlay) {
         if (pass != Pass.GLOW) return;
-        boxAlpha(vc, pose, x0, y0, z0, x1, y1, z1, rgb, 255, glowLight, overlay);
+        boxAlphaUv(vc, pose, x0, y0, z0, x1, y1, z1, rgb, 255, glowLight, overlay, 0.0F, 0.0F, 1.0F, 1.0F);
     }
 
     private static void boxTrans(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                                  float x0, float y0, float z0, float x1, float y1, float z1,
                                  int rgb, int alpha, int overlay) {
         if (pass != Pass.TRANS) return;
-        boxAlpha(vc, pose, x0, y0, z0, x1, y1, z1, rgb, alpha, LightTexture.FULL_BRIGHT, overlay);
+        boxAlphaUv(vc, pose, x0, y0, z0, x1, y1, z1, rgb, alpha, LightTexture.FULL_BRIGHT, overlay, 0.0F, 0.0F, 1.0F, 1.0F);
     }
 
-    private static void boxAlpha(VertexConsumer vc, PoseStack.Pose pose,
-                                 float x0, float y0, float z0, float x1, float y1, float z1,
-                                 int rgb, int alpha, int light, int overlay) {
+    /** Box with chamfered front (-Z) face catching real directional lighting on 45-degree slopes. */
+    private static void bevelBoxFront(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
+                                      float x0, float y0, float z0, float x1, float y1, float z1,
+                                      float ch, int rgb, Tile tile, int light, int overlay) {
+        if (pass != Pass.SOLID) return;
+        float xa = Math.min(x0, x1), xb = Math.max(x0, x1);
+        float ya = Math.min(y0, y1), yb = Math.max(y0, y1);
+        float za = Math.min(z0, z1), zb = Math.max(z0, z1);
+        float maxCh = Math.min((xb - xa) * 0.38F, (yb - ya) * 0.38F);
+        float c = Math.clamp(ch, 0.0F, maxCh);
+        float dz = Math.max(1e-4F, zb - za);
+        float fxa = xa + c, fxb = xb - c, fya = ya + c, fyb = yb - c;
+        float l = (float) Math.hypot(dz, c);
+        float ny = dz / l, nz = -c / l;
+        int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+        float u0 = tile.u0, v0 = tile.v0, u1 = tile.u1, v1 = tile.v1;
+        quadUv(vc, pose, xa, ya, zb, xb, ya, zb, xb, yb, zb, xa, yb, zb, 0, 0, 1, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, fxb, fya, za, fxa, fya, za, fxa, fyb, za, fxb, fyb, za, 0, 0, -1, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, xa, yb, zb, xb, yb, zb, fxb, fyb, za, fxa, fyb, za, 0, ny, nz, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, fxa, fya, za, fxb, fya, za, xb, ya, zb, xa, ya, zb, 0, -ny, nz, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, xb, ya, zb, fxb, fya, za, fxb, fyb, za, xb, yb, zb, ny, 0, nz, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, fxa, fya, za, xa, ya, zb, xa, yb, zb, fxa, fyb, za, -ny, 0, nz, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+    }
+
+    /** Box with chamfered top (-Y in MC armor space) face for sloped crowns, pauldrons & boot toes. */
+    private static void bevelBoxTop(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
+                                    float x0, float y0, float z0, float x1, float y1, float z1,
+                                    float chX, float chZ, int rgb, Tile tile, int light, int overlay) {
+        if (pass != Pass.SOLID) return;
+        float xa = Math.min(x0, x1), xb = Math.max(x0, x1);
+        float ya = Math.min(y0, y1), yb = Math.max(y0, y1);
+        float za = Math.min(z0, z1), zb = Math.max(z0, z1);
+        float cx = Math.clamp(chX, 0.0F, (xb - xa) * 0.38F);
+        float cz = Math.clamp(chZ, 0.0F, (zb - za) * 0.38F);
+        float dy = Math.max(1e-4F, yb - ya);
+        float txa = xa + cx, txb = xb - cx, tza = za + cz, tzb = zb - cz;
+        float lx = (float) Math.hypot(dy, cx);
+        float lz = (float) Math.hypot(dy, cz);
+        int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+        float u0 = tile.u0, v0 = tile.v0, u1 = tile.u1, v1 = tile.v1;
+        quadUv(vc, pose, txa, ya, tza, txb, ya, tza, txb, ya, tzb, txa, ya, tzb, 0, -1, 0, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, xa, yb, zb, xb, yb, zb, xb, yb, za, xa, yb, za, 0, 1, 0, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, txb, ya, tza, txa, ya, tza, xa, yb, za, xb, yb, za, 0, -cz / lz, -dy / lz, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, txa, ya, tzb, txb, ya, tzb, xb, yb, zb, xa, yb, zb, 0, -cz / lz, dy / lz, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, txb, ya, tzb, txb, ya, tza, xb, yb, za, xb, yb, zb, dy / lx, -cx / lx, 0, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, txa, ya, tza, txa, ya, tzb, xa, yb, zb, xa, yb, za, -dy / lx, -cx / lx, 0, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+    }
+
+    /** Box with chamfered rear (+Z) face for sculpted backpacks, dorsal housings & calf plates. */
+    private static void bevelBoxBack(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
+                                     float x0, float y0, float z0, float x1, float y1, float z1,
+                                     float ch, int rgb, Tile tile, int light, int overlay) {
+        if (pass != Pass.SOLID) return;
+        float xa = Math.min(x0, x1), xb = Math.max(x0, x1);
+        float ya = Math.min(y0, y1), yb = Math.max(y0, y1);
+        float za = Math.min(z0, z1), zb = Math.max(z0, z1);
+        float maxCh = Math.min((xb - xa) * 0.38F, (yb - ya) * 0.38F);
+        float c = Math.clamp(ch, 0.0F, maxCh);
+        float dz = Math.max(1e-4F, zb - za);
+        float bxa = xa + c, bxb = xb - c, bya = ya + c, byb = yb - c;
+        float l = (float) Math.hypot(dz, c);
+        float ny = dz / l, nz = c / l;
+        int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+        float u0 = tile.u0, v0 = tile.v0, u1 = tile.u1, v1 = tile.v1;
+        quadUv(vc, pose, xb, ya, za, xa, ya, za, xa, yb, za, xb, yb, za, 0, 0, -1, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, bxa, bya, zb, bxb, bya, zb, bxb, byb, zb, bxa, byb, zb, 0, 0, 1, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, xa, ya, za, xb, ya, za, bxb, bya, zb, bxa, bya, zb, 0, -ny, nz, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, bxa, byb, zb, bxb, byb, zb, xb, yb, za, xa, yb, za, 0, ny, nz, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, bxb, bya, zb, xb, ya, za, xb, yb, za, bxb, byb, zb, ny, 0, nz, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, xa, ya, za, bxa, bya, zb, bxa, byb, zb, xa, yb, za, -ny, 0, nz, r, g, b, 255, light, overlay, u0, v0, u1, v1);
+    }
+
+    private static void boxAlphaUv(VertexConsumer vc, PoseStack.Pose pose,
+                                   float x0, float y0, float z0, float x1, float y1, float z1,
+                                   int rgb, int alpha, int light, int overlay,
+                                   float u0, float v0, float u1, float v1) {
         float xa = Math.min(x0, x1), xb = Math.max(x0, x1);
         float ya = Math.min(y0, y1), yb = Math.max(y0, y1);
         float za = Math.min(z0, z1), zb = Math.max(z0, z1);
         int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
-        quad(vc, pose, xa, ya, zb, xb, ya, zb, xb, yb, zb, xa, yb, zb, 0, 0, 1, r, g, b, alpha, light, overlay);
-        quad(vc, pose, xb, ya, za, xa, ya, za, xa, yb, za, xb, yb, za, 0, 0, -1, r, g, b, alpha, light, overlay);
-        quad(vc, pose, xa, yb, zb, xb, yb, zb, xb, yb, za, xa, yb, za, 0, 1, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, xa, ya, za, xb, ya, za, xb, ya, zb, xa, ya, zb, 0, -1, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, xb, ya, zb, xb, ya, za, xb, yb, za, xb, yb, zb, 1, 0, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, xa, ya, za, xa, ya, zb, xa, yb, zb, xa, yb, za, -1, 0, 0, r, g, b, alpha, light, overlay);
+        quadUv(vc, pose, xa, ya, zb, xb, ya, zb, xb, yb, zb, xa, yb, zb, 0, 0, 1, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, xb, ya, za, xa, ya, za, xa, yb, za, xb, yb, za, 0, 0, -1, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, xa, yb, zb, xb, yb, zb, xb, yb, za, xa, yb, za, 0, 1, 0, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, xa, ya, za, xb, ya, za, xb, ya, zb, xa, ya, zb, 0, -1, 0, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, xb, ya, zb, xb, ya, za, xb, yb, za, xb, yb, zb, 1, 0, 0, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, xa, ya, za, xa, ya, zb, xa, yb, zb, xa, yb, za, -1, 0, 0, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
     }
 
     private static void strut(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                               float x0, float y0, float z0, float x1, float y1, float z1,
                               float halfW, float halfZ, int rgb, int light, int overlay) {
         if (pass != Pass.SOLID) return;
-        strutAlpha(vc, pose, x0, y0, z0, x1, y1, z1, halfW, halfZ, rgb, 255, light, overlay);
+        strutAlphaUv(vc, pose, x0, y0, z0, x1, y1, z1, halfW, halfZ, rgb, 255, light, overlay,
+                Tile.CLEAN.u0, Tile.CLEAN.v0, Tile.CLEAN.u1, Tile.CLEAN.v1);
+    }
+
+    private static void strut(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
+                              float x0, float y0, float z0, float x1, float y1, float z1,
+                              float halfW, float halfZ, int rgb, Tile tile, int light, int overlay) {
+        if (pass != Pass.SOLID) return;
+        strutAlphaUv(vc, pose, x0, y0, z0, x1, y1, z1, halfW, halfZ, rgb, 255, light, overlay,
+                tile.u0, tile.v0, tile.u1, tile.v1);
     }
 
     private static void strutGlow(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                                   float x0, float y0, float z0, float x1, float y1, float z1,
                                   float halfW, float halfZ, int rgb, int glowLight, int overlay) {
         if (pass != Pass.GLOW) return;
-        strutAlpha(vc, pose, x0, y0, z0, x1, y1, z1, halfW, halfZ, rgb, 255, glowLight, overlay);
+        strutAlphaUv(vc, pose, x0, y0, z0, x1, y1, z1, halfW, halfZ, rgb, 255, glowLight, overlay, 0.0F, 0.0F, 1.0F, 1.0F);
     }
 
     private static void strutTrans(Pass pass, VertexConsumer vc, PoseStack.Pose pose,
                                    float x0, float y0, float z0, float x1, float y1, float z1,
                                    float halfW, float halfZ, int rgb, int alpha, int overlay) {
         if (pass != Pass.TRANS) return;
-        strutAlpha(vc, pose, x0, y0, z0, x1, y1, z1, halfW, halfZ, rgb, alpha, LightTexture.FULL_BRIGHT, overlay);
+        strutAlphaUv(vc, pose, x0, y0, z0, x1, y1, z1, halfW, halfZ, rgb, alpha, LightTexture.FULL_BRIGHT, overlay, 0.0F, 0.0F, 1.0F, 1.0F);
     }
 
-    private static void strutAlpha(VertexConsumer vc, PoseStack.Pose pose,
-                                   float x0, float y0, float z0, float x1, float y1, float z1,
-                                   float halfW, float halfZ, int rgb, int alpha, int light, int overlay) {
+    private static void strutAlphaUv(VertexConsumer vc, PoseStack.Pose pose,
+                                     float x0, float y0, float z0, float x1, float y1, float z1,
+                                     float halfW, float halfZ, int rgb, int alpha, int light, int overlay,
+                                     float u0, float v0, float u1, float v1) {
         float dx = x1 - x0;
         float dy = y1 - y0;
         float dz = z1 - z0;
@@ -2029,24 +2145,25 @@ public final class Armor3DRendererSC {
         float bx1 = x1 + px, by1 = y1 + py;
 
         int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
-        quad(vc, pose, ax0, ay0, zp0, ax1, ay1, zp1, bx1, by1, zp1, bx0, by0, zp0, fnx, fny, fnz, r, g, b, alpha, light, overlay);
-        quad(vc, pose, bx0, by0, zm0, bx1, by1, zm1, ax1, ay1, zm1, ax0, ay0, zm0, -fnx, -fny, -fnz, r, g, b, alpha, light, overlay);
-        quad(vc, pose, bx0, by0, zp0, bx1, by1, zp1, bx1, by1, zm1, bx0, by0, zm0, nx, ny, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, ax0, ay0, zm0, ax1, ay1, zm1, ax1, ay1, zp1, ax0, ay0, zp0, -nx, -ny, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, ax1, ay1, zp1, ax1, ay1, zm1, bx1, by1, zm1, bx1, by1, zp1, ux, uy, 0, r, g, b, alpha, light, overlay);
-        quad(vc, pose, bx0, by0, zp0, bx0, by0, zm0, ax0, ay0, zm0, ax0, ay0, zp0, -ux, -uy, 0, r, g, b, alpha, light, overlay);
+        quadUv(vc, pose, ax0, ay0, zp0, ax1, ay1, zp1, bx1, by1, zp1, bx0, by0, zp0, fnx, fny, fnz, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, bx0, by0, zm0, bx1, by1, zm1, ax1, ay1, zm1, ax0, ay0, zm0, -fnx, -fny, -fnz, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, bx0, by0, zp0, bx1, by1, zp1, bx1, by1, zm1, bx0, by0, zm0, nx, ny, 0, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, ax0, ay0, zm0, ax1, ay1, zm1, ax1, ay1, zp1, ax0, ay0, zp0, -nx, -ny, 0, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, ax1, ay1, zp1, ax1, ay1, zm1, bx1, by1, zm1, bx1, by1, zp1, ux, uy, 0, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
+        quadUv(vc, pose, bx0, by0, zp0, bx0, by0, zm0, ax0, ay0, zm0, ax0, ay0, zp0, -ux, -uy, 0, r, g, b, alpha, light, overlay, u0, v0, u1, v1);
     }
 
-    private static void quad(VertexConsumer vc, PoseStack.Pose pose,
-                             float x0, float y0, float z0,
-                             float x1, float y1, float z1,
-                             float x2, float y2, float z2,
-                             float x3, float y3, float z3,
-                             float nx, float ny, float nz,
-                             int r, int g, int b, int a, int light, int overlay) {
-        vc.addVertex(pose, x0, y0, z0).setColor(r, g, b, a).setUv(0, 0).setOverlay(overlay).setLight(light).setNormal(pose, nx, ny, nz);
-        vc.addVertex(pose, x1, y1, z1).setColor(r, g, b, a).setUv(1, 0).setOverlay(overlay).setLight(light).setNormal(pose, nx, ny, nz);
-        vc.addVertex(pose, x2, y2, z2).setColor(r, g, b, a).setUv(1, 1).setOverlay(overlay).setLight(light).setNormal(pose, nx, ny, nz);
-        vc.addVertex(pose, x3, y3, z3).setColor(r, g, b, a).setUv(0, 1).setOverlay(overlay).setLight(light).setNormal(pose, nx, ny, nz);
+    private static void quadUv(VertexConsumer vc, PoseStack.Pose pose,
+                               float x0, float y0, float z0,
+                               float x1, float y1, float z1,
+                               float x2, float y2, float z2,
+                               float x3, float y3, float z3,
+                               float nx, float ny, float nz,
+                               int r, int g, int b, int a, int light, int overlay,
+                               float u0, float v0, float u1, float v1) {
+        vc.addVertex(pose, x0, y0, z0).setColor(r, g, b, a).setUv(u0, v0).setOverlay(overlay).setLight(light).setNormal(pose, nx, ny, nz);
+        vc.addVertex(pose, x1, y1, z1).setColor(r, g, b, a).setUv(u1, v0).setOverlay(overlay).setLight(light).setNormal(pose, nx, ny, nz);
+        vc.addVertex(pose, x2, y2, z2).setColor(r, g, b, a).setUv(u1, v1).setOverlay(overlay).setLight(light).setNormal(pose, nx, ny, nz);
+        vc.addVertex(pose, x3, y3, z3).setColor(r, g, b, a).setUv(u0, v1).setOverlay(overlay).setLight(light).setNormal(pose, nx, ny, nz);
     }
 }
