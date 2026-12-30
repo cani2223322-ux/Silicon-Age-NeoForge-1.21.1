@@ -202,6 +202,9 @@ public class SingularStationViewSC extends ScaledContainerScreenSC<Phase7MenusSC
             curScheme = com.sc.item.EnergyShieldSC.getScheme(sel);
         } else if (sel.getItem() instanceof com.sc.item.EnergyBowSC.ItemEnergyBowSC) {
             curScheme = com.sc.item.EnergyBowSC.getScheme(sel);
+        } else if (sel.getItem() instanceof ItemDrillSC
+                || sel.getItem() instanceof com.sc.item.PoweredMiningToolsSC.ItemSawSC) {
+            curScheme = com.sc.item.PoweredMiningToolsSC.getScheme(sel);
         } else {
             curScheme = SingularScheme.A;
         }
@@ -671,7 +674,7 @@ public class SingularStationViewSC extends ScaledContainerScreenSC<Phase7MenusSC
                 g.renderComponentTooltip(font, List.of(
                         Component.literal("Схема " + schemes[i].key().toUpperCase(Locale.ROOT) + " - " + schemes[i].ruName())
                                 .withStyle(ChatFormatting.LIGHT_PURPLE),
-                        Component.literal("ЛКМ - применить к Сингулярной броне, клинку, щиту или луку").withStyle(ChatFormatting.GRAY)
+                        Component.literal("ЛКМ - применить к Сингулярной броне, оружию, щиту, буру или пиле").withStyle(ChatFormatting.GRAY)
                 ), mouseX, mouseY);
                 return;
             }

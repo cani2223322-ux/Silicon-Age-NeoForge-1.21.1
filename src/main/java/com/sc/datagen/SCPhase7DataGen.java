@@ -137,8 +137,10 @@ public final class SCPhase7DataGen {
         }
         SCContent7.ARMOR_CHIPS.keySet().forEach(c -> generated(p, c.id(), c.textureName()));
         SCContent7.ARMOR_CORES.keySet().forEach(c -> generated(p, c.id(), c.textureName()));
-        SCContent7.DRILLS.keySet().forEach(d -> handheld(p, d.id(), d.textureName()));
-        SCContent7.SAWS.keySet().forEach(s -> handheld(p, s.id(), s.textureName()));
+        SCContent7.DRILLS.keySet().forEach(d ->
+                p.getBuilder(d.id()).parent(new ModelFile.UncheckedModelFile("builtin/entity")));
+        SCContent7.SAWS.keySet().forEach(s ->
+                p.getBuilder(s.id()).parent(new ModelFile.UncheckedModelFile("builtin/entity")));
         for (BladeType blade : BladeType.values()) {
             p.getBuilder(blade.id()).parent(new ModelFile.UncheckedModelFile("builtin/entity"));
             p.getBuilder("greatsword_" + blade.suit().slug()).parent(new ModelFile.UncheckedModelFile("builtin/entity"));

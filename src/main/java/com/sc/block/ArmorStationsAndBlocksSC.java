@@ -837,6 +837,14 @@ public final class ArmorStationsAndBlocksSC {
                         && bl.getBladeType() == BladeType.SINGULAR) {
                     com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setScheme(s, scheme);
                     changed = true;
+                } else if (s.getItem() instanceof ItemDrillSC dr
+                        && dr.getDrillType() == DrillType.SINGULAR) {
+                    com.sc.item.PoweredMiningToolsSC.setScheme(s, scheme);
+                    changed = true;
+                } else if (s.getItem() instanceof ItemSawSC sw
+                        && sw.getSawType() == SawType.SINGULAR) {
+                    com.sc.item.PoweredMiningToolsSC.setScheme(s, scheme);
+                    changed = true;
                 }
             }
             if (!changed) {
@@ -854,6 +862,14 @@ public final class ArmorStationsAndBlocksSC {
                     } else if (s.getItem() instanceof com.sc.item.PoweredCombatToolsSC.ItemBladeSC bl
                             && bl.getBladeType() == BladeType.SINGULAR) {
                         com.sc.item.PoweredCombatToolsSC.ItemBladeSC.setScheme(s, scheme);
+                        changed = true;
+                    } else if (s.getItem() instanceof ItemDrillSC dr
+                            && dr.getDrillType() == DrillType.SINGULAR) {
+                        com.sc.item.PoweredMiningToolsSC.setScheme(s, scheme);
+                        changed = true;
+                    } else if (s.getItem() instanceof ItemSawSC sw
+                            && sw.getSawType() == SawType.SINGULAR) {
+                        com.sc.item.PoweredMiningToolsSC.setScheme(s, scheme);
                         changed = true;
                     }
                 }

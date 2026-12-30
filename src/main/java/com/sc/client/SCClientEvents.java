@@ -260,6 +260,28 @@ public final class SCClientEvents {
         for (var gs : com.sc.init.SCContent7.GREATSWORDS.values()) {
             event.registerItem(greatswordExt, gs.get());
         }
+
+        net.neoforged.neoforge.client.extensions.common.IClientItemExtensions drillExt =
+                new net.neoforged.neoforge.client.extensions.common.IClientItemExtensions() {
+                    @Override
+                    public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                        return com.sc.client.render.EnergyDrillRendererSC.getInstance();
+                    }
+                };
+        for (var drill : com.sc.init.SCContent7.DRILLS.values()) {
+            event.registerItem(drillExt, drill.get());
+        }
+
+        net.neoforged.neoforge.client.extensions.common.IClientItemExtensions sawExt =
+                new net.neoforged.neoforge.client.extensions.common.IClientItemExtensions() {
+                    @Override
+                    public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                        return com.sc.client.render.EnergySawRendererSC.getInstance();
+                    }
+                };
+        for (var saw : com.sc.init.SCContent7.SAWS.values()) {
+            event.registerItem(sawExt, saw.get());
+        }
     }
 
     @SubscribeEvent

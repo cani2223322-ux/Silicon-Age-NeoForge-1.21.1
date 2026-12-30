@@ -1916,4 +1916,76 @@ public final class AuditRegressionGameTestsSC {
         com.sc.item.GreatswordCombatSC.clearRuntimeStateForTest();
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void auditDrillsAndSawsSingularSchemeAndStateHelpers(GameTestHelper h) {
+        ItemStack dSing = new ItemStack(SCContent7.drill(com.sc.equipment.DrillType.SINGULAR).get());
+        ItemStack sSing = new ItemStack(SCContent7.saw(com.sc.equipment.SawType.SINGULAR).get());
+        ItemStack dExo = new ItemStack(SCContent7.drill(com.sc.equipment.DrillType.EXO).get());
+        ItemStack sExo = new ItemStack(SCContent7.saw(com.sc.equipment.SawType.EXO).get());
+
+        // 1. All 14 SingularSchemes round-trip on drill_singular & saw_singular; non-singular stays A
+        for (com.sc.equipment.SingularScheme sc : com.sc.equipment.SingularScheme.values()) {
+            com.sc.item.PoweredMiningToolsSC.setScheme(dSing, sc);
+            com.sc.item.PoweredMiningToolsSC.setScheme(sSing, sc);
+            h.assertTrue(com.sc.item.PoweredMiningToolsSC.getScheme(dSing) == sc,
+                    "drill_singular must preserve scheme " + sc);
+            h.assertTrue(com.sc.item.PoweredMiningToolsSC.getScheme(sSing) == sc,
+                    "saw_singular must preserve scheme " + sc);
+
+            com.sc.item.PoweredMiningToolsSC.setScheme(dExo, sc);
+            com.sc.item.PoweredMiningToolsSC.setScheme(sExo, sc);
+            h.assertTrue(com.sc.item.PoweredMiningToolsSC.getScheme(dExo) == com.sc.equipment.SingularScheme.A,
+                    "drill_exo must ignore SingularScheme");
+            h.assertTrue(com.sc.item.PoweredMiningToolsSC.getScheme(sExo) == com.sc.equipment.SingularScheme.A,
+                    "saw_exo must ignore SingularScheme");
+        }
+
+        // 2. SingularStationBlockEntity.applyScheme updates SLOT_DRILL and SLOT_SAW (targeted & batch)
+        BlockPos stPos = new BlockPos(2, 1, 2);
+        h.setBlock(stPos, SCContent7.SINGULAR_STATION.get());
+        var st = (com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity) h.getBlockEntity(stPos);
+        st.getItemInventory().setStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL, dSing);
+        st.getItemInventory().setStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_SAW, sSing);
+        h.assertTrue(st.applyScheme(com.sc.equipment.SingularScheme.G, com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL),
+                "SingularStation must paint SLOT_DRILL");
+        h.assertTrue(com.sc.item.PoweredMiningToolsSC.getScheme(
+                st.getItemInventory().getStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL))
+                == com.sc.equipment.SingularScheme.G, "SLOT_DRILL must now be scheme G");
+        h.assertTrue(st.applyScheme(com.sc.equipment.SingularScheme.M, com.sc.block.ArmorStationsAndBlocksSC.SLOT_SAW),
+                "SingularStation must paint SLOT_SAW");
+        h.assertTrue(com.sc.item.PoweredMiningToolsSC.getScheme(
+                st.getItemInventory().getStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_SAW))
+                == com.sc.equipment.SingularScheme.M, "SLOT_SAW must now be scheme M");
+        h.assertTrue(st.applyScheme(com.sc.equipment.SingularScheme.D, -1),
+                "SingularStation batch applyScheme must update drill & saw");
+        h.assertTrue(com.sc.item.PoweredMiningToolsSC.getScheme(
+                st.getItemInventory().getStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL))
+                == com.sc.equipment.SingularScheme.D
+                && com.sc.item.PoweredMiningToolsSC.getScheme(
+                st.getItemInventory().getStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_SAW))
+                == com.sc.equipment.SingularScheme.D,
+                "Batch applyScheme must paint both drill_singular and saw_singular to D");
+
+        // 3. Heat/overheat/jammed state helpers
+        h.assertFalse(com.sc.item.PoweredMiningToolsSC.isOverheated(dSing), "Cool drill must not be overheated");
+        h.assertFalse(com.sc.item.PoweredMiningToolsSC.isOverheated(sSing), "Cool saw must not be overheated");
+        h.assertFalse(com.sc.item.PoweredMiningToolsSC.isJammed(dSing), "Fresh drill must not be jammed");
+        h.assertFalse(com.sc.item.PoweredMiningToolsSC.isJammed(sSing), "Fresh saw must not be jammed");
+        net.minecraft.world.item.component.CustomData.update(
+                net.minecraft.core.component.DataComponents.CUSTOM_DATA, dSing,
+                t -> { t.putInt("scHeat", 10_000); t.putInt("scEmpJam", 5); });
+        net.minecraft.world.item.component.CustomData.update(
+                net.minecraft.core.component.DataComponents.CUSTOM_DATA, sSing,
+                t -> { t.putInt("scHeat", 10_000); t.putInt("scEmpJam", 5); });
+        h.assertTrue(com.sc.item.PoweredMiningToolsSC.isOverheated(dSing)
+                && com.sc.item.PoweredMiningToolsSC.getHeatPercent(dSing) == 100
+                && com.sc.item.PoweredMiningToolsSC.isJammed(dSing),
+                "Heated & jammed drill helpers must report true/100%");
+        h.assertTrue(com.sc.item.PoweredMiningToolsSC.isOverheated(sSing)
+                && com.sc.item.PoweredMiningToolsSC.getHeatPercent(sSing) == 100
+                && com.sc.item.PoweredMiningToolsSC.isJammed(sSing),
+                "Heated & jammed saw helpers must report true/100%");
+        h.succeed();
+    }
 }

@@ -46,7 +46,9 @@ public final class FirstPersonWeaponHandSC {
         boolean isGreatsword = stack.getItem() instanceof com.sc.item.GreatswordCombatSC.ItemGreatswordSC;
         boolean isBlade = !isGreatsword && stack.getItem() instanceof ItemBladeSC;
         boolean isBow = stack.getItem() instanceof ItemEnergyBowSC;
-        if (!isGreatsword && !isBlade && !isBow) return;
+        boolean isDrill = stack.getItem() instanceof com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
+        boolean isSaw = stack.getItem() instanceof com.sc.item.PoweredMiningToolsSC.ItemSawSC;
+        if (!isGreatsword && !isBlade && !isBow && !isDrill && !isSaw) return;
 
         event.setCanceled(true);
 
@@ -59,16 +61,26 @@ public final class FirstPersonWeaponHandSC {
         MultiBufferSource buffer = event.getMultiBufferSource();
         int packedLight = event.getPackedLight();
 
+        boolean digging = event.getSwingProgress() > 0.0F
+                || (mc.gameMode != null && mc.gameMode.isDestroying() && event.getHand() == InteractionHand.MAIN_HAND);
+        float spinBoost = digging ? 4.5F : 1.0F;
+
         if (isGreatsword) {
             renderFirstPersonGreatsword(player, stack, event.getHand(), pose, buffer, packedLight, right, side,
                     event.getEquipProgress(), event.getSwingProgress());
         } else if (isBlade) {
             renderFirstPersonBlade(stack, pose, buffer, packedLight, right, side,
                     event.getEquipProgress(), event.getSwingProgress());
-        } else {
+        } else if (isBow) {
             renderFirstPersonBow(player, stack, (ItemEnergyBowSC) stack.getItem(), event.getHand(),
                     pose, buffer, packedLight, right, side,
                     event.getEquipProgress(), event.getSwingProgress(), event.getPartialTick());
+        } else if (isDrill) {
+            renderFirstPersonDrill(stack, digging, spinBoost, pose, buffer, packedLight, right, side,
+                    event.getEquipProgress(), event.getSwingProgress());
+        } else {
+            renderFirstPersonSaw(stack, digging, spinBoost, pose, buffer, packedLight, right, side,
+                    event.getEquipProgress(), event.getSwingProgress());
         }
     }
 
@@ -189,6 +201,66 @@ public final class FirstPersonWeaponHandSC {
             pose.scale(s, s, s);
             pose.translate(-EnergyBowRendererSC.gripOffsetX(bow.getBowType()) * 0.45F, 0.0F, 0.0F);
             EnergyBowRendererSC.renderDirect(stack, pull, pose, buffer, packedLight, OverlayTexture.NO_OVERLAY);
+        } finally {
+            pose.popPose();
+        }
+    }
+
+    private static void renderFirstPersonDrill(
+            ItemStack stack, boolean digging, float spinBoost,
+            PoseStack pose, MultiBufferSource buffer, int packedLight,
+            boolean right, float side, float equipProgress, float swing
+    ) {
+        float time = (Util.getMillis() % 100_000L) * 0.001F;
+        float vibX = digging ? (float) Math.sin(time * 58.0F) * 0.008F : 0.0F;
+        float vibY = digging ? (float) Math.cos(time * 67.0F) * 0.008F : 0.0F;
+        float vibZ = digging ? (float) Math.sin(time * 52.0F) * 0.012F : 0.0F;
+        pose.pushPose();
+        try {
+            // Heavy armored siege jack-drill aimed forward toward the crosshair from lower-right/left
+            pose.translate(side * 0.44F + vibX, -0.34F - 0.55F * equipProgress + vibY, -0.78F + vibZ);
+            if (swing > 0.0F) {
+                float f1 = Mth.sin(Mth.sqrt(swing) * (float) Math.PI);
+                pose.translate(side * (-0.08F * f1), 0.05F * f1, -0.14F * f1);
+            }
+            pose.mulPose(Axis.XP.rotationDegrees(-62.0F));
+            pose.mulPose(Axis.YP.rotationDegrees(right ? 26.0F : -26.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(side * 12.0F));
+            float s = 0.0255F;
+            pose.scale(s, s, s);
+            pose.translate(0.0F, 3.5F, 0.0F);
+            EnergyDrillRendererSC.renderDirect(stack, spinBoost, pose, buffer, packedLight, OverlayTexture.NO_OVERLAY);
+        } finally {
+            pose.popPose();
+        }
+    }
+
+    private static void renderFirstPersonSaw(
+            ItemStack stack, boolean digging, float spinBoost,
+            PoseStack pose, MultiBufferSource buffer, int packedLight,
+            boolean right, float side, float equipProgress, float swing
+    ) {
+        float time = (Util.getMillis() % 100_000L) * 0.001F;
+        float vibX = digging ? (float) Math.sin(time * 62.0F) * 0.007F : 0.0F;
+        float vibY = digging ? (float) Math.cos(time * 74.0F) * 0.009F : 0.0F;
+        pose.pushPose();
+        try {
+            // Bio-Conduit chainsaw held naturally from lower-right/left edge with running bar angled forward
+            pose.translate(side * 0.46F + vibX, -0.34F - 0.55F * equipProgress + vibY, -0.76F);
+            if (swing > 0.0F) {
+                float f = Mth.sin(swing * swing * (float) Math.PI);
+                float f1 = Mth.sin(Mth.sqrt(swing) * (float) Math.PI);
+                pose.translate(side * (-0.22F * f1), 0.12F * f1, -0.16F * f1);
+                pose.mulPose(Axis.YP.rotationDegrees(side * (-14.0F * f + 24.0F * f1)));
+                pose.mulPose(Axis.XP.rotationDegrees(-26.0F * f1));
+            }
+            pose.mulPose(Axis.XP.rotationDegrees(-54.0F));
+            pose.mulPose(Axis.YP.rotationDegrees(right ? 46.0F : -46.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(side * 12.0F));
+            float s = 0.026F;
+            pose.scale(s, s, s);
+            pose.translate(0.0F, 3.0F, 0.0F);
+            EnergySawRendererSC.renderDirect(stack, spinBoost, pose, buffer, packedLight, OverlayTexture.NO_OVERLAY);
         } finally {
             pose.popPose();
         }

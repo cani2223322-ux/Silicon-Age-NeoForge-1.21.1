@@ -60,6 +60,7 @@ public final class VisualShowcaseCaptureSC {
 
     private static final String ENV_OUT = System.getenv("SC_VISUAL_CAPTURE_OUT");
     private static final boolean ACTIVE = ENV_OUT != null && !ENV_OUT.isBlank();
+    private static final boolean TOOLS_MODE = "tools".equalsIgnoreCase(System.getenv("SC_VISUAL_CAPTURE_MODE"));
     private static final Path OUT_DIR = ACTIVE ? Path.of(ENV_OUT.trim()) : null;
 
     private static final int STUDIO_Y = 140;
@@ -68,6 +69,14 @@ public final class VisualShowcaseCaptureSC {
     };
     private static final BladeType[] BLADES = {
             BladeType.NANO, BladeType.QUANTUM, BladeType.EXO, BladeType.SINGULAR
+    };
+    private static final com.sc.equipment.DrillType[] DRILLS = {
+            com.sc.equipment.DrillType.NANO, com.sc.equipment.DrillType.QUANTUM,
+            com.sc.equipment.DrillType.EXO, com.sc.equipment.DrillType.SINGULAR
+    };
+    private static final com.sc.equipment.SawType[] SAWS = {
+            com.sc.equipment.SawType.NANO, com.sc.equipment.SawType.QUANTUM,
+            com.sc.equipment.SawType.EXO, com.sc.equipment.SawType.SINGULAR
     };
 
     private enum Phase {
@@ -87,6 +96,16 @@ public final class VisualShowcaseCaptureSC {
         UNARMED_LINEUP_WAIT,
         CLOSEUP_SETUP,
         CLOSEUP_WAIT,
+        TOOLS_DRILLS_LINEUP_SETUP,
+        TOOLS_DRILLS_LINEUP_WAIT,
+        TOOLS_SAWS_LINEUP_SETUP,
+        TOOLS_SAWS_LINEUP_WAIT,
+        TOOLS_FP_DRILL_SETUP,
+        TOOLS_FP_DRILL_WAIT,
+        TOOLS_FP_SAW_SETUP,
+        TOOLS_FP_SAW_WAIT,
+        TOOLS_ANIM_SETUP,
+        TOOLS_ANIM_CAPTURE,
         DONE
     }
 
@@ -171,7 +190,7 @@ public final class VisualShowcaseCaptureSC {
             case SETTLE -> {
                 if (--waitTicks <= 0) {
                     suitIndex = 0;
-                    phase = Phase.ORBIT_SETUP;
+                    phase = TOOLS_MODE ? Phase.TOOLS_DRILLS_LINEUP_SETUP : Phase.ORBIT_SETUP;
                 }
             }
             case ORBIT_SETUP -> {
@@ -431,6 +450,146 @@ public final class VisualShowcaseCaptureSC {
                 pendingCapturePath = OUT_DIR.resolve(name).toString();
                 captureDoneThisStep = true;
             }
+            case TOOLS_DRILLS_LINEUP_SETUP -> {
+                srv.execute(() -> spawnToolsLineupStands(srv, true));
+                mc.options.hideGui = true;
+                mc.options.fov().set(44);
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                if (camRig != null) {
+                    mc.setCameraEntity(mc.level.getEntity(camRig.getId()) != null
+                            ? mc.level.getEntity(camRig.getId()) : mc.player);
+                }
+                overrideCamAngles = true;
+                activeCamYaw = 180.0F;
+                activeCamPitch = 7.0F;
+                waitTicks = 18;
+                captureDoneThisStep = false;
+                phase = Phase.TOOLS_DRILLS_LINEUP_WAIT;
+            }
+            case TOOLS_DRILLS_LINEUP_WAIT -> {
+                if (waitTicks > 0) { waitTicks--; return; }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    phase = Phase.TOOLS_SAWS_LINEUP_SETUP;
+                    return;
+                }
+                pendingCapturePath = OUT_DIR.resolve("drills_lineup_all4.png").toString();
+                captureDoneThisStep = true;
+            }
+            case TOOLS_SAWS_LINEUP_SETUP -> {
+                srv.execute(() -> spawnToolsLineupStands(srv, false));
+                mc.options.hideGui = true;
+                mc.options.fov().set(44);
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                overrideCamAngles = true;
+                activeCamYaw = 180.0F;
+                activeCamPitch = 7.0F;
+                waitTicks = 16;
+                captureDoneThisStep = false;
+                phase = Phase.TOOLS_SAWS_LINEUP_WAIT;
+            }
+            case TOOLS_SAWS_LINEUP_WAIT -> {
+                if (waitTicks > 0) { waitTicks--; return; }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    suitIndex = 0;
+                    phase = Phase.TOOLS_FP_DRILL_SETUP;
+                    return;
+                }
+                pendingCapturePath = OUT_DIR.resolve("saws_lineup_all4.png").toString();
+                captureDoneThisStep = true;
+            }
+            case TOOLS_FP_DRILL_SETUP -> {
+                final int idx = suitIndex;
+                srv.execute(() -> {
+                    clearLineupStands(srv);
+                    fillToolsHotbar(srv, idx);
+                });
+                mc.player.getInventory().selected = idx;
+                overrideCamAngles = false;
+                mc.setCameraEntity(mc.player);
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                mc.options.hideGui = false;
+                mc.options.fov().set(70);
+                waitTicks = 14;
+                captureDoneThisStep = false;
+                phase = Phase.TOOLS_FP_DRILL_WAIT;
+            }
+            case TOOLS_FP_DRILL_WAIT -> {
+                if (waitTicks > 0) { waitTicks--; return; }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    suitIndex++;
+                    if (suitIndex >= DRILLS.length) {
+                        suitIndex = 0;
+                        phase = Phase.TOOLS_FP_SAW_SETUP;
+                        return;
+                    }
+                    phase = Phase.TOOLS_FP_DRILL_SETUP;
+                    return;
+                }
+                String name = "fp_drill_" + DRILLS[suitIndex].suit().slug() + ".png";
+                pendingCapturePath = OUT_DIR.resolve(name).toString();
+                captureDoneThisStep = true;
+            }
+            case TOOLS_FP_SAW_SETUP -> {
+                final int idx = 4 + suitIndex;
+                srv.execute(() -> fillToolsHotbar(srv, idx));
+                mc.player.getInventory().selected = idx;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                mc.options.hideGui = false;
+                mc.options.fov().set(70);
+                waitTicks = 14;
+                captureDoneThisStep = false;
+                phase = Phase.TOOLS_FP_SAW_WAIT;
+            }
+            case TOOLS_FP_SAW_WAIT -> {
+                if (waitTicks > 0) { waitTicks--; return; }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    suitIndex++;
+                    if (suitIndex >= SAWS.length) {
+                        phase = Phase.TOOLS_ANIM_SETUP;
+                        return;
+                    }
+                    phase = Phase.TOOLS_FP_SAW_SETUP;
+                    return;
+                }
+                String name = "fp_saw_" + SAWS[suitIndex].suit().slug() + ".png";
+                pendingCapturePath = OUT_DIR.resolve(name).toString();
+                captureDoneThisStep = true;
+            }
+            case TOOLS_ANIM_SETUP -> {
+                try {
+                    Files.createDirectories(OUT_DIR.resolve("fp_tools_anim"));
+                } catch (IOException ignored) {
+                }
+                srv.execute(() -> fillToolsHotbar(srv, 3));
+                mc.player.getInventory().selected = 3;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                mc.options.hideGui = false;
+                mc.options.fov().set(70);
+                frameIndex = 0;
+                waitTicks = 10;
+                phase = Phase.TOOLS_ANIM_CAPTURE;
+            }
+            case TOOLS_ANIM_CAPTURE -> {
+                if (waitTicks > 0) { waitTicks--; return; }
+                // 32 animated frames: 0..7 Singular Drill, 8..15 Exo Drill, 16..23 Singular Saw, 24..31 Exo Saw
+                if (frameIndex >= 32) {
+                    SiliconAgeMod.LOGGER.info("[VisualShowcase] DONE capturing tools showcase -> stopping client");
+                    phase = Phase.DONE;
+                    mc.stop();
+                    return;
+                }
+                String fname = String.format(Locale.ROOT, "fp_tools_anim/f_%03d.png", frameIndex);
+                pendingCapturePath = OUT_DIR.resolve(fname).toString();
+                frameIndex++;
+                if (frameIndex == 8) { srv.execute(() -> fillToolsHotbar(srv, 2)); mc.player.getInventory().selected = 2; waitTicks = 8; }
+                else if (frameIndex == 16) { srv.execute(() -> fillToolsHotbar(srv, 7)); mc.player.getInventory().selected = 7; waitTicks = 8; }
+                else if (frameIndex == 24) { srv.execute(() -> fillToolsHotbar(srv, 6)); mc.player.getInventory().selected = 6; waitTicks = 8; }
+                else { waitTicks = 1; }
+            }
             case DONE -> {}
         }
     }
@@ -684,5 +843,85 @@ public final class VisualShowcaseCaptureSC {
         sp.onUpdateAbilities();
         double y = STUDIO_Y + (airborne ? 2.1D : 1.0D);
         sp.teleportTo(srv.overworld(), 0.5D, y, 0.5D, 0.0F, 0.0F);
+    }
+
+    private static ItemStack makeDrill(com.sc.equipment.DrillType dt) {
+        var item = SCContent7.drill(dt).get();
+        ItemStack st = new ItemStack(item);
+        item.charge(st, item.getMaxEnergy(st), item.getTier(st), false);
+        if (dt == com.sc.equipment.DrillType.SINGULAR) {
+            com.sc.item.PoweredMiningToolsSC.setScheme(st, SingularScheme.A);
+        }
+        return st;
+    }
+
+    private static ItemStack makeSaw(com.sc.equipment.SawType sw) {
+        var item = SCContent7.saw(sw).get();
+        ItemStack st = new ItemStack(item);
+        item.charge(st, item.getMaxEnergy(st), item.getTier(st), false);
+        if (sw == com.sc.equipment.SawType.SINGULAR) {
+            com.sc.item.PoweredMiningToolsSC.setScheme(st, SingularScheme.A);
+        }
+        return st;
+    }
+
+    private static void spawnToolsLineupStands(IntegratedServer srv, boolean drills) {
+        clearLineupStands(srv);
+        ServerLevel sl = srv.overworld();
+        ServerPlayer sp = firstPlayer(srv);
+        if (sp != null) {
+            sp.stopUsingItem();
+            sp.teleportTo(sl, 0.5D, STUDIO_Y + 1.0D, -12.0D, 0.0F, 0.0F);
+        }
+        double[] xs = {-2.85D, -0.95D, 0.95D, 2.85D};
+        for (int i = 0; i < SUITS.length; i++) {
+            ArmorStand stand = EntityType.ARMOR_STAND.create(sl);
+            if (stand == null) continue;
+            boolean airborne = SUITS[i] == ArmorSuit.EXO || SUITS[i] == ArmorSuit.SINGULAR;
+            stand.setPos(xs[i], STUDIO_Y + 1.0D, -2.0D);
+            stand.setYRot(-18.0F);
+            stand.setNoGravity(true);
+            CompoundTag nbt = new CompoundTag();
+            stand.saveWithoutId(nbt);
+            nbt.putBoolean("ShowArms", true);
+            nbt.putBoolean("NoBasePlate", true);
+            CompoundTag pose = new CompoundTag();
+            net.minecraft.nbt.ListTag rArm = new net.minecraft.nbt.ListTag();
+            rArm.add(net.minecraft.nbt.FloatTag.valueOf(drills ? -42.0F : -48.0F));
+            rArm.add(net.minecraft.nbt.FloatTag.valueOf(-15.0F));
+            rArm.add(net.minecraft.nbt.FloatTag.valueOf(0.0F));
+            pose.put("RightArm", rArm);
+            nbt.put("Pose", pose);
+            stand.load(nbt);
+            stand.setItemSlot(EquipmentSlot.HEAD, makeArmorPiece(SUITS[i], ArmorItem.Type.HELMET, airborne));
+            stand.setItemSlot(EquipmentSlot.CHEST, makeArmorPiece(SUITS[i], ArmorItem.Type.CHESTPLATE, airborne));
+            stand.setItemSlot(EquipmentSlot.LEGS, makeArmorPiece(SUITS[i], ArmorItem.Type.LEGGINGS, airborne));
+            stand.setItemSlot(EquipmentSlot.FEET, makeArmorPiece(SUITS[i], ArmorItem.Type.BOOTS, airborne));
+            stand.setItemSlot(EquipmentSlot.MAINHAND, drills ? makeDrill(DRILLS[i]) : makeSaw(SAWS[i]));
+            stand.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+            sl.addFreshEntity(stand);
+        }
+        if (camRig != null) {
+            camRig.setPos(0.0D, STUDIO_Y + 0.90D, 2.55D);
+            setRigAngles(camRig, 180.0F, 7.0F);
+        }
+    }
+
+    private static void fillToolsHotbar(IntegratedServer srv, int selectSlot) {
+        ServerPlayer sp = firstPlayer(srv);
+        if (sp == null) return;
+        sp.stopUsingItem();
+        for (int i = 0; i < 4; i++) {
+            sp.getInventory().setItem(i, makeDrill(DRILLS[i]));
+            sp.getInventory().setItem(4 + i, makeSaw(SAWS[i]));
+        }
+        sp.getInventory().selected = Math.clamp(selectSlot, 0, 7);
+        sp.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(sp.getInventory().selected));
+        sp.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        sp.setItemSlot(EquipmentSlot.CHEST, makeArmorPiece(ArmorSuit.SINGULAR, ArmorItem.Type.CHESTPLATE, false));
+        sp.getAbilities().mayfly = true;
+        sp.getAbilities().flying = false;
+        sp.onUpdateAbilities();
+        sp.teleportTo(srv.overworld(), 0.5D, STUDIO_Y + 1.0D, 0.5D, 180.0F, 0.0F);
     }
 }

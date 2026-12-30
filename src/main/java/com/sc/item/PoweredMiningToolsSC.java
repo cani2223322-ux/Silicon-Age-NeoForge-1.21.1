@@ -6,6 +6,7 @@ import com.sc.energy.IEnergyItemSC;
 import com.sc.energy.Tier;
 import com.sc.equipment.DrillType;
 import com.sc.equipment.SawType;
+import com.sc.equipment.SingularScheme;
 import com.sc.equipment.ToolChipKind;
 import java.util.*;
 import javax.annotation.Nullable;
@@ -109,7 +110,37 @@ public final class PoweredMiningToolsSC {
         s.set(SCDataComponents.EU_CHARGE.get(),
                 new SCDataComponents.EuCharge(Math.clamp(value, 0L, Math.max(0L, max)), 0L));
     }
+    private static final String SCHEME = "scSingScheme";
     private static boolean jammed(ItemStack s) { return data(s).getInt("scEmpJam") > 0; }
+    public static boolean isJammed(ItemStack s) { return jammed(s); }
+
+    public static boolean isOverheated(ItemStack s) {
+        if (s.getItem() instanceof ItemDrillSC d) return getHeat(s) >= d.type.heatCapacity();
+        if (s.getItem() instanceof ItemSawSC sw) return getHeat(s) >= sw.type.heatCapacity();
+        return false;
+    }
+
+    public static int getHeatPercent(ItemStack s) {
+        int cap = 0;
+        if (s.getItem() instanceof ItemDrillSC d) cap = d.type.heatCapacity();
+        else if (s.getItem() instanceof ItemSawSC sw) cap = sw.type.heatCapacity();
+        if (cap <= 0) return 0;
+        return Math.clamp(Math.round(getHeat(s) * 100.0F / cap), 0, 100);
+    }
+
+    public static SingularScheme getScheme(ItemStack s) {
+        boolean ok = (s.getItem() instanceof ItemDrillSC d && d.type == DrillType.SINGULAR)
+                || (s.getItem() instanceof ItemSawSC sw && sw.type == SawType.SINGULAR);
+        if (!ok) return SingularScheme.A;
+        return SingularScheme.byOrdinal(data(s).getInt(SCHEME));
+    }
+
+    public static void setScheme(ItemStack s, SingularScheme scheme) {
+        if (scheme == null) return;
+        boolean ok = (s.getItem() instanceof ItemDrillSC d && d.type == DrillType.SINGULAR)
+                || (s.getItem() instanceof ItemSawSC sw && sw.type == SawType.SINGULAR);
+        if (ok) put(s, SCHEME, scheme.ordinal());
+    }
 
     public static boolean trySpendEu(ItemStack tool, @Nullable Player player, long cost, Tier tier) {
         return spend(tool, player, cost, tier, false);
