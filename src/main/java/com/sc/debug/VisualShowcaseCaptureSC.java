@@ -61,6 +61,8 @@ public final class VisualShowcaseCaptureSC {
     private static final String ENV_OUT = System.getenv("SC_VISUAL_CAPTURE_OUT");
     private static final boolean ACTIVE = ENV_OUT != null && !ENV_OUT.isBlank();
     private static final boolean TOOLS_MODE = "tools".equalsIgnoreCase(System.getenv("SC_VISUAL_CAPTURE_MODE"));
+    private static final boolean PROMO_MODE = "promo".equalsIgnoreCase(System.getenv("SC_VISUAL_CAPTURE_MODE"));
+    private static final boolean PROMO_FIX_MODE = "promo_fix".equalsIgnoreCase(System.getenv("SC_VISUAL_CAPTURE_MODE"));
     private static final Path OUT_DIR = ACTIVE ? Path.of(ENV_OUT.trim()) : null;
 
     private static final int STUDIO_Y = 140;
@@ -106,6 +108,19 @@ public final class VisualShowcaseCaptureSC {
         TOOLS_FP_SAW_WAIT,
         TOOLS_ANIM_SETUP,
         TOOLS_ANIM_CAPTURE,
+        PROMO_BOWS_SETUP,
+        PROMO_BOWS_WAIT,
+        PROMO_ARSENAL_SETUP,
+        PROMO_ARSENAL_WAIT,
+        PROMO_BUILD_EXHIBITION,
+        PROMO_EXHIBITION_SETTLE,
+        PROMO_STILLS,
+        PROMO_FLYBY_FACTORIES,
+        PROMO_FLYBY_REACTORS,
+        PROMO_BUILD_EMBASSY,
+        PROMO_EMBASSY_SETTLE,
+        PROMO_EMBASSY_STILLS,
+        PROMO_FLYBY_EMBASSY,
         DONE
     }
 
@@ -122,6 +137,7 @@ public final class VisualShowcaseCaptureSC {
     private static boolean overrideCamAngles;
     private static float activeCamYaw;
     private static float activeCamPitch;
+    private static volatile boolean embassyBuildDone;
 
     @SubscribeEvent
     public static void onCameraAngles(ViewportEvent.ComputeCameraAngles ev) {
@@ -147,6 +163,7 @@ public final class VisualShowcaseCaptureSC {
                 mc.options.renderDistance().set(8);
                 mc.options.hideGui = true;
                 mc.options.gamma().set(1.0D);
+                mc.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
                 mc.options.tutorialStep = TutorialSteps.NONE;
                 mc.options.chatVisibility().set(ChatVisiblity.HIDDEN);
                 mc.getTutorial().stop();
@@ -190,8 +207,34 @@ public final class VisualShowcaseCaptureSC {
             case SETTLE -> {
                 if (--waitTicks <= 0) {
                     suitIndex = 0;
-                    phase = TOOLS_MODE ? Phase.TOOLS_DRILLS_LINEUP_SETUP : Phase.ORBIT_SETUP;
+                    phase = PROMO_FIX_MODE ? Phase.PROMO_BUILD_EMBASSY
+                            : (PROMO_MODE ? Phase.PROMO_BOWS_SETUP
+                            : (TOOLS_MODE ? Phase.TOOLS_DRILLS_LINEUP_SETUP : Phase.ORBIT_SETUP));
                 }
+            }
+            case PROMO_BOWS_SETUP -> {
+                srv.execute(() -> spawnWeaponsLineupStands(srv, true));
+                mc.options.hideGui = true;
+                mc.options.fov().set(46);
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                if (camRig != null) {
+                    mc.setCameraEntity(mc.level.getEntity(camRig.getId()) != null
+                            ? mc.level.getEntity(camRig.getId()) : mc.player);
+                }
+                aimRigAt(srv, mc, 0.0D, STUDIO_Y + 1.0D, 2.75D, 0.0D, STUDIO_Y + 1.05D, -2.0D);
+                waitTicks = 30;
+                captureDoneThisStep = false;
+                phase = Phase.PROMO_BOWS_WAIT;
+            }
+            case PROMO_BOWS_WAIT -> {
+                if (waitTicks > 0) { waitTicks--; return; }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    phase = PROMO_FIX_MODE ? Phase.PROMO_BUILD_EMBASSY : Phase.PROMO_ARSENAL_SETUP;
+                    return;
+                }
+                pendingCapturePath = OUT_DIR.resolve("weapons_bows_lineup.png").toString();
+                captureDoneThisStep = true;
             }
             case ORBIT_SETUP -> {
                 ArmorSuit suit = SUITS[suitIndex];
@@ -590,6 +633,234 @@ public final class VisualShowcaseCaptureSC {
                 else if (frameIndex == 24) { srv.execute(() -> fillToolsHotbar(srv, 6)); mc.player.getInventory().selected = 6; waitTicks = 8; }
                 else { waitTicks = 1; }
             }
+            case PROMO_ARSENAL_SETUP -> {
+                srv.execute(() -> spawnWeaponsLineupStands(srv, false));
+                mc.options.hideGui = true;
+                mc.options.fov().set(46);
+                aimRigAt(srv, mc, 0.0D, STUDIO_Y + 1.0D, 2.75D, 0.0D, STUDIO_Y + 1.05D, -2.0D);
+                waitTicks = 16;
+                captureDoneThisStep = false;
+                phase = Phase.PROMO_ARSENAL_WAIT;
+            }
+            case PROMO_ARSENAL_WAIT -> {
+                if (waitTicks > 0) { waitTicks--; return; }
+                if (captureDoneThisStep) {
+                    captureDoneThisStep = false;
+                    phase = Phase.PROMO_BUILD_EXHIBITION;
+                    return;
+                }
+                pendingCapturePath = OUT_DIR.resolve("weapons_arsenal_lineup.png").toString();
+                captureDoneThisStep = true;
+            }
+            case PROMO_BUILD_EXHIBITION -> {
+                mc.options.renderDistance().set(14);
+                srv.execute(() -> {
+                    clearLineupStands(srv);
+                    ShowcaseWorldBuilderSC.build(srv.overworld(), new BlockPos(0, STUDIO_Y, 0), true);
+                    ServerPlayer sp = firstPlayer(srv);
+                    if (sp != null) {
+                        sp.getAbilities().mayfly = true;
+                        sp.getAbilities().flying = true;
+                        sp.onUpdateAbilities();
+                        sp.teleportTo(srv.overworld(), 40.0D, STUDIO_Y + 22.0D, 36.0D, 0.0F, 24.0F);
+                    }
+                });
+                mc.options.hideGui = true;
+                mc.options.fov().set(58);
+                aimRigAt(srv, mc, 38.0D, STUDIO_Y + 22.0D, 30.0D, 36.0D, STUDIO_Y + 2.0D, 74.0D);
+                waitTicks = 55;
+                frameIndex = 0;
+                captureDoneThisStep = false;
+                phase = Phase.PROMO_EXHIBITION_SETTLE;
+            }
+            case PROMO_EXHIBITION_SETTLE -> {
+                if (--waitTicks <= 0) {
+                    frameIndex = 0;
+                    waitTicks = 8;
+                    phase = Phase.PROMO_STILLS;
+                }
+            }
+            case PROMO_STILLS -> {
+                // 7 curated multiblock & exhibition stills
+                double[][] shots = {
+                        {38.0, STUDIO_Y + 22.0, 29.0,  36.0, STUDIO_Y + 2.0, 74.0, 60.0}, // 0 mb_panorama
+                        {27.0, STUDIO_Y + 9.0,  43.0,  22.0, STUDIO_Y + 2.0, 61.0, 58.0}, // 1 mb_factories
+                        {6.0,  STUDIO_Y + 5.5,  73.5,  11.0, STUDIO_Y + 1.5, 85.0, 56.0}, // 2 mb_tokamak
+                        {18.0, STUDIO_Y + 6.5,  72.5,  23.0, STUDIO_Y + 2.5, 85.0, 56.0}, // 3 mb_singular_reactor
+                        {44.0, STUDIO_Y + 8.5,  70.0,  45.0, STUDIO_Y + 3.0, 86.0, 58.0}, // 4 mb_energy_banks
+                        {68.0, STUDIO_Y + 7.5,  69.5,  72.0, STUDIO_Y + 3.8, 84.0, 60.0}, // 5 mb_bridges
+                        {-8.0, STUDIO_Y + 13.0, 6.0,   24.0, STUDIO_Y + 1.5, 28.0, 60.0}, // 6 mb_machines_field
+                };
+                String[] names = {
+                        "mb_panorama.png", "mb_factories.png", "mb_tokamak.png",
+                        "mb_singular_reactor.png", "mb_energy_banks.png", "mb_bridges.png",
+                        "mb_machines_field.png"
+                };
+                if (frameIndex >= names.length) {
+                    try { Files.createDirectories(OUT_DIR.resolve("flyby_factories")); } catch (IOException ignored) {}
+                    frameIndex = 0;
+                    waitTicks = 6;
+                    phase = Phase.PROMO_FLYBY_FACTORIES;
+                    return;
+                }
+                double[] sh = shots[frameIndex];
+                if (waitTicks == 8) {
+                    mc.options.fov().set((int) sh[6]);
+                    aimRigAt(srv, mc, sh[0], sh[1], sh[2], sh[3], sh[4], sh[5]);
+                }
+                if (waitTicks > 0) { waitTicks--; return; }
+                pendingCapturePath = OUT_DIR.resolve(names[frameIndex]).toString();
+                frameIndex++;
+                waitTicks = 8;
+            }
+            case PROMO_FLYBY_FACTORIES -> {
+                int total = 28;
+                if (frameIndex >= total) {
+                    try { Files.createDirectories(OUT_DIR.resolve("flyby_reactors_bridges")); } catch (IOException ignored) {}
+                    frameIndex = 0;
+                    waitTicks = 6;
+                    phase = Phase.PROMO_FLYBY_REACTORS;
+                    return;
+                }
+                float t = frameIndex / (float) (total - 1);
+                double cx = 1.0D + t * 58.0D;
+                double tx = cx + 4.0D;
+                mc.options.fov().set(60);
+                aimRigAt(srv, mc, cx, STUDIO_Y + 10.5D, 42.5D, tx, STUDIO_Y + 2.5D, 62.0D);
+                if (waitTicks > 0) { waitTicks--; return; }
+                pendingCapturePath = OUT_DIR.resolve(String.format(Locale.ROOT, "flyby_factories/f_%03d.png", frameIndex)).toString();
+                frameIndex++;
+                waitTicks = 2;
+            }
+            case PROMO_FLYBY_REACTORS -> {
+                int total = 28;
+                if (frameIndex >= total) {
+                    phase = Phase.PROMO_BUILD_EMBASSY;
+                    return;
+                }
+                float t = frameIndex / (float) (total - 1);
+                double cx = 4.0D + t * 74.0D;
+                double tx = cx + 3.0D;
+                mc.options.fov().set(60);
+                aimRigAt(srv, mc, cx, STUDIO_Y + 8.0D, 70.5D, tx, STUDIO_Y + 2.8D, 85.0D);
+                if (waitTicks > 0) { waitTicks--; return; }
+                pendingCapturePath = OUT_DIR.resolve(String.format(Locale.ROOT, "flyby_reactors_bridges/f_%03d.png", frameIndex)).toString();
+                frameIndex++;
+                waitTicks = 2;
+            }
+            case PROMO_BUILD_EMBASSY -> {
+                mc.options.renderDistance().set(20);
+                mc.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
+                embassyBuildDone = false;
+                srv.execute(() -> {
+                    try {
+                        clearLineupStands(srv);
+                        BlockPos embCenter = new BlockPos(0, STUDIO_Y, 380);
+                        int placed = com.sc.substrate.EmbassyWorldGenSC.buildEmbassyCampus(srv.overworld(), embCenter,
+                                net.minecraft.core.Direction.Axis.X, 130, false);
+                        SiliconAgeMod.LOGGER.info("[VisualShowcase] Built Embassy campus (full runway): {} blocks", placed);
+                        ServerPlayer sp = firstPlayer(srv);
+                        if (sp != null) {
+                            sp.getAbilities().mayfly = true;
+                            sp.getAbilities().flying = true;
+                            sp.onUpdateAbilities();
+                            sp.teleportTo(srv.overworld(), 0.0D, STUDIO_Y + 34.0D, 435.0D, 0.0F, 26.0F);
+                        }
+                        if (camRig != null && !camRig.isRemoved()) {
+                            camRig.setPos(-98.0D, STUDIO_Y + 52.0D, 326.0D);
+                        }
+                    } finally {
+                        embassyBuildDone = true;
+                    }
+                });
+                mc.options.hideGui = true;
+                mc.options.fov().set(70);
+                waitTicks = 0;
+                frameIndex = 0;
+                phase = Phase.PROMO_EMBASSY_SETTLE;
+            }
+            case PROMO_EMBASSY_SETTLE -> {
+                if (!embassyBuildDone) {
+                    return;
+                }
+                waitTicks++;
+                if (waitTicks == 1) {
+                    aimRigAt(srv, mc, -98.0D, STUDIO_Y + 52.0D, 326.0D, 0.0D, STUDIO_Y + 6.0D, 450.0D);
+                }
+                if (camRig != null && mc.level != null) {
+                    var ce = mc.level.getEntity(camRig.getId());
+                    if (ce != null && mc.getCameraEntity() != ce) {
+                        mc.setCameraEntity(ce);
+                    }
+                }
+                boolean cornersLoaded = mc.level != null
+                        && mc.level.getChunkSource().getChunkNow(-5, 25) != null
+                        && mc.level.getChunkSource().getChunkNow(5, 25) != null
+                        && mc.level.getChunkSource().getChunkNow(-5, 31) != null
+                        && mc.level.getChunkSource().getChunkNow(5, 31) != null
+                        && mc.level.getChunkSource().getChunkNow(0, 23) != null;
+                if ((cornersLoaded && waitTicks >= 110) || waitTicks >= 260) {
+                    SiliconAgeMod.LOGGER.info("[VisualShowcase] Embassy settle done at tick {} (cornersLoaded={}, camOnRig={})",
+                            waitTicks, cornersLoaded, camRig != null && mc.getCameraEntity() != null && mc.getCameraEntity().getId() == camRig.getId());
+                    frameIndex = 0;
+                    waitTicks = 30;
+                    phase = Phase.PROMO_EMBASSY_STILLS;
+                }
+            }
+            case PROMO_EMBASSY_STILLS -> {
+                double[][] shots = {
+                        {-98.0,  STUDIO_Y + 52.0, 326.0,  0.0,  STUDIO_Y + 6.0, 450.0, 70.0}, // 0 embassy_aerial_dome
+                        {0.0,    STUDIO_Y + 7.5,  404.0,  0.0,  STUDIO_Y + 3.5, 466.0, 64.0}, // 1 embassy_avenue_bridge
+                        {-18.0,  STUDIO_Y + 4.2,  444.0,  10.0, STUDIO_Y + 1.8, 464.0, 60.0}, // 2 embassy_wardens_plaza
+                        {88.0,   STUDIO_Y + 22.0, 366.0,  0.0,  STUDIO_Y + 2.0, 422.0, 68.0}, // 3 embassy_reactor_runway
+                };
+                String[] names = {
+                        "embassy_aerial_dome.png", "embassy_avenue_bridge.png",
+                        "embassy_wardens_plaza.png", "embassy_reactor_runway.png"
+                };
+                if (frameIndex >= names.length) {
+                    try { Files.createDirectories(OUT_DIR.resolve("flyby_embassy")); } catch (IOException ignored) {}
+                    frameIndex = 0;
+                    waitTicks = 12;
+                    phase = Phase.PROMO_FLYBY_EMBASSY;
+                    return;
+                }
+                double[] sh = shots[frameIndex];
+                if (waitTicks == 30) {
+                    mc.options.fov().set((int) sh[6]);
+                    aimRigAt(srv, mc, sh[0], sh[1], sh[2], sh[3], sh[4], sh[5]);
+                }
+                if (camRig != null && mc.level != null) {
+                    var ce = mc.level.getEntity(camRig.getId());
+                    if (ce != null && mc.getCameraEntity() != ce) {
+                        mc.setCameraEntity(ce);
+                    }
+                }
+                if (waitTicks > 0) { waitTicks--; return; }
+                pendingCapturePath = OUT_DIR.resolve(names[frameIndex]).toString();
+                frameIndex++;
+                waitTicks = 30;
+            }
+            case PROMO_FLYBY_EMBASSY -> {
+                int total = 32;
+                if (frameIndex >= total) {
+                    SiliconAgeMod.LOGGER.info("[VisualShowcase] DONE capturing promo showcase -> stopping client");
+                    phase = Phase.DONE;
+                    mc.stop();
+                    return;
+                }
+                float t = frameIndex / (float) (total - 1);
+                double ang = Math.toRadians(-60.0D + t * 120.0D);
+                double cx = Math.sin(ang) * 82.0D;
+                double cz = 450.0D - Math.cos(ang) * 76.0D;
+                double cy = STUDIO_Y + 28.0D - Math.sin(t * Math.PI) * 10.0D;
+                mc.options.fov().set(64);
+                aimRigAt(srv, mc, cx, cy, cz, 0.0D, STUDIO_Y + 4.0D, 450.0D);
+                if (waitTicks > 0) { waitTicks--; return; }
+                pendingCapturePath = OUT_DIR.resolve(String.format(Locale.ROOT, "flyby_embassy/f_%03d.png", frameIndex)).toString();
+                frameIndex++;
+                waitTicks = 2;
+            }
             case DONE -> {}
         }
     }
@@ -923,5 +1194,126 @@ public final class VisualShowcaseCaptureSC {
         sp.getAbilities().flying = false;
         sp.onUpdateAbilities();
         sp.teleportTo(srv.overworld(), 0.5D, STUDIO_Y + 1.0D, 0.5D, 180.0F, 0.0F);
+    }
+
+    private static void aimRigAt(IntegratedServer srv, Minecraft mc,
+                                 double cx, double cy, double cz,
+                                 double tx, double ty, double tz) {
+        double dx = tx - cx, dy = ty - cy, dz = tz - cz;
+        double horiz = Math.hypot(dx, dz);
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) Math.toDegrees(-Math.atan2(dy, horiz));
+        overrideCamAngles = true;
+        activeCamYaw = yaw;
+        activeCamPitch = pitch;
+        if (camRig != null) {
+            int rid = camRig.getId();
+            srv.execute(() -> {
+                if (camRig != null && !camRig.isRemoved()) {
+                    camRig.setPos(cx, cy, cz);
+                    setRigAngles(camRig, yaw, pitch);
+                }
+            });
+            var cliEnt = mc.level != null ? mc.level.getEntity(rid) : null;
+            if (cliEnt != null) {
+                cliEnt.setPos(cx, cy, cz);
+                cliEnt.setYRot(yaw);
+                cliEnt.setXRot(pitch);
+                cliEnt.yRotO = yaw;
+                cliEnt.xRotO = pitch;
+            }
+        }
+        if (mc.player != null) {
+            srv.execute(() -> {
+                ServerPlayer sp = firstPlayer(srv);
+                if (sp != null) {
+                    sp.teleportTo(srv.overworld(), cx, Math.max(STUDIO_Y + 2.0D, cy + 4.0D), cz, yaw, pitch);
+                }
+            });
+        }
+    }
+
+    private static void spawnWeaponsLineupStands(IntegratedServer srv, boolean bowsMode) {
+        clearLineupStands(srv);
+        ServerLevel sl = srv.overworld();
+        ServerPlayer sp = firstPlayer(srv);
+        if (sp != null) {
+            sp.stopUsingItem();
+            sp.teleportTo(sl, 0.5D, STUDIO_Y + 1.0D, -12.0D, 0.0F, 0.0F);
+        }
+        com.sc.equipment.BowType[] bowTypes = {
+                com.sc.equipment.BowType.NANO, com.sc.equipment.BowType.QUANTUM,
+                com.sc.equipment.BowType.EXO, com.sc.equipment.BowType.SINGULAR
+        };
+        com.sc.equipment.ShieldType[] shieldTypes = {
+                com.sc.equipment.ShieldType.NANO, com.sc.equipment.ShieldType.QUANTUM,
+                com.sc.equipment.ShieldType.EXO, com.sc.equipment.ShieldType.SINGULAR
+        };
+        double[] xs = {-2.85D, -0.95D, 0.95D, 2.85D};
+        for (int i = 0; i < SUITS.length; i++) {
+            ArmorStand stand = EntityType.ARMOR_STAND.create(sl);
+            if (stand == null) continue;
+            boolean airborne = SUITS[i] == ArmorSuit.EXO || SUITS[i] == ArmorSuit.SINGULAR;
+            stand.setPos(xs[i], STUDIO_Y + 1.0D, -2.0D);
+            stand.setYRot(-12.0F);
+            stand.setNoGravity(true);
+            CompoundTag nbt = new CompoundTag();
+            stand.saveWithoutId(nbt);
+            nbt.putBoolean("ShowArms", true);
+            nbt.putBoolean("NoBasePlate", true);
+            CompoundTag pose = new CompoundTag();
+            net.minecraft.nbt.ListTag rArm = new net.minecraft.nbt.ListTag();
+            rArm.add(net.minecraft.nbt.FloatTag.valueOf(bowsMode ? -75.0F : -38.0F));
+            rArm.add(net.minecraft.nbt.FloatTag.valueOf(-14.0F));
+            rArm.add(net.minecraft.nbt.FloatTag.valueOf(0.0F));
+            net.minecraft.nbt.ListTag lArm = new net.minecraft.nbt.ListTag();
+            lArm.add(net.minecraft.nbt.FloatTag.valueOf(-28.0F));
+            lArm.add(net.minecraft.nbt.FloatTag.valueOf(18.0F));
+            lArm.add(net.minecraft.nbt.FloatTag.valueOf(0.0F));
+            pose.put("RightArm", rArm);
+            pose.put("LeftArm", lArm);
+            nbt.put("Pose", pose);
+            stand.load(nbt);
+            stand.setItemSlot(EquipmentSlot.HEAD, makeArmorPiece(SUITS[i], ArmorItem.Type.HELMET, airborne));
+            stand.setItemSlot(EquipmentSlot.CHEST, makeArmorPiece(SUITS[i], ArmorItem.Type.CHESTPLATE, airborne));
+            stand.setItemSlot(EquipmentSlot.LEGS, makeArmorPiece(SUITS[i], ArmorItem.Type.LEGGINGS, airborne));
+            stand.setItemSlot(EquipmentSlot.FEET, makeArmorPiece(SUITS[i], ArmorItem.Type.BOOTS, airborne));
+
+            if (bowsMode) {
+                var bwItem = SCContent7.bow(bowTypes[i]).get();
+                ItemStack bw = new ItemStack(bwItem);
+                bwItem.charge(bw, bwItem.getMaxEnergy(bw), bwItem.getTier(bw), false);
+                if (bowTypes[i] == com.sc.equipment.BowType.SINGULAR) {
+                    com.sc.item.EnergyBowSC.setScheme(bw, SingularScheme.A);
+                }
+                stand.setItemSlot(EquipmentSlot.MAINHAND, bw);
+                stand.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+            } else {
+                var shItem = SCContent7.shield(shieldTypes[i]).get();
+                ItemStack sh = new ItemStack(shItem);
+                shItem.charge(sh, shItem.getMaxEnergy(sh), shItem.getTier(sh), false);
+                if (shieldTypes[i] == com.sc.equipment.ShieldType.SINGULAR) {
+                    com.sc.item.EnergyShieldSC.setScheme(sh, SingularScheme.A);
+                }
+                ItemStack main = switch (i) {
+                    case 0 -> makeWeapon(BladeType.NANO, false, false);
+                    case 1 -> makeWeapon(BladeType.QUANTUM, true, false);
+                    case 2 -> {
+                        var empItem = SCContent7.EMP_GUN_M.get();
+                        ItemStack emp = new ItemStack(empItem);
+                        empItem.charge(emp, empItem.getMaxEnergy(emp), empItem.getTier(emp), false);
+                        yield emp;
+                    }
+                    default -> makeWeapon(BladeType.SINGULAR, true, false);
+                };
+                stand.setItemSlot(EquipmentSlot.MAINHAND, main);
+                stand.setItemSlot(EquipmentSlot.OFFHAND, sh);
+            }
+            sl.addFreshEntity(stand);
+        }
+        if (camRig != null) {
+            camRig.setPos(0.0D, STUDIO_Y + 1.0D, 2.75D);
+            setRigAngles(camRig, 180.0F, 6.0F);
+        }
     }
 }
