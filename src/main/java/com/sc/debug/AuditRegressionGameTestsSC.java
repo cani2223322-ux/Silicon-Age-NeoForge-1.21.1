@@ -1988,4 +1988,139 @@ public final class AuditRegressionGameTestsSC {
                 "Heated & jammed saw helpers must report true/100%");
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void auditDrillsAndSawsBugsAndParityRegressions(GameTestHelper h) {
+        var dSingItem = SCContent7.drill(com.sc.equipment.DrillType.SINGULAR).get();
+        var sSingItem = SCContent7.saw(com.sc.equipment.SawType.SINGULAR).get();
+        var dNanoItem = SCContent7.drill(com.sc.equipment.DrillType.NANO).get();
+        var sNanoItem = SCContent7.saw(com.sc.equipment.SawType.NANO).get();
+        var dQuantItem = SCContent7.drill(com.sc.equipment.DrillType.QUANTUM).get();
+        var sQuantItem = SCContent7.saw(com.sc.equipment.SawType.QUANTUM).get();
+        var dExoItem = SCContent7.drill(com.sc.equipment.DrillType.EXO).get();
+        var sExoItem = SCContent7.saw(com.sc.equipment.SawType.EXO).get();
+
+        // 1. Re-equip & block-break reset suppression on heat/EU component changes
+        ItemStack dA = new ItemStack(dSingItem);
+        ItemStack dB = dA.copy();
+        dSingItem.charge(dB, 50_000L, dSingItem.getTier(dB), false);
+        com.sc.item.PoweredMiningToolsSC.addHeat(dB, 10, com.sc.equipment.DrillType.SINGULAR.heatCapacity());
+        h.assertFalse(dSingItem.shouldCauseBlockBreakReset(dA, dB), "Drill NBT update must not reset block breaking");
+        h.assertFalse(dSingItem.shouldCauseReequipAnimation(dA, dB, false), "Drill NBT update must not bob re-equip");
+        h.assertTrue(dSingItem.shouldCauseReequipAnimation(dA, dB, true), "Drill slot switch must trigger re-equip");
+        h.assertTrue(dSingItem.shouldCauseBlockBreakReset(dA, new ItemStack(sSingItem)), "Item change must reset break");
+
+        ItemStack sA = new ItemStack(sSingItem);
+        ItemStack sB = sA.copy();
+        sSingItem.charge(sB, 50_000L, sSingItem.getTier(sB), false);
+        com.sc.item.PoweredMiningToolsSC.addHeat(sB, 10, com.sc.equipment.SawType.SINGULAR.heatCapacity());
+        h.assertFalse(sSingItem.shouldCauseBlockBreakReset(sA, sB), "Saw NBT update must not reset block breaking");
+        h.assertFalse(sSingItem.shouldCauseReequipAnimation(sA, sB, false), "Saw NBT update must not bob re-equip");
+        h.assertTrue(sSingItem.shouldCauseReequipAnimation(sA, sB, true), "Saw slot switch must trigger re-equip");
+
+        // 2. Overheat gates isCorrectToolForDrops and drops destroy speed to 1.0F
+        ItemStack dHot = new ItemStack(dSingItem);
+        dSingItem.charge(dHot, dSingItem.getMaxEnergy(dHot), dSingItem.getTier(dHot), false);
+        h.assertTrue(dSingItem.isCorrectToolForDrops(dHot, Blocks.STONE.defaultBlockState()),
+                "Cool charged drill must harvest stone");
+        com.sc.item.PoweredMiningToolsSC.addHeat(dHot, 100_000, com.sc.equipment.DrillType.SINGULAR.heatCapacity());
+        h.assertFalse(dSingItem.isCorrectToolForDrops(dHot, Blocks.STONE.defaultBlockState()),
+                "Overheated drill must fail isCorrectToolForDrops");
+        h.assertTrue(dSingItem.getDestroySpeed(dHot, Blocks.STONE.defaultBlockState()) == 1.0F,
+                "Overheated drill must drop destroy speed to 1.0F");
+
+        ItemStack sHot = new ItemStack(sSingItem);
+        sSingItem.charge(sHot, sSingItem.getMaxEnergy(sHot), sSingItem.getTier(sHot), false);
+        h.assertTrue(sSingItem.isCorrectToolForDrops(sHot, Blocks.OAK_LOG.defaultBlockState()),
+                "Cool charged saw must harvest oak logs");
+        com.sc.item.PoweredMiningToolsSC.addHeat(sHot, 100_000, com.sc.equipment.SawType.SINGULAR.heatCapacity());
+        h.assertFalse(sSingItem.isCorrectToolForDrops(sHot, Blocks.OAK_LOG.defaultBlockState()),
+                "Overheated saw must fail isCorrectToolForDrops");
+        h.assertTrue(sSingItem.getDestroySpeed(sHot, Blocks.OAK_LOG.defaultBlockState()) == 1.0F,
+                "Overheated saw must drop destroy speed to 1.0F");
+
+        // 3. Saw laser must NOT pierce through solid stone wall to cut oak log behind it
+        BlockPos wallPos = new BlockPos(2, 2, 4);
+        BlockPos logPos = new BlockPos(2, 2, 6);
+        h.setBlock(wallPos, Blocks.STONE);
+        h.setBlock(logPos, Blocks.OAK_LOG);
+        var player = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setPos(h.absolutePos(new BlockPos(2, 1, 1)).getX() + 0.5,
+                h.absolutePos(new BlockPos(2, 1, 1)).getY(),
+                h.absolutePos(new BlockPos(2, 1, 1)).getZ() + 0.5);
+        player.setYRot(0.0F);
+        player.setXRot(0.0F);
+        player.yRotO = 0.0F;
+        player.xRotO = 0.0F;
+        ItemStack laserSaw = new ItemStack(sSingItem);
+        sSingItem.charge(laserSaw, sSingItem.getMaxEnergy(laserSaw), sSingItem.getTier(laserSaw), false);
+        com.sc.item.ToolModulesSC.installChip(laserSaw, com.sc.equipment.ToolChipKind.SAW_LASER);
+        boolean cutAnything = sSingItem.fireLaser(h.getLevel(), player, laserSaw);
+        h.assertFalse(cutAnything, "Saw laser must not cut log behind solid stone wall");
+        h.assertBlockPresent(Blocks.STONE, wallPos);
+        h.assertBlockPresent(Blocks.OAK_LOG, logPos);
+
+        // 4. SingularStation rejects non-singular drills/saws in applyScheme, preserves chips/EU/heat/name & persists reload
+        BlockPos stPos = new BlockPos(4, 1, 2);
+        h.setBlock(stPos, SCContent7.SINGULAR_STATION.get());
+        var st = (com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity) h.getBlockEntity(stPos);
+        for (ItemStack bad : java.util.List.of(
+                new ItemStack(dNanoItem), new ItemStack(dQuantItem), new ItemStack(dExoItem))) {
+            st.getItemInventory().setStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL, bad);
+            h.assertFalse(st.applyScheme(com.sc.equipment.SingularScheme.H,
+                    com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL),
+                    "SingularStation must reject non-singular drill " + bad.getItem());
+        }
+        for (ItemStack bad : java.util.List.of(
+                new ItemStack(sNanoItem), new ItemStack(sQuantItem), new ItemStack(sExoItem))) {
+            st.getItemInventory().setStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_SAW, bad);
+            h.assertFalse(st.applyScheme(com.sc.equipment.SingularScheme.H,
+                    com.sc.block.ArmorStationsAndBlocksSC.SLOT_SAW),
+                    "SingularStation must reject non-singular saw " + bad.getItem());
+        }
+        ItemStack dKeep = new ItemStack(dSingItem);
+        dSingItem.charge(dKeep, 123_456L, dSingItem.getTier(dKeep), false);
+        com.sc.item.ToolModulesSC.installChip(dKeep, com.sc.equipment.ToolChipKind.DRILL_3X3);
+        com.sc.item.PoweredMiningToolsSC.addHeat(dKeep, 15, com.sc.equipment.DrillType.SINGULAR.heatCapacity());
+        dKeep.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                net.minecraft.network.chat.Component.literal("TestDrill"));
+        st.getItemInventory().setStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL, dKeep);
+        h.assertTrue(st.applyScheme(com.sc.equipment.SingularScheme.K,
+                com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL), "applyScheme must paint drill_singular");
+        var saved = st.saveWithoutMetadata(h.getLevel().registryAccess());
+        h.setBlock(stPos, Blocks.AIR);
+        h.setBlock(stPos, SCContent7.SINGULAR_STATION.get());
+        var reloaded = (com.sc.block.ArmorStationsAndBlocksSC.SingularStationBlockEntity) h.getBlockEntity(stPos);
+        reloaded.loadWithComponents(saved, h.getLevel().registryAccess());
+        ItemStack dOut = reloaded.getItemInventory().getStackInSlot(com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL);
+        h.assertTrue(com.sc.item.PoweredMiningToolsSC.getScheme(dOut) == com.sc.equipment.SingularScheme.K,
+                "Scheme K must survive BE save/load");
+        h.assertTrue(com.sc.item.ToolModulesSC.hasChip(dOut, com.sc.equipment.ToolChipKind.DRILL_3X3),
+                "DRILL_3X3 chip must survive applyScheme & reload");
+        h.assertTrue(dSingItem.getEnergy(dOut) == 123_456L, "EU charge must survive applyScheme & reload");
+        h.assertTrue(com.sc.item.PoweredMiningToolsSC.getHeat(dOut) > 0, "Heat must survive applyScheme & reload");
+        h.assertTrue("TestDrill".equals(dOut.getHoverName().getString()), "Custom name must survive applyScheme & reload");
+
+        // 5. MV ArmorStation accepts Nano/Quantum drills & saws and rejects Exo/Singular
+        BlockPos mvPos = new BlockPos(6, 1, 2);
+        h.setBlock(mvPos, SCContent7.ARMOR_STATION.get());
+        var mv = (com.sc.block.ArmorStationsAndBlocksSC.ArmorStationBlockEntity) h.getBlockEntity(mvPos);
+        h.assertTrue(mv.getItemInventory().isItemValid(com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL, new ItemStack(dNanoItem)),
+                "MV station must accept drill_nano");
+        h.assertTrue(mv.getItemInventory().isItemValid(com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL, new ItemStack(dQuantItem)),
+                "MV station must accept drill_quantum");
+        h.assertFalse(mv.getItemInventory().isItemValid(com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL, new ItemStack(dExoItem)),
+                "MV station must reject drill_exo");
+        h.assertFalse(mv.getItemInventory().isItemValid(com.sc.block.ArmorStationsAndBlocksSC.SLOT_DRILL, new ItemStack(dSingItem)),
+                "MV station must reject drill_singular");
+        h.assertTrue(mv.getItemInventory().isItemValid(com.sc.block.ArmorStationsAndBlocksSC.SLOT_SAW, new ItemStack(sNanoItem)),
+                "MV station must accept saw_nano");
+        h.assertTrue(mv.getItemInventory().isItemValid(com.sc.block.ArmorStationsAndBlocksSC.SLOT_SAW, new ItemStack(sQuantItem)),
+                "MV station must accept saw_quantum");
+        h.assertFalse(mv.getItemInventory().isItemValid(com.sc.block.ArmorStationsAndBlocksSC.SLOT_SAW, new ItemStack(sExoItem)),
+                "MV station must reject saw_exo");
+        h.assertFalse(mv.getItemInventory().isItemValid(com.sc.block.ArmorStationsAndBlocksSC.SLOT_SAW, new ItemStack(sSingItem)),
+                "MV station must reject saw_singular");
+        h.succeed();
+    }
 }

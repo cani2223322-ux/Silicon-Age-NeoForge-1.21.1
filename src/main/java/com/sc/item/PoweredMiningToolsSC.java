@@ -47,6 +47,7 @@ public final class PoweredMiningToolsSC {
     private static final ThreadLocal<Boolean> ACTIVE = ThreadLocal.withInitial(() -> false);
     private record Broken(ServerLevel level, BlockPos pos, boolean placed) {}
     private static final Map<Player, Broken> BROKEN = new WeakHashMap<>();
+    private static final Map<Player, BlockPos> POWERED_BREAK = new WeakHashMap<>();
 
     public static final class PlacedLogsData extends SavedData {
         private final Set<Long> logs = new HashSet<>();
@@ -96,6 +97,10 @@ public final class PoweredMiningToolsSC {
     private static CompoundTag data(ItemStack s) {
         return s.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
     }
+    @SuppressWarnings("deprecation")
+    private static CompoundTag readOnlyData(ItemStack s) {
+        return s.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).getUnsafe();
+    }
     private static void put(ItemStack s, String key, int value) {
         CustomData.update(DataComponents.CUSTOM_DATA, s, t -> t.putInt(key, value));
     }
@@ -111,7 +116,7 @@ public final class PoweredMiningToolsSC {
                 new SCDataComponents.EuCharge(Math.clamp(value, 0L, Math.max(0L, max)), 0L));
     }
     private static final String SCHEME = "scSingScheme";
-    private static boolean jammed(ItemStack s) { return data(s).getInt("scEmpJam") > 0; }
+    private static boolean jammed(ItemStack s) { return readOnlyData(s).getInt("scEmpJam") > 0; }
     public static boolean isJammed(ItemStack s) { return jammed(s); }
 
     public static boolean isOverheated(ItemStack s) {
@@ -132,7 +137,7 @@ public final class PoweredMiningToolsSC {
         boolean ok = (s.getItem() instanceof ItemDrillSC d && d.type == DrillType.SINGULAR)
                 || (s.getItem() instanceof ItemSawSC sw && sw.type == SawType.SINGULAR);
         if (!ok) return SingularScheme.A;
-        return SingularScheme.byOrdinal(data(s).getInt(SCHEME));
+        return SingularScheme.byOrdinal(readOnlyData(s).getInt(SCHEME));
     }
 
     public static void setScheme(ItemStack s, SingularScheme scheme) {
@@ -161,7 +166,7 @@ public final class PoweredMiningToolsSC {
                 && (own == 0 || eu.discharge(tool, own, tier, false) == own);
     }
 
-    public static int getHeat(ItemStack s) { return Math.max(0, data(s).getInt("scHeat")); }
+    public static int getHeat(ItemStack s) { return Math.max(0, readOnlyData(s).getInt("scHeat")); }
     public static void addHeat(ItemStack s, int delta, int cap) {
         int eff = delta > 0 ? ToolModulesSC.applyHeatGain(s, delta) : delta;
         put(s, "scHeat", Math.clamp((long) getHeat(s) + eff, 0, Math.max(0, cap)));
@@ -172,7 +177,7 @@ public final class PoweredMiningToolsSC {
     }
     private static void tick(ItemStack s, Level level, int dissipation) {
         if (level.isClientSide) return;
-        int jam = data(s).getInt("scEmpJam");
+        int jam = readOnlyData(s).getInt("scEmpJam");
         if (jam > 0) put(s, "scEmpJam", jam - 1);
         coolTick(s, dissipation);
     }
@@ -260,7 +265,29 @@ public final class PoweredMiningToolsSC {
         Player player = event.getEntity();
         ItemStack s = player.getMainHandItem();
         if (s.getItem() instanceof ItemDrillSC d && d.matches(event.getTargetBlock())) {
-            event.setCanHarvest(spend(s, player, d.effectiveEuPerBlock(s), d.type.chargeTier(), true));
+            event.setCanHarvest(!jammed(s) && !isOverheated(s)
+                    && spend(s, player, d.effectiveEuPerBlock(s), d.type.chargeTier(), true));
+        } else if (s.getItem() instanceof ItemSawSC sw && sw.matches(event.getTargetBlock())) {
+            event.setCanHarvest(!jammed(s) && !isOverheated(s)
+                    && spend(s, player, sw.effectiveEuPerBlock(s), sw.type.chargeTier(), true));
+        }
+    }
+
+    @SubscribeEvent
+    public static void breakSpeed(PlayerEvent.BreakSpeed event) {
+        Player player = event.getEntity();
+        ItemStack s = player.getMainHandItem();
+        if (jammed(s) || isOverheated(s)) return;
+        if (s.getItem() instanceof ItemDrillSC d && d.matches(event.getState())) {
+            int cost = d.effectiveEuPerBlock(s);
+            if (d.getEnergy(s) < cost && spend(s, player, cost, d.type.chargeTier(), true)) {
+                event.setNewSpeed(ToolModulesSC.isChipActive(s, ToolChipKind.ECO) ? d.type.speed() * 0.5F : d.type.speed());
+            }
+        } else if (s.getItem() instanceof ItemSawSC sw && sw.matches(event.getState())) {
+            int cost = sw.effectiveEuPerBlock(s);
+            if (sw.getEnergy(s) < cost && spend(s, player, cost, sw.type.chargeTier(), true)) {
+                event.setNewSpeed(ToolModulesSC.isChipActive(s, ToolChipKind.ECO) ? sw.type.speed() * 0.5F : sw.type.speed());
+            }
         }
     }
 
@@ -326,7 +353,7 @@ public final class PoweredMiningToolsSC {
         public int getAreaRadius(ItemStack s) {
             int max = maxUnlockedRadius(s);
             if (max <= 0) return 0;
-            CompoundTag d = data(s);
+            CompoundTag d = readOnlyData(s);
             return d.contains("scDrillRadius") ? Math.clamp(d.getInt("scDrillRadius"), 0, max) : max;
         }
 
@@ -432,11 +459,17 @@ public final class PoweredMiningToolsSC {
 
         private boolean matches(BlockState b) { return b.is(BlockTags.MINEABLE_WITH_PICKAXE) || b.is(BlockTags.MINEABLE_WITH_SHOVEL); }
         @Override public boolean isCorrectToolForDrops(ItemStack s, BlockState b) {
-            return matches(b) && !jammed(s) && getEnergy(s) >= effectiveEuPerBlock(s);
+            return matches(b) && !jammed(s) && !isOverheated(s) && getEnergy(s) >= effectiveEuPerBlock(s);
         }
         @Override public float getDestroySpeed(ItemStack s, BlockState b) {
             if (!isCorrectToolForDrops(s, b)) return 1F;
             return ToolModulesSC.isChipActive(s, ToolChipKind.ECO) ? type.speed() * 0.5F : type.speed();
+        }
+        @Override public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
+            return slotChanged || oldStack.getItem() != newStack.getItem();
+        }
+        @Override public boolean shouldCauseBlockBreakReset(ItemStack oldStack, ItemStack newStack) {
+            return oldStack.getItem() != newStack.getItem();
         }
 
         public static int breakArea(ServerLevel l, @Nullable Player p, ItemStack s, BlockPos o, Direction face) {
@@ -512,8 +545,10 @@ public final class PoweredMiningToolsSC {
 
         @Override public boolean mineBlock(ItemStack s, Level l, BlockState b, BlockPos o, LivingEntity e) {
             if (!(l instanceof ServerLevel sl) || !(e instanceof Player p) || ACTIVE.get() || !matches(b)) return false;
+            if (jammed(s) || isOverheated(s)) return false;
             int cost = effectiveEuPerBlock(s);
             if (!trySpendEu(s, p, cost, type.chargeTier())) return false;
+            POWERED_BREAK.put(p, o.immutable());
             addHeat(s, 1, type.heatCapacity());
 
             // Extra modified drops for the center block if Silk / Fortune / AutoSmelt / Magnet is active
@@ -590,6 +625,9 @@ public final class PoweredMiningToolsSC {
                 if (matches(bs) && remove(l, p, s, pos, effectiveEuPerBlock(s), type.chargeTier(), type.heatCapacity())) {
                     cut++;
                     last = pt;
+                } else {
+                    last = pt;
+                    break;
                 }
             }
             // Also extinguish nearby fire within 5 blocks (respecting claim/adventure protections)
@@ -662,11 +700,17 @@ public final class PoweredMiningToolsSC {
 
         private boolean matches(BlockState b) { return b.is(BlockTags.MINEABLE_WITH_AXE) || b.is(BlockTags.LEAVES) || b.is(BlockTags.WOOL); }
         @Override public boolean isCorrectToolForDrops(ItemStack s, BlockState b) {
-            return matches(b) && !jammed(s) && getEnergy(s) >= effectiveEuPerBlock(s);
+            return matches(b) && !jammed(s) && !isOverheated(s) && getEnergy(s) >= effectiveEuPerBlock(s);
         }
         @Override public float getDestroySpeed(ItemStack s, BlockState b) {
             if (!isCorrectToolForDrops(s, b)) return 1F;
             return ToolModulesSC.isChipActive(s, ToolChipKind.ECO) ? type.speed() * 0.5F : type.speed();
+        }
+        @Override public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
+            return slotChanged || oldStack.getItem() != newStack.getItem();
+        }
+        @Override public boolean shouldCauseBlockBreakReset(ItemStack oldStack, ItemStack newStack) {
+            return oldStack.getItem() != newStack.getItem();
         }
 
         public static int fellNaturalTree(ServerLevel l, @Nullable Player p, ItemStack s, BlockPos o) {
@@ -714,9 +758,11 @@ public final class PoweredMiningToolsSC {
 
         @Override public boolean mineBlock(ItemStack s, Level l, BlockState b, BlockPos o, LivingEntity e) {
             if (!(l instanceof ServerLevel sl) || !(e instanceof Player p) || ACTIVE.get() || !matches(b)) return false;
+            if (jammed(s) || isOverheated(s)) return false;
             Broken broken = BROKEN.remove(p);
             int cost = effectiveEuPerBlock(s);
             if (!trySpendEu(s, p, cost, type.chargeTier())) return false;
+            POWERED_BREAK.put(p, o.immutable());
             addHeat(s, 1, type.heatCapacity());
             // Mow 5x5 leaves/foliage when SAW_GROVE is active
             if (b.is(BlockTags.LEAVES) && ToolModulesSC.isChipActive(s, ToolChipKind.SAW_GROVE)) {
@@ -747,17 +793,19 @@ public final class PoweredMiningToolsSC {
         if (ACTIVE.get() || !(ev.getLevel() instanceof ServerLevel sl)) return;
         if (!(ev.getBreaker() instanceof Player p) || p.getAbilities().instabuild) return;
         ItemStack tool = ev.getTool();
-        if (jammed(tool)) return;
+        BlockPos paidPos = POWERED_BREAK.remove(p);
+        if (jammed(tool) || isOverheated(tool)) return;
         boolean isDrill = tool.getItem() instanceof ItemDrillSC d && d.matches(ev.getState());
         boolean isSaw = tool.getItem() instanceof ItemSawSC sw && sw.matches(ev.getState());
         if (!isDrill && !isSaw) return;
+        boolean paidByMineBlock = paidPos != null && paidPos.equals(ev.getPos());
         int euCost = isDrill
                 ? ((ItemDrillSC) tool.getItem()).effectiveEuPerBlock(tool)
                 : ((ItemSawSC) tool.getItem()).effectiveEuPerBlock(tool);
         Tier toolTier = isDrill
                 ? ((ItemDrillSC) tool.getItem()).type.chargeTier()
                 : ((ItemSawSC) tool.getItem()).type.chargeTier();
-        if (!spend(tool, p, euCost, toolTier, true)) return;
+        if (!paidByMineBlock && !spend(tool, p, euCost, toolTier, true)) return;
         boolean hasLootChip = ToolModulesSC.isChipActive(tool, ToolChipKind.DRILL_SILK)
                 || ToolModulesSC.isChipActive(tool, ToolChipKind.FORTUNE)
                 || ToolModulesSC.isChipActive(tool, ToolChipKind.AUTOSMELT)

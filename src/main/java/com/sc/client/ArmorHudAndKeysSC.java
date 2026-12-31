@@ -7,6 +7,7 @@ import com.sc.client.gui.Gui3DShowcaseSC;
 import com.sc.energy.IEnergyItemSC;
 import com.sc.equipment.ArmorChipKind;
 import com.sc.equipment.ArmorCoreKind;
+import com.sc.equipment.ToolChipKind;
 import com.sc.init.SCContent7;
 import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
@@ -14,6 +15,7 @@ import com.sc.item.EnergyBowSC;
 import com.sc.item.EnergyShieldSC;
 import com.sc.item.PoweredCombatToolsSC.ItemBladeSC;
 import com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
+import com.sc.item.PoweredMiningToolsSC.ItemSawSC;
 import com.sc.item.ToolModulesSC;
 import com.sc.network.SCNetwork;
 import java.util.ArrayList;
@@ -612,6 +614,11 @@ public final class ArmorHudAndKeysSC {
         if (ht.getItem() instanceof ItemDrillSC d) {
             int sz = 2 * d.getAreaRadius(ht) + 1;
             return sz + "x" + sz;
+        }
+        if (ht.getItem() instanceof ItemSawSC sw) {
+            return ToolModulesSC.hasChip(ht, ToolChipKind.SAW_FELL)
+                    ? (sw.isTreeMode(ht) ? "Валка" : "1 блок")
+                    : "1 блок";
         }
         if (ht.getItem() instanceof ItemEmpGunSC gun) {
             return gun.getMode(ht).ruName;

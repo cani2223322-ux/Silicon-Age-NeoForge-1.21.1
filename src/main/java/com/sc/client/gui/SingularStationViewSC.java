@@ -13,7 +13,9 @@ import com.sc.init.SCContent7;
 import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
 import com.sc.item.PoweredCombatToolsSC.ItemBladeSC;
+import com.sc.item.PoweredMiningToolsSC;
 import com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
+import com.sc.item.PoweredMiningToolsSC.ItemSawSC;
 import com.sc.item.ToolModulesSC;
 import com.sc.menu.Phase7MenusSC;
 import com.sc.menu.SCMenuLayout;
@@ -316,6 +318,14 @@ public class SingularStationViewSC extends ScaledContainerScreenSC<Phase7MenusSC
             } else if (sel.getItem() instanceof ItemDrillSC d) {
                 int sz = 2 * d.getAreaRadius(sel) + 1;
                 modeLine = "Зона: " + sz + "x" + sz + (d.isSilkMode(sel) ? " | Шёлк" : "");
+                if (d.getDrillType() == com.sc.equipment.DrillType.SINGULAR) {
+                    modeLine += " | Схема: " + PoweredMiningToolsSC.getScheme(sel).ruName();
+                }
+            } else if (sel.getItem() instanceof ItemSawSC sw) {
+                modeLine = "Валка: " + (sw.isTreeMode(sel) ? "ВКЛ" : "ВЫКЛ");
+                if (sw.getSawType() == com.sc.equipment.SawType.SINGULAR) {
+                    modeLine += " | Схема: " + PoweredMiningToolsSC.getScheme(sel).ruName();
+                }
             } else if (sel.getItem() instanceof ItemEmpGunSC gun) {
                 modeLine = "Режим ЭМИ: " + gun.getMode(sel).ruName;
             }

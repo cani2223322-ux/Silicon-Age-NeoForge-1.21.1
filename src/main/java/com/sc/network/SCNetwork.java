@@ -762,6 +762,12 @@ public final class SCNetwork {
                             int sz = 2 * r + 1;
                             sp.displayClientMessage(net.minecraft.network.chat.Component.literal("Бур: " + sz + "x" + sz), true);
                         }
+                    } else if (held.getItem() instanceof com.sc.item.PoweredMiningToolsSC.ItemSawSC sw
+                            && com.sc.item.ToolModulesSC.hasChip(held, com.sc.equipment.ToolChipKind.SAW_FELL)) {
+                        boolean next = !sw.isTreeMode(held);
+                        sw.setTreeMode(held, next);
+                        sp.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                                "Пила — Валка дерева: " + (next ? "ВКЛ" : "ВЫКЛ")), true);
                     } else if (held.getItem() instanceof com.sc.item.EmpEquipmentSC.ItemEmpGunSC gun) {
                         var next = gun.cycleMode(held);
                         sp.displayClientMessage(net.minecraft.network.chat.Component.literal("ПЭ-1: " + next.ruName), true);

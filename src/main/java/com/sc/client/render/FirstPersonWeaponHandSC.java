@@ -28,6 +28,8 @@ import net.neoforged.neoforge.client.event.RenderHandEvent;
 @EventBusSubscriber(modid = SiliconAgeMod.MODID, value = Dist.CLIENT)
 public final class FirstPersonWeaponHandSC {
 
+    private static final long START_MS = Util.getMillis();
+
     private FirstPersonWeaponHandSC() {}
 
     @SubscribeEvent
@@ -173,7 +175,7 @@ public final class FirstPersonWeaponHandSC {
         float pull = drawing
                 ? ItemEnergyBowSC.getDrawProgress(player.getUseItem(), player, partialTick)
                 : 0.0F;
-        float time = (Util.getMillis() % 100_000L) * 0.001F;
+        float time = (float) ((Util.getMillis() - START_MS) * 0.001D);
         float jitterX = pull >= 0.94F ? (float) Math.sin(time * 54.0F) * 0.0022F : 0.0F;
         float jitterY = pull >= 0.94F ? (float) Math.cos(time * 47.0F) * 0.0022F : 0.0F;
 
@@ -211,7 +213,7 @@ public final class FirstPersonWeaponHandSC {
             PoseStack pose, MultiBufferSource buffer, int packedLight,
             boolean right, float side, float equipProgress, float swing
     ) {
-        float time = (Util.getMillis() % 100_000L) * 0.001F;
+        float time = (float) ((Util.getMillis() - START_MS) * 0.001D);
         float vibX = digging ? (float) Math.sin(time * 58.0F) * 0.008F : 0.0F;
         float vibY = digging ? (float) Math.cos(time * 67.0F) * 0.008F : 0.0F;
         float vibZ = digging ? (float) Math.sin(time * 52.0F) * 0.012F : 0.0F;
@@ -240,7 +242,7 @@ public final class FirstPersonWeaponHandSC {
             PoseStack pose, MultiBufferSource buffer, int packedLight,
             boolean right, float side, float equipProgress, float swing
     ) {
-        float time = (Util.getMillis() % 100_000L) * 0.001F;
+        float time = (float) ((Util.getMillis() - START_MS) * 0.001D);
         float vibX = digging ? (float) Math.sin(time * 62.0F) * 0.007F : 0.0F;
         float vibY = digging ? (float) Math.cos(time * 74.0F) * 0.009F : 0.0F;
         pose.pushPose();
@@ -255,7 +257,7 @@ public final class FirstPersonWeaponHandSC {
                 pose.mulPose(Axis.XP.rotationDegrees(-26.0F * f1));
             }
             pose.mulPose(Axis.XP.rotationDegrees(-54.0F));
-            pose.mulPose(Axis.YP.rotationDegrees(right ? 46.0F : -46.0F));
+            pose.mulPose(Axis.YP.rotationDegrees(right ? 46.0F : 134.0F));
             pose.mulPose(Axis.ZP.rotationDegrees(side * 12.0F));
             float s = 0.026F;
             pose.scale(s, s, s);

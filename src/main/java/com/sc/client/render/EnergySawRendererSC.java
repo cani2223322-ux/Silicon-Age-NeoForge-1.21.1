@@ -135,6 +135,9 @@ public final class EnergySawRendererSC extends BlockEntityWithoutLevelRenderer {
         return instance;
     }
 
+    private static double fpLastTime = -1.0D;
+    private static double fpChainPhase = 0.0D;
+
     private static double animTimeSec() {
         return (Util.getMillis() - START_MS) * 0.001D;
     }
@@ -146,7 +149,7 @@ public final class EnergySawRendererSC extends BlockEntityWithoutLevelRenderer {
     ) {
         if (!(stack.getItem() instanceof ItemSawSC saw)) return;
         double time = animTimeSec();
-        renderInternal(stack, saw, false, spinBoost, true, poseStack, buffer, time, packedLight, packedOverlay);
+        renderInternal(stack, saw, false, true, spinBoost, true, poseStack, buffer, time, packedLight, packedOverlay);
     }
 
     @Override
@@ -168,14 +171,14 @@ public final class EnergySawRendererSC extends BlockEntityWithoutLevelRenderer {
         poseStack.pushPose();
         try {
             applyPose(poseStack, ctx, saw.getSawType());
-            renderInternal(stack, saw, showcase, 1.0F, directGlint, poseStack, buffer, time, packedLight, packedOverlay);
+            renderInternal(stack, saw, showcase, false, 1.0F, directGlint, poseStack, buffer, time, packedLight, packedOverlay);
         } finally {
             poseStack.popPose();
         }
     }
 
     private static void renderInternal(
-            ItemStack stack, ItemSawSC saw, boolean showcase, float spinBoost, boolean directGlint,
+            ItemStack stack, ItemSawSC saw, boolean showcase, boolean fpDirect, float spinBoost, boolean directGlint,
             PoseStack ps, MultiBufferSource buffer, double time, int light, int overlay
     ) {
         SawType type = saw.getSawType();
@@ -217,7 +220,15 @@ public final class EnergySawRendererSC extends BlockEntityWithoutLevelRenderer {
             }
         }
         int coreRgb = mix(glowRgb, 0xFFFFFF, 0.78F);
-        float chainPhase = (float) ((time * (fullBright ? 1.15D : 0.12D) * (showcase ? 1.0D : spinBoost)) % 1.0D);
+        float chainPhase;
+        if (fpDirect && !showcase) {
+            double dt = fpLastTime < 0.0D ? 0.0D : Math.clamp(time - fpLastTime, 0.0D, 0.1D);
+            fpLastTime = time;
+            fpChainPhase = (fpChainPhase + dt * (fullBright ? 1.15D : 0.12D) * spinBoost) % 1.0D;
+            chainPhase = (float) fpChainPhase;
+        } else {
+            chainPhase = (float) ((time * (fullBright ? 1.15D : 0.12D)) % 1.0D);
+        }
         boolean showLaser = laserActive && (showcase || (fullBright && !overheated && !jammed && hasEu));
 
         VertexConsumer solidVc = buffer.getBuffer(RenderType.entitySolid(ARMOR_ATLAS_TEX));
@@ -417,9 +428,9 @@ public final class EnergySawRendererSC extends BlockEntityWithoutLevelRenderer {
         // Twin angled gold-and-violet micro-winglets (iconic Variant D Exo detail!)
         for (int sz : SIDES) {
             strut(pass, vc, p, -2.95F, -3.25F, sz * 2.55F, -6.15F, -0.65F, sz * 3.15F, 0.48F, 0.30F, EXO_GOLD, Tile.GOLD, light, overlay);
-            strutGlow(pass, vc, p, -3.25F, -2.95F, sz * 2.66F, -5.85F, -0.95F, sz * 3.22F, 0.22F, 0.16F, gRgb, gLight, overlay);
+            strutGlow(pass, vc, p, -3.25F, -2.95F, sz * 2.66F, -5.85F, -0.95F, sz * 3.22F, 0.22F, 0.34F, gRgb, gLight, overlay);
             strut(pass, vc, p, -3.05F, -5.05F, sz * 2.55F, -5.55F, -3.25F, sz * 3.05F, 0.40F, 0.26F, EXO_GOLD_D, Tile.GOLD, light, overlay);
-            strutGlow(pass, vc, p, -3.35F, -4.85F, sz * 2.66F, -5.35F, -3.55F, sz * 3.12F, 0.18F, 0.14F, aRgb, gLight, overlay);
+            strutGlow(pass, vc, p, -3.35F, -4.85F, sz * 2.66F, -5.35F, -3.55F, sz * 3.12F, 0.18F, 0.30F, aRgb, gLight, overlay);
 
             // Dual-rail violet-magenta + parallel cyan circuit conduits with gold clamps
             clampedConduitZ(pass, vc, p, pts(1.35F, -6.20F, 2.25F, -2.15F, 1.45F, 2.40F),
@@ -459,10 +470,10 @@ public final class EnergySawRendererSC extends BlockEntityWithoutLevelRenderer {
                     sz * 2.86F, sz, 0.22F, 0.09F, SING_EDGE, aRgb, gRgb, cRgb, time, 0.72F, fullBright, light, gLight, overlay);
         }
 
-        // Swirling mini black-hole core + 24-segment glowing halo ring anchored on the left/right face
+        // Swirling mini black-hole core + 24-segment glowing halo ring proud of the -3.45F chassis
         ps.pushPose();
         try {
-            ps.translate(-3.15F, -2.85F, 0.0F);
+            ps.translate(-3.74F, -2.85F, 0.0F);
             ps.mulPose(Axis.YP.rotationDegrees(90.0F));
             ps.mulPose(Axis.ZP.rotationDegrees((float) ((time * 68.0D) % 360.0D)));
             PoseStack.Pose bp = ps.last();
@@ -497,7 +508,7 @@ public final class EnergySawRendererSC extends BlockEntityWithoutLevelRenderer {
         for (int sx : SIDES) {
             float bob = (float) Math.sin(time * 3.1D + sx) * 0.45F;
             bevelBoxFront(pass, vc, p, sx * 4.25F, 8.5F + bob, -0.65F, sx * 5.25F, 11.4F + bob, 0.65F, 0.22F, SING_HIGH, Tile.CRYSTAL, light, overlay);
-            boxGlow(pass, vc, p, sx * 4.55F, 9.1F + bob, -0.35F, sx * 4.95F, 10.8F + bob, 0.35F, gRgb, gLight, overlay);
+            boxGlow(pass, vc, p, sx * 4.55F, 9.1F + bob, -0.72F, sx * 4.95F, 10.8F + bob, 0.72F, gRgb, gLight, overlay);
             if (pass == Pass.GLOW && fullBright) {
                 strutGlow(pass, vc, p, sx * 2.15F, 9.95F, 0.0F, sx * 4.35F, 9.95F + bob, 0.0F, 0.12F, 0.12F, cRgb, gLight, overlay);
             }
@@ -523,12 +534,12 @@ public final class EnergySawRendererSC extends BlockEntityWithoutLevelRenderer {
             Pass pass, VertexConsumer vc, PoseStack.Pose p,
             int guardCol, Tile guardTile, int light, int overlay
     ) {
-        // Sleek wrap-around top/front knuckle crossbar handle (leaves Bio-Conduit chassis wide open)
-        box(pass, vc, p, -3.70F, 2.02F, -3.25F, 3.70F, 2.68F, -2.55F, guardCol, guardTile, light, overlay);
+        // Sleek wrap-around top/front knuckle crossbar handle (inset between side rails to prevent Z-fighting)
+        box(pass, vc, p, -3.18F, 2.04F, -3.22F, 3.18F, 2.64F, -2.56F, guardCol, guardTile, light, overlay);
         for (int sx : SIDES) {
             box(pass, vc, p, sx * 3.18F, -0.85F, -3.25F, sx * 3.78F, 2.68F, 2.45F, guardCol, guardTile, light, overlay);
         }
-        box(pass, vc, p, -3.75F, 2.02F, 1.95F, 3.75F, 2.68F, 2.62F, guardCol, guardTile, light, overlay);
+        box(pass, vc, p, -3.18F, 2.04F, 1.96F, 3.18F, 2.64F, 2.42F, guardCol, guardTile, light, overlay);
     }
 
     private static void drawGuideBar(

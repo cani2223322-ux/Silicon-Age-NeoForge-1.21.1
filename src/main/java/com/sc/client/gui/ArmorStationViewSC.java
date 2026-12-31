@@ -12,6 +12,7 @@ import com.sc.item.EmpEquipmentSC.ItemEmpGunSC;
 import com.sc.item.EnergyArmorAndPasteSC.ItemEnergyArmorSC;
 import com.sc.item.PoweredCombatToolsSC.ItemBladeSC;
 import com.sc.item.PoweredMiningToolsSC.ItemDrillSC;
+import com.sc.item.PoweredMiningToolsSC.ItemSawSC;
 import com.sc.item.ToolModulesSC;
 import com.sc.menu.Phase7MenusSC;
 import com.sc.menu.SCMenuLayout;
@@ -282,6 +283,8 @@ public class ArmorStationViewSC extends ScaledContainerScreenSC<Phase7MenusSC.Ar
             } else if (sel.getItem() instanceof ItemDrillSC d) {
                 int sz = 2 * d.getAreaRadius(sel) + 1;
                 modeLine = "Зона: " + sz + "x" + sz + (d.isSilkMode(sel) ? " | Шёлк" : "");
+            } else if (sel.getItem() instanceof ItemSawSC sw) {
+                modeLine = "Валка: " + (sw.isTreeMode(sel) ? "ВКЛ" : "ВЫКЛ");
             } else if (sel.getItem() instanceof ItemEmpGunSC gun) {
                 modeLine = "Режим ЭМИ: " + gun.getMode(sel).ruName;
             }

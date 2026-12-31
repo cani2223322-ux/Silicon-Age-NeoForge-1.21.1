@@ -187,9 +187,14 @@ public final class ToolModulesSC {
         return s.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
     }
 
+    @SuppressWarnings("deprecation")
+    private static CompoundTag readOnlyData(ItemStack s) {
+        return s.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).getUnsafe();
+    }
+
     public static List<ToolChipKind> getInstalledChips(ItemStack s) {
         if (!isModularEquipment(s)) return List.of();
-        CompoundTag t = data(s);
+        CompoundTag t = readOnlyData(s);
         if (!t.contains(KEY_CHIPS, Tag.TAG_LIST)) return List.of();
         ListTag list = t.getList(KEY_CHIPS, Tag.TAG_STRING);
         Set<ToolChipKind> out = EnumSet.noneOf(ToolChipKind.class);
@@ -201,12 +206,20 @@ public final class ToolModulesSC {
     }
 
     public static boolean hasChip(ItemStack s, ToolChipKind k) {
-        return k != null && getInstalledChips(s).contains(k);
+        if (k == null || !isModularEquipment(s)) return false;
+        CompoundTag t = readOnlyData(s);
+        if (!t.contains(KEY_CHIPS, Tag.TAG_LIST)) return false;
+        ListTag list = t.getList(KEY_CHIPS, Tag.TAG_STRING);
+        String slug = k.slug();
+        for (int i = 0; i < list.size(); i++) {
+            if (slug.equals(list.getString(i))) return true;
+        }
+        return false;
     }
 
     public static boolean isChipDisabled(ItemStack s, ToolChipKind k) {
         if (k == null || !isModularEquipment(s)) return true;
-        CompoundTag t = data(s);
+        CompoundTag t = readOnlyData(s);
         if (!t.contains(KEY_DISABLED, Tag.TAG_LIST)) return false;
         ListTag list = t.getList(KEY_DISABLED, Tag.TAG_STRING);
         String slug = k.slug();

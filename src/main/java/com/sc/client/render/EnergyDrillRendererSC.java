@@ -123,6 +123,9 @@ public final class EnergyDrillRendererSC extends BlockEntityWithoutLevelRenderer
         return instance;
     }
 
+    private static double fpLastTime = -1.0D;
+    private static double fpSpinDeg = 0.0D;
+
     private static double animTimeSec() {
         return (Util.getMillis() - START_MS) * 0.001D;
     }
@@ -134,7 +137,7 @@ public final class EnergyDrillRendererSC extends BlockEntityWithoutLevelRenderer
     ) {
         if (!(stack.getItem() instanceof ItemDrillSC drill)) return;
         double time = animTimeSec();
-        renderInternal(stack, drill, false, spinBoost, true, poseStack, buffer, time, packedLight, packedOverlay);
+        renderInternal(stack, drill, false, true, spinBoost, true, poseStack, buffer, time, packedLight, packedOverlay);
     }
 
     @Override
@@ -156,14 +159,14 @@ public final class EnergyDrillRendererSC extends BlockEntityWithoutLevelRenderer
         poseStack.pushPose();
         try {
             applyPose(poseStack, ctx, drill.getDrillType());
-            renderInternal(stack, drill, showcase, 1.0F, directGlint, poseStack, buffer, time, packedLight, packedOverlay);
+            renderInternal(stack, drill, showcase, false, 1.0F, directGlint, poseStack, buffer, time, packedLight, packedOverlay);
         } finally {
             poseStack.popPose();
         }
     }
 
     private static void renderInternal(
-            ItemStack stack, ItemDrillSC drill, boolean showcase, float spinBoost, boolean directGlint,
+            ItemStack stack, ItemDrillSC drill, boolean showcase, boolean fpDirect, float spinBoost, boolean directGlint,
             PoseStack ps, MultiBufferSource buffer, double time, int light, int overlay
     ) {
         DrillType type = drill.getDrillType();
@@ -205,7 +208,15 @@ public final class EnergyDrillRendererSC extends BlockEntityWithoutLevelRenderer
             }
         }
         int coreRgb = mix(glowRgb, 0xFFFFFF, 0.78F);
-        float spinDeg = (float) ((time * (fullBright ? 115.0D : 12.0D) * (showcase ? 1.0D : spinBoost)) % 360.0D);
+        float spinDeg;
+        if (fpDirect && !showcase) {
+            double dt = fpLastTime < 0.0D ? 0.0D : Math.clamp(time - fpLastTime, 0.0D, 0.1D);
+            fpLastTime = time;
+            fpSpinDeg = (fpSpinDeg + dt * (fullBright ? 115.0D : 12.0D) * spinBoost) % 360.0D;
+            spinDeg = (float) fpSpinDeg;
+        } else {
+            spinDeg = (float) ((time * (fullBright ? 115.0D : 12.0D)) % 360.0D);
+        }
         boolean showLaser = laserActive && (showcase || (fullBright && !overheated && !jammed && hasEu));
 
         // Strict sequential 4-pass order
@@ -479,7 +490,7 @@ public final class EnergyDrillRendererSC extends BlockEntityWithoutLevelRenderer
         for (int sx : SIDES) {
             for (int sz : SIDES) {
                 strut(pass, vc, p, sx * 3.95F, -2.25F, sz * 3.95F, sx * 4.15F, 6.45F, sz * 4.15F, 0.72F, 0.72F, SING_BODY, Tile.OBSIDIAN_CRACK, light, overlay);
-                boxGlow(pass, vc, p, sx * 3.65F, -1.45F, sz * 3.65F, sx * 4.35F, 5.65F, sz * 4.35F, aRgb, gLight, overlay);
+                boxGlow(pass, vc, p, sx * 3.60F, -1.45F, sz * 3.60F, sx * 4.95F, 5.65F, sz * 4.95F, aRgb, gLight, overlay);
             }
         }
 
@@ -553,8 +564,8 @@ public final class EnergyDrillRendererSC extends BlockEntityWithoutLevelRenderer
             // Inner & outer vertical grip pillars
             box(pass, vc, p, xIn - 0.55F, -13.0F, -1.05F, xIn + 0.55F, -8.10F, 1.05F, braceCol, braceTile, light, overlay);
             box(pass, vc, p, xOut - 0.55F, -12.6F, -1.05F, xOut + 0.55F, -8.10F, 1.05F, braceCol, braceTile, light, overlay);
-            // Crossbar grip at top
-            box(pass, vc, p, Math.min(xIn, xOut) - 0.55F, -13.25F, -1.10F, Math.max(xIn, xOut) + 0.55F, -11.75F, 1.10F, gripCol, gripTile, light, overlay);
+            // Crossbar grip at top (slightly wider than pillars to prevent coplanar Z-fighting)
+            box(pass, vc, p, Math.min(xIn, xOut) - 0.62F, -13.25F, -1.12F, Math.max(xIn, xOut) + 0.62F, -11.75F, 1.12F, gripCol, gripTile, light, overlay);
         }
         // Center trigger bridge connecting the two loops
         box(pass, vc, p, -1.90F, -9.45F, -1.65F, 1.90F, -8.05F, 1.65F, gripCol, gripTile, light, overlay);
@@ -687,7 +698,7 @@ public final class EnergyDrillRendererSC extends BlockEntityWithoutLevelRenderer
                     ps.mulPose(Axis.ZP.rotationDegrees(22.0F));
                     PoseStack.Pose sp = ps.last();
                     bevelBoxFront(pass, vc, sp, -w, -h, -w, w, h, w, w * 0.30F, solidCol, Tile.CRYSTAL, light, overlay);
-                    boxGlow(pass, vc, sp, -w * 0.55F, -h * 0.72F, -w * 0.55F, w * 0.55F, h * 0.72F, w * 0.55F, (i % 2 == 0) ? gRgb : cRgb, gLight, overlay);
+                    boxGlow(pass, vc, sp, -w * 0.52F, -h * 0.72F, -w * 1.08F, w * 0.52F, h * 0.72F, w * 1.08F, (i % 2 == 0) ? gRgb : cRgb, gLight, overlay);
                 } finally {
                     ps.popPose();
                 }

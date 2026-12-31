@@ -947,7 +947,11 @@ public final class SCTooltipProviderSC {
                     drill.getEnergy(stack), drill.getMaxEnergy(stack)));
             var tChips = ToolModulesSC.getInstalledChips(stack);
             int sz = 2 * drill.getAreaRadius(stack) + 1;
-            TooltipSC.add(out, "\u00a77Режим: " + sz + "x" + sz + " | Чипы: " + tChips.size() + " / " + ToolModulesSC.getMaxSlots(stack));
+            String schemeSuffix = dt == DrillType.SINGULAR
+                    ? " | \u00a7dСхема: " + PoweredMiningToolsSC.getScheme(stack).ruName()
+                    : "";
+            TooltipSC.add(out, "\u00a77Режим: " + sz + "x" + sz + " | Чипы: " + tChips.size()
+                    + " / " + ToolModulesSC.getMaxSlots(stack) + schemeSuffix);
             StringBuilder details = new StringBuilder();
             details.append(TooltipSC.tr("sc.tooltip.drill.stats", dt.euPerBlock(), 4));
             if (!tChips.isEmpty()) {
@@ -969,7 +973,14 @@ public final class SCTooltipProviderSC {
             TooltipSC.add(out, TooltipSC.tr("sc.tooltip.armor.charge",
                     saw.getEnergy(stack), saw.getMaxEnergy(stack)));
             var tChips = ToolModulesSC.getInstalledChips(stack);
-            TooltipSC.add(out, "\u00a77Чипы: " + tChips.size() + " / " + ToolModulesSC.getMaxSlots(stack));
+            String modePrefix = ToolModulesSC.hasChip(stack, com.sc.equipment.ToolChipKind.SAW_FELL)
+                    ? "Режим: " + (saw.isTreeMode(stack) ? "Валка" : "1 блок") + " | "
+                    : "";
+            String schemeSuffix = st == SawType.SINGULAR
+                    ? " | \u00a7dСхема: " + PoweredMiningToolsSC.getScheme(stack).ruName()
+                    : "";
+            TooltipSC.add(out, "\u00a77" + modePrefix + "Чипы: " + tChips.size()
+                    + " / " + ToolModulesSC.getMaxSlots(stack) + schemeSuffix);
             StringBuilder details = new StringBuilder();
             details.append(TooltipSC.trOr("sc.tooltip.saw.stats",
                     "Расход: %d EU/блок, уровень топора %d, удар %d сердец.",
